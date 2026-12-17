@@ -12,23 +12,39 @@ import { T, cur, item, locked } from './query.js';
 
 export function addPreset(pr, at) {
   if (locked()) return lockMsg();
-  const it = newItem(pr.type, { name: pr.name, brand: pr.brand, model: pr.model, color: pr.color, p: pr.p });
+  if (S.mode === 'design' && pr.type !== 'part') return toast('The designer takes parts only. Close the designer to add equipment to the line.');
+  if (S.mode !== 'design' && pr.type === 'part') return toast('Open the Component Designer to model parts');
+  const it = newItem(pr.type, { name: pr.name, brand: pr.brand, model: pr.model, color: pr.color, p: pr.p, part: pr.part, def: pr.def });
+  if (pr.lib) it.lib = pr.lib;
   const names = new Set(S.doc.items.map(i => i.name));
   if (names.has(it.name)) { let n = 2; while (names.has(`${pr.name} ${n}`)) n++; it.name = `${pr.name} ${n}`; }
   const hang = it.type === 'camera' || it.type === 'light';
   let host = null, local = null;
   const mountable = !['conveyor', 'base'].includes(it.type);
   if (at && at.hit && !mountable) at = { ground: at.hit.point.clone().setZ(0) };
+  let hostMount = null;
+  if (S.mode === 'design') {
+    // parts sit side by side in the designer; mates position them
+    if (!S.doc.items.length) { it.fixed = 1; it.pos = [0, 0, 0]; }
+    else { const p = at && (at.hit ? at.hit.point : at.ground) || controls.target.clone().setZ(0); const n = S.doc.items.length; it.pos = [r1(p.x + (at ? 0 : n * 40)), r1(p.y + (at ? 0 : n * 40)), at && at.hit ? r1(p.z) : 0]; }
+    pushUndo(); S.doc.items.push(it); S.sel = it.id; changed();
+    return toast(it.fixed ? `Added ${it.name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${it.name} · use Mate to assemble it`);
+  }
   if (at && at.hit) {
     let hid = at.hit.object.userData.id;
-    while (hid && !T(item(hid)).mount) hid = item(hid).parent?.id;
-    if (hid) { host = item(hid); local = world.mountOf(hid).worldToLocal(at.hit.point.clone()); }
+    // a part of a designed component is a mount of its own
+    const cm = hid && item(hid) && item(hid).type === 'custom' && at.hit.object.userData.cgrp;
+    if (cm && world.rt.get(hid).mounts[cm]) { host = item(hid); hostMount = cm; local = world.rt.get(hid).mounts[cm].worldToLocal(at.hit.point.clone()); }
+    else {
+      while (hid && !T(item(hid)).mount) hid = item(hid).parent?.id;
+      if (hid) { host = item(hid); local = world.mountOf(hid).worldToLocal(at.hit.point.clone()); }
+    }
   } else if (!at) {
     const s = cur();
     if (s && T(s).mount && mountable) { host = s; local = new V3(); }
   }
   if (host) {
-    it.parent = { id: host.id, mount: T(host).mount };
+    it.parent = { id: host.id, mount: hostMount || T(host).mount };
     const sn = v => S.set.snap ? Math.round(v / 10) * 10 : r1(v);
     it.pos = [sn(local.x), sn(local.y), 0];
     if (hang) it.pos[2] = host.type === 'arm' ? -host.p.H : it.type === 'camera' ? +it.p.wd + 100 : 200;
@@ -51,11 +67,11 @@ export function addPreset(pr, at) {
   if (smart) {
     const L = featLocal(world, smart);
     const grp = L && L.mesh.userData.grp;
-    if (grp && grp !== T(host).mount && smart.id === host.id) it.parent.mount = grp === 'body' ? 'body' : T(host).mount;
+    if (grp && !hostMount && grp !== T(host).mount && smart.id === host.id) it.parent.mount = grp === 'body' ? 'body' : T(host).mount;
     S.doc.mates.push({ id: 'm' + uid().slice(1), t: 'coin', s: -1, a: { id: it.id, auto: 'down' }, b: smart });
   }
   changed();
-  toast(host ? `Mounted ${it.name} on the ${T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}` : `Added ${it.name}`);
+  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}` : `Added ${it.name}`);
 }
 function subtree(id) { return [item(id), ...world.descendants(id)]; }
 export function del() {
@@ -65,6 +81,7 @@ export function del() {
   pushUndo();
   S.doc.items = S.doc.items.filter(i => !gone.has(i.id)); world.doc = S.doc;
   S.doc.mates = S.doc.mates.filter(m => !slotKeys(m).some(k => gone.has(m[k].id)));
+  if (S.doc.drivers) S.doc.drivers = S.doc.drivers.filter(d => !gone.has(d.part));
   S.sel = null; changed();
   toast(all.length > 1 ? `Deleted ${it.name} and ${all.length - 1} component${all.length > 2 ? 's' : ''} mounted on it (Ctrl+Z to undo)` : `Deleted ${it.name}`);
 }
@@ -80,6 +97,7 @@ export function dup() {
   top.name = it.name + ' (copy)';
   const cm = S.doc.mates.filter(m => slotKeys(m).every(k => map.has(m[k].id))).map(m => { const c = JSON.parse(JSON.stringify(m)); c.id = 'm' + uid().slice(1); for (const k of slotKeys(m)) c[k].id = map.get(m[k].id); return c; });
   delete top.fixed;
+  if (S.doc.drivers) S.doc.drivers.push(...S.doc.drivers.filter(d => map.has(d.part)).map(d => ({ ...JSON.parse(JSON.stringify(d)), id: 'd' + uid().slice(1), part: map.get(d.part) })));
   S.doc.items.push(...copies); S.doc.mates.push(...cm); S.sel = top.id; changed();
   toast(copies.length > 1 ? `Copied the subassembly: ${copies.length} components` : 'Copied');
 }

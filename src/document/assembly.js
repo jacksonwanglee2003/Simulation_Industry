@@ -7,14 +7,14 @@ import { toast } from '../ui/dialogs.js';
 import { selBox, world } from '../viewport/scene.js';
 import { ownBox, tc } from '../viewport/selection.js';
 import { changed, lockMsg, pushUndo } from './lifecycle.js';
-import { T, item, locked } from './query.js';
+import { T, item, locked, partName } from './query.js';
 
 export function canHost(hostId, it) {
   const h = item(hostId); if (!h) return false;
   if (hostId === it.id) return false;
   return !world.descendants(it.id).some(d => d.id === hostId);
 }
-export const grpLabel = (h, grp) => grp && grp !== 'body' && T(h).mountLabel ? T(h).mountLabel.toLowerCase() : 'body';
+export const grpLabel = (h, grp) => h && h.type === 'custom' && partName(h, grp) ? 'part ' + partName(h, grp) : grp && grp !== 'body' && T(h).mountLabel ? T(h).mountLabel.toLowerCase() : 'body';
 // Make `it` move with another component, keeping where it is now.
 export function attachTo(it, hostId, grp) {
   if (!it) return;

@@ -14,9 +14,13 @@
  <div class="brand"><b><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></b>3D Motion Simulator</div>
  <input id="title" type="text" aria-label="System name">
  <button class="tbb mob" id="bLib"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>Library</button>
+ <span class="dsgtag dsg-only">Component Designer</span>
  <div class="sp"></div>
+ <button class="tbb line-only" id="bComp" title="Model parts, mate them and add motion, then save the result to the library"><svg class="i" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4V12M20 8v8l-8 4"/></svg><span>New Component</span></button>
+ <button class="tbb dsg-only" id="bDsgClose" title="Close the designer and go back to the line (the component stays as a draft)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Back to Line</span></button>
+ <button class="tbb pri dsg-only" id="bDsgSave" title="Save this component to My Components in the library"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 13l2 2 4-4"/></svg><span>Save to Library</span></button>
  <button class="tbb" id="bNew" title="New empty system"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg><span>New</span></button>
- <button class="tbb" id="bDemo" title="Load the sample line"><svg class="i" viewBox="0 0 24 24"><path d="M3 17h18M5 17V9h6v8M13 17v-5h6v5"/></svg><span>Sample</span></button>
+ <button class="tbb line-only" id="bDemo" title="Load the sample line"><svg class="i" viewBox="0 0 24 24"><path d="M3 17h18M5 17V9h6v8M13 17v-5h6v5"/></svg><span>Sample</span></button>
  <button class="tbb" id="bOpen" title="Open file (.json)"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>Open</span></button>
  <button class="tbb" id="bSave" title="Save file (Ctrl+S)"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg><span>Save</span></button>
  <button class="tbb pri" id="bPng" title="Export the viewport as an image"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg><span>Export PNG</span></button>
@@ -60,7 +64,8 @@
   <div class="ph">Component Library</div>
   <input type="search" id="q" placeholder="Search by name or type" aria-label="Search components">
   <div id="libList"></div>
-  <div class="libact"><div class="empty" style="padding:0">Drag components into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base to mount it there with a Coincident mate. Right-click a component to Fix or Float it. Click once to add it to the middle of the view, or onto the selected component.</div></div>
+  <div class="libact" id="libHelp"><div class="libio"><button class="btn" id="lExport" title="Download the whole library as components.json">Export Library</button><button class="btn" id="lImport" title="Add the components of a library file or a component file">Import</button></div><div class="empty" style="padding:0">Drag components into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base to mount it there with a Coincident mate. Right-click a component to Fix or Float it. Click once to add it to the middle of the view, or onto the selected component.</div></div>
+  <div class="libact" id="dsgHelp" hidden><div class="empty" style="padding:0">Drag a part template into the viewport or click it. Select a part to edit its sketches and features in the Properties panel, then Mate the parts and add motion to the free degrees of freedom.</div><button class="btn" id="dClose">Back to Line</button></div>
  </aside>
  <section id="mid">
   <div id="stage">
@@ -76,6 +81,7 @@
    <button class="tg" data-set="fov" title="Show camera fields of view">Field of View</button>
    <button class="tg" data-set="shadow" title="Shadows">Shadows</button>
    <button class="tg" data-set="axes" title="Origin axes">Origin</button>
+   <button class="tg line-only" data-set="hall" title="Show the factory hall around the line">Factory</button>
    <span class="co" id="cnt" style="min-width:90px;text-align:right"></span>
   </div>
  </section>
@@ -89,6 +95,7 @@
 <div id="toast" role="status"></div>
 <div id="ghost"></div>
 <input type="file" id="fOpen" accept=".json,application/json" hidden>
+<input type="file" id="fLib" accept=".json,application/json" hidden>
 <datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>
 <script>/*APPJS*/</script>
 </body>

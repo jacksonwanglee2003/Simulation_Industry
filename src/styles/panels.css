@@ -72,3 +72,32 @@
 .mtab button{flex:1;border:0;border-bottom:2px solid transparent;background:none;padding:6px 4px;font:inherit;font-size:12px;color:var(--muted);cursor:pointer}
 .mtab button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
 .mts button span{text-align:center;line-height:1.15}
+/* Component Designer */
+body:not(.design) .dsg-only{display:none}
+body.design .line-only{display:none}
+.dsgtag{font-size:12px;font-weight:600;color:#fff;background:#b35c00;border-radius:3px;padding:3px 8px;white-space:nowrap}
+body.design #stage{box-shadow:inset 0 0 0 3px #e8890c}
+.libio{display:flex;gap:6px}.libio .btn{flex:1}
+.hint{padding:6px 12px;font-size:11.5px;color:var(--muted)}
+details.feat{margin:6px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--bg)}
+details.feat>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:6px 8px}
+details.feat>summary::-webkit-details-marker{display:none}
+details.feat>summary::before{content:"▸";color:var(--muted)}details.feat[open]>summary::before{content:"▾"}
+details.feat>summary b{font-weight:600}details.feat>summary small{color:var(--muted);flex:1;font-size:11.5px}
+details.feat .r{padding-left:8px;padding-right:8px}
+.skv{display:block;width:calc(100% - 16px);height:130px;margin:0 8px 6px;background:var(--panel);border:1px solid var(--rule);border-radius:3px}
+.skv path{fill:color-mix(in srgb,var(--acc) 14%,transparent);stroke:var(--acc)}
+.skv .ax{stroke:var(--muted);stroke-dasharray:4 3;opacity:.6}.skv .axl{fill:var(--muted)}
+.sub{margin:6px 8px 2px;font-size:11px;font-weight:600;color:var(--muted)}
+.ent2,.drv{margin:4px 8px;border:1px solid var(--rule);border-radius:3px;padding:4px 0 6px}
+.drv{margin:6px 12px;border-left:3px solid #e8890c}
+.eh{display:flex;justify-content:space-between;align-items:center;padding:2px 8px;font-size:12px}
+.r3w{grid-template-columns:repeat(3,1fr)}
+.lnk{border:0;background:none;color:var(--muted);font-size:11.5px;padding:0 2px;cursor:pointer;text-decoration:underline}
+.lnk:hover{color:var(--hot)}
+.adds{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px}
+.btn.sm{height:24px;padding:0 7px;font-size:11.5px}
+.dofst{margin:6px 12px;font-size:12px;line-height:1.4;color:var(--ink)}
+.dofst.ok{color:#16a34a}
+.dofr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 12px;padding:4px 6px;border:1px dashed var(--rule);border-radius:3px;font-size:12px}
+.dofr small{color:var(--muted)}

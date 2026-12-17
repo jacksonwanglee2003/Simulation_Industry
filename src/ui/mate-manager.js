@@ -1,5 +1,6 @@
 // Mate PropertyManager: create and edit a mate step by step, with preview and on-canvas markers.
 import * as THREE from 'three';
+import { dofAll } from '../mates/dof.js';
 import { S, redoS, undoS } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
@@ -72,12 +73,13 @@ export function matePreview() {
     if (m.t === 'coupler') m.ref = M.editId && M.ref ? M.ref : couplerRef(world, m);
     S.doc.mates.push(m);
     const info = moverInfo(world, m);
-    if (info && !NOFOLLOW.has(m.t)) { // the moving side follows the other one in the simulation
+    if (info && !NOFOLLOW.has(m.t) && S.mode !== 'design') { // in the designer parts stay side by side; mates and drivers move them // the moving side follows the other one in the simulation
       const mv = item(info.id);
       if (!mv.parent) { const L = featLocal(world, info.ref); world.reparent(mv, info.ref.id, L ? L.mesh.userData.grp : undefined); }
     }
   }
   S.mres = solveMates(world, S.doc);
+  if (S.mode === 'design') S.dof = dofAll(world, S.doc); // DOF updates live while the mate is set up
   M.res = m ? S.mres[m.id] : null;
   setOverlays(); ui(); repane();
 }

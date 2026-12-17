@@ -1,8 +1,15 @@
 // Equipment library panel: lists presets and handles drag-and-drop onto the canvas.
+// On the line it also lists My Components (saved from the Component Designer) with Edit and Delete;
+// in the Component Designer it lists the part templates instead.
+import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
+import { closeDesigner, newComponent, openDesigner } from '../document/designer.js';
 import { addPreset } from '../document/edit.js';
+import { libDelete, libFile, libGet, libImport, libList } from '../document/library.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
+import { PART_PRESETS } from '../equipment/sketch.js';
 import { groundAt, overCanvas, pick } from '../viewport/pointer.js';
+import { download, modal, toast } from './dialogs.js';
 
 const ICON = {
   conveyor: '<path d="M6 30l34-14 18 8-34 14z"/><path d="M6 30v4l18 8v-4M58 24v4L24 42"/><path d="M14 27l6 3M22 24l6 3M30 21l6 3M38 18l6 3"/><path d="M12 36v8M50 31v8"/>',
@@ -14,30 +21,78 @@ const ICON = {
   camera: '<path d="M24 8h16v16H24z"/><path d="M28 24h8v8h-8z"/><path d="M32 32L14 50M32 32l18 18M14 50h36" stroke-dasharray="3 3"/>',
   light: '<ellipse cx="32" cy="22" rx="20" ry="8"/><ellipse cx="32" cy="22" rx="11" ry="4"/><path d="M12 22v4c0 4 9 8 20 8s20-4 20-8v-4"/><path d="M18 38l-4 8M32 40v8M46 38l4 8"/>',
   product: '<path d="M14 20l18-7 18 7-18 7z"/><path d="M14 20v16l18 7V27M50 20v16l-18 7"/>',
+  part: '<path d="M12 22l20-8 20 8-20 8z"/><path d="M12 22v12l20 8V30M52 22v12l-20 8"/><ellipse cx="32" cy="22" rx="6" ry="2.5"/>',
+  custom: '<path d="M8 34l26-10 20 7-26 10z"/><path d="M8 34v4l20 7v-4M54 31v4L28 45"/><path d="M24 27l10-4 8 3-10 4z" fill="currentColor" fill-opacity=".25"/><path d="M33 23V10M33 10l-4 4M33 10l4 4"/>',
 };
-const iconSVG = (t) => `<svg viewBox="0 0 64 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICON[t]}</svg>`;
+const iconSVG = (t) => `<svg viewBox="0 0 64 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICON[t] || ICON.part}</svg>`;
+const PEN = '<svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>', BIN = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+const entHTML = (key, id, type, name, sub, extra = '') => `<div class="ent" data-${key}="${esc(id)}" title="Drag into the viewport, or click to add"><div class="ic">${iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
+const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.join('')}${extra}</details>`;
+
 export function renderLib() {
-  const q = $('#q').value.trim().toLowerCase();
-  const cats = [...new Set(Object.values(TYPES).map(t => t.cat))];
-  $('#libList').innerHTML = cats.map(cat => {
-    const ents = PRESETS.filter(p => TYPES[p.type].cat === cat && (!q || (p.name + ' ' + p.sub + ' ' + (p.brand || '') + ' ' + TYPES[p.type].label).toLowerCase().includes(q)));
-    if (!ents.length) return '';
-    return `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.map(p => `<div class="ent" data-pre="${p.id}" title="Drag into the viewport, or click to add"><div class="ic">${iconSVG(p.type, p.color || TYPES[p.type].color)}</div><div class="tx"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></div></div>`).join('')}</details>`;
-  }).join('') || '<div class="empty">No matching components</div>';
+  const q = $('#q').value.trim().toLowerCase(), has = s => !q || s.toLowerCase().includes(q);
+  const design = S.mode === 'design';
+  $('#lib .ph').textContent = design ? 'Part Templates' : 'Component Library';
+  let html;
+  if (design) {
+    const ents = PART_PRESETS.filter(p => has(p.name + ' ' + p.sub)).map(p => entHTML('part', p.id, 'part', p.name, p.sub));
+    html = ents.length ? catHTML('Part Templates', ents) : '';
+  } else {
+    const cats = [...new Set(Object.values(TYPES).filter(t => t.cat !== 'Parts' && t.cat !== 'My Components').map(t => t.cat))];
+    html = cats.map(cat => {
+      const ents = PRESETS.filter(p => TYPES[p.type].cat === cat && has(p.name + ' ' + p.sub + ' ' + (p.brand || '') + ' ' + TYPES[p.type].label));
+      return ents.length ? catHTML(cat, ents.map(p => entHTML('pre', p.id, p.type, p.name, p.sub))) : '';
+    }).join('');
+    const mine = libList().filter(c => has(c.name + ' ' + c.sub + ' my components'));
+    html = catHTML('My Components', mine.map(c => entHTML('lib', c.id, 'custom', c.name, c.sub,
+      `<div class="ub"><button data-ledit="${esc(c.id)}" title="Edit in the Component Designer">${PEN}</button><button data-ldel="${esc(c.id)}" title="Delete from the library">${BIN}</button></div>`)),
+    `<div class="libact"><button class="btn" id="lNew">+ New Component</button>${!mine.length ? '<div class="empty" style="padding:0">No components yet. Click New Component to model parts, mate them and give them motion.</div>' : ''}</div>`) + html;
+  }
+  $('#libList').innerHTML = html || '<div class="empty">No matching components</div>';
+  $('#libHelp').hidden = design; $('#dsgHelp').hidden = !design;
+}
+function delLib(id) {
+  const c = libGet(id); if (!c) return;
+  modal('Delete component', `<p>Delete <b>${esc(c.name)}</b> from the library? Copies already placed in the line stay as they are.</p>${c.src === 'file' ? '<p>It comes from library/components.json, so it stays hidden in this browser. Export Library and replace that file to remove it for everyone.</p>' : ''}`,
+    [{ t: 'Cancel' }, { t: 'Delete', pri: 1, fn: () => { libDelete(id); renderLib(); toast(`Deleted ${c.name} from the library`); } }]);
 }
 let libDrag = null;
+const entPreset = en => {
+  if (en.dataset.pre) return PRESETS.find(p => p.id === en.dataset.pre);
+  if (en.dataset.part) { const p = PART_PRESETS.find(x => x.id === en.dataset.part); return p && { type: 'part', name: p.name, part: p.part }; }
+  if (en.dataset.lib) { const c = libGet(en.dataset.lib); return c && { type: 'custom', name: c.name, def: c.def, lib: c.id }; }
+  return null;
+};
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
   $('#q').addEventListener('input', renderLib);
+  $('#libList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'lNew') return newComponent();
+    if (b.dataset.ledit) return openDesigner({ lib: b.dataset.ledit });
+    if (b.dataset.ldel) return delLib(b.dataset.ldel);
+  });
+  $('#lExport').onclick = () => { const f = libFile(); download('components.json', JSON.stringify(f, null, 1), 'application/json'); toast(`Exported ${f.components.length} components · put the file in library/ and rebuild to load it by default`); };
+  $('#lImport').onclick = () => $('#fLib').click();
+  $('#fLib').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let n = -1; try { n = libImport(JSON.parse(await f.text())); } catch (_) { }
+    if (n < 0) return toast('This file is not a component library');
+    if (S.mode !== 'design') renderLib();
+    toast(`Added ${n} component${n === 1 ? '' : 's'} to My Components`);
+  };
+  $('#dClose').onclick = closeDesigner;
   $('#libList').addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
     const en = e.target.closest('.ent'); if (!en || e.button !== 0) return;
-    libDrag = { pr: PRESETS.find(p => p.id === en.dataset.pre), x: e.clientX, y: e.clientY, on: false };
+    const pr = entPreset(en); if (!pr) return;
+    libDrag = { pr, x: e.clientX, y: e.clientY, on: false };
   });
   window.addEventListener('pointermove', e => {
     if (!libDrag) return;
     if (!libDrag.on && Math.hypot(e.clientX - libDrag.x, e.clientY - libDrag.y) > 6) {
-      libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr.type, libDrag.pr.color || TYPES[libDrag.pr.type].color); g.style.display = 'block';
+      libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr.type); g.style.display = 'block';
       document.body.classList.remove('libOpen');
     }
     if (libDrag.on) { const g = $('#ghost'); g.style.left = e.clientX - 32 + 'px'; g.style.top = e.clientY - 26 + 'px'; }

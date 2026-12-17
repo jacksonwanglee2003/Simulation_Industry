@@ -1,7 +1,8 @@
 // Document lifecycle: load, save to storage, undo and redo, and re-solving mates after a change.
 import { S, redoS, run, undoS } from '../core/state.js';
-import { KEY, store } from '../core/storage.js';
+import { KEY, KEYDRAFT, store } from '../core/storage.js';
 import { $ } from '../core/util.js';
+import { dofAll } from '../mates/dof.js';
 import { solveMates } from '../mates/solver.js';
 import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
@@ -12,11 +13,18 @@ import { view } from '../viewport/views.js';
 import { item, locked } from './query.js';
 
 let saveT;
-export function persist() { clearTimeout(saveT); saveT = setTimeout(() => { if (!locked()) store.set(KEY, { ...S.doc, demo: S.isDemo ? 1 : 0 }) }, 300); }
+export function persist() {
+  clearTimeout(saveT);
+  // the designer keeps its component as a draft, so the production line saved under KEY stays as it is
+  const k = S.mode === 'design' ? KEYDRAFT : KEY;
+  if (k === KEYDRAFT && S.doc.lib) return; // a library component being edited is only kept when it is saved
+  saveT = setTimeout(() => { if (!locked() && (S.mode === 'design') === (k === KEYDRAFT)) store.set(k, k === KEY ? { ...S.doc, demo: S.isDemo ? 1 : 0 } : S.doc) }, 300);
+}
 export function pushUndo() { undoS.push(JSON.stringify(S.doc)); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false; }
-export function solveNow() { if (locked() || !S.doc) return; S.mres = solveMates(world, S.doc); }
+export function solveNow() { if (locked() || !S.doc) return; S.mres = solveMates(world, S.doc); S.dof = S.mode === 'design' ? dofAll(world, S.doc) : {}; }
 export function loadDoc(doc, { fit = true } = {}) {
   if (!Array.isArray(doc.mates)) doc.mates = [];
+  if (S.mode === 'design' && !Array.isArray(doc.drivers)) doc.drivers = [];
   S.doc = doc; world.doc = doc; world.resetSim(); run.snap0 = null; S.play = false; S.mate = null;
   world.rebuild(); world.setFov(!!S.set.fov); solveNow();
   if (S.sel && !item(S.sel)) S.sel = null;

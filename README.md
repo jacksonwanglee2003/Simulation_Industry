@@ -43,6 +43,9 @@ src/
     builders/           mỗi file dựng mô hình 3D cho một nhóm thiết bị
       index.js          bảng BUILD: loại thiết bị -> hàm dựng
       conveyor.js  rotary.js  linear.js  structure.js  vision.js  product.js
+      part.js           chi tiết vẽ trong Component Designer
+      custom.js         linh kiện tự tạo từ thư viện, dựng thành một World con
+    sketch.js           phác thảo 2D, Extrude, Revolve, Cut-Extrude (Blind, Through All), mẫu chi tiết
 
   mates/                ràng buộc lắp ghép kiểu SolidWorks (không đụng tới DOM)
     types.js            các loại ràng buộc và loại đặc trưng mỗi loại nhận
@@ -51,10 +54,12 @@ src/
     advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
     coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
     solver.js           bộ giải: áp mọi ràng buộc, đo sai số, làm sạch ràng buộc đã lưu
+    dof.js              đếm bậc tự do còn lại của từng chi tiết; 0 là fully defined
 
   simulation/           mô phỏng (không đụng tới DOM)
     kinematics.js       biên dạng chuyển động hình thang, vị trí trục linear, góc bàn xoay
     world.js            lớp World: dựng cây scene từ tài liệu, chạy băng tải, trục, bàn xoay, sản phẩm
+    mechanism.js        chuyển động gán cho bậc tự do: giới hạn, tốc độ, gia tốc, kiểu chạy
 
   viewport/             khung nhìn 3D
     scene.js            renderer, camera, đèn, lưới, đối tượng World
@@ -64,6 +69,8 @@ src/
     camera-controls.js  xoay, zoom, kéo pan bằng chuột phải hoặc chuột giữa
     pointer.js          thao tác chuột trên canvas: chọn, kéo chi tiết, nhấn giữ, chuột phải
     render-loop.js      đổi kích thước và vòng animation
+    factory.js          nhà xưởng quanh dây chuyền (tường, cột, kèo, đèn, vạch lối đi)
+    dof-overlay.js      mũi tên chỉ bậc tự do còn lại của chi tiết đang chọn
 
   document/             các lệnh trên bản thiết kế
     query.js            tra cứu chỉ đọc: tìm item, item đang chọn, item có bị khóa không
@@ -71,6 +78,8 @@ src/
     edit.js             thêm từ thư viện, sao chép, xóa, xoay, dịch
     assembly.js         gắn vào giá đỡ, tháo ra, Fix/Float
     playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
+    designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện
+    library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
 
   ui/                   các panel giao diện
     ribbon.js           thanh công cụ
@@ -78,17 +87,21 @@ src/
     properties.js       panel thuộc tính và cây lắp ghép
     mate-manager.js     PropertyManager tạo và sửa ràng buộc
     mate-pane.js        danh sách ràng buộc và dòng hướng dẫn khi chọn đặc trưng
+    part-editor.js      sửa phác thảo và tính năng của chi tiết, bậc tự do, chuyển động
     context-menu.js     menu chuột phải
     dialogs.js          thông báo, hộp thoại, tải file
     keyboard.js         phím tắt
+
+library/
+  components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
 
 scripts/
   build.mjs             gói src/ thành một file HTML duy nhất bằng esbuild
   test.mjs              chạy mọi bài kiểm tra trong test/
 
 test/
-  t1–t4.mjs             kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng) chạy thẳng trên Node
-  ui–ui5.mjs            kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  t1–t5.mjs             kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng) chạy thẳng trên Node
+  ui–ui6.mjs            kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -99,8 +112,8 @@ dist/
 
 Mã chia làm hai tầng.
 
-- **Lõi** gồm `equipment/`, `mates/`, `simulation/`. Tầng này chỉ dùng three.js, không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t4`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
-- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui5`).
+- **Lõi** gồm `equipment/`, `mates/`, `simulation/`. Tầng này chỉ dùng three.js, không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t5`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
+- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui6`).
 
 Lõi không được import từ tầng ứng dụng.
 
@@ -110,6 +123,21 @@ Một số quy ước cần giữ:
 - Các module giao diện không chạy lệnh nào khi được import. Phần gắn sự kiện nằm trong hàm `init()` của từng module, và `main.js` gọi chúng theo đúng thứ tự.
 - Trạng thái dùng chung nằm trong `core/state.js` (đối tượng `S`). Không gán lại một biến được import từ module khác, vì JavaScript không cho phép. Nếu cần đổi giá trị, hãy viết một hàm trong module sở hữu biến đó, ví dụ `panEnd()` trong `camera-controls.js`.
 - Ràng buộc lưu chỉ số của các mesh chọn được trên chi tiết. Vì vậy thứ tự, loại hình và số phân đoạn của các mesh này là một phần của định dạng file. Chi tiết trang trí mới phải thêm bằng `deco()`, `dbox()`, `dcylZ()`… trong `parts.js`, để không làm lệch chỉ số. Bài `t4` sẽ báo lỗi nếu điều này bị phá vỡ.
+
+## Component Designer và thư viện linh kiện
+
+Nút **New Component** mở một không gian thiết kế riêng, dây chuyền được cất lại và trở về nguyên vẹn khi đóng.
+
+1. Thêm chi tiết từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
+2. Chọn chi tiết để sửa các tính năng trong panel thuộc tính: phác thảo trên mặt XY, XZ, YZ (chữ nhật, tròn, rãnh, đa giác, đường gấp khúc), Extrude, Revolve và Cut-Extrude. Cut-Extrude có điều kiện kết thúc **Blind** với độ sâu tùy chỉnh, **Through All** và **Through All, both directions**.
+3. Dùng Mate để lắp ghép. Panel thuộc tính và cây hiện số bậc tự do còn lại của từng chi tiết, mũi tên trên chi tiết đang chọn chỉ các bậc đó. Khi còn 0 bậc, chi tiết là fully defined.
+4. Với mỗi bậc tự do còn lại, nhấn **Add motion** để gán chuyển động: giới hạn A và B, tốc độ, gia tốc, thời gian dừng, kiểu chạy (qua lại, một lần, quay liên tục, chia độ).
+5. Nhấn Play để mô phỏng thử, Reset để về vị trí lắp.
+6. **Save to Library** lưu linh kiện vào My Components rồi trở về dây chuyền. Linh kiện chưa lưu được giữ làm bản nháp.
+
+Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặt vào dây chuyền chạy chuyển động của nó cùng mô phỏng, và các chi tiết của nó là điểm gắn cho thiết bị khác.
+
+`library/components.json` được gói vào bản build và nạp mỗi lần app mở. Thay đổi trong trình duyệt (lưu, sửa, xóa) được giữ trong localStorage chồng lên file này. Muốn đổi thư viện mặc định cho mọi người, nhấn **Export Library**, chép file tải về vào `library/components.json` rồi build lại. **Import** thêm linh kiện từ một file thư viện hoặc file `.component.json`.
 
 ## Thêm một loại thiết bị mới
 

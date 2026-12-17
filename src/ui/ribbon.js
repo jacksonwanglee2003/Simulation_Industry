@@ -7,7 +7,10 @@ import { del, dup, rotZ } from '../document/edit.js';
 import { loadDoc, persist, pushUndo, redo, undo } from '../document/lifecycle.js';
 import { cur, locked } from '../document/query.js';
 import { fixItem } from '../equipment/catalog.js';
+import { closeDesigner, newComponent, openDesigner, saveToLibrary } from '../document/designer.js';
 import { demoDoc } from '../equipment/sample-line.js';
+import { dofOverlay } from '../viewport/dof-overlay.js';
+import { hall } from '../viewport/factory.js';
 import { slotKeys } from '../mates/geometry.js';
 import { fixMates } from '../mates/solver.js';
 import { play, resetSim, stepOnce } from '../document/playback.js';
@@ -35,14 +38,17 @@ export function ui() {
   $('#bReset').disabled = !lk && world.t === 0;
   $('#simS').textContent = S.play ? 'Running' : world.t > 0 ? 'Paused' : 'Ready';
   $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));
-  $('#sample').hidden = !S.isDemo;
+  $('#sample').hidden = !S.isDemo || S.mode === 'design';
+  hall.visible = !!S.set.hall && S.mode !== 'design';
+  dofOverlay();
   $('#stage').classList.toggle('att', !!S.mate);
   const n = S.doc.items.filter(i => !i.spawned).length;
-  $('#cnt').textContent = `${n} component${n === 1 ? '' : 's'}`;
+  $('#cnt').textContent = S.mode === 'design' ? `${n} part${n === 1 ? '' : 's'}` : `${n} component${n === 1 ? '' : 's'}`;
   const M = S.mate;
   $('#prompt').textContent = M ? matePrompt(M)
     : S.play ? 'Simulating · Space to pause · Home to reset · you can still orbit the view'
     : world.t > 0 ? 'Paused · Space to resume · Home to reset and edit'
+    : S.mode === 'design' && !S.doc.items.length ? 'Component Designer · add a part from Part Templates on the left'
     : S.tool === 'select' ? 'Drag a component to move it in the plane facing you (XY, XZ or YZ) · right-click to Fix or Mate · drag empty space to orbit'
     : it && it.fixed ? `${it.name} is fixed · right-click and choose Float to move it`
     : it ? (S.tool === 'move' ? 'Drag an arrow or plane handle to move along it' : 'Drag a colored ring to rotate about that axis') : 'Select a component to show the handles';
@@ -60,6 +66,7 @@ export function init() {
     if (k === 'axes') axes.visible = !!S.set.axes;
     if (k === 'shadow') { sun.castShadow = !!S.set.shadow; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
     if (k === 'snap') refreshGizmo();
+    if (k === 'hall') hall.visible = !!S.set.hall;
     ui();
   });
   $('#bMate').onclick = () => S.mate ? mateCancel() : openMate();
@@ -71,15 +78,22 @@ export function init() {
   $('#bFit').onclick = () => view('iso');
   $('#bLib').onclick = () => { document.body.classList.toggle('libOpen'); document.body.classList.remove('sideOpen'); };
   $('#bSide').onclick = () => { document.body.classList.toggle('sideOpen'); document.body.classList.remove('libOpen'); };
-  $('#bNew').onclick = () => { if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.isDemo = false; S.sel = null; loadDoc({ app: 'vsim3d', v: 2, title: 'New system', items: [], mates: [] }, { fit: false }); persist(); view('iso'); toast('Started an empty system · Ctrl+Z to undo'); };
+  $('#bComp').onclick = () => openDesigner();
+  $('#bDsgClose').onclick = closeDesigner;
+  $('#bDsgSave').onclick = saveToLibrary;
+  $('#bNew').onclick = () => { if (S.mode === 'design') { if (locked()) resetSim(); if (S.mate) mateCancel(); newComponent(); toast('Started a new component'); return; } if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.isDemo = false; S.sel = null; loadDoc({ app: 'vsim3d', v: 2, title: 'New system', items: [], mates: [] }, { fit: false }); persist(); view('iso'); toast('Started an empty system · Ctrl+Z to undo'); };
   $('#bDemo').onclick = () => { if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.sel = null; S.isDemo = true; loadDoc(demoDoc()); persist(); toast('Loaded the sample line · click Play to run it'); };
-  $('#bSave').onclick = () => { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, null, 1), 'application/json'); };
+  $('#bSave').onclick = () => {
+    if (S.mode === 'design') { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; download(slug() + '.component.json', JSON.stringify({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, null, 1), 'application/json'); return; }
+    const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, null, 1), 'application/json'); };
   $('#bOpen').onclick = () => $('#fOpen').click();
   $('#fOpen').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
       const o = JSON.parse(await f.text());
       if (!o || !Array.isArray(o.items)) throw new Error('bad');
+      // a component file opens in the designer
+      if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && i.type === 'part')) return toast('The designer opens component files (.component.json)'); return openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); }
       if (locked()) resetSim();
       const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
       if (S.mate) mateCancel();

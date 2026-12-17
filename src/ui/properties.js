@@ -14,6 +14,7 @@ import { menuAt } from './context-menu.js';
 import { toast } from './dialogs.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
 import { mateHTML, mateLine } from './mate-pane.js';
+import { applyPartField, customHTML, designerOverview, dofHTML, dofText, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 function fieldHTML(it, f) {
@@ -53,6 +54,7 @@ export function livePos() { const el = $('#live'), it = cur(); if (el && it) el.
 function propHTML() {
   if (S.mate) return mateHTML();
   const it = cur(), lockNote = locked() ? `<div class="lock">Fields are locked while the simulation runs. Click <b>Reset</b> (Home) to edit. The system goes back to where it was before the run.</div>` : '';
+  if (!it && S.mode === 'design') return designerOverview() + lockNote;
   if (!it) {
     const cnt = {}; for (const i of S.doc.items) if (!i.spawned) cnt[i.type] = (cnt[i.type] || 0) + 1;
     const prods = S.doc.items.filter(i => i.spawned).length;
@@ -69,30 +71,42 @@ function propHTML() {
   const grp = (title, fs) => { const v = fs.filter(f => !f.show || f.show(it.p)); return v.length ? sec(title, v.map(f => fieldHTML(it, f)).join('')) : ''; };
   const myMates = S.doc.mates.filter(m => inMate(m, it.id));
   const pl = h => `${esc(h.name)} · ${esc(grpLabel(h, it.parent && it.parent.id === h.id ? it.parent.mount : T(h).mount || 'body'))}`;
-  return `<div class="hd"><h2>${it.fixed ? '<span class="fx">(f)</span> ' : ''}${esc(it.name)}</h2><div>${esc(Ty.label)}${it.brand || it.model ? ' · ' + esc([it.brand, it.model].filter(Boolean).join(' ')) : ''} · moves with ${esc(hostName(it))}${it.fixed ? ' · fixed' : ''}</div></div>${lockNote}
+  const dt = S.mode === 'design' && dofText(S.dof[it.id]);
+  return `<div class="hd"><h2>${it.fixed ? '<span class="fx">(f)</span> ' : ''}${esc(it.name)}</h2><div>${dt ? esc(dt) + ' · ' : ''}${esc(Ty.label)}${it.brand || it.model ? ' · ' + esc([it.brand, it.model].filter(Boolean).join(' ')) : ''} · moves with ${esc(hostName(it))}${it.fixed ? ' · fixed' : ''}</div></div>${lockNote}
   ${sec('Information', txt('name', 'Name', it.name) + txt('brand', 'Manufacturer', it.brand, ' list="brands"') + txt('model', 'Model', it.model) + `<div class="r"><label>Color</label><input type="color" data-k="color" value="${esc(it.color)}"${dis}></div>`)}
-  ${sec('Position and Assembly', `<div class="r"><label>Moves with</label><select data-k="parent"${dis}><option value="">Ground (stationary)</option>${hosts.map(h => `<option value="${h.id}"${it.parent && it.parent.id === h.id ? ' selected' : ''}>${pl(h)}</option>`).join('')}</select></div>
+  ${sec('Position and Assembly', `${S.mode === 'design' ? '' : `<div class="r"><label>Moves with</label><select data-k="parent"${dis}><option value="">Ground (stationary)</option>${hosts.map(h => h.type === 'custom' ? h.def.items.map(p => `<option value="${h.id}|p:${p.id}"${it.parent && it.parent.id === h.id && it.parent.mount === 'p:' + p.id ? ' selected' : ''}>${esc(h.name)} · part ${esc(p.name)}</option>`).join('') : `<option value="${h.id}"${it.parent && it.parent.id === h.id ? ' selected' : ''}>${pl(h)}</option>`).join('')}</select></div>`}
     <div class="r"><label>Fixed</label><label class="ck"><input type="checkbox" data-k="fixed"${it.fixed ? ' checked' : ''}${dis}> ${it.type === 'product' ? 'Held in place, conveyors don\'t carry it' : 'Can\'t be dragged'}</label></div>
     <div style="padding:2px 12px 2px;font-size:11.5px;color:var(--muted)">${it.parent ? 'Coordinates relative to the ' + esc(hostName(it).toLowerCase()) : 'Coordinates relative to the ground origin'}</div>${n3('pos', ['X', 'Y', 'Z'], 'mm')}${n3('rot', ['Rotate X', 'Rotate Y', 'Rotate Z'], '°')}
     <div class="calc"><p id="live" style="margin:0">${esc(liveText(it))}</p></div>`)}
   ${sec(`Mates (${myMates.length})`, (myMates.length ? myMates.map(m => mateLine(m, true)).join('') : '<div class="empty">None yet. Click Mate… to assemble it with another component.</div>'))}
-  ${grp('Dimensions', Ty.size)}
+  ${it.type === 'part' && S.mode === 'design' ? dofHTML(it) : ''}
+  ${it.type === 'part' ? partHTML(it) : ''}
+  ${it.type === 'custom' ? customHTML(it) : ''}
+  ${grp(it.type === 'part' ? 'Appearance' : 'Dimensions', Ty.size)}
   ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
   <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
+}
+// (f) fixed, (-) floating; in the designer a fully defined part has no mark, as in SolidWorks.
+function fxMark(it) {
+  const D = S.mode === 'design' && S.dof[it.id];
+  if (D && !D.fixed && D.n === 0) return '<span class="fx" title="Fully defined"></span>';
+  if (D && !D.fixed) return `<span class="fx" title="Under defined: ${D.n} DOF free">(-)</span>`;
+  return `<span class="fx" title="${it.fixed ? 'Fixed' : 'Floating'}">${it.fixed ? '(f)' : '(-)'}</span>`;
 }
 function treeHTML() {
   if (!S.doc.items.length) return '<div class="empty">No components yet</div>';
   const rows = [];
   const walk = (it, d) => {
     const kids = world.children(it.id);
-    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span><span class="fx" title="${it.fixed ? 'Fixed' : 'Floating'}">${it.fixed ? '(f)' : '(-)'}</span><b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}</div>`);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span>${fxMark(it)}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}</div>`);
     for (const k of kids) walk(k, d + 1);
   };
   for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
-  const ms = S.doc.mates;
-  return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">(f) is fixed, (-) is floating. A component nested under another moves with it. Right-click a row for the menu.</div>${rows.join('')}
-  <div class="tf">Mates (${ms.length})</div>${ms.length ? ms.map(m => mateLine(m, true)).join('') : '<div class="empty">No mates yet. Click Mate (M) on the toolbar.</div>'}`;
+  const ms = S.doc.mates, dv = S.mode === 'design' ? S.doc.drivers || [] : [];
+  const motions = S.mode === 'design' ? `<div class="tf">Motions (${dv.length})</div>${dv.length ? dv.map(d => `<div class="tr" data-id="${d.part}" style="padding-left:12px"><span class="tw"></span><b>${esc((item(d.part) || {}).name || '')}</b><i>${d.k === 'lin' ? 'Linear' : 'Rotary'} · ${esc(d.mode)}</i></div>`).join('') : '<div class="empty">No motions yet. Select a part with free degrees of freedom and click Add motion.</div>'}` : '';
+  return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">${S.mode === 'design' ? '(f) is fixed, (-) is under defined, no mark is fully defined.' : '(f) is fixed, (-) is floating.'} A component nested under another moves with it. Right-click a row for the menu.</div>${rows.join('')}
+  <div class="tf">Mates (${ms.length})</div>${ms.length ? ms.map(m => mateLine(m, true)).join('') : '<div class="empty">No mates yet. Click Mate (M) on the toolbar.</div>'}${motions}`;
 }
 export function repane() {
   const pane = $('#pane'), ae = document.activeElement, k = ae && pane.contains(ae) && ae.dataset ? (ae.dataset.k || ae.dataset.mk) : null;
@@ -109,7 +123,7 @@ export function applyField(el) {
   const it = cur(), k = el.dataset.k; if (!k || locked()) return;
   let v = el.value;
   if (!it) return;
-  if (k === 'parent') { if (v) attachTo(it, v); else if (it.parent) { pushUndo(); world.reparent(it, null); changed(false); toast(`${it.name} now stands on the ground and stays where it is`); } return; }
+  if (k === 'parent') { if (v) { const [hid, g] = v.split('|'); attachTo(it, hid, g); } else if (it.parent) { pushUndo(); world.reparent(it, null); changed(false); toast(`${it.name} now stands on the ground and stays where it is`); } return; }
   if (k === 'fixed') { setFixed(it, el.checked); return; }
   const num = s => { const x = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
   if (k === 'name' || k === 'brand' || k === 'model') {
@@ -123,6 +137,7 @@ export function applyField(el) {
     if (it[a][+i] === x) return;
     pushUndo(); it[a][+i] = x; world.place(it); changed(false); return;
   }
+  if (applyPartField(it, el)) return;
   if (k.startsWith('p.')) {
     const key = k.slice(2), f = fieldDef(it, key); if (!f) return;
     if (f.opts) v = f.num ? +v : v;
@@ -140,6 +155,10 @@ export function applyField(el) {
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
+  $('#pane').addEventListener('click', e => {
+    const pa = e.target.closest('[data-pa]'); if (pa) { e.preventDefault(); e.stopPropagation(); partAction(pa.dataset.pa); return; }
+    const fs = e.target.closest('details.feat > summary'); if (fs && S.design) { const fi = +fs.parentElement.dataset.fi; S.design.openFeat = fs.parentElement.open ? -1 : fi; }
+  });
   $('#pane').addEventListener('click', e => {
     const t = e.target.closest('[data-mt],[data-ms],[data-mx],[data-dm],[data-mate],[data-mtab]'); if (!t) return;
     const M = S.mate;

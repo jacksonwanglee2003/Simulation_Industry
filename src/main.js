@@ -20,6 +20,10 @@ import { frame, resize } from './viewport/render-loop.js';
 import { axes, camera, grid, sun, world } from './viewport/scene.js';
 import { select } from './viewport/selection.js';
 import { view } from './viewport/views.js';
+import { hall } from './viewport/factory.js';
+import { closeDesigner, newComponent, openDesigner, saveToLibrary } from './document/designer.js';
+import { libDelete, libList } from './document/library.js';
+import { partAction } from './ui/part-editor.js';
 import { init as initUiDialogs } from './ui/dialogs.js';
 import { init as initViewportPointer } from './viewport/pointer.js';
 import { init as initViewportCameraControls } from './viewport/camera-controls.js';
@@ -55,4 +59,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };
+window.__app = { dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, hall, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction };
