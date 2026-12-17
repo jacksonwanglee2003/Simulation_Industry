@@ -1,0 +1,32 @@
+// Toasts, modal dialogs and file download.
+import { S } from '../core/state.js';
+import { $, $$, esc } from '../core/util.js';
+
+let tT; export function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tT); tT = setTimeout(() => el.classList.remove('show'), 2600); }
+function modal(title, html, btns = [{ t: 'Close', pri: 1 }]) {
+  $('#mbox').innerHTML = `<div class="mh">${esc(title)}</div><div class="mb">${html}</div><div class="mf">${btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div>`;
+  $$('#mbox .mf button').forEach(b => b.onclick = () => { const x = btns[+b.dataset.i]; if (x.fn) x.fn(); if (!x.keep) closeModal(); });
+  $('#modal').classList.add('open');
+}
+export function closeModal() { $('#modal').classList.remove('open'); }
+
+// downloads (same approach as the 2D app)
+const inFrame = (() => { try { return self !== top } catch (_) { return true } })();
+let dlNs = null;
+function dataBytes(u) { const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++)a[i] = b.charCodeAt(i); return a }
+function copyText(t) { try { navigator.clipboard.writeText(t).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.')) } catch (_) { toast('Could not copy') } }
+function showFallback(name, data) {
+  if (data.startsWith('data:image')) { modal(name, `<p>If the file does not download, right-click (or press and hold) the image and choose Save image.</p><img src="${data}" alt="Viewport image">`); return }
+  modal(name, `<p>If the file does not download, copy the text below and save it as <b>${esc(name)}</b>.</p><textarea readonly>${esc(data)}</textarea>`, [{ t: 'Copy', keep: 1, fn: () => copyText(data) }, { t: 'Close', pri: 1 }]);
+}
+export function download(name, data, mime) {
+  if (dlNs) { dlNs.save({ filename: name, data: data.startsWith('data:') ? dataBytes(data) : data }).then(() => toast('Saved ' + name), err => { if (err?.code === 'declined') toast('Save cancelled'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else showFallback(name, data) }); return }
+  try { const url = data.startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type: mime })); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove() } catch (_) { }
+  if (!inFrame) { toast('Downloaded ' + name); return } showFallback(name, data);
+}
+export const slug = () => (S.doc.title || 'system').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'system';
+
+// Event wiring. main.js calls init() once, in the order the original single file ran these lines.
+export function init() {
+  $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); }); try { window.claude?.use?.('downloads')?.then(x => { dlNs = x }).catch(() => { }) } catch (_) { }
+}

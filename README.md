@@ -1,3 +1,129 @@
-# Overview
+# Simulation Industry
 
-This repo for simulating 3D camera and component in industry. 
+Phần mềm mô phỏng 3D dây chuyền công nghiệp chạy trong trình duyệt: băng tải, bàn xoay, trục linear, đế, trụ, tay đỡ, camera, đèn và sản phẩm. Các thành phần được lắp với nhau bằng ràng buộc kiểu SolidWorks (Coincident, Concentric, Distance, Limit, Coupler…) rồi mô phỏng chuyển động của cả hệ.
+
+Bản dùng ngay, không cần cài gì: mở file [`dist/mo-phong-he-thong-3d.html`](dist/mo-phong-he-thong-3d.html) bằng Chrome, Edge hoặc Firefox. File này tự chứa đủ mã và giao diện, chạy cả khi không có mạng.
+
+## Chạy và build
+
+Cần Node.js 20 trở lên.
+
+```bash
+npm install          # cài three.js, esbuild, jsdom
+npm run build        # tạo dist/mo-phong-he-thong-3d.html
+npm run watch        # build lại mỗi khi sửa file trong src/
+npm test             # build rồi chạy toàn bộ bài kiểm tra
+node scripts/test.mjs t3   # chỉ chạy các bài có tên bắt đầu bằng t3
+```
+
+Khi đang sửa mã, chạy `npm run watch` và mở file trong `dist/` trên trình duyệt, sửa xong chỉ cần tải lại trang.
+
+`dist/` được commit vào repo để ai cũng mở được bản mới nhất mà không phải build. Sau khi sửa `src/`, hãy chạy `npm test` rồi commit cả `src/` lẫn `dist/`.
+
+## Cấu trúc thư mục
+
+```
+src/
+  index.html            khung trang: thanh công cụ, các panel, canvas
+  main.js               điểm vào: nối các module, nạp bản thiết kế, chạy vòng render
+  styles/
+    base.css            bố cục và thành phần giao diện cơ bản
+    panels.css          panel thuộc tính, PropertyManager ràng buộc, menu chuột phải
+    theme.css           giao diện công nghiệp: nền tối trung tính, một màu nhấn xanh
+
+  core/                 dùng chung cho mọi tầng
+    util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
+    storage.js          lưu và đọc localStorage
+    state.js            trạng thái ứng dụng: tài liệu đang mở, đối tượng đang chọn, undo/redo
+
+  equipment/            mô hình thiết bị (không đụng tới DOM)
+    catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
+    parts.js            vật liệu, màu, khối hình cơ bản, chi tiết trang trí deco(), texture băng tải
+    sample-line.js      dây chuyền mẫu khi mở lần đầu
+    builders/           mỗi file dựng mô hình 3D cho một nhóm thiết bị
+      index.js          bảng BUILD: loại thiết bị -> hàm dựng
+      conveyor.js  rotary.js  linear.js  structure.js  vision.js  product.js
+
+  mates/                ràng buộc lắp ghép kiểu SolidWorks (không đụng tới DOM)
+    types.js            các loại ràng buộc và loại đặc trưng mỗi loại nhận
+    features.js         đặc trưng (mặt, cạnh, trục, điểm) chọn trên chi tiết
+    geometry.js         chi tiết nào di chuyển, phép xoay và tịnh tiến
+    advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
+    coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
+    solver.js           bộ giải: áp mọi ràng buộc, đo sai số, làm sạch ràng buộc đã lưu
+
+  simulation/           mô phỏng (không đụng tới DOM)
+    kinematics.js       biên dạng chuyển động hình thang, vị trí trục linear, góc bàn xoay
+    world.js            lớp World: dựng cây scene từ tài liệu, chạy băng tải, trục, bàn xoay, sản phẩm
+
+  viewport/             khung nhìn 3D
+    scene.js            renderer, camera, đèn, lưới, đối tượng World
+    look.js             ánh sáng môi trường, bóng đổ, sàn bê tông
+    views.js            các hướng nhìn chuẩn và Zoom to Fit
+    selection.js        chọn đối tượng và gizmo di chuyển/xoay
+    camera-controls.js  xoay, zoom, kéo pan bằng chuột phải hoặc chuột giữa
+    pointer.js          thao tác chuột trên canvas: chọn, kéo chi tiết, nhấn giữ, chuột phải
+    render-loop.js      đổi kích thước và vòng animation
+
+  document/             các lệnh trên bản thiết kế
+    query.js            tra cứu chỉ đọc: tìm item, item đang chọn, item có bị khóa không
+    lifecycle.js        nạp, lưu, undo/redo, giải lại ràng buộc sau mỗi thay đổi
+    edit.js             thêm từ thư viện, sao chép, xóa, xoay, dịch
+    assembly.js         gắn vào giá đỡ, tháo ra, Fix/Float
+    playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
+
+  ui/                   các panel giao diện
+    ribbon.js           thanh công cụ
+    library.js          thư viện thiết bị, kéo thả vào canvas
+    properties.js       panel thuộc tính và cây lắp ghép
+    mate-manager.js     PropertyManager tạo và sửa ràng buộc
+    mate-pane.js        danh sách ràng buộc và dòng hướng dẫn khi chọn đặc trưng
+    context-menu.js     menu chuột phải
+    dialogs.js          thông báo, hộp thoại, tải file
+    keyboard.js         phím tắt
+
+scripts/
+  build.mjs             gói src/ thành một file HTML duy nhất bằng esbuild
+  test.mjs              chạy mọi bài kiểm tra trong test/
+
+test/
+  t1–t4.mjs             kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng) chạy thẳng trên Node
+  ui–ui5.mjs            kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
+
+dist/
+  mo-phong-he-thong-3d.html   bản build, mở trực tiếp bằng trình duyệt
+```
+
+## Các tầng và quy tắc phụ thuộc
+
+Mã chia làm hai tầng.
+
+- **Lõi** gồm `equipment/`, `mates/`, `simulation/`. Tầng này chỉ dùng three.js, không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t4`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
+- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui5`).
+
+Lõi không được import từ tầng ứng dụng.
+
+Một số quy ước cần giữ:
+
+- Đơn vị là mm, giây và độ. Trục Z hướng lên, thứ tự góc Euler là `'ZYX'`.
+- Các module giao diện không chạy lệnh nào khi được import. Phần gắn sự kiện nằm trong hàm `init()` của từng module, và `main.js` gọi chúng theo đúng thứ tự.
+- Trạng thái dùng chung nằm trong `core/state.js` (đối tượng `S`). Không gán lại một biến được import từ module khác, vì JavaScript không cho phép. Nếu cần đổi giá trị, hãy viết một hàm trong module sở hữu biến đó, ví dụ `panEnd()` trong `camera-controls.js`.
+- Ràng buộc lưu chỉ số của các mesh chọn được trên chi tiết. Vì vậy thứ tự, loại hình và số phân đoạn của các mesh này là một phần của định dạng file. Chi tiết trang trí mới phải thêm bằng `deco()`, `dbox()`, `dcylZ()`… trong `parts.js`, để không làm lệch chỉ số. Bài `t4` sẽ báo lỗi nếu điều này bị phá vỡ.
+
+## Thêm một loại thiết bị mới
+
+1. Trong `equipment/catalog.js`, thêm loại mới vào `TYPES` (nhãn, nhóm, màu, tham số mặc định, các trường hiện trong panel thuộc tính) và thêm một preset vào `PRESETS` để nó hiện trong thư viện.
+2. Tạo file dựng mô hình trong `equipment/builders/`, ví dụ `gripper.js`, với hàm `buildGripper(it)` trả về `{ g, mounts, mov }`:
+   - `g` là nhóm gốc, gốc tọa độ ở tâm đáy;
+   - `mounts` là các điểm gắn chi tiết khác lên;
+   - `mov` là các phần chuyển động mà `World` sẽ cập nhật.
+3. Đăng ký hàm đó trong `equipment/builders/index.js`.
+4. Nếu thiết bị chuyển động, thêm phần cập nhật theo thời gian trong `World` ở `simulation/world.js` và công thức chuyển động trong `simulation/kinematics.js`.
+5. Thêm bài kiểm tra vào `test/` rồi chạy `npm test`.
+
+## Ghi chú
+
+- Giao diện dùng tiếng Anh cho thống nhất với thuật ngữ SolidWorks. Chữ hiển thị hiện viết trực tiếp trong các module `ui/`; nếu sau này cần nhiều ngôn ngữ, nên gom chúng vào một module `i18n/` riêng.
+- Bản thiết kế tự lưu trong trình duyệt (localStorage) và có thể lưu ra file `.json` bằng nút Save.
+- three.js r187, giấy phép MIT.

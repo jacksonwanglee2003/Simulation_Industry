@@ -1,0 +1,10 @@
+// Application state shared by the UI: the open document, selection, active tool, mate being edited,
+// play state and view settings, plus the undo and redo stacks.
+import { KEYSET, store } from './storage.js';
+
+export const S = {
+  doc: null, sel: null, tool: 'select', mate: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false,
+  set: { grid: 1, snap: 1, fov: 1, shadow: 1, axes: 1, ...(store.get(KEYSET) || {}) },
+};
+export const run = { snap0: null }; // design before the simulation started
+export const undoS = [], redoS = [];

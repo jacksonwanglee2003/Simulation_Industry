@@ -1,0 +1,36 @@
+// Document lifecycle: load, save to storage, undo and redo, and re-solving mates after a change.
+import { S, redoS, run, undoS } from '../core/state.js';
+import { KEY, store } from '../core/storage.js';
+import { $ } from '../core/util.js';
+import { solveMates } from '../mates/solver.js';
+import { toast } from '../ui/dialogs.js';
+import { repane } from '../ui/properties.js';
+import { ui } from '../ui/ribbon.js';
+import { world } from '../viewport/scene.js';
+import { refreshGizmo } from '../viewport/selection.js';
+import { view } from '../viewport/views.js';
+import { item, locked } from './query.js';
+
+let saveT;
+export function persist() { clearTimeout(saveT); saveT = setTimeout(() => { if (!locked()) store.set(KEY, { ...S.doc, demo: S.isDemo ? 1 : 0 }) }, 300); }
+export function pushUndo() { undoS.push(JSON.stringify(S.doc)); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false; }
+export function solveNow() { if (locked() || !S.doc) return; S.mres = solveMates(world, S.doc); }
+export function loadDoc(doc, { fit = true } = {}) {
+  if (!Array.isArray(doc.mates)) doc.mates = [];
+  S.doc = doc; world.doc = doc; world.resetSim(); run.snap0 = null; S.play = false; S.mate = null;
+  world.rebuild(); world.setFov(!!S.set.fov); solveNow();
+  if (S.sel && !item(S.sel)) S.sel = null;
+  $('#title').value = doc.title || '';
+  refreshGizmo(); ui(); repane();
+  if (fit) view('iso');
+}
+export function changed(rebuild = true) {
+  if (!Array.isArray(S.doc.mates)) S.doc.mates = [];
+  if (rebuild) { world.rebuild(); world.setFov(!!S.set.fov); }
+  solveNow();
+  if (S.sel && !item(S.sel)) S.sel = null;
+  refreshGizmo(); ui(); repane(); persist();
+}
+export function undo() { if (locked()) return lockMsg(); if (S.mate) return toast('A mate is being created. Click OK or Cancel first.'); if (!undoS.length) return toast('Nothing to undo'); redoS.push(JSON.stringify(S.doc)); S.doc = JSON.parse(undoS.pop()); world.doc = S.doc; changed(); }
+export function redo() { if (locked()) return lockMsg(); if (S.mate) return; if (!redoS.length) return; undoS.push(JSON.stringify(S.doc)); S.doc = JSON.parse(redoS.pop()); world.doc = S.doc; changed(); }
+export function lockMsg() { toast('Simulation in progress. Click Reset (Home) to edit.'); }

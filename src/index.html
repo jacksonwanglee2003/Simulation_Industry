@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D Motion Simulator</title>
+<meta name="claude:search" content="Browser-based 3D motion simulator for automation lines: drag conveyors, rotary tables, linear axes, bases, cameras and products from the library into a 3D viewport, assemble them with SolidWorks-style mates (standard: Coincident, Parallel, Perpendicular, Concentric, Distance, Angle, Lock; advanced: Profile Center, Symmetric, Width, Linear/Linear Coupler, Limit Distance, Limit Angle), right-click to Fix or Float, set speeds, strokes and index angles, then press Play to watch the whole system move. Industrial-style interface with a ribbon, Properties panel, assembly tree, JSON open and save, and PNG export.">
+<style>
+/*STYLES*/
+</style>
+</head>
+<body>
+<div id="tb">
+ <div class="brand"><b><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></b>3D Motion Simulator</div>
+ <input id="title" type="text" aria-label="System name">
+ <button class="tbb mob" id="bLib"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>Library</button>
+ <div class="sp"></div>
+ <button class="tbb" id="bNew" title="New empty system"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg><span>New</span></button>
+ <button class="tbb" id="bDemo" title="Load the sample line"><svg class="i" viewBox="0 0 24 24"><path d="M3 17h18M5 17V9h6v8M13 17v-5h6v5"/></svg><span>Sample</span></button>
+ <button class="tbb" id="bOpen" title="Open file (.json)"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>Open</span></button>
+ <button class="tbb" id="bSave" title="Save file (Ctrl+S)"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg><span>Save</span></button>
+ <button class="tbb pri" id="bPng" title="Export the viewport as an image"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg><span>Export PNG</span></button>
+ <button class="tbb mob" id="bSide"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h12"/></svg>Properties</button>
+</div>
+<div id="rib">
+ <div class="rg"><div class="bs">
+  <button class="rb" data-tool="select" title="Select and drag on the horizontal plane (V)"><svg class="i" viewBox="0 0 24 24"><path d="M6 3l12 8-5.5 1.3L10 18z"/></svg>Select</button>
+  <button class="rb" data-tool="move" title="Move with 3-axis arrows (W)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>Move</button>
+  <button class="rb" data-tool="rotate" title="Rotate with 3-axis rings (E)"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.4-5.7"/><path d="M20 4v5h-5"/></svg>Rotate</button>
+ </div><div class="cap">Select</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" id="bMate" title="SolidWorks-style mates: select faces or axes, then choose a standard or advanced mate (M)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="13" width="11" height="7"/><rect x="10" y="4" width="11" height="7"/><path d="M10 13v-2h4"/></svg>Mate</button>
+  <button class="rb" id="bFix" title="Fix or float the selected component (also on the right-click menu)"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v9"/></svg><span>Fix</span></button>
+  <button class="rb" id="bDetach" title="Detach from the assembly: unmount it and remove its mates (U)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="15" width="16" height="5"/><rect x="8" y="3" width="8" height="5"/><path d="M12 8v2M12 12v1M9 11l6 0"/></svg>Detach</button>
+ </div><div class="cap">Assembly</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" id="bUndo" title="Undo (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo</button>
+  <button class="rb" id="bRedo" title="Redo (Ctrl+Y)"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg>Redo</button>
+  <button class="rb" id="bDup" title="Copy the subassembly (Ctrl+D)"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg>Copy</button>
+  <button class="rb" id="bRot" title="Rotate 90° about the vertical axis (R rotates 15°)"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.4-5.7"/><path d="M20 4v5h-5"/><path d="M9 12h6"/></svg>Rotate 90°</button>
+  <button class="rb" id="bDel" title="Delete the subassembly (Delete)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+ </div><div class="cap">Edit</div></div>
+ <div class="rg simg"><div class="bs">
+  <button class="rb play" id="bPlay" title="Play or pause (Space)"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
+  <button class="rb" id="bStep" title="Advance 0.1 s (.)"><svg class="i" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg>Step</button>
+  <button class="rb" id="bReset" title="Reset: return the system to where it was before the run (Home)"><svg class="i" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 5l-10 7 10 7z"/></svg>Reset</button>
+  <div class="rsel"><label for="rate">Speed</label><select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+  <div class="simt"><b id="simT">0.00 s</b><small id="simS">Ready</small></div>
+ </div><div class="cap">Simulation</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" id="bFit" title="Zoom to Fit (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Zoom to Fit</button>
+  <button class="rb" data-view="iso" title="Isometric (1)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Isometric</button>
+  <button class="rb" data-view="top" title="Top (2)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/></svg>Top</button>
+  <button class="rb" data-view="front" title="Front (3)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M6 20V9h12v11"/></svg>Front</button>
+  <button class="rb" data-view="side" title="Right (4)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M9 20V7h6v13"/></svg>Right</button>
+ </div><div class="cap">View</div></div>
+</div>
+<main>
+ <aside id="lib">
+  <div class="ph">Component Library</div>
+  <input type="search" id="q" placeholder="Search by name or type" aria-label="Search components">
+  <div id="libList"></div>
+  <div class="libact"><div class="empty" style="padding:0">Drag components into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base to mount it there with a Coincident mate. Right-click a component to Fix or Float it. Click once to add it to the middle of the view, or onto the selected component.</div></div>
+ </aside>
+ <section id="mid">
+  <div id="stage">
+   <div id="nogl">WebGL is not available in this browser, so the 3D viewport can't be drawn. Open the file in a current version of Chrome, Edge or Firefox.</div>
+   <div id="sample" hidden>Sample line · click New to start empty</div>
+   <div id="prompt"></div>
+  </div>
+  <div id="sb">
+   <span class="co" id="co">X –  Y –</span>
+   <button class="tg" data-set="grid" title="Show the 100 mm grid">Grid</button>
+   <button class="tg" data-set="snap" title="Snap to 10 mm and 15° (hold Shift to skip)">Snap</button>
+   <span class="sp"></span>
+   <button class="tg" data-set="fov" title="Show camera fields of view">Field of View</button>
+   <button class="tg" data-set="shadow" title="Shadows">Shadows</button>
+   <button class="tg" data-set="axes" title="Origin axes">Origin</button>
+   <span class="co" id="cnt" style="min-width:90px;text-align:right"></span>
+  </div>
+ </section>
+ <aside id="side">
+  <div class="tabs"><button data-tab="prop" class="on">Properties</button><button data-tab="tree">Assembly Tree</button></div>
+  <div id="pane"></div>
+ </aside>
+</main>
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
+<div id="cmenu" role="menu"></div>
+<div id="toast" role="status"></div>
+<div id="ghost"></div>
+<input type="file" id="fOpen" accept=".json,application/json" hidden>
+<datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>
+<script>/*APPJS*/</script>
+</body>
+</html>

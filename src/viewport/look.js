@@ -1,0 +1,77 @@
+// Studio look: environment lighting, shadows and the concrete floor.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+
+// Seeded value noise in [0,1], tileable over n.
+function noise2(n, seed) {
+  let s = seed >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const g = new Float32Array(n * n); for (let i = 0; i < g.length; i++) g[i] = rnd();
+  return (x, y) => {
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const at = (a, b) => g[((b % n + n) % n) * n + ((a % n + n) % n)];
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx, b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+    return a + (b - a) * sy;
+  };
+}
+
+// Polished concrete: soft mottling, fine grain and a few saw cuts. Returns RGBA bytes, size x size.
+function concrete(size) {
+  const n1 = noise2(8, 7), n2 = noise2(32, 11), n3 = noise2(128, 23);
+  const d = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size;
+    let t = 0.55 * n1(u * 8, v * 8) + 0.3 * n2(u * 32, v * 32) + 0.15 * n3(u * 128, v * 128);
+    t = 0.86 + (t - 0.5) * 0.22;
+    if (x < 2 || y < 2) t *= 0.9; // saw cut along the tile edge
+    const i = (y * size + x) * 4, c = Math.max(0, Math.min(255, t * 255));
+    d[i] = c; d[i + 1] = c; d[i + 2] = c * 1.01; d[i + 3] = 255;
+  }
+  return d;
+}
+
+export function makeLook(renderer, scene) {
+  if (renderer.isWebGLRenderer) {
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    try {
+      const pm = new THREE.PMREMGenerator(renderer);
+      scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      pm.dispose();
+    } catch (_) { /* no float textures: plain lighting still works */ }
+  }
+  scene.environmentIntensity = 0.55;
+
+  const hemi = new THREE.HemisphereLight(0xf4f6f8, 0x4a4f55, 0.9); hemi.position.set(0, 0, 1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff6ea, 2.4);
+  sun.position.set(1800, -2600, 5000); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3;
+  Object.assign(sun.shadow.camera, { left: -3500, right: 3500, top: 3500, bottom: -3500, near: 10, far: 15000 });
+  scene.add(sun, sun.target);
+  const fill = new THREE.DirectionalLight(0xdfe8f2, 0.5); fill.position.set(-3000, 2500, 1800); scene.add(fill);
+
+  // Shop floor: 1 m concrete slabs that fade out at the edge of a 40 m hall.
+  const S = 256, tex = new THREE.DataTexture(concrete(S), S, S, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(40, 40);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+  const A = 128, ad = new Uint8Array(A * A * 4);
+  for (let y = 0; y < A; y++) for (let x = 0; x < A; x++) {
+    const r = Math.hypot(x / (A - 1) - 0.5, y / (A - 1) - 0.5) * 2, a = Math.max(0, Math.min(1, (1 - r) / 0.45));
+    const i = (y * A + x) * 4, v = Math.round(255 * a * a * (3 - 2 * a)); ad[i] = ad[i + 1] = ad[i + 2] = v; ad[i + 3] = 255;
+  }
+  const alpha = new THREE.DataTexture(ad, A, A, THREE.RGBAFormat); alpha.magFilter = THREE.LinearFilter; alpha.needsUpdate = true;
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x8b8f93, map: tex, alphaMap: alpha, transparent: true, roughness: 0.82, metalness: 0, depthWrite: true });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), floorMat);
+  floor.receiveShadow = true; floor.renderOrder = -1; floor.userData.nopick = 1;
+  scene.add(floor);
+
+  function setTheme(dark) {
+    const bg = dark ? '#1c1e21' : '#dfe2e5';
+    scene.background = new THREE.Color(bg);
+    floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2);
+    hemi.intensity = dark ? 0.85 : 1.0;
+    return bg;
+  }
+  return { hemi, sun, fill, floor, setTheme };
+}

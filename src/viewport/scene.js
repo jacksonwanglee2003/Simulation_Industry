@@ -1,0 +1,56 @@
+// The three.js scene: renderer, camera, lights, grid and the World instance.
+import * as THREE from 'three';
+import { S } from '../core/state.js';
+import { $ } from '../core/util.js';
+import { World } from '../simulation/world.js';
+import { makeLook } from './look.js';
+
+export const stage = $('#stage');
+export let renderer;
+try {
+  renderer = window.__testRenderer || new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+} catch (e) { renderer = null; }
+if (!renderer) {
+  $('#nogl').style.display = 'grid';
+  renderer = { domElement: document.createElement('canvas'), setPixelRatio() { }, setSize() { }, render() { }, shadowMap: {} };
+}
+export const canvas = renderer.domElement;
+canvas.tabIndex = 0;
+stage.prepend(canvas);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+export const scene = new THREE.Scene();
+export const camera = new THREE.PerspectiveCamera(38, 1, 5, 100000);
+camera.up.set(0, 0, 1);
+camera.position.set(-2600, -3400, 2600);
+
+const look = makeLook(renderer, scene), ground = look.floor;
+export const sun = look.sun;
+export const grid = new THREE.Group(); scene.add(grid);
+// Layout grid: faint 100 mm lines and 1 m lines that line up with the floor slabs.
+function makeGrid(dark) {
+  grid.clear();
+  const mk = (div, color, op, z) => {
+    const g = new THREE.GridHelper(12000, div, color, color);
+    g.material.transparent = true; g.material.opacity = op; g.material.depthWrite = false;
+    g.rotation.x = Math.PI / 2; g.position.z = z; g.userData.nopick = 1; grid.add(g);
+  };
+  mk(120, dark ? 0x0d0e10 : 0x24272b, dark ? 0.16 : 0.1, 0.5);
+  mk(12, dark ? 0x0b0c0d : 0x1d2024, dark ? 0.34 : 0.22, 0.8);
+}
+export const axes = new THREE.AxesHelper(300); axes.position.z = 1; scene.add(axes);
+
+export const world = new World(scene);
+export const selBox = new THREE.Box3(), selHelper = new THREE.Box3Helper(selBox, 0x4c9aff); selHelper.visible = false; scene.add(selHelper);
+
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches; };
+function applyTheme() {
+  const d = isDark(), bg = look.setTheme(d);
+  stage.style.background = bg;
+  makeGrid(d); grid.visible = !!S.set.grid;
+}
+applyTheme();
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (_) { }
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

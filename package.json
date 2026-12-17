@@ -1,0 +1,20 @@
+{
+  "name": "simulation-industry",
+  "version": "0.5.0",
+  "description": "3D simulator for industrial lines: conveyors, rotary tables, linear axes, cameras, SolidWorks-style mates.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "test": "node scripts/build.mjs && node scripts/test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0"
+  },
+  "license": "MIT"
+}

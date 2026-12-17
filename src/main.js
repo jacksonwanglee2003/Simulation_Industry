@@ -1,0 +1,58 @@
+// Entry point. Imports the modules in dependency order, wires up the interface, then loads the saved
+// design (or the sample line) and starts the render loop. window.__app is the handle the UI tests use.
+import { S } from './core/state.js';
+import { KEY, store } from './core/storage.js';
+import { attachTo, detach, setFixed } from './document/assembly.js';
+import { addPreset, del, dup } from './document/edit.js';
+import { loadDoc, redo, undo } from './document/lifecycle.js';
+import { PRESETS, fixItem } from './equipment/catalog.js';
+import { demoDoc } from './equipment/sample-line.js';
+import { featFromHit } from './mates/features.js';
+import { fixMates } from './mates/solver.js';
+import { advance, play, resetSim, stepOnce } from './document/playback.js';
+import { menuAt } from './ui/context-menu.js';
+import { renderLib } from './ui/library.js';
+import { M_setType, delMate, mateCancel, mateClick, mateOK, matePreview, openMate } from './ui/mate-manager.js';
+import { applyField } from './ui/properties.js';
+import { controls, pan } from './viewport/camera-controls.js';
+import { dragPlane, pickFeat } from './viewport/pointer.js';
+import { frame, resize } from './viewport/render-loop.js';
+import { axes, camera, grid, sun, world } from './viewport/scene.js';
+import { select } from './viewport/selection.js';
+import { view } from './viewport/views.js';
+import { init as initUiDialogs } from './ui/dialogs.js';
+import { init as initViewportPointer } from './viewport/pointer.js';
+import { init as initViewportCameraControls } from './viewport/camera-controls.js';
+import { init as initUiMateManager } from './ui/mate-manager.js';
+import { init as initUiContextMenu } from './ui/context-menu.js';
+import { init as initUiLibrary } from './ui/library.js';
+import { init as initUiProperties } from './ui/properties.js';
+import { init as initUiRibbon } from './ui/ribbon.js';
+import { init as initUiKeyboard } from './ui/keyboard.js';
+import { init as initViewportRenderLoop } from './viewport/render-loop.js';
+
+// Wire up the interface, in the order the handlers were registered before the split.
+initUiDialogs();
+initViewportPointer();
+initViewportCameraControls();
+initUiMateManager();
+initUiContextMenu();
+initUiLibrary();
+initUiProperties();
+initUiRibbon();
+initUiKeyboard();
+initViewportRenderLoop();
+
+function start() {
+  renderLib();
+  grid.visible = !!S.set.grid; axes.visible = !!S.set.axes; sun.castShadow = !!S.set.shadow;
+  const saved = store.get(KEY);
+  let doc = null;
+  if (saved && Array.isArray(saved.items)) { const items = saved.items.map(fixItem).filter(Boolean).filter(i => !i.spawned); doc = { app: 'vsim3d', v: 2, title: String(saved.title || ''), items, mates: fixMates(saved.mates, new Set(items.map(i => i.id))) }; S.isDemo = !!saved.demo; }
+  if (!doc) { doc = demoDoc(); S.isDemo = true; }
+  resize();
+  loadDoc(doc);
+  requestAnimationFrame(frame);
+}
+start();
+window.__app = { dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };
