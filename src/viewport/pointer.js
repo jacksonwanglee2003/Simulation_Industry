@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $, V3, nf, r1 } from '../core/util.js';
-import { changed, pushUndo, solveNow } from '../document/lifecycle.js';
+import { changed, followEnd, followStart, pushUndo, solveMoved } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
 import { featFromHit } from '../mates/features.js';
 import { closeMenu, menuAt } from '../ui/context-menu.js';
@@ -53,7 +53,7 @@ function endDrag(e) {
     return;
   }
   if (drag) {
-    const moved = drag.moved; drag = null;
+    const moved = drag.moved; drag = null; followEnd();
     try { canvas.releasePointerCapture(e.pointerId) } catch (_) { }
     if (moved) changed(false);
   } else if (down && !down.hit && e.type === 'pointerup' && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) select(null);
@@ -122,11 +122,11 @@ export function init() {
       if (drag.fixed) { if (!drag.told) { drag.told = 1; toast(`${item(drag.id).name} is fixed. Right-click and choose Float to move it.`); } return; }
       const dv = p.clone().sub(drag.p0).toArray();
       for (let k = 0; k < 3; k++) { if (!drag.P.ax.includes(k)) dv[k] = 0; else if (S.set.snap && !e.shiftKey) dv[k] = Math.round(dv[k] / 10) * 10; }
-      if (!drag.moved) { pushUndo(); drag.moved = true; }
+      if (!drag.moved) { pushUndo(); drag.moved = true; followStart(drag.id); }
       const it = item(drag.id), g = world.rt.get(drag.id).g;
       const w = drag.w0.clone().add(new V3(...dv)); g.parent.worldToLocal(w);
       g.position.copy(w); it.pos = [r1(w.x), r1(w.y), r1(w.z)];
-      g.updateMatrixWorld(true); solveNow();
+      g.updateMatrixWorld(true); solveMoved();
       const wp = g.getWorldPosition(new V3());
       $('#co').textContent = `Drag plane ${drag.P.l} · X ${nf(wp.x)}  Y ${nf(wp.y)}  Z ${nf(wp.z)} mm`; livePos();
       return;

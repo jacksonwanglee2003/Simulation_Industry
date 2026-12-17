@@ -2,10 +2,11 @@
 import { S } from '../core/state.js';
 import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
 import { attachTo, canHost, detach, grpLabel, inMate, setFixed } from '../document/assembly.js';
-import { del, dup } from '../document/edit.js';
-import { changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
+import { del, dup, toggleCsys } from '../document/edit.js';
+import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
 import { D2R, TYPES } from '../equipment/catalog.js';
+import { dofMap } from '../mates/dof.js';
 import { MATE } from '../mates/types.js';
 import { indexCycle, recipCycle } from '../simulation/kinematics.js';
 import { world } from '../viewport/scene.js';
@@ -69,10 +70,12 @@ function propHTML() {
   const grp = (title, fs) => { const v = fs.filter(f => !f.show || f.show(it.p)); return v.length ? sec(title, v.map(f => fieldHTML(it, f)).join('')) : ''; };
   const myMates = S.doc.mates.filter(m => inMate(m, it.id));
   const pl = h => `${esc(h.name)} · ${esc(grpLabel(h, it.parent && it.parent.id === h.id ? it.parent.mount : T(h).mount || 'body'))}`;
-  return `<div class="hd"><h2>${it.fixed ? '<span class="fx">(f)</span> ' : ''}${esc(it.name)}</h2><div>${esc(Ty.label)}${it.brand || it.model ? ' · ' + esc([it.brand, it.model].filter(Boolean).join(' ')) : ''} · moves with ${esc(hostName(it))}${it.fixed ? ' · fixed' : ''}</div></div>${lockNote}
+  const st = defState(it, dofMap(world, S.doc, S.mres)[it.id]);
+  return `<div class="hd"><h2>${mark(st)} ${esc(it.name)}</h2><div>${esc(Ty.label)}${it.brand || it.model ? ' · ' + esc([it.brand, it.model].filter(Boolean).join(' ')) : ''} · moves with ${esc(hostName(it))} · <span id="defst">${esc(st.text)}</span></div></div>${lockNote}
   ${sec('Information', txt('name', 'Name', it.name) + txt('brand', 'Manufacturer', it.brand, ' list="brands"') + txt('model', 'Model', it.model) + `<div class="r"><label>Color</label><input type="color" data-k="color" value="${esc(it.color)}"${dis}></div>`)}
   ${sec('Position and Assembly', `<div class="r"><label>Moves with</label><select data-k="parent"${dis}><option value="">Ground (stationary)</option>${hosts.map(h => `<option value="${h.id}"${it.parent && it.parent.id === h.id ? ' selected' : ''}>${pl(h)}</option>`).join('')}</select></div>
     <div class="r"><label>Fixed</label><label class="ck"><input type="checkbox" data-k="fixed"${it.fixed ? ' checked' : ''}${dis}> ${it.type === 'product' ? 'Held in place, conveyors don\'t carry it' : 'Can\'t be dragged'}</label></div>
+    <div class="r"><label>Coordinate system</label>${csysBtn(it, 'Show')}</div>
     <div style="padding:2px 12px 2px;font-size:11.5px;color:var(--muted)">${it.parent ? 'Coordinates relative to the ' + esc(hostName(it).toLowerCase()) : 'Coordinates relative to the ground origin'}</div>${n3('pos', ['X', 'Y', 'Z'], 'mm')}${n3('rot', ['Rotate X', 'Rotate Y', 'Rotate Z'], '°')}
     <div class="calc"><p id="live" style="margin:0">${esc(liveText(it))}</p></div>`)}
   ${sec(`Mates (${myMates.length})`, (myMates.length ? myMates.map(m => mateLine(m, true)).join('') : '<div class="empty">None yet. Click Mate… to assemble it with another component.</div>'))}
@@ -81,17 +84,28 @@ function propHTML() {
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
   <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
 }
+// SolidWorks-style constraint state of a component from its degrees of freedom (see mates/dof.js).
+function defState(it, d) {
+  if (it.fixed) return { m: 'f', k: 'fixed', text: 'fixed', tip: 'Fixed in place' };
+  if (d && d.over) return { m: '+', k: 'over', text: 'over defined', tip: 'Over defined: one of its mates can\'t be satisfied' };
+  if (d && d.dof === 0) return { m: 'f', k: 'full', text: 'fully defined', tip: 'Fully defined: its mates remove all 6 degrees of freedom' };
+  const n = d ? d.dof : 6;
+  return { m: '-', k: 'under', text: n === 6 ? 'floating, 6 degrees of freedom free' : `under defined, ${n} of 6 degrees of freedom free`, tip: n === 6 ? 'Floating: no mates hold it, all 6 degrees of freedom are free' : `Under defined: ${n} of 6 degrees of freedom are still free` };
+}
+const mark = st => `<span class="fx ${st.k}" data-def="${st.k}" title="${esc(st.tip)}">(${st.m})</span>`;
+const AXES_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13V3M3 13h10M3 13l6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const csysBtn = (it, label) => `<button class="axb${it.csys ? ' on' : ''}" data-csys="${it.id}" aria-pressed="${it.csys ? 'true' : 'false'}" title="${it.csys ? 'Hide' : 'Show'} the coordinate system of ${esc(it.name)} (X red, Y green, Z blue)">${AXES_ICON}${label ? `<span>${it.csys ? 'Shown' : 'Hidden'}</span>` : ''}</button>`;
 function treeHTML() {
   if (!S.doc.items.length) return '<div class="empty">No components yet</div>';
-  const rows = [];
+  const rows = [], D = dofMap(world, S.doc, S.mres);
   const walk = (it, d) => {
     const kids = world.children(it.id);
-    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span><span class="fx" title="${it.fixed ? 'Fixed' : 'Floating'}">${it.fixed ? '(f)' : '(-)'}</span><b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}</div>`);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}</div>`);
     for (const k of kids) walk(k, d + 1);
   };
   for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
   const ms = S.doc.mates;
-  return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">(f) is fixed, (-) is floating. A component nested under another moves with it. Right-click a row for the menu.</div>${rows.join('')}
+  return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">(f) fixed, or fully defined: its mates remove all 6 degrees of freedom. (-) under defined, hover to see how many are free. (+) over defined: one of its mates can't be satisfied. A fully defined component moves with the part it is mated to, and a component nested under another moves with it. The axes button shows or hides a component's coordinate system. Right-click a row for the menu.</div>${rows.join('')}
   <div class="tf">Mates (${ms.length})</div>${ms.length ? ms.map(m => mateLine(m, true)).join('') : '<div class="empty">No mates yet. Click Mate (M) on the toolbar.</div>'}`;
 }
 export function repane() {
@@ -121,7 +135,7 @@ export function applyField(el) {
     const [a, i] = k.split('.'), x = num(v);
     if (x === null) { el.value = numStr(it[a][+i]); toast('Invalid value'); return; }
     if (it[a][+i] === x) return;
-    pushUndo(); it[a][+i] = x; world.place(it); changed(false); return;
+    pushUndo(); carry(it.id, () => { it[a][+i] = x; world.place(it); }); changed(false); return;
   }
   if (k.startsWith('p.')) {
     const key = k.slice(2), f = fieldDef(it, key); if (!f) return;
@@ -164,7 +178,7 @@ export function init() {
   }, true);
   $('#pane').addEventListener('contextmenu', e => { const r = e.target.closest('.tr'); if (!r) return; e.preventDefault(); menuAt(e.clientX, e.clientY, r.dataset.id); });
   $('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; repane(); });
-  $('#pane').addEventListener('click', e => { const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
+  $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
   $('#pane').addEventListener('change', e => { const el = e.target; if (el.dataset.mk) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; } if (isText(el) && el.dataset.done === el.value) return; applyField(el); });
   $('#pane').addEventListener('keydown', e => {
     const el = e.target; if (!isText(el)) return;

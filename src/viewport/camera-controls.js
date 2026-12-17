@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { S } from '../core/state.js';
 import { V3 } from '../core/util.js';
-import { changed, pushUndo, solveNow } from '../document/lifecycle.js';
+import { changed, followApply, followEnd, followStart, pushUndo, solveMoved } from '../document/lifecycle.js';
 import { cur } from '../document/query.js';
 import { livePos } from '../ui/properties.js';
 import { groundAt, pick, ray, rdown, setRay } from './pointer.js';
@@ -59,9 +59,9 @@ export function init() {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   tc.addEventListener('dragging-changed', e => {
     controls.enabled = !e.value;
-    if (e.value) pushUndo();
-    else { const it = cur(); if (it) world.readBack(it); changed(false); }
+    if (e.value) { pushUndo(); const it = cur(); if (it) followStart(it.id); }
+    else { const it = cur(); if (it) world.readBack(it); followApply(); followEnd(); changed(false); }
   });
-  tc.addEventListener('objectChange', () => { const it = cur(); if (it) { world.readBack(it); solveNow(); livePos(); } });
+  tc.addEventListener('objectChange', () => { const it = cur(); if (it) { world.readBack(it); solveMoved(); livePos(); } });
   scene.add(tc.getHelper());
 }

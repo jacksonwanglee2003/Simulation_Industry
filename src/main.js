@@ -3,9 +3,9 @@
 import { S } from './core/state.js';
 import { KEY, store } from './core/storage.js';
 import { attachTo, detach, setFixed } from './document/assembly.js';
-import { addPreset, del, dup } from './document/edit.js';
+import { addPreset, del, dup, toggleCsys } from './document/edit.js';
 import { loadDoc, redo, undo } from './document/lifecycle.js';
-import { PRESETS, fixItem } from './equipment/catalog.js';
+import { PRESETS, fixItem, newItem } from './equipment/catalog.js';
 import { demoDoc } from './equipment/sample-line.js';
 import { featFromHit } from './mates/features.js';
 import { fixMates } from './mates/solver.js';
@@ -18,7 +18,7 @@ import { controls, pan } from './viewport/camera-controls.js';
 import { dragPlane, pickFeat } from './viewport/pointer.js';
 import { frame, resize } from './viewport/render-loop.js';
 import { axes, camera, factory, grid, sun, world } from './viewport/scene.js';
-import { select } from './viewport/selection.js';
+import { select, tc } from './viewport/selection.js';
 import { view } from './viewport/views.js';
 import { init as initUiDialogs } from './ui/dialogs.js';
 import { init as initViewportPointer } from './viewport/pointer.js';
@@ -55,4 +55,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { factory, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };
+window.__app = { factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };

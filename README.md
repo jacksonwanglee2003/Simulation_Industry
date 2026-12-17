@@ -51,6 +51,7 @@ src/
     advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
     coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
     solver.js           bộ giải: áp mọi ràng buộc, đo sai số, làm sạch ràng buộc đã lưu
+    dof.js              đếm bậc tự do còn lại của mỗi chi tiết, tìm chi tiết đi theo khi chi tiết khác di chuyển
 
   simulation/           mô phỏng (không đụng tới DOM)
     kinematics.js       biên dạng chuyển động hình thang, vị trí trục linear, góc bàn xoay
@@ -100,8 +101,8 @@ dist/
 
 Mã chia làm hai tầng.
 
-- **Lõi** gồm `equipment/`, `mates/`, `simulation/`. Tầng này chỉ dùng three.js, không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t4`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
-- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui5`).
+- **Lõi** gồm `equipment/`, `mates/`, `simulation/`. Tầng này chỉ dùng three.js, không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t5`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
+- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui7`).
 
 Lõi không được import từ tầng ứng dụng.
 
@@ -122,6 +123,32 @@ Một số quy ước cần giữ:
 3. Đăng ký hàm đó trong `equipment/builders/index.js`.
 4. Nếu thiết bị chuyển động, thêm phần cập nhật theo thời gian trong `World` ở `simulation/world.js` và công thức chuyển động trong `simulation/kinematics.js`.
 5. Thêm bài kiểm tra vào `test/` rồi chạy `npm test`.
+
+## Trạng thái ràng buộc trong Assembly Tree
+
+Mỗi dòng trong tab Assembly Tree có một ký hiệu như SolidWorks:
+
+- **(f)** chi tiết được Fix, hoặc đã được ràng buộc đủ: các ràng buộc của nó khóa cả 6 bậc tự do (3 tịnh tiến, 3 xoay). Ký hiệu màu xanh là ràng buộc đủ, màu xám là Fix.
+- **(-)** chưa ràng buộc đủ. Rê chuột lên để xem còn mấy bậc tự do.
+- **(+)** có ràng buộc mâu thuẫn, không thỏa được.
+
+Cách đếm nằm ở `mates/dof.js`. Mỗi ràng buộc được viết thành một véc-tơ sai số (cùng sai số hướng và khoảng cách mà bộ giải dùng). Chi tiết được nhích thử theo 6 chuyển động trong khi các chi tiết khác đứng yên, và hạng của bảng đạo hàm thu được là số bậc tự do mà ràng buộc đã khóa.
+
+Một ràng buộc chỉ tính cho chi tiết bị nó di chuyển, tức lựa chọn đầu tiên, giống bộ giải và SolidWorks. Nếu lựa chọn đầu tiên đang Fix thì ràng buộc tính cho lựa chọn thứ hai. Vì vậy, khi đặt chi tiết A lên B, A có thể là (f) trong khi B vẫn là (-).
+
+### Chi tiết đi theo
+
+Nếu A được ràng buộc đủ 6 bậc tự do, và mọi ràng buộc đó đều gắn A với cùng một phần của B (thân B, bàn trượt hay mặt bàn xoay của B), thì A đi theo phần đó. Điều này áp dụng khi B được kéo bằng chuột, kéo bằng tay cầm Move/Rotate, nhích bằng phím mũi tên hoặc gõ tọa độ, và cả khi mô phỏng chạy.
+
+- Nếu A được ràng buộc với hai chi tiết độc lập, A đứng yên.
+- Tính năng Moves with (lồng chi tiết dưới chi tiết khác) vẫn giữ nguyên.
+
+## Hệ tọa độ của từng chi tiết
+
+Nút có biểu tượng trục ở cuối mỗi dòng Assembly Tree bật hoặc tắt hệ tọa độ của riêng chi tiết đó: trục X đỏ, Y xanh lá, Z xanh dương, đặt tại gốc của chi tiết. Nút này cũng có trong mục Position and Assembly của bảng thuộc tính và trong menu chuột phải.
+
+- Lựa chọn được lưu cùng bản thiết kế, và có thể Undo.
+- Các trục luôn vẽ đè lên chi tiết, không chọn được bằng chuột và không dùng làm đặc trưng để ràng buộc.
 
 ## Nhà xưởng
 
