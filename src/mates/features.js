@@ -1,5 +1,6 @@
 // Features (faces, edges, axes, points) picked on a part, in local and world coordinates.
 import { V3 } from './geometry.js';
+import { partFeat } from '../equipment/sketch.js';
 
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 function bbox(m) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }
@@ -17,6 +18,8 @@ export function featFromHit(world, h) {
   if (!r || !h.face) return null;
   const mi = r.own.indexOf(m); if (mi < 0) return null;
   const n = h.face.normal, t = m.geometry.type;
+  // Modeled parts: the feature carries its own local point, read from the hit.
+  if (m.userData.pf) { const pf = partFeat(m.userData.pf, m.worldToLocal(h.point.clone()), n.clone()); return pf ? { id, mi, ...pf } : null; }
   if (t === 'TorusGeometry') return { id, mi, k: 'axis', n: [0, 0, 1] };
   if (t === 'CylinderGeometry') return Math.abs(n.y) > 0.7 ? { id, mi, k: 'plane', n: [0, Math.sign(n.y), 0] } : { id, mi, k: 'axis', n: [0, 1, 0] };
   const a = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)], i = a.indexOf(Math.max(...a));
@@ -45,6 +48,7 @@ export function featLocal(world, f) {
     return best;
   }
   const m = r.own[f.mi]; if (!m) return null;
+  if (f.p) return { mesh: m, k: f.k, c: new V3(...f.p), s: new V3(), n: new V3(...f.n).normalize() };
   const t = m.geometry.type;
   if (f.k === 'axis' && t !== 'CylinderGeometry' && t !== 'TorusGeometry') return null;
   const b = bbox(m);

@@ -102,8 +102,8 @@ export function solveMates(world, doc, passes = 12) {
 // Keep only well-formed mates whose components exist.
 export function fixMates(list, ids) {
   if (!Array.isArray(list)) return [];
-  const okF = f => f && ids.has(String(f.id)) && (f.auto === 'up' || f.auto === 'down' || (Number.isInteger(f.mi) && (f.k === 'plane' || f.k === 'axis') && Array.isArray(f.n) && f.n.length === 3));
-  const cf = f => f.auto ? { id: String(f.id), auto: f.auto, ...(f.grp ? { grp: String(f.grp) } : {}) } : { id: String(f.id), mi: f.mi, k: f.k, n: f.n.map(x => +x || 0) };
+  const okF = f => f && ids.has(String(f.id)) && (f.auto === 'up' || f.auto === 'down' || (Number.isInteger(f.mi) && (f.k === 'plane' || f.k === 'axis') && Array.isArray(f.n) && f.n.length === 3 && (f.p == null || (Array.isArray(f.p) && f.p.length === 3))));
+  const cf = f => f.auto ? { id: String(f.id), auto: f.auto, ...(f.grp ? { grp: String(f.grp) } : {}) } : { id: String(f.id), mi: f.mi, k: f.k, n: f.n.map(x => +x || 0), ...(f.p ? { p: f.p.map(x => +x || 0) } : {}) };
   const nums = (a, n) => Array.isArray(a) && a.length === n ? a.map(x => +x || 0) : null;
   return list.filter(m => m && MATE[m.t] && !MATE[m.t].na && slotKeys(m).every(k => okF(m[k])) && (m.t === 'width' ? m.a.id === m.b.id && m.c.id === m.d.id && m.a.id !== m.c.id : m.a.id !== m.b.id)).map(m => {
     const o = { id: String(m.id || ('m' + Math.random().toString(36).slice(2, 8))), t: m.t };

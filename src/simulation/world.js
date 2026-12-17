@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BUILD } from '../equipment/builders/index.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
 import { linearPos, rotaryAngle } from './kinematics.js';
+import { Mechanism } from './mechanism.js';
 
 // Half extents of a product in its parent frame (x, y), given its yaw.
 function halfXY(it) {
@@ -22,7 +23,7 @@ export class World {
     this.rt = new Map(); this.doc = { items: [] }; this.showFov = true;
     this.resetSim();
   }
-  resetSim() { this.t = 0; this.belt = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = []; }
+  resetSim() { if (this.mech) this.mech.reset(); this.mech = null; this.t = 0; this.belt = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = []; }
   item(id) { return this.doc.items.find(i => i.id === id); }
 
   disposeAll() {
@@ -40,7 +41,7 @@ export class World {
     r.own = [];
     r.g.traverse(o => {
       if (!o.isMesh || o.userData.nopick) return;
-      o.userData.grp = r.mov.car && under(o, r.mov.car) ? 'car' : r.mov.rot && under(o, r.mov.rot) ? 'plate' : o.userData.belt ? 'belt' : statTop ? 'top' : 'body';
+      o.userData.grp = o.userData.cgrp ? o.userData.cgrp : r.mov.car && under(o, r.mov.car) ? 'car' : r.mov.rot && under(o, r.mov.rot) ? 'plate' : o.userData.belt ? 'belt' : statTop ? 'top' : 'body';
       if (!o.userData.deco) r.own.push(o);
     });
     r.it = it;
@@ -51,7 +52,8 @@ export class World {
     if (!it.parent) return this.root;
     const pr = this.rt.get(it.parent.id);
     if (!pr) return this.root;
-    return it.parent.mount === 'body' ? pr.g : pr.mounts[it.parent.mount] || this.root;
+    if (it.parent.mount === 'body') return pr.g;
+    return pr.mounts[it.parent.mount] || (String(it.parent.mount).startsWith('p:') ? pr.g : this.root);
   }
   place(it) {
     const r = this.rt.get(it.id);
@@ -59,11 +61,17 @@ export class World {
     r.g.rotation.set(it.rot[0] * D2R, it.rot[1] * D2R, it.rot[2] * D2R, 'ZYX');
   }
   rebuild() {
+    if (this.mech) this.mech = null;
     this.disposeAll();
     const ids = new Set(this.doc.items.map(i => i.id));
     for (const it of this.doc.items) {
       if (it.parent && (!ids.has(it.parent.id) || it.parent.id === it.id)) it.parent = null;
-      if (it.parent && it.parent.mount !== 'body') { const T = TYPES[this.item(it.parent.id).type]; it.parent.mount = T.mount || 'body'; }
+      if (it.parent && it.parent.mount !== 'body') {
+        const host = this.item(it.parent.id), T = TYPES[host.type];
+        // a part of a designed component is a mount of its own: 'p:<part id>'
+        if (host.type === 'custom') { const pid = String(it.parent.mount).slice(2); if (!String(it.parent.mount).startsWith('p:') || !(host.def && (host.def.items || []).some(x => x.id === pid))) it.parent.mount = 'body'; }
+        else it.parent.mount = T.mount || 'body';
+      }
     }
     // break cycles
     for (const it of this.doc.items) {
@@ -81,11 +89,17 @@ export class World {
   // Apply time-based poses (linear axes, rotary tables, belt textures).
   pose() {
     const t = this.t;
+    // a component being designed: its drivers move the parts while the motion test runs
+    if (this.doc.drivers && this.doc.drivers.length) {
+      if (t > 0) (this.mech || (this.mech = new Mechanism(this, this.doc))).apply(t);
+      else if (this.mech) this.mech.reset();
+    }
     for (const r of this.rt.values()) {
       const it = r.it, p = it.p;
       if (it.type === 'linear') { const x = linearPos(p, t); if (r.mov.axis === 'z') r.mov.car.position.z = r.mov.z0 + x; else r.mov.car.position.x = x; }
       else if (it.type === 'rotary') r.mov.rot.rotation.z = rotaryAngle(p, t) * D2R;
       else if (it.type === 'conveyor' && r.mov.tex) r.mov.tex.offset.x = -(this.belt.get(it.id) || 0) / 100;
+      else if (it.type === 'custom' && r.mov.sub) { r.mov.sub.t = t; r.mov.sub.pose(); }
       else if (it.type === 'camera' && r.mov.fov) r.mov.fov.visible = this.showFov && !!+p.show;
     }
   }
@@ -105,8 +119,12 @@ export class World {
   reparent(it, parentId, grp) {
     const r = this.rt.get(it.id);
     let mount = null;
-    if (parentId) { const T = TYPES[this.item(parentId).type]; mount = grp === 'body' || !T.mount ? 'body' : T.mount; }
     const pr = parentId && this.rt.get(parentId);
+    if (parentId) {
+      const host = this.item(parentId), T = TYPES[host.type];
+      if (host.type === 'custom') mount = grp && String(grp).startsWith('p:') && pr.mounts[grp] ? grp : 'body';
+      else mount = grp === 'body' || !T.mount ? 'body' : T.mount;
+    }
     const target = parentId ? (mount === 'body' ? pr.g : pr.mounts[mount]) : this.root;
     this.root.updateMatrixWorld(true);
     target.attach(r.g);

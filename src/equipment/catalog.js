@@ -1,6 +1,9 @@
 // Equipment catalog: the item types with their parameter fields, the library presets, and
 // newItem/fixItem, which create items and upgrade items saved by older versions.
 import * as THREE from 'three';
+import { fixMates } from '../mates/solver.js';
+import { fixDrivers } from '../simulation/mechanism.js';
+import { defaultPart, fixPart } from './sketch.js';
 
 export const D2R = Math.PI / 180;
 export const V3 = THREE.Vector3;
@@ -111,6 +114,20 @@ export const TYPES = {
       F('W', 'Width', 'mm', { min: 1, show: p => p.shape !== 'cyl' }), F('H', 'Height', 'mm', { min: 1 })],
     motion: [],
   },
+  // A part modeled in the Component Designer (sketches extruded, revolved and cut). Its shape is in it.part.
+  part: {
+    label: 'Part', cat: 'Parts', color: '#c3c9cf', mount: null,
+    sub: 'Modeled from sketches',
+    p: { fin: 'alu' },
+    size: [SEL('fin', 'Finish', [['alu', 'Machined metal'], ['paint', 'Painted']])],
+    motion: [],
+  },
+  // A component saved from the Component Designer: parts, mates and drivers, kept in it.def.
+  custom: {
+    label: 'Custom Component', cat: 'My Components', color: '#c3c9cf', mount: null,
+    sub: 'Assembled in the Component Designer',
+    p: {}, size: [], motion: [],
+  },
 };
 
 // Library presets (type + overrides)
@@ -136,7 +153,17 @@ export const uid = () => 'c' + Date.now().toString(36) + Math.random().toString(
 export function newItem(type, over = {}) {
   const T = TYPES[type];
   return { id: uid(), type, name: over.name || T.label, brand: over.brand || '', model: over.model || '', color: over.color || T.color,
-    pos: [0, 0, 0], rot: [0, 0, 0], parent: null, p: { ...T.p, ...(over.p || {}) } };
+    pos: [0, 0, 0], rot: [0, 0, 0], parent: null, p: { ...T.p, ...(over.p || {}) },
+    ...(type === 'part' ? { part: over.part ? fixPart(over.part) : defaultPart() } : {}),
+    ...(type === 'custom' ? { def: fixDef(over.def) } : {}) };
+}
+
+// A designed component's definition: { items: parts, mates, drivers }, cleaned for files and the library.
+export function fixDef(def) {
+  const d = def && typeof def === 'object' ? def : {};
+  const items = (Array.isArray(d.items) ? d.items : []).filter(i => i && i.type === 'part').map(fixItem).filter(Boolean).map(i => ({ ...i, parent: null }));
+  const ids = new Set(items.map(i => i.id));
+  return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids) };
 }
 
 // Default colours of earlier versions, mapped to the current defaults so old files get the new look.
@@ -148,12 +175,14 @@ const OLDCOL = {
 export function fixItem(i) {
   const T = TYPES[i && i.type];
   if (!T) return null;
-  const oc = c => (typeof c === 'string' && OLDCOL[i.type][c.toLowerCase()]) || c;
+  const oc = c => (typeof c === 'string' && OLDCOL[i.type] && OLDCOL[i.type][c.toLowerCase()]) || c;
   if (i.color) i = { ...i, color: oc(i.color) };
   if (i.type === 'conveyor' && i.p && String(i.p.fColor).toLowerCase() === '#e8833a') i = { ...i, p: { ...i.p, fColor: '#b98b5e' } };
   const num3 = a => Array.isArray(a) && a.length === 3 ? a.map(x => +x || 0) : [0, 0, 0];
   return { id: String(i.id || uid()), type: i.type, name: String(i.name ?? T.label), brand: String(i.brand ?? ''), model: String(i.model ?? ''),
     color: /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : T.color, pos: num3(i.pos), rot: num3(i.rot),
     parent: i.parent && i.parent.id ? { id: String(i.parent.id), mount: T && i.parent.mount ? String(i.parent.mount) : '' } : null,
-    p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}) };
+    p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
+    ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
+    ...(i.type === 'custom' && i.lib ? { lib: String(i.lib) } : {}) };
 }
