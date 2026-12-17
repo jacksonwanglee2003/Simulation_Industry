@@ -73,5 +73,9 @@ export function makeLook(renderer, scene) {
     hemi.intensity = dark ? 0.85 : 1.0;
     return bg;
   }
-  return { hemi, sun, fill, floor, setTheme };
+  // fade = true: the floor fades out towards its edge (open studio). false: solid floor (inside the hall).
+  function setFloorEdge(fade) {
+    floorMat.alphaMap = fade ? alpha : null; floorMat.transparent = fade; floorMat.needsUpdate = true;
+  }
+  return { hemi, sun, fill, floor, setTheme, setFloorEdge };
 }

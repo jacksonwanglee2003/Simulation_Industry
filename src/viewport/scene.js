@@ -1,8 +1,9 @@
-// The three.js scene: renderer, camera, lights, grid and the World instance.
+// The three.js scene: renderer, camera, lights, grid, the factory building and the World instance.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $ } from '../core/util.js';
 import { World } from '../simulation/world.js';
+import { makeFactory } from './factory.js';
 import { makeLook } from './look.js';
 
 export const stage = $('#stage');
@@ -28,6 +29,9 @@ camera.position.set(-2600, -3400, 2600);
 
 const look = makeLook(renderer, scene), ground = look.floor;
 export const sun = look.sun;
+// The factory building around the line; the Building button shows or hides it.
+export const factory = makeFactory(scene, look);
+factory.setVisible(!!S.set.hall);
 export const grid = new THREE.Group(); scene.add(grid);
 // Layout grid: faint 100 mm lines and 1 m lines that line up with the floor slabs.
 function makeGrid(dark) {

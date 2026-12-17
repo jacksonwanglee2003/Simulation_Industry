@@ -59,6 +59,7 @@ src/
   viewport/             khung nhìn 3D
     scene.js            renderer, camera, đèn, lưới, đối tượng World
     look.js             ánh sáng môi trường, bóng đổ, sàn bê tông
+    factory.js          nhà xưởng: khung thép, vì kèo, tường và mái tôn, cửa cuốn, đèn, vạch sơn sàn
     views.js            các hướng nhìn chuẩn và Zoom to Fit
     selection.js        chọn đối tượng và gizmo di chuyển/xoay
     camera-controls.js  xoay, zoom, kéo pan bằng chuột phải hoặc chuột giữa
@@ -88,7 +89,7 @@ scripts/
 
 test/
   t1–t4.mjs             kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng) chạy thẳng trên Node
-  ui–ui5.mjs            kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  ui–ui6.mjs            kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -121,6 +122,14 @@ Một số quy ước cần giữ:
 3. Đăng ký hàm đó trong `equipment/builders/index.js`.
 4. Nếu thiết bị chuyển động, thêm phần cập nhật theo thời gian trong `World` ở `simulation/world.js` và công thức chuyển động trong `simulation/kinematics.js`.
 5. Thêm bài kiểm tra vào `test/` rồi chạy `npm test`.
+
+## Nhà xưởng
+
+Dây chuyền được đặt trong một nhà xưởng 30 × 20 m, tường cao 7 m, đỉnh mái 8,4 m (các kích thước nằm trong `HALL` ở `viewport/factory.js`). Nút **Building** ở thanh trạng thái bật hoặc tắt nhà xưởng.
+
+- Nhà xưởng được dựng hoàn toàn bằng code, không dùng file mô hình, rồi gộp lại thành khoảng 11 mesh, nên nhẹ và chạy mượt.
+- Đây chỉ là cảnh nền: không nằm trong bản thiết kế, không đổ bóng và không chọn được bằng chuột.
+- Tường và mái chỉ hiện mặt trong, nên khi xoay camera ra ngoài vẫn nhìn xuyên vào trong xưởng.
 
 ## Ghi chú
 

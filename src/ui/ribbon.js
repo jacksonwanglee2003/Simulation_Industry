@@ -11,7 +11,7 @@ import { demoDoc } from '../equipment/sample-line.js';
 import { slotKeys } from '../mates/geometry.js';
 import { fixMates } from '../mates/solver.js';
 import { play, resetSim, stepOnce } from '../document/playback.js';
-import { axes, camera, canvas, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
+import { axes, camera, canvas, factory, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
 import { refreshGizmo, tc } from '../viewport/selection.js';
 import { view } from '../viewport/views.js';
 import { download, slug, toast } from './dialogs.js';
@@ -58,6 +58,7 @@ export function init() {
     if (k === 'grid') grid.visible = !!S.set.grid;
     if (k === 'fov') world.setFov(!!S.set.fov);
     if (k === 'axes') axes.visible = !!S.set.axes;
+    if (k === 'hall') factory.setVisible(!!S.set.hall);
     if (k === 'shadow') { sun.castShadow = !!S.set.shadow; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
     if (k === 'snap') refreshGizmo();
     ui();

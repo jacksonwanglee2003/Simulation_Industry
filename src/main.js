@@ -17,7 +17,7 @@ import { applyField } from './ui/properties.js';
 import { controls, pan } from './viewport/camera-controls.js';
 import { dragPlane, pickFeat } from './viewport/pointer.js';
 import { frame, resize } from './viewport/render-loop.js';
-import { axes, camera, grid, sun, world } from './viewport/scene.js';
+import { axes, camera, factory, grid, sun, world } from './viewport/scene.js';
 import { select } from './viewport/selection.js';
 import { view } from './viewport/views.js';
 import { init as initUiDialogs } from './ui/dialogs.js';
@@ -55,4 +55,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };
+window.__app = { factory, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };
