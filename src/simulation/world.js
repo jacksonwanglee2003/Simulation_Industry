@@ -16,8 +16,9 @@ function halfXY(it) {
 const r1 = x => Math.round(x * 10) / 10;
 
 // A coordinate triad of length L (mm), drawn over the parts, never picked or used for mates.
+// Used for each component's own frame and for the global frame at the ground origin.
 const CSYS_MAT = [0xe5484d, 0x30a46c, 0x3e7bfa, 0xf2f2f2].map(c => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: 0.95, toneMapped: false }));
-function makeCsys(L) {
+export function makeCsys(L) {
   const g = new THREE.Group(); g.name = 'csys'; g.userData.csys = 1;
   const r = Math.max(2, L * 0.018), hl = L * 0.2;
   const add = (geo, mat, rot, pos) => { const m = new THREE.Mesh(geo, mat); if (rot) m.rotation.set(...rot); m.position.set(...pos); g.add(m); return m; };

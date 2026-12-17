@@ -116,5 +116,11 @@ A.stepOnce(); for (let k = 0; k < 9; k++) A.advance(0.1);
 const off1 = wpos(C.id).sub(carPos()), k1 = carPos();
 ok(k1.distanceTo(k0) > 50 && near(off1, off0, 0.05), 'box rides the moving carriage ' + k0.x.toFixed(0) + ' -> ' + k1.x.toFixed(0));
 A.resetSim(); ok(near(wpos(C.id).sub(carPos()), off0, 0.05), 'reset puts it back');
+// The global coordinate system uses the same triad and colors
+const gl = A.axes; A.toggleCsys(X.id);
+const cols = o => { const c = []; o.traverse(m => { if (m.isMesh) c.push(m.material.color.getHex()); }); return [...new Set(c)].join(','); };
+ok(gl && !gl.isAxesHelper && cols(gl) === cols(A.world.rt.get(X.id).csys), 'global axes have the same X, Y, Z colors as a component\'s ' + cols(gl));
+ok(gl.parent === A.world.root.parent, 'global axes sit in the scene, at the ground origin');
+let gp = 0; gl.traverse(o => { if (o.isMesh) { const h = []; o.raycast({}, h); gp += h.length; } }); ok(gp === 0, 'global axes are never picked');
 ok(errs.length === 0, 'no errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
 process.exit(process.exitCode || 0);

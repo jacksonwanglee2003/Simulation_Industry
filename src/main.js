@@ -55,4 +55,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };
+window.__app = { axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance };

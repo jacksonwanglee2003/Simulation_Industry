@@ -148,6 +148,7 @@ Nếu A được ràng buộc đủ 6 bậc tự do, và mọi ràng buộc đó
 Nút có biểu tượng trục ở cuối mỗi dòng Assembly Tree bật hoặc tắt hệ tọa độ của riêng chi tiết đó: trục X đỏ, Y xanh lá, Z xanh dương, đặt tại gốc của chi tiết. Nút này cũng có trong mục Position and Assembly của bảng thuộc tính và trong menu chuột phải.
 
 - Lựa chọn được lưu cùng bản thiết kế, và có thể Undo.
+- Hệ tọa độ global ở gốc mặt sàn dùng cùng kiểu trục và cùng màu. Nút **Axes** ở thanh trạng thái bật hoặc tắt nó.
 - Các trục luôn vẽ đè lên chi tiết, không chọn được bằng chuột và không dùng làm đặc trưng để ràng buộc.
 
 ## Nhà xưởng

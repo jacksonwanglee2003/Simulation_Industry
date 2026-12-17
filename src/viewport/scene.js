@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $ } from '../core/util.js';
-import { World } from '../simulation/world.js';
+import { World, makeCsys } from '../simulation/world.js';
 import { makeFactory } from './factory.js';
 import { makeLook } from './look.js';
 
@@ -44,7 +44,8 @@ function makeGrid(dark) {
   mk(120, dark ? 0x0d0e10 : 0x24272b, dark ? 0.16 : 0.1, 0.5);
   mk(12, dark ? 0x0b0c0d : 0x1d2024, dark ? 0.34 : 0.22, 0.8);
 }
-export const axes = new THREE.AxesHelper(300); axes.position.z = 1; scene.add(axes);
+// Global coordinate system at the ground origin, in the same colors as each component's own (X red, Y green, Z blue).
+export const axes = makeCsys(400); axes.name = 'global-csys'; axes.position.z = 1; scene.add(axes);
 
 export const world = new World(scene);
 export const selBox = new THREE.Box3(), selHelper = new THREE.Box3Helper(selBox, 0x4c9aff); selHelper.visible = false; scene.add(selHelper);
