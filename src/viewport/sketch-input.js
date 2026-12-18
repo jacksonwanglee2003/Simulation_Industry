@@ -9,11 +9,15 @@ import * as K from '../cad/sketch.js';
 import { editing, pushPartUndo, persistPart, resolve, setDim, deleteSel } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
-import { basis, dimText, ov, planeMeshes, pxAt, w3 } from './cad-view.js';
+import { basis, dimText, ov, planeMeshes as allPlanes, pxAt, w3 } from './cad-view.js';
+import { pickBody } from './body-view.js';
+import { pickOnBody, pickWants, selectOnBody, sketchOnFace } from '../document/part-features.js';
 import { controls } from './camera-controls.js';
 import { ray, setRay } from './pointer.js';
 import { canvas } from './scene.js';
 
+// origin planes that are drawn (they are hidden while a feature's PropertyManager is open)
+const planeMeshes = () => allPlanes().filter(m => m.parent && m.parent.visible);
 const AX = 60; // length of the drawn sketch axes (mm), which can be picked as references
 // Mouse position on the sketch plane, in sketch coordinates.
 export function at2(e, plane) {
@@ -268,10 +272,15 @@ function onDown(e) {
   if (S.mode !== 'part' || e.button !== 0) return;
   const f = editing(), P = S.pe;
   if (!f) {
-    // pick an origin plane to sketch on
+    const add = e.ctrlKey || e.metaKey || e.shiftKey;
+    // a face or edge of the body: for the open feature's active selection box, or to select it
+    if (P.dlg && P.dlg.pick) { const b = pickBody(e, pickWants(P.dlg.pick)); P.down = { x: e.clientX, y: e.clientY, pick: b, empty: !b }; return; }
+    const b = pickBody(e);
+    if (b && !P.dlg) { P.down = { x: e.clientX, y: e.clientY, sel: b, add }; return; }
+    // else an origin plane to sketch on
     setRay(e);
     const h = ray.intersectObjects(planeMeshes(), false)[0];
-    if (h) { P.plane = h.object.userData.plane; P.down = { x: e.clientX, y: e.clientY }; partHooks.redraw(); }
+    if (h) { P.plane = h.object.userData.plane; P.planeFace = null; P.bsel = []; P.down = { x: e.clientX, y: e.clientY }; partHooks.redraw(); }
     else P.down = { x: e.clientX, y: e.clientY, empty: 1 };
     return;
   }
@@ -303,6 +312,11 @@ function onMove(e) {
   if (e.buttons) return;
   const now = performance.now(); if (now - hovT < 30) return; hovT = now;
   if (!f) {
+    if (!P.dlg || P.dlg.pick) {
+      const b = pickBody(e, P.dlg ? pickWants(P.dlg.pick) : undefined), hv = b ? { kind: b.kind, i: b.i } : null;
+      if (JSON.stringify(hv) !== JSON.stringify(P.bhov || null)) { P.bhov = hv; partHooks.redraw(true); }
+      if (b) { if (P.hoverPlane) { P.hoverPlane = null; partHooks.redraw(true); } return; }
+    }
     setRay(e); const h = ray.intersectObjects(planeMeshes(), false)[0], k = h ? h.object.userData.plane : null;
     if (k !== P.hoverPlane) { P.hoverPlane = k; partHooks.redraw(); }
     return;
@@ -327,7 +341,12 @@ function onUp(e) {
   if (!d || e.button !== 0) return;
   controls.enabled = true;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return; // the view was turned
-  if (!f) { if (d.empty && P.plane) { P.plane = null; partHooks.redraw(); } return; }
+  if (!f) {
+    if (d.pick) { pickOnBody(d.pick); return; }
+    if (d.sel) { selectOnBody(d.sel, d.add); return; }
+    if (d.empty && !P.dlg) { if (P.bsel && P.bsel.length) selectOnBody(null); else if (P.plane) { P.plane = null; P.planeFace = null; partHooks.redraw(); } }
+    return;
+  }
   if (P.tool === 'select') { if (d.empty) selClick(f, { ctrlKey: d.add }, null); return; }
   clickTool(f, e);
 }
@@ -341,7 +360,12 @@ export function init() {
   canvas.addEventListener('pointerup', onUp, { capture: true });
   canvas.addEventListener('dblclick', e => {
     if (S.mode !== 'part' || !S.pe) return;
-    if (S.pe.fi < 0) { setRay(e); const h = ray.intersectObjects(planeMeshes(), false)[0]; if (h) partHooks.sketchOn(h.object.userData.plane); return; }
+    if (S.pe.fi < 0) {
+      if (S.pe.dlg) return;
+      const b = pickBody(e, { face: true, edge: false });
+      if (b) { sketchOnFace(b); return; }
+      setRay(e); const h = ray.intersectObjects(planeMeshes(), false)[0]; if (h) partHooks.sketchOn(h.object.userData.plane); return;
+    }
     if (S.pe.tool === 'line' && S.pe.pend) { e.preventDefault(); cancelPend(); }
   });
   // labels of dimensions and relations

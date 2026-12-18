@@ -233,8 +233,11 @@ export function drawPart() {
   drawPlanes();
   clear(sketchG); clear(activeG);
   const fi = S.pe.fi;
-  S.part.feats.forEach((f, i) => { if (f.t === 'sketch' && i !== fi && !f.hide) drawSketch(sketchG, f, false); });
-  planeG.visible = fi < 0;
+  // a sketch an extrude or revolve has used is hidden unless it is picked in the tree or its feature is open
+  const used = new Set(S.part.feats.filter(f => f.t === 'extrude' || f.t === 'revolve').map(f => f.sketch));
+  const dlgSk = S.pe.dlg && S.pe.dlg.f.sketch, tsk = S.pe.tsel != null && S.part.feats[S.pe.tsel] ? S.part.feats[S.pe.tsel].id : null;
+  S.part.feats.forEach((f, i) => { if (f.t === 'sketch' && i !== fi && !f.hide && (!used.has(f.id) || f.id === dlgSk || f.id === tsk)) drawSketch(sketchG, f, false); });
+  planeG.visible = fi < 0 && !S.pe.dlg;
   const f = fi >= 0 ? S.part.feats[fi] : null;
   if (f) drawSketch(activeG, f, true);
   buildLabels(f); placeLabels();

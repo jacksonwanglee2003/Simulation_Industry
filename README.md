@@ -43,6 +43,7 @@ src/
     mesh.js             lưới tam giác của khối B-rep, kèm bảng mặt (mặt phẳng, trục trụ) và cạnh (đoạn thẳng, đường tròn)
     sketch.js           mô hình sketch 2D: đường, cung, tròn, điểm, ràng buộc, kích thước, Trim, tìm biên kín (profile)
     gcs.js              gọi bộ giải PlaneGCS của FreeCAD: giải sketch, đếm bậc tự do, tìm ràng buộc xung đột
+    part-build.js       dựng cây feature của Part trên OpenCascade, tìm lại mặt và cạnh sau mỗi lần dựng
 
   equipment/            mô hình thiết bị (không đụng tới DOM)
     catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
@@ -82,6 +83,7 @@ src/
     dof-overlay.js      mũi tên chỉ bậc tự do còn lại của chi tiết đang chọn
     cad-view.js         vẽ môi trường Part: ba mặt phẳng gốc, sketch theo màu trạng thái, nhãn kích thước và ràng buộc
     sketch-input.js     chuột trong sketch: các công cụ vẽ, Trim, Smart Dimension, chọn và kéo
+    body-view.js        vẽ khối của Part, tô sáng và chọn mặt, cạnh
 
   document/             các lệnh trên bản thiết kế
     query.js            tra cứu chỉ đọc: tìm item, item đang chọn, item có bị khóa không
@@ -91,7 +93,8 @@ src/
     playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện
     library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
-    part.js             tài liệu Part: các feature (hiện là sketch), undo/redo, lưu trong trình duyệt
+    part.js             tài liệu Part: các feature, sketch, undo/redo, lưu trong trình duyệt
+    part-features.js    PropertyManager của feature, xem trước, dựng lại, mở/lưu .part.json, xuất STEP
     part-hooks.js       các lời gọi từ part.js ra giao diện, để part.js không phụ thuộc DOM
 
   ui/                   các panel giao diện
@@ -105,6 +108,7 @@ src/
     dialogs.js          thông báo, hộp thoại, tải file
     keyboard.js         phím tắt
     part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
+    part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -220,6 +224,19 @@ Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống 
 - Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
 - Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
 - Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.
+
+### Feature dựng khối
+
+Sau khi có sketch kín, các nút trên ribbon dựng khối bằng OpenCascade trong Web Worker. Mỗi lần sửa, cả cây feature được dựng lại từ đầu, giống FeatureManager của SolidWorks.
+
+- Features: Extruded Boss, Revolved Boss, Extruded Cut, Revolved Cut. End Condition có Blind, Through All (một hoặc hai phía), Up To Face, Mid Plane. Cut mặc định đi ngược pháp tuyến của sketch, tức là vào trong vật liệu; tick Reverse Direction để đổi chiều.
+- Modify: Fillet, Chamfer (một hoặc hai khoảng cách), Hole Wizard (Hole, Counterbore, Countersink; Blind với độ sâu tùy chỉnh và góc mũi khoan, 0 là đáy phẳng, hoặc Through All), Linear Pattern (một hoặc hai hướng), Circular Pattern, Mirror. Pattern và Mirror chép các feature được tick, hoặc cả khối nếu không tick gì.
+- PropertyManager bên phải có ✓ (Enter) và ✕ (Esc). Kết quả xem trước ngay khi đổi thông số. Ô chọn đang viền cam nhận mặt hoặc cạnh bấm trong khung nhìn; lúc đó khối trước feature được vẽ để chọn, còn kết quả hiện dạng bóng vàng.
+- Bấm một mặt phẳng của khối rồi bấm Sketch (hoặc nhấp đúp vào mặt) để vẽ sketch trên mặt đó. Sketch này đi theo mặt khi khối đổi kích thước.
+- Nhấp đúp một feature trong cây để sửa. Cây lùi về feature đó (các feature sau mờ đi) cho tới khi bấm ✓.
+- Mặt và cạnh được lưu bằng đặc trưng hình học (mặt phẳng, trục, đường thẳng, đường tròn) và tìm lại sau mỗi lần dựng. Nếu chỉ dời chỗ, feature vẫn dựng nhưng có dấu ⚠; nếu không còn, feature báo đỏ, rê chuột lên để xem lý do.
+- File: Save Part lưu `.part.json` để mở sửa tiếp; Export STEP xuất khối ra `.step`; Open mở `.part.json` hoặc `.step` (STEP thành một khối nhập vào, có thể thêm feature lên trên).
+- Mã: `src/cad/part-build.js` dựng cây feature (chạy cả trên Node), `src/document/part-features.js` quản lý PropertyManager và việc dựng lại, `src/viewport/body-view.js` vẽ và chọn mặt, cạnh, `src/ui/part-pm.js` là các bảng thuộc tính. Bài `t9` kiểm tra từng feature trên Node, bài `ui11` kiểm tra thao tác bằng chuột trong bản build với kernel thật.
 
 ## Ghi chú
 

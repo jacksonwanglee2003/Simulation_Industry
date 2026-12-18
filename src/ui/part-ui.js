@@ -2,10 +2,13 @@
 // PropertyManager on the right (Add Relations, dimensions, status of the sketch), the views and the keys.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
-import { $, $$, V3, esc } from '../core/util.js';
+import { $, $$, V3, esc, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
 import { addRelation, closePart, deleteFeature, deleteSel, editSketch, editing, exitSketch, newPart, openPart, partUndo, persistPart, pushPartUndo, setDim, skEdit, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
+import { KINDS, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, savePartFile } from '../document/part-features.js';
+import { bodyResize, drawBody } from '../viewport/body-view.js';
+import { renderFeatureSide, sigName } from './part-pm.js';
 import { D2R } from '../equipment/catalog.js';
 import { cadResize, drawPart, dimText } from '../viewport/cad-view.js';
 import { controls } from '../viewport/camera-controls.js';
@@ -42,13 +45,17 @@ export function partUi() {
   $('#pUndo').disabled = !P.undo.length; $('#pRedo').disabled = !P.redo.length;
   $('#pDel').disabled = f ? !P.sel.length : P.tsel == null;
   $('#pNormal').disabled = !f && !P.plane;
+  $$('[data-feat]').forEach(b => b.classList.toggle('on', !!P.dlg && P.dlg.kind === b.dataset.feat));
   $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));
   const st = P.st;
-  $('#cnt').textContent = f ? (st ? STATE_TXT[st.state] : '') : `${S.part.feats.length} feature${S.part.feats.length === 1 ? '' : 's'}`;
+  const vol = P.full && P.full.mesh ? ` · ${nf(P.full.volume, 0)} mm³` : '';
+  $('#cnt').textContent = f ? (st ? STATE_TXT[st.state] : '') : P.busy ? 'Rebuilding…' : `${S.part.feats.length} feature${S.part.feats.length === 1 ? '' : 's'}${vol}`;
   $('#cnt').style.color = f && st ? (st.state === 'over' ? '#e5484d' : st.state === 'under' ? '#2f7cf6' : '') : '';
   $('#prompt').textContent = f ? TOOL_HINT[P.tool] || ''
-    : P.plane ? `${planeName(P.plane)} picked · click Sketch, or double-click the plane, to sketch on it`
-    : 'Part · pick a plane (Top, Front or Right) in the tree or the viewport, then click Sketch';
+    : P.dlg ? (P.dlg.pick ? 'Pick in the viewport for the box highlighted in orange · ✓ (Enter) to finish, ✕ (Esc) to cancel' : `${KINDS[P.dlg.kind].title} · set its options on the right · ✓ (Enter) to finish, ✕ (Esc) to cancel`)
+    : P.plane ? `${planeName(P.plane)} picked · click Sketch, or double-click it, to sketch on it`
+    : (P.bsel || []).length ? `${P.bsel.length} item${P.bsel.length === 1 ? '' : 's'} selected (${P.bsel.map(b => sigName(b.info)).join(', ')}) · Fillet, Chamfer or Hole Wizard use them`
+    : 'Part · pick a plane (Top, Front or Right) or a flat face, then click Sketch; then make a feature from the sketch';
   $('#prompt').style.display = $('#prompt').textContent ? '' : 'none';
 }
 
@@ -57,14 +64,28 @@ const IC = {
   plane: '<svg class="i" viewBox="0 0 24 24"><path d="M3 8l8-4 10 4-8 4z"/><path d="M3 8v8l10 4 8-4V8"/></svg>',
   origin: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/><circle cx="12" cy="12" r="2"/></svg>',
   sketch: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><rect x="3" y="3" width="8" height="6" stroke-dasharray="2 2"/></svg>',
+  extrude: '<svg class="i" viewBox="0 0 24 24"><path d="M5 15l7-4 7 4-7 4z"/><path d="M5 15V8l7-4 7 4v7"/></svg>',
+  cut: '<svg class="i" viewBox="0 0 24 24"><path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v7l9 4 9-4V9"/><ellipse cx="12" cy="9" rx="3" ry="1.4"/></svg>',
+  revolve: '<svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="2.5"/><path d="M5 7v10c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V7"/></svg>',
+  fillet: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20V10a6 6 0 016-6h10"/></svg>',
+  chamfer: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20V10l6-6h10"/></svg>',
+  hole: '<svg class="i" viewBox="0 0 24 24"><path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M10 8v6h4V8"/></svg>',
+  lpattern: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="9" width="5" height="5"/><rect x="10" y="9" width="5" height="5"/><rect x="17" y="9" width="4" height="5"/></svg>',
+  cpattern: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-dasharray="2 2"/><rect x="10" y="3" width="4" height="4"/></svg>',
+  mirror: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L4 12l5 5zM15 7l5 5-5 5z"/></svg>',
+  import: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
 };
+IC.rcut = IC.cut;
 export function renderTree() {
   const el = $('#ptree'); if (!el || !S.part) return;
   const P = S.pe, f0 = editing();
+  const stat = (P.full && P.full.status) || {}, dlg = P.dlg;
   const rows = S.part.feats.map((f, i) => {
     const pre = f.t === 'sketch' && f.state && f.state !== 'full' ? (f.state === 'over' ? '(+) ' : '(-) ') : '';
-    const on = P.fi === i || P.tsel === i;
-    return `<div class="fi${on ? ' on' : ''}" data-fi="${i}" title="${f.t === 'sketch' ? 'Double-click to edit the sketch' : ''}">${IC[f.t] || IC.sketch}<span>${esc(pre + f.name)}</span><em>${esc(f.t === 'sketch' ? planeName(f.plane).split(' ')[0] : '')}</em>`
+    const on = P.fi === i || P.tsel === i || (dlg && dlg.fi === i);
+    const st = stat[f.id], cls = (st && !st.ok ? ' bad' : st && st.warn ? ' warn' : '') + (dlg && dlg.fi >= 0 && i > dlg.fi ? ' roll' : '') + (f.off ? ' roll' : '');
+    const tip = st && !st.ok ? st.err : st && st.warn ? st.warn : f.t === 'sketch' ? 'Double-click to edit the sketch' : 'Double-click to edit the feature';
+    return `<div class="fi${on ? ' on' : ''}${cls}" data-fi="${i}" title="${esc(tip)}">${IC[kindOf(f)] || IC.sketch}<span>${esc(pre + f.name)}</span><em>${esc(f.t === 'sketch' ? planeName(f.plane).split(' ')[0] : '')}</em>`
       + `<span class="fa"><button data-ed="${i}" title="Edit">Edit</button><button data-dl="${i}" title="Delete this feature">Delete</button></span></div>`;
   }).join('');
   el.innerHTML = `<div class="ph">FeatureManager</div>
@@ -74,19 +95,26 @@ export function renderTree() {
    ${['XY', 'XZ', 'YZ'].map(p => `<div class="fi sub${P.plane === p && !f0 ? ' on' : ''}" data-pl="${p}" title="Click to pick, double-click to sketch on it">${IC.plane}<span>${PL_NAME[p]}</span></div>`).join('')}
    ${rows}
   </div>
-  <div class="empty">${S.part.feats.length ? 'Double-click a sketch to edit it.' : 'Pick a plane, then click Sketch on the ribbon. Draw the profile, add relations and dimensions until it turns black (fully defined).'}</div>`;
+  <div class="empty">${S.part.feats.length ? 'Double-click a sketch or feature to edit it. Features in red failed: hover for the reason.' : 'Pick a plane, then click Sketch on the ribbon. Draw the profile, add relations and dimensions until it turns black (fully defined), then click Extruded Boss or Revolved Boss.'}</div>`;
   $('#pName').onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = S.part.name; return; } pushPartUndo(); S.part.name = v; persistPart(); };
   el.querySelectorAll('[data-pl]').forEach(r => {
-    r.onclick = () => { if (editing()) return; P.plane = P.plane === r.dataset.pl ? null : r.dataset.pl; P.tsel = null; redraw(); };
-    r.ondblclick = () => { if (!editing()) startSketch(r.dataset.pl); };
+    r.onclick = () => { if (editing() || P.dlg) return; P.plane = P.plane === r.dataset.pl ? null : r.dataset.pl; P.planeFace = null; P.bsel = []; P.tsel = null; redraw(); };
+    r.ondblclick = () => { if (!editing() && !P.dlg) startSketch(r.dataset.pl); };
   });
   el.querySelectorAll('[data-fi]').forEach(r => {
     const i = +r.dataset.fi;
-    r.onclick = e => { if (e.target.closest('button')) return; if (editing()) return; P.tsel = P.tsel === i ? null : i; P.plane = null; redraw(); };
-    r.ondblclick = e => { if (e.target.closest('button')) return; if (P.fi !== i) { if (editing()) exitSketch(); editSketch(i); } };
+    r.onclick = e => { if (e.target.closest('button')) return; if (editing() || P.dlg) return; P.tsel = P.tsel === i ? null : i; P.plane = null; P.planeFace = null; P.bsel = []; redraw(); };
+    r.ondblclick = e => { if (e.target.closest('button')) return; editAt(i); };
   });
-  el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { const i = +b.dataset.ed; if (P.fi === i) return; if (editing()) exitSketch(); editSketch(i); });
-  el.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const i = +b.dataset.dl; P.tsel = null; deleteFeature(i); });
+  el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editAt(+b.dataset.ed));
+  el.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const i = +b.dataset.dl; if (P.dlg) cancelFeature(); P.tsel = null; deleteFeature(i); });
+}
+
+// Edit a sketch or a feature from the tree.
+function editAt(i) {
+  const P = S.pe, f = S.part.feats[i]; if (!f) return;
+  if (f.t === 'sketch') { if (P.fi === i) return; if (P.dlg) cancelFeature(); if (editing()) exitSketch(); editSketch(i); }
+  else if (!P.dlg || P.dlg.fi !== i) editFeature(i);
 }
 
 // ---------- PropertyManager ----------
@@ -101,8 +129,15 @@ const GL = { coincident: '◎', horizontal: '—', vertical: '|', parallel: '∥
 export function renderSide() {
   const el = $('#pside'); if (!el || !S.part) return;
   const f = editing(), P = S.pe;
+  if (!f && P.dlg) { renderFeatureSide(el); return; }
   if (!f) {
     const t = P.tsel != null ? S.part.feats[P.tsel] : null;
+    if (t && t.t !== 'sketch') {
+      const st = P.full && P.full.status[t.id];
+      el.innerHTML = `<div class="ph">PropertyManager</div><div class="skst ${st && !st.ok ? 'over' : 'full'}">${esc(t.name)}<small>${esc(KINDS[kindOf(t)].title)}${st && !st.ok ? ' · ' + esc(st.err) : st && st.warn ? ' · ' + esc(st.warn) : ''}</small></div><div class="r3" style="grid-template-columns:1fr 1fr"><button class="btn" id="psEdit">Edit Feature</button><button class="btn" id="psDel">Delete</button></div>`;
+      $('#psEdit').onclick = () => editFeature(P.tsel); $('#psDel').onclick = () => { const i = P.tsel; P.tsel = null; deleteFeature(i); };
+      return;
+    }
     el.innerHTML = `<div class="ph">PropertyManager</div>` + (t
       ? `<div class="skst ${t.state || 'under'}">${esc(t.name)}<small>${planeName(t.plane)} · ${STATE_TXT[t.state] || 'Not solved yet'} · ${t.sk.ents.length} item${t.sk.ents.length === 1 ? '' : 's'}, ${t.sk.cons.length} relation${t.sk.cons.length === 1 ? '' : 's'}</small></div><div class="r3" style="grid-template-columns:1fr 1fr"><button class="btn" id="psEdit">Edit Sketch</button><button class="btn" id="psDel">Delete</button></div>`
       : `<div class="empty">Nothing selected. Pick a plane to sketch on, or a feature in the tree.</div>`)
@@ -154,6 +189,7 @@ export function renderSide() {
 function partBox() {
   const b = new THREE.Box3();
   for (const f of S.part.feats) if (f.t === 'sketch' && !f.hide) for (const e of f.sk.ents) for (const p of K.ptsOf(e).map(r => K.pt(f.sk, r)).concat(e.r ? [K.add(e.c, [e.r, e.r]), K.sub(e.c, [e.r, e.r])] : [])) b.expandByPoint(new V3(...K.to3(f.plane, p)));
+  const bb = S.pe && S.pe.full && S.pe.full.bbox; if (bb) { b.expandByPoint(new V3(...bb[0])); b.expandByPoint(new V3(...bb[1])); }
   b.expandByPoint(new V3(0, 0, 0));
   return b;
 }
@@ -180,12 +216,12 @@ export function fitView() {
 
 // ---------- hooks ----------
 let saved = null;
-function redraw(light) { drawPart(); if (!light) { renderTree(); renderSide(); } partUi(); }
+function redraw(light) { drawPart(); drawBody(); if (!light) { renderTree(); renderSide(); } partUi(); }
 function enter() {
   saved = { root: world.root.visible, grid: grid.visible, axes: axes.visible, hall: factory.visible };
   world.root.visible = false; grid.visible = false; axes.visible = false; selHelper.visible = false;
   if (typeof factory.setVisible === 'function') factory.setVisible(false);
-  cadResize(); isoView();
+  cadResize(); bodyResize(); isoView();
 }
 function leave() {
   canvas.classList.remove('cross');
@@ -199,7 +235,7 @@ function leave() {
 function enterSketch(f) { normalTo(f.plane); setTool(S.pe.tool); redraw(); }
 function exitSk() { canvas.classList.remove('cross'); isoView(); redraw(); }
 function sketchOn(plane) { if (!editing()) startSketch(plane); }
-Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk, sketchOn });
+Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk, sketchOn, fit: () => setTimeout(fitView, 0) });
 
 // Pick a plane when Sketch is pressed with none picked.
 function askPlane() {
@@ -214,15 +250,17 @@ export function partKey(e) {
   if (ctrl || e.altKey) return;
   switch (k) {
     case 'Escape':
+      if (P.dlg) { if (P.dlg.pick) { P.dlg.pick = null; redraw(); } else cancelFeature(); break; }
       if (cancelPend()) break;
       if (f && P.tool !== 'select') { setTool('select'); break; }
       if (P.sel.length || P.tsel != null || P.plane) { P.sel = []; P.tsel = null; P.plane = null; redraw(); break; }
       break;
     case 'Delete': case 'Backspace':
       e.preventDefault();
+      if (P.dlg) break;
       if (f) deleteSel(); else if (P.tsel != null) { const i = P.tsel; P.tsel = null; deleteFeature(i); }
       break;
-    case 'Enter': if (f && !P.pend) exitSketch(); break;
+    case 'Enter': if (P.dlg) { if (!e.target.closest || !e.target.closest('input,select')) okFeature(); break; } if (f && !P.pend) exitSketch(); break;
     case 'l': case 'L': if (f) setTool('line'); break;
     case 'r': case 'R': if (f) setTool('rect'); break;
     case 'c': case 'C': if (f) setTool('circle'); break;
@@ -240,7 +278,19 @@ export function init() {
   $('#bPart').onclick = () => openPart();
   $('#bPartClose').onclick = () => closePart();
   $('#bPartNew').onclick = () => { if (editing()) exitSketch(); newPart(); isoView(); };
-  $('#pSketch').onclick = () => { if (editing()) return; if (S.pe.plane) startSketch(S.pe.plane); else askPlane(); };
+  $('#pSketch').onclick = () => {
+    if (editing()) return;
+    if (S.pe.dlg) cancelFeature();
+    if (S.pe.plane) startSketch(S.pe.plane, S.pe.planeFace || undefined); else askPlane();
+  };
+  $$('[data-feat]').forEach(b => b.onclick = () => newFeature(b.dataset.feat));
+  $('#pOpen').onclick = () => $('#fPart').click();
+  $('#fPart').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    if (openPartFile(file.name, await file.text())) toast('Opened ' + file.name);
+  };
+  $('#pSave').onclick = () => savePartFile();
+  $('#pStep').onclick = () => exportStep();
   $('#pExit').onclick = () => exitSketch();
   $$('[data-sk]').forEach(b => b.onclick = () => setTool(b.dataset.sk));
   $('#pCons').onclick = () => {

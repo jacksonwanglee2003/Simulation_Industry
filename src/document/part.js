@@ -17,7 +17,7 @@ import { locked } from './query.js';
 import { partHooks } from './part-hooks.js';
 
 export const emptyPart = (name = 'Part1') => ({ app: 'vsim3d', kind: 'part', v: 1, name, feats: [], n: 0 });
-const pe0 = () => ({ fi: -1, tool: 'select', sel: [], pend: null, hover: null, st: null, free: new Set(), es: {}, undo: [], redo: [], plane: null });
+const pe0 = () => ({ fi: -1, tool: 'select', sel: [], pend: null, hover: null, st: null, free: new Set(), es: {}, undo: [], redo: [], plane: null, planeFace: null, full: null, dlg: null, bsel: [], bhov: null, busy: 0 });
 
 // The sketch solver's wasm sits in the page as base64 until the first sketch needs it.
 let gcsP = null;
@@ -42,10 +42,12 @@ export function openPart(doc) {
   document.body.classList.add('part');
   partHooks.enter();
   sketchSolver().then(() => { for (const f of S.part.feats) if (f.t === 'sketch') solve(f.sk); partHooks.redraw(); }).catch(e => toast('The sketch solver could not start: ' + e.message));
+  if (S.part.feats.some(f => f.t !== 'sketch')) partHooks.rebuild();
   partHooks.redraw();
 }
 export function closePart() {
   if (S.mode !== 'part') return;
+  if (S.pe.dlg) { S.pe.dlg = null; S.pe.prev = S.pe.base = null; }
   if (S.pe.fi >= 0) exitSketch();
   persistPart(true);
   S.mode = 'line'; S.pe = null;
@@ -53,7 +55,7 @@ export function closePart() {
   partHooks.leave();
 }
 export function newPart() { pushPartUndo(); S.part = emptyPart(); S.pe = { ...pe0(), undo: S.pe.undo, redo: [] }; persistPart(); partHooks.redraw(); }
-function fixPart(d) {
+export function fixPart(d) {
   if (!d || d.kind !== 'part' || !Array.isArray(d.feats)) return null;
   const p = { ...emptyPart(String(d.name || 'Part1')), ...d };
   p.feats = d.feats.filter(f => f && f.t && f.id);
@@ -74,18 +76,21 @@ export function partUndo(redo) {
   if (!from.length) return;
   to.push(JSON.stringify(S.part)); S.part = JSON.parse(from.pop());
   if (P.fi >= S.part.feats.length) P.fi = -1;
-  P.sel = []; P.pend = null;
-  resolve(); persistPart(); partHooks.redraw();
+  P.sel = []; P.pend = null; P.dlg = null; P.prev = P.base = null; P.bsel = []; P.tsel = null;
+  resolve(); persistPart(); partHooks.rebuild(); partHooks.redraw();
 }
 
 export const editing = () => S.pe && S.pe.fi >= 0 ? S.part.feats[S.pe.fi] : null;
 const nextName = (pre) => { let i = 1; while (S.part.feats.some(f => f.name === pre + i)) i++; return pre + i; };
 
-// Start a new sketch on a plane ('XY', 'XZ', 'YZ' or a face frame).
-export function startSketch(plane) {
-  if (!gcsReady()) { sketchSolver().then(() => startSketch(plane)); return; }
+// Start a new sketch on a plane ('XY', 'XZ', 'YZ' or a face frame {o, x, y, n}; face is the signature
+// of the flat face it sits on, so the sketch can follow that face when the body changes).
+export function startSketch(plane, face) {
+  if (!gcsReady()) { sketchSolver().then(() => startSketch(plane, face)); return; }
   pushPartUndo();
   const f = { id: 'F' + (++S.part.n), t: 'sketch', name: nextName('Sketch'), plane, sk: newSketch() };
+  if (face) f.face = face;
+  S.pe.bsel = []; S.pe.planeFace = null;
   S.part.feats.push(f);
   S.pe.fi = S.part.feats.length - 1; S.pe.tool = 'line'; S.pe.sel = []; S.pe.pend = null;
   resolve(); persistPart(); partHooks.enterSketch(f);
@@ -99,7 +104,7 @@ export function editSketch(fi) {
 export function exitSketch() {
   if (S.pe.fi < 0) return;
   S.pe.fi = -1; S.pe.sel = []; S.pe.pend = null; S.pe.tool = 'select';
-  persistPart(); partHooks.exitSketch();
+  persistPart(); partHooks.rebuild(); partHooks.exitSketch();
 }
 export function deleteFeature(fi) {
   if (!S.part.feats[fi]) return;
@@ -107,7 +112,7 @@ export function deleteFeature(fi) {
   if (S.pe.fi === fi) { S.pe.fi = -1; S.pe.sel = []; partHooks.exitSketch(); }
   else if (S.pe.fi > fi) S.pe.fi--;
   S.part.feats.splice(fi, 1);
-  persistPart(); partHooks.redraw();
+  persistPart(); partHooks.rebuild(); partHooks.redraw();
 }
 export function renameFeature(fi, name) { const f = S.part.feats[fi]; if (!f || !name.trim()) return; pushPartUndo(); f.name = name.trim(); persistPart(); partHooks.redraw(); }
 

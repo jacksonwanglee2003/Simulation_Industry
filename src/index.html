@@ -68,6 +68,25 @@
   <button class="rb" id="pSketch" title="Start a sketch on the picked plane (pick XY, XZ or YZ first, or double-click a plane)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/><rect x="3" y="3" width="8" height="6" stroke-dasharray="2 2"/></svg>Sketch</button>
   <button class="rb" id="pExit" title="Close the sketch and keep its geometry"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M15 15l5 5M20 15l-5 5"/></svg>Exit Sketch</button>
  </div><div class="cap">Sketch</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" data-feat="extrude" title="Extruded Boss/Base: pull a closed sketch profile into a solid"><svg class="i" viewBox="0 0 24 24"><path d="M5 15l7-4 7 4-7 4z"/><path d="M5 15V8l7-4 7 4v7"/><path d="M12 11V4"/></svg>Extruded Boss</button>
+  <button class="rb" data-feat="revolve" title="Revolved Boss/Base: spin a sketch profile about an axis"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="2.5"/><path d="M5 7v10c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V7"/><path d="M12 3v18" stroke-dasharray="2 2"/></svg>Revolved Boss</button>
+  <button class="rb" data-feat="cut" title="Extruded Cut: remove material along a sketch profile (Blind, Through All, Up To Face)"><svg class="i" viewBox="0 0 24 24"><path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v7l9 4 9-4V9"/><ellipse cx="12" cy="9" rx="3" ry="1.4"/><path d="M9 9v5M15 9v5"/></svg>Extruded Cut</button>
+  <button class="rb" data-feat="rcut" title="Revolved Cut: remove material by spinning a sketch profile about an axis"><svg class="i" viewBox="0 0 24 24"><path d="M5 7v10c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V7"/><ellipse cx="12" cy="7" rx="7" ry="2.5"/><path d="M9 12h6" stroke-dasharray="2 2"/></svg>Revolved Cut</button>
+ </div><div class="cap">Features</div></div>
+ <div class="rg nsk-only"><div class="bs">
+  <button class="rb" data-feat="fillet" title="Fillet: round the picked edges or faces"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10a6 6 0 016-6h10"/></svg>Fillet</button>
+  <button class="rb" data-feat="chamfer" title="Chamfer: bevel the picked edges or faces"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10l6-6h10"/></svg>Chamfer</button>
+  <button class="rb" data-feat="hole" title="Hole Wizard: simple, counterbored or countersunk holes with a custom depth or through all"><svg class="i" viewBox="0 0 24 24"><path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M9 8h6M10 8v6h4V8"/></svg>Hole Wizard</button>
+  <button class="rb" data-feat="lpattern" title="Linear Pattern: copy features (or the body) along one or two directions"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="9" width="5" height="5"/><rect x="10" y="9" width="5" height="5" stroke-dasharray="2 2"/><rect x="17" y="9" width="4" height="5" stroke-dasharray="2 2"/></svg>Linear Pattern</button>
+  <button class="rb" data-feat="cpattern" title="Circular Pattern: copy features (or the body) around an axis"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-dasharray="2 2"/><rect x="10" y="3" width="4" height="4"/><rect x="17" y="10" width="4" height="4" stroke-dasharray="2 2"/><rect x="3" y="10" width="4" height="4" stroke-dasharray="2 2"/></svg>Circular Pattern</button>
+  <button class="rb" data-feat="mirror" title="Mirror: copy features (or the body) about a plane or a flat face"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L4 12l5 5zM15 7l5 5-5 5z"/></svg>Mirror</button>
+ </div><div class="cap">Modify</div></div>
+ <div class="rg nsk-only"><div class="bs">
+  <button class="rb" id="pOpen" title="Open a part file (.part.json) to keep editing it, or a STEP file (.step, .stp) as a solid"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Open</button>
+  <button class="rb" id="pSave" title="Save the part as a .part.json file you can open and edit again"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8V4M8 20v-6h8v6"/></svg>Save Part</button>
+  <button class="rb" id="pStep" title="Export the solid body as a STEP file (.step) for other CAD software"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 18v2h16v-2"/></svg>Export STEP</button>
+ </div><div class="cap">File</div></div>
  <div class="rg sk-only"><div class="bs">
   <button class="rb" data-sk="select" title="Select and drag sketch geometry (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M6 3l12 8-5.5 1.3L10 18z"/></svg>Select</button>
   <button class="rb" data-sk="line" title="Line (L): click the start and each next point; Esc, a double-click or a click on an existing point ends it"><svg class="i" viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg>Line</button>
@@ -132,6 +151,7 @@
 <div id="ghost"></div>
 <input type="file" id="fOpen" accept=".json,application/json" hidden>
 <input type="file" id="fLib" accept=".json,application/json" hidden>
+<input type="file" id="fPart" accept=".json,.step,.stp,application/json" hidden>
 <datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>
 <script type="text/plain" id="cad-worker">/*CADWORKER*/</script>
 <script type="text/plain" id="occt-wasm">/*OCCTWASM*/</script>

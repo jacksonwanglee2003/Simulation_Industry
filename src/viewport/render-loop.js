@@ -9,11 +9,12 @@ import { controls } from './camera-controls.js';
 import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
 import { ownBox } from './selection.js';
 import { cadResize, placeLabels } from './cad-view.js';
+import { bodyResize } from './body-view.js';
 
 export function resize() {
   const w = stage.clientWidth || 800, h = stage.clientHeight || 600;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-  cadResize();
+  cadResize(); bodyResize();
 }
 let last = performance.now(), uiT = 0;
 export function frame(now) {

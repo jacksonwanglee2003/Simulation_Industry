@@ -110,6 +110,7 @@ body:not(.part) .part-only{display:none!important}
 body.part #rib,body.part #lib,body.part #side,body.part #title,body.part .line-only,body.part .dsg-only,body.part #tb .tbb:not(.part-only):not(.mob),body.part #sb [data-set=fov],body.part #sb [data-set=hall],body.part #sb [data-set=shadow],body.part #sample{display:none!important}
 body.part #stage{box-shadow:inset 0 0 0 3px #2f7cf6}
 body:not(.sketch) .sk-only{display:none}
+body.sketch .nsk-only{display:none}
 .ptag{background:#1c5fc4}
 #prib{display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--rule);flex:none;overflow-x:auto}
 #ptree{border-right:1px solid var(--rule)}
@@ -144,6 +145,24 @@ body:not(.sketch) .sk-only{display:none}
 .crow.bad{color:#e5484d}
 .crow span{flex:1}
 .crow small{color:var(--muted)}
+.pmh{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--rule);font-weight:600;font-size:13px}
+.pmh span{flex:1}
+.pmh button{width:30px;height:26px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);font-size:15px;line-height:1;color:var(--ink)}
+.pmh button#pmOk{color:#2f9e44}.pmh button#pmCancel{color:#e5484d}
+.pmh button:hover{border-color:var(--acc)}
+.perr,.pwarn{margin:8px 12px;padding:6px 8px;border-radius:4px;font-size:12px}
+.perr{color:#e5484d;border:1px solid color-mix(in srgb,#e5484d 50%,transparent)}
+.pwarn{color:#b7791f;border:1px solid color-mix(in srgb,#f0b400 50%,transparent)}
+.pbox{margin:4px 12px 8px;padding:6px 8px;border:1px dashed var(--rule);border-radius:4px;font-size:12px;cursor:pointer;min-height:30px}
+.pbox.on{border:1px solid #f08c00;background:color-mix(in srgb,#f08c00 10%,transparent)}
+.pbox b{display:block;font-weight:600;margin-bottom:3px}
+.pbox .chip{display:inline-flex;gap:4px;align-items:center;margin:2px 3px 0 0}
+.pbox .chip button{border:0;background:none;color:var(--muted);padding:0;cursor:pointer}
+.crow select{height:24px;border:1px solid var(--rule);border-radius:3px;background:var(--field);max-width:150px}
+.crow.pt input{width:58px}
+.fi.bad span,.fi.bad svg.i{color:#e5484d}
+.fi.warn span::after{content:" \26A0";color:#f0b400}
+.fi.roll{opacity:.4}
 .crow input{width:84px;height:24px;padding:2px 6px;border:1px solid var(--rule);border-radius:3px;background:var(--field);text-align:right}
 #skov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #skov .dim,#skov .rel{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;user-select:none;white-space:nowrap}
