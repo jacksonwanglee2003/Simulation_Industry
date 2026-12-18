@@ -19,8 +19,10 @@ import { view } from '../viewport/views.js';
 import { download, slug, toast } from './dialogs.js';
 import { mateCancel, openMate } from './mate-manager.js';
 import { matePrompt } from './mate-pane.js';
+import { partHooks } from '../document/part-hooks.js';
 
 export function ui() {
+  if (S.mode === 'part') { partHooks.redraw(true); return; }
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool && !S.mate));
   $('#bMate').classList.toggle('on', !!S.mate);
   const it = cur(), lk = locked();

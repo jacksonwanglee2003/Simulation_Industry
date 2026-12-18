@@ -26,12 +26,17 @@ function occtB64() {
   fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache, b64);
   return b64;
 }
+// The 2D sketch solver: FreeCAD's PlaneGCS compiled to WebAssembly by @salusoft89/planegcs.
+const PLANEGCS = path.join(root, 'node_modules', '@salusoft89', 'planegcs', 'dist', 'planegcs_dist', 'planegcs.wasm');
+const PLANEGCS_LICENSE = '/* @salusoft89/planegcs 1.3.0 (FreeCAD PlaneGCS), LGPL-2.0-or-later, https://github.com/Salusoft89/planegcs */\n';
 const noClose = s => s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 
 export async function build() {
   const r = await esbuild.build({
     entryPoints: [src('main.js')], bundle: true, minify: true, format: 'iife',
     write: false, target: 'es2020', legalComments: 'none',
+    // planegcs' loader also has a Node branch; in the page it is never taken
+    external: ['node:*'], define: { 'import.meta.url': '"https://localhost/app.js"' }, logLevel: 'error',
   });
   // The CAD worker is a bundle of its own, kept in the page as text until a CAD screen starts it.
   const wr = await esbuild.build({
@@ -46,7 +51,8 @@ export async function build() {
     .replace('/*STYLES*/', () => css)
     .replace('/*CADWORKER*/', () => wjs)
     .replace('/*OCCTWASM*/', () => occtB64())
-    .replace('/*APPJS*/', () => LICENSE + js);
+    .replace('/*PLANEGCS*/', () => fs.readFileSync(PLANEGCS).toString('base64'))
+    .replace('/*APPJS*/', () => LICENSE + PLANEGCS_LICENSE + js);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, html);
   return { bytes: html.length, js: js.length };

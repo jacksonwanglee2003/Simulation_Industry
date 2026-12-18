@@ -1,0 +1,155 @@
+// Part environment: a workspace for modeling one part from sketches and features, as in SolidWorks'
+// part files. The production line stays loaded underneath (hidden) and comes back on close.
+//
+// S.part is the part document {app, kind:'part', v, name, feats:[...], n}. A sketch feature is
+// {id:'F1', t:'sketch', name:'Sketch1', plane:'XY'|'XZ'|'YZ'|{o,x,y,n}, sk}.
+// S.pe is the editing state: {fi (feature being edited, -1 for none), tool, sel:[refs], pend, hover,
+// st (last solve), free (Set of free refs), es (entity states), undo:[], redo:[], plane (picked plane)}.
+import { S } from '../core/state.js';
+import { KEYPART, store } from '../core/storage.js';
+import { $ } from '../core/util.js';
+import { gcsInit, gcsReady, solve, freeParts, entState } from '../cad/gcs.js';
+import { newSketch, clone, constrain, remove } from '../cad/sketch.js';
+import { toast } from '../ui/dialogs.js';
+import { mateCancel } from '../ui/mate-manager.js';
+import { resetSim } from './playback.js';
+import { locked } from './query.js';
+import { partHooks } from './part-hooks.js';
+
+export const emptyPart = (name = 'Part1') => ({ app: 'vsim3d', kind: 'part', v: 1, name, feats: [], n: 0 });
+const pe0 = () => ({ fi: -1, tool: 'select', sel: [], pend: null, hover: null, st: null, free: new Set(), es: {}, undo: [], redo: [], plane: null });
+
+// The sketch solver's wasm sits in the page as base64 until the first sketch needs it.
+let gcsP = null;
+export function sketchSolver() {
+  if (gcsReady()) return Promise.resolve();
+  if (!gcsP) {
+    const el = $('#planegcs-wasm'), b64 = el ? el.textContent.trim() : '';
+    if (!b64 || b64.startsWith('/*')) return Promise.reject(new Error('The sketch solver is not in this page'));
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    gcsP = gcsInit(u).then(() => { });
+  }
+  return gcsP;
+}
+
+export function openPart(doc) {
+  if (locked()) resetSim();
+  if (S.mate) mateCancel();
+  const d = doc || store.get(KEYPART);
+  S.part = fixPart(d) || emptyPart();
+  S.pe = pe0();
+  S.mode = 'part';
+  document.body.classList.add('part');
+  partHooks.enter();
+  sketchSolver().then(() => { for (const f of S.part.feats) if (f.t === 'sketch') solve(f.sk); partHooks.redraw(); }).catch(e => toast('The sketch solver could not start: ' + e.message));
+  partHooks.redraw();
+}
+export function closePart() {
+  if (S.mode !== 'part') return;
+  if (S.pe.fi >= 0) exitSketch();
+  persistPart(true);
+  S.mode = 'line'; S.pe = null;
+  document.body.classList.remove('part');
+  partHooks.leave();
+}
+export function newPart() { pushPartUndo(); S.part = emptyPart(); S.pe = { ...pe0(), undo: S.pe.undo, redo: [] }; persistPart(); partHooks.redraw(); }
+function fixPart(d) {
+  if (!d || d.kind !== 'part' || !Array.isArray(d.feats)) return null;
+  const p = { ...emptyPart(String(d.name || 'Part1')), ...d };
+  p.feats = d.feats.filter(f => f && f.t && f.id);
+  for (const f of p.feats) if (f.t === 'sketch' && (!f.sk || !Array.isArray(f.sk.ents))) f.sk = newSketch();
+  return p;
+}
+
+let saveT;
+export function persistPart(now) {
+  clearTimeout(saveT);
+  const w = () => { if (S.part) store.set(KEYPART, S.part); };
+  if (now) w(); else saveT = setTimeout(w, 300);
+}
+// Undo and redo inside the Part environment keep snapshots of the whole part.
+export function pushPartUndo() { const P = S.pe; P.undo.push(JSON.stringify(S.part)); if (P.undo.length > 120) P.undo.shift(); P.redo.length = 0; }
+export function partUndo(redo) {
+  const P = S.pe, from = redo ? P.redo : P.undo, to = redo ? P.undo : P.redo;
+  if (!from.length) return;
+  to.push(JSON.stringify(S.part)); S.part = JSON.parse(from.pop());
+  if (P.fi >= S.part.feats.length) P.fi = -1;
+  P.sel = []; P.pend = null;
+  resolve(); persistPart(); partHooks.redraw();
+}
+
+export const editing = () => S.pe && S.pe.fi >= 0 ? S.part.feats[S.pe.fi] : null;
+const nextName = (pre) => { let i = 1; while (S.part.feats.some(f => f.name === pre + i)) i++; return pre + i; };
+
+// Start a new sketch on a plane ('XY', 'XZ', 'YZ' or a face frame).
+export function startSketch(plane) {
+  if (!gcsReady()) { sketchSolver().then(() => startSketch(plane)); return; }
+  pushPartUndo();
+  const f = { id: 'F' + (++S.part.n), t: 'sketch', name: nextName('Sketch'), plane, sk: newSketch() };
+  S.part.feats.push(f);
+  S.pe.fi = S.part.feats.length - 1; S.pe.tool = 'line'; S.pe.sel = []; S.pe.pend = null;
+  resolve(); persistPart(); partHooks.enterSketch(f);
+}
+export function editSketch(fi) {
+  const f = S.part.feats[fi]; if (!f || f.t !== 'sketch') return;
+  if (!gcsReady()) { sketchSolver().then(() => editSketch(fi)); return; }
+  S.pe.fi = fi; S.pe.tool = 'select'; S.pe.sel = []; S.pe.pend = null;
+  resolve(); partHooks.enterSketch(f);
+}
+export function exitSketch() {
+  if (S.pe.fi < 0) return;
+  S.pe.fi = -1; S.pe.sel = []; S.pe.pend = null; S.pe.tool = 'select';
+  persistPart(); partHooks.exitSketch();
+}
+export function deleteFeature(fi) {
+  if (!S.part.feats[fi]) return;
+  pushPartUndo();
+  if (S.pe.fi === fi) { S.pe.fi = -1; S.pe.sel = []; partHooks.exitSketch(); }
+  else if (S.pe.fi > fi) S.pe.fi--;
+  S.part.feats.splice(fi, 1);
+  persistPart(); partHooks.redraw();
+}
+export function renameFeature(fi, name) { const f = S.part.feats[fi]; if (!f || !name.trim()) return; pushPartUndo(); f.name = name.trim(); persistPart(); partHooks.redraw(); }
+
+// Solve the sketch being edited and work out what is still free.
+export function resolve(drag) {
+  const f = editing(); if (!f || !gcsReady()) return null;
+  const st = solve(f.sk, drag);
+  S.pe.st = st;
+  if (!drag) { S.pe.free = st.state === 'under' ? freeParts(f.sk, st.dof) : new Set(); S.pe.es = entState(f.sk, S.pe.free); f.state = st.state; }
+  return st;
+}
+
+// Changes to the sketch being edited: run fn(sk), solve, save and redraw. Returns fn's result.
+export function skEdit(fn, { undo = true } = {}) {
+  const f = editing(); if (!f) return;
+  if (undo) pushPartUndo();
+  const r = fn(f.sk);
+  resolve(); persistPart(); partHooks.redraw();
+  return r;
+}
+// Adds a relation or dimension to the selection. A dimension may take its value from the geometry.
+export function addRelation(t, refs, v, o) {
+  return skEdit(sk => constrain(sk, t, refs, v, o));
+}
+export function deleteSel() {
+  const P = S.pe, ids = P.sel.filter(r => !r.includes('.') && r !== 'O' && r !== 'H' && r !== 'V');
+  const pts = P.sel.filter(r => r.includes('.') && !r.startsWith('H.') && !r.startsWith('V.'));
+  if (!ids.length && !pts.length) return;
+  // a point entity goes with its point; other points are not deleted on their own
+  skEdit(sk => remove(sk, [...ids, ...pts.filter(r => r.endsWith('.p')).map(r => r.split('.')[0])]));
+  P.sel = [];
+  partHooks.redraw();
+}
+export function setDim(cid, v) {
+  if (!Number.isFinite(v)) return false;
+  const f = editing(); if (!f) return false;
+  const k = f.sk.cons.find(x => x.id === cid); if (!k) return false;
+  if (k.t !== 'angle' && v <= 0 && k.t !== 'dx' && k.t !== 'dy') { toast('Enter a size above 0'); return false; }
+  const before = clone(f.sk);
+  pushPartUndo(); k.v = v;
+  const st = resolve();
+  if (!st || !st.ok) { f.sk = before; S.pe.undo.pop(); resolve(); toast('The sketch can\'t take that value'); partHooks.redraw(); return false; }
+  persistPart(); partHooks.redraw();
+  return true;
+}

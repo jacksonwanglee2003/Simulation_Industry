@@ -105,3 +105,55 @@ details.feat .r{padding-left:8px;padding-right:8px}
 .dofst.ok{color:#16a34a}
 .dofr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 12px;padding:4px 6px;border:1px dashed var(--rule);border-radius:3px;font-size:12px}
 .dofr small{color:var(--muted)}
+/* Part environment */
+body:not(.part) .part-only{display:none!important}
+body.part #rib,body.part #lib,body.part #side,body.part #title,body.part .line-only,body.part .dsg-only,body.part #tb .tbb:not(.part-only):not(.mob),body.part #sb [data-set=fov],body.part #sb [data-set=hall],body.part #sb [data-set=shadow],body.part #sample{display:none!important}
+body.part #stage{box-shadow:inset 0 0 0 3px #2f7cf6}
+body:not(.sketch) .sk-only{display:none}
+.ptag{background:#1c5fc4}
+#prib{display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--rule);flex:none;overflow-x:auto}
+#ptree{border-right:1px solid var(--rule)}
+#pside{border-left:1px solid var(--rule)}
+.ptn{padding:8px 10px;border-bottom:1px solid var(--rule)}
+.ptn input{width:100%;height:28px;padding:3px 7px;border:1px solid var(--rule);border-radius:3px;background:var(--field);font-weight:600}
+.ftree{padding:4px 0}
+.fi{display:flex;align-items:center;gap:6px;padding:4px 10px;cursor:pointer;border-left:3px solid transparent;user-select:none;font-size:12.5px}
+.fi:hover{background:var(--head)}
+.fi.on{background:var(--accbg);border-left-color:var(--acc)}
+.fi.sub{padding-left:24px}
+.fi svg.i{width:16px;height:16px;color:var(--muted)}
+.fi span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fi em{font-style:normal;color:var(--muted);font-size:11.5px}
+.fi .fa{display:none;gap:2px}.fi:hover .fa,.fi.on .fa{display:flex}
+.fi .fa button{height:20px;padding:0 5px;font-size:11px;border:1px solid var(--rule);border-radius:3px;background:var(--bg)}
+.fi .fa button:hover{border-color:var(--acc);color:var(--acc)}
+.skst{margin:8px 12px;padding:6px 8px;border-radius:4px;border:1px solid var(--rule);font-size:12.5px;font-weight:600}
+.skst.under{color:#2f7cf6;border-color:color-mix(in srgb,#2f7cf6 50%,transparent)}
+.skst.full{color:var(--ink)}
+.skst.over{color:#e5484d;border-color:color-mix(in srgb,#e5484d 50%,transparent)}
+.skst small{display:block;font-weight:400;color:var(--muted);margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;padding:2px 12px 6px}
+.chip{font-size:11.5px;border:1px solid var(--rule);border-radius:10px;padding:1px 7px;background:var(--bg)}
+.rels{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px 12px 8px}
+.rels button{height:28px;font-size:11.5px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);color:var(--ink);padding:0 4px;display:flex;align-items:center;justify-content:center;gap:4px}
+.rels button:hover{border-color:var(--acc);color:var(--acc)}
+.rels button b{font-weight:600;min-width:12px}
+.crow{display:flex;align-items:center;gap:6px;padding:3px 12px;font-size:12px;cursor:pointer}
+.crow:hover{background:var(--head)}
+.crow.on{background:var(--accbg)}
+.crow.bad{color:#e5484d}
+.crow span{flex:1}
+.crow small{color:var(--muted)}
+.crow input{width:84px;height:24px;padding:2px 6px;border:1px solid var(--rule);border-radius:3px;background:var(--field);text-align:right}
+#skov{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#skov .dim,#skov .rel{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;user-select:none;white-space:nowrap}
+#skov .dim{font-size:12px;font-weight:600;color:#9c5cf0;background:color-mix(in srgb,var(--paper) 80%,transparent);padding:0 3px;border-radius:2px}
+#skov .rel{font-size:10px;font-weight:700;line-height:14px;min-width:15px;height:15px;text-align:center;color:#fff;background:#4a6a8f;border-radius:2px;padding:0 2px}
+#skov .bad{color:#fff;background:#e5484d}
+#skov .on{outline:2px solid #f08c00}
+#skov .dimed{position:absolute;left:0;top:0;width:90px;height:24px;pointer-events:auto;border:2px solid #9c5cf0;border-radius:3px;background:var(--field);font-size:13px;padding:1px 5px;transform-origin:0 0}
+@media (max-width:900px){
+ #ptree,#pside{position:fixed;top:42px;bottom:0;width:min(320px,88vw);z-index:15;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+ #ptree{left:0}#pside{right:0}
+ body.part:not(.libOpen) #ptree,body.part:not(.sideOpen) #pside{display:none}
+}

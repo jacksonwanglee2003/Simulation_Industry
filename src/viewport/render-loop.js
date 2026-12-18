@@ -8,10 +8,12 @@ import { livePos, repane } from '../ui/properties.js';
 import { controls } from './camera-controls.js';
 import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
 import { ownBox } from './selection.js';
+import { cadResize, placeLabels } from './cad-view.js';
 
 export function resize() {
   const w = stage.clientWidth || 800, h = stage.clientHeight || 600;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  cadResize();
 }
 let last = performance.now(), uiT = 0;
 export function frame(now) {
@@ -21,9 +23,10 @@ export function frame(now) {
     if (now - uiT > 120) { uiT = now; $('#simT').textContent = nf(world.t, 2) + ' s'; livePos(); if (!cur() && S.tab === 'prop') { const el = $('#pane table'); if (el) repane(); } }
   } else $('#simT').textContent = nf(world.t, 2) + ' s';
   const it = cur();
-  selHelper.visible = !S.mate && !!it && ownBox(it.id);
+  selHelper.visible = S.mode !== 'part' && !S.mate && !!it && ownBox(it.id);
   if (ovl.children.length || S.mate) syncOverlays();
   controls.update();
+  if (S.mode === 'part') placeLabels();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

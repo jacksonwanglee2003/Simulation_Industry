@@ -13,6 +13,7 @@ import { closeMenu, menuAt } from './context-menu.js';
 import { closeModal } from './dialogs.js';
 import { mateCancel, mateOK, openMate } from './mate-manager.js';
 import { ui } from './ribbon.js';
+import { partKey } from './part-ui.js';
 
 
 
@@ -23,6 +24,7 @@ export function init() {
     const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
     if ($('#cmenu').classList.contains('open') && e.key === 'Escape') { closeMenu(); return; }
     if (typing) return;
+    if (S.mode === 'part') { partKey(e); return; }
     const k = e.key, ctrl = e.ctrlKey || e.metaKey;
     if (S.mate && !ctrl) {
       if (k === 'Enter') { e.preventDefault(); mateOK(); return; }

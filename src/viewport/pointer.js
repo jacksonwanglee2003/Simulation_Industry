@@ -6,6 +6,7 @@ import { changed, followEnd, followStart, pushUndo, solveMoved } from '../docume
 import { item, locked } from '../document/query.js';
 import { featFromHit } from '../mates/features.js';
 import { closeMenu, menuAt } from '../ui/context-menu.js';
+import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
 import { featName, mateClick, setOverlays } from '../ui/mate-manager.js';
 import { livePos } from '../ui/properties.js';
@@ -49,7 +50,7 @@ function endDrag(e) {
   if (pan && (e.button === pan.btn || e.type === 'pointercancel')) { try { canvas.releasePointerCapture(e.pointerId) } catch (_) { } panEnd(); }
   if (e.button === 2 && rdown && e.type === 'pointerup') {
     const r = rdown; rdown = null;
-    if (Math.hypot(e.clientX - r.x, e.clientY - r.y) < 5) menuAt(e.clientX, e.clientY);
+    if (Math.hypot(e.clientX - r.x, e.clientY - r.y) < 5) { if (S.mode === 'part') partHooks.rightClick(); else menuAt(e.clientX, e.clientY); }
     return;
   }
   if (drag) {
@@ -91,6 +92,7 @@ export function init() {
       if (e.button === 2) rdown = { x: e.clientX, y: e.clientY };
       panStart(e); return;
     }
+    if (S.mode === 'part') return; // the Part environment has its own mouse handling (sketch-input.js)
     if (e.button !== 0) return;
     if (e.pointerType === 'touch') { clearTimeout(lpT); const x = e.clientX, y = e.clientY; lpT = setTimeout(() => { if (down && Math.hypot(down.lx - x, down.ly - y) < 10 && !(drag && drag.moved)) { drag = null; down = null; controls.enabled = true; menuAt(x, y); } }, 600); }
     if (tc.dragging || tc.axis) { controls.enabled = false; return; }
@@ -131,7 +133,7 @@ export function init() {
       $('#co').textContent = `Drag plane ${drag.P.l} · X ${nf(wp.x)}  Y ${nf(wp.y)}  Z ${nf(wp.z)} mm`; livePos();
       return;
     }
-    if (e.buttons) return; // a button is held for orbit: skip the hover pick while the view moves
+    if (e.buttons || S.mode === 'part') return; // a button is held for orbit: skip the hover pick while the view moves
     hover(e);
   });
   canvas.addEventListener('pointerup', endDrag);

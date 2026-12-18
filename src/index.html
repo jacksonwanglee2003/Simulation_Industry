@@ -15,7 +15,11 @@
  <input id="title" type="text" aria-label="System name">
  <button class="tbb mob" id="bLib"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>Library</button>
  <span class="dsgtag dsg-only">Component Designer</span>
+ <span class="dsgtag ptag part-only">Part</span>
  <div class="sp"></div>
+ <button class="tbb line-only" id="bPart" title="Model a part from 2D sketches and features, as in SolidWorks"><svg class="i" viewBox="0 0 24 24"><path d="M4 18l6-12 4 8 2-3 4 7z"/></svg><span>Part</span></button>
+ <button class="tbb part-only" id="bPartNew" title="Start a new empty part"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg><span>New Part</span></button>
+ <button class="tbb part-only" id="bPartClose" title="Close the Part environment and go back to the line (the part is kept in this browser)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Back to Line</span></button>
  <button class="tbb line-only" id="bComp" title="Model parts, mate them and add motion, then save the result to the library"><svg class="i" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4V12M20 8v8l-8 4"/></svg><span>New Component</span></button>
  <button class="tbb dsg-only" id="bDsgClose" title="Close the designer and go back to the line (the component stays as a draft)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Back to Line</span></button>
  <button class="tbb pri dsg-only" id="bDsgSave" title="Save this component to My Components in the library"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 13l2 2 4-4"/></svg><span>Save to Library</span></button>
@@ -59,6 +63,36 @@
   <button class="rb" data-view="side" title="Right (4)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M9 20V7h6v13"/></svg>Right</button>
  </div><div class="cap">View</div></div>
 </div>
+<div id="prib" class="part-only">
+ <div class="rg"><div class="bs">
+  <button class="rb" id="pSketch" title="Start a sketch on the picked plane (pick XY, XZ or YZ first, or double-click a plane)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/><rect x="3" y="3" width="8" height="6" stroke-dasharray="2 2"/></svg>Sketch</button>
+  <button class="rb" id="pExit" title="Close the sketch and keep its geometry"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M15 15l5 5M20 15l-5 5"/></svg>Exit Sketch</button>
+ </div><div class="cap">Sketch</div></div>
+ <div class="rg sk-only"><div class="bs">
+  <button class="rb" data-sk="select" title="Select and drag sketch geometry (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M6 3l12 8-5.5 1.3L10 18z"/></svg>Select</button>
+  <button class="rb" data-sk="line" title="Line (L): click the start and each next point; Esc, a double-click or a click on an existing point ends it"><svg class="i" viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg>Line</button>
+  <button class="rb" data-sk="rect" title="Corner rectangle (R): click two opposite corners"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12"/></svg>Rectangle</button>
+  <button class="rb" data-sk="circle" title="Circle (C): click the center, then a point on the rim"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12h.01"/></svg>Circle</button>
+  <button class="rb" data-sk="arc" title="3 point arc (A): click both ends, then a point on the arc"><svg class="i" viewBox="0 0 24 24"><path d="M4 17a8 8 0 0116 0"/><circle cx="4" cy="17" r="1.4"/><circle cx="20" cy="17" r="1.4"/><circle cx="12" cy="9" r="1.4"/></svg>Arc</button>
+  <button class="rb" data-sk="slot" title="Straight slot: click both arc centers, then a point on the side for the width"><svg class="i" viewBox="0 0 24 24"><path d="M8 7h8a5 5 0 010 10H8A5 5 0 018 7z"/><path d="M8 12h8" stroke-dasharray="2 2"/></svg>Slot</button>
+  <button class="rb" data-sk="point" title="Point: click to place a sketch point"><svg class="i" viewBox="0 0 24 24"><path d="M12 12h.01"/><circle cx="12" cy="12" r="2.4"/></svg>Point</button>
+ </div><div class="cap">Draw</div></div>
+ <div class="rg sk-only"><div class="bs">
+  <button class="rb" data-sk="dim" title="Smart Dimension (D): click one or two items, then click where the dimension goes and type its value"><svg class="i" viewBox="0 0 24 24"><path d="M4 8v8M20 8v8M4 12h16M7 10l-3 2 3 2M17 10l3 2-3 2"/></svg>Smart Dimension</button>
+  <button class="rb" data-sk="trim" title="Trim to closest (T): click the piece to remove"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M12 4v16" stroke-dasharray="2 2"/><path d="M15 9l5 6M20 9l-5 6"/></svg>Trim</button>
+  <button class="rb" id="pCons" title="Turn the selected geometry into construction geometry (or back); with nothing selected, new geometry is drawn as construction"><svg class="i" viewBox="0 0 24 24"><path d="M4 20L20 4" stroke-dasharray="3 3"/></svg>Construction</button>
+ </div><div class="cap">Tools</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" id="pUndo" title="Undo (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo</button>
+  <button class="rb" id="pRedo" title="Redo (Ctrl+Y)"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg>Redo</button>
+  <button class="rb" id="pDel" title="Delete the selection (Delete)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+ </div><div class="cap">Edit</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" id="pNormal" title="Look straight at the sketch plane (N)"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 9v6M9 12h6"/></svg>Normal To</button>
+  <button class="rb" id="pIso" title="Isometric (1)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Isometric</button>
+  <button class="rb" id="pFit" title="Zoom to Fit (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Zoom to Fit</button>
+ </div><div class="cap">View</div></div>
+</div>
 <main>
  <aside id="lib">
   <div class="ph">Component Library</div>
@@ -67,6 +101,7 @@
   <div class="libact" id="libHelp"><div class="libio"><button class="btn" id="lExport" title="Download the whole library as components.json">Export Library</button><button class="btn" id="lImport" title="Add the components of a library file or a component file">Import</button></div><div class="empty" style="padding:0">Drag components into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base to mount it there with a Coincident mate. Right-click a component to Fix or Float it. Click once to add it to the middle of the view, or onto the selected component.</div></div>
   <div class="libact" id="dsgHelp" hidden><div class="empty" style="padding:0">Drag a part template into the viewport or click it. Select a part to edit its sketches and features in the Properties panel, then Mate the parts and add motion to the free degrees of freedom.</div><button class="btn" id="dClose">Back to Line</button></div>
  </aside>
+ <aside id="ptree" class="part-only"></aside>
  <section id="mid">
   <div id="stage">
    <div id="nogl">WebGL is not available in this browser, so the 3D viewport can't be drawn. Open the file in a current version of Chrome, Edge or Firefox.</div>
@@ -89,6 +124,7 @@
   <div class="tabs"><button data-tab="prop" class="on">Properties</button><button data-tab="tree">Assembly Tree</button></div>
   <div id="pane"></div>
  </aside>
+ <aside id="pside" class="part-only"></aside>
 </main>
 <div id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
 <div id="cmenu" role="menu"></div>
@@ -99,6 +135,7 @@
 <datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>
 <script type="text/plain" id="cad-worker">/*CADWORKER*/</script>
 <script type="text/plain" id="occt-wasm">/*OCCTWASM*/</script>
+<script type="text/plain" id="planegcs-wasm">/*PLANEGCS*/</script>
 <script>/*APPJS*/</script>
 </body>
 </html>

@@ -41,6 +41,8 @@ src/
     worker.js           điểm vào của worker: giải nén lõi, chạy lệnh, trả kết quả
     ops.js              các lệnh worker chạy trên lõi (đọc STEP, khối hộp thử)
     mesh.js             lưới tam giác của khối B-rep, kèm bảng mặt (mặt phẳng, trục trụ) và cạnh (đoạn thẳng, đường tròn)
+    sketch.js           mô hình sketch 2D: đường, cung, tròn, điểm, ràng buộc, kích thước, Trim, tìm biên kín (profile)
+    gcs.js              gọi bộ giải PlaneGCS của FreeCAD: giải sketch, đếm bậc tự do, tìm ràng buộc xung đột
 
   equipment/            mô hình thiết bị (không đụng tới DOM)
     catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
@@ -78,6 +80,8 @@ src/
     pointer.js          thao tác chuột trên canvas: chọn, kéo chi tiết, nhấn giữ, chuột phải
     render-loop.js      đổi kích thước và vòng animation
     dof-overlay.js      mũi tên chỉ bậc tự do còn lại của chi tiết đang chọn
+    cad-view.js         vẽ môi trường Part: ba mặt phẳng gốc, sketch theo màu trạng thái, nhãn kích thước và ràng buộc
+    sketch-input.js     chuột trong sketch: các công cụ vẽ, Trim, Smart Dimension, chọn và kéo
 
   document/             các lệnh trên bản thiết kế
     query.js            tra cứu chỉ đọc: tìm item, item đang chọn, item có bị khóa không
@@ -87,6 +91,8 @@ src/
     playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện
     library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
+    part.js             tài liệu Part: các feature (hiện là sketch), undo/redo, lưu trong trình duyệt
+    part-hooks.js       các lời gọi từ part.js ra giao diện, để part.js không phụ thuộc DOM
 
   ui/                   các panel giao diện
     ribbon.js           thanh công cụ
@@ -98,6 +104,7 @@ src/
     context-menu.js     menu chuột phải
     dialogs.js          thông báo, hộp thoại, tải file
     keyboard.js         phím tắt
+    part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -201,6 +208,18 @@ Môi trường Part, Assembly và Library dựng khối bằng OpenCascade 8, b�
 - Gọi lệnh từ trang: `await cad('importStep', { text })`. Lệnh mới thêm vào `cad/ops.js`, nhận và trả dữ liệu thuần (mảng số đi kèm được chuyển chứ không sao chép).
 - Trình duyệt cần hỗ trợ WebAssembly SIMD, tail call và exception: Chrome hoặc Edge 112+, Firefox 121+, Safari 18.2+.
 - Bài `t7` chạy lõi thẳng trên Node. Bài `ui9` chạy đúng worker đã nhúng trong bản build, bằng một worker thread của Node (`test/lib/cad-worker.mjs`).
+
+## Môi trường Part và sketch 2D
+
+Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống file part của SolidWorks. Dây chuyền được ẩn đi và hiện lại khi bấm Back to Line.
+
+- Chọn Top Plane (XY), Front Plane (XZ) hoặc Right Plane (YZ) trong cây hoặc trong khung nhìn, rồi bấm Sketch (hoặc nhấp đúp vào mặt phẳng).
+- Công cụ vẽ: Line (L), Rectangle (R), Circle (C), 3 Point Arc (A), Straight Slot, Point, Trim (T), Smart Dimension (D) và Construction.
+- Khi vẽ, điểm bấm trùng điểm có sẵn tự thêm Coincident, đường gần nằm ngang hay thẳng đứng tự thêm Horizontal hay Vertical.
+- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Fix, cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
+- Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
+- Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
+- Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.
 
 ## Ghi chú
 
