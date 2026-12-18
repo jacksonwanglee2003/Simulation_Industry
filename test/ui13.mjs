@@ -89,7 +89,7 @@ ok(S.design.env === 'comp' && !d.body.classList.contains('asm') && vis(btn('.dsg
 ok(S.doc.title === 'Rail slide' && S.doc.items.length === 2 && S.doc.mates.length === 2 && !S.doc.drivers.length, 'with the assembly\'s parts and mates, and no motion yet');
 const car2 = S.doc.items.find(i => !i.fixed);
 await until(() => S.dof[car2.id] && S.dof[car2.id].n === 1);
-ok(vis(btn('#bAsmIns')) && vis(btn('#bDsgSave')) && vis(btn('#rib .simg')), 'it has Insert Part, Save to Library and the Simulation group');
+ok(vis(btn('#bAsmIns')) && vis(btn('#bDsgSave')) && vis(btn('#mm')), 'it has Insert Part, Save to Library and the Simulation group');
 ok(d.querySelector('#libList [data-aopen]') && d.querySelector('#libList [data-afile]') && d.querySelector('#libList [data-part]'), 'the left panel offers Open an assembly, a part file and the Part Templates');
 A.select(car2.id);
 ok(d.querySelector('#pane [data-pa="adddrv:0"]') && /1 of 6 degrees of freedom/.test(d.getElementById('pane').textContent), 'the carriage lists its free DOF with Add motion');

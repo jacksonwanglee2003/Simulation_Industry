@@ -66,9 +66,22 @@ export function makeLook(renderer, scene) {
   floor.receiveShadow = true; floor.renderOrder = -1; floor.userData.nopick = 1;
   scene.add(floor);
 
+  // Graphics-area background: a soft top-to-bottom gradient, as in SolidWorks (light blue-gray above, near white below).
+  function gradient(top, bot) {
+    const a = new THREE.Color(top), b = new THREE.Color(bot), H = 256, d = new Uint8Array(2 * H * 4);
+    for (let y = 0; y < H; y++) {
+      const c = {}; b.clone().lerp(a, y / (H - 1)).getRGB(c, THREE.SRGBColorSpace); // row 0 is the bottom of the texture
+      for (let x = 0; x < 2; x++) { const i = (y * 2 + x) * 4; d[i] = Math.round(c.r * 255); d[i + 1] = Math.round(c.g * 255); d[i + 2] = Math.round(c.b * 255); d[i + 3] = 255; }
+    }
+    const t = new THREE.DataTexture(d, 2, H, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return t;
+  }
+  let bgTex = null;
   function setTheme(dark) {
-    const bg = dark ? '#1c1e21' : '#dfe2e5';
-    scene.background = new THREE.Color(bg);
+    const top = dark ? '#3a4049' : '#c9d3de', bot = dark ? '#22252a' : '#fbfcfd', bg = `linear-gradient(${top},${bot})`;
+    if (bgTex) bgTex.dispose();
+    scene.background = bgTex = gradient(top, bot);
     floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2);
     hemi.intensity = dark ? 0.85 : 1.0;
     return bg;

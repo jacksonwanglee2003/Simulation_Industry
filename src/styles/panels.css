@@ -8,7 +8,6 @@
 .simt small{font-size:11px;color:var(--muted)}
 .rsel{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 4px;font-size:11.5px;color:var(--muted)}
 .rsel select{height:26px;border:1px solid var(--rule);border-radius:3px;background:var(--field);padding:0 4px;font-size:12.5px;color:var(--ink)}
-.rb.play.on{background:#e7f6ec;border-color:#16a34a;color:#16a34a}
 .lock{margin:8px 12px;padding:7px 9px;border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:var(--accbg);border-radius:4px;font-size:12.5px}
 .r small.h{grid-column:2;color:var(--muted);font-size:11px;margin-top:-1px}
 .r .u{display:flex;align-items:center;gap:4px}.r .u span{color:var(--muted);font-size:11.5px;min-width:30px}
@@ -80,13 +79,10 @@
 body:not(.design) .dsg-only{display:none}
 body:not(.asm) .asm-only{display:none!important}
 body.asm .comp-only{display:none!important}
-body.asm #rib .simg{display:none}
-body.design.asm #stage{box-shadow:inset 0 0 0 3px #2b8a3e}
 .dsgtag.atag{background:#2b8a3e}
 .aent{cursor:pointer}
 body.design .line-only{display:none}
 .dsgtag{font-size:12px;font-weight:600;color:#fff;background:#b35c00;border-radius:3px;padding:3px 8px;white-space:nowrap}
-body.design #stage{box-shadow:inset 0 0 0 3px #e8890c}
 .libio{display:flex;gap:6px}.libio .btn{flex:1}
 .hint{padding:6px 12px;font-size:11.5px;color:var(--muted)}
 details.feat{margin:6px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--bg)}
@@ -113,9 +109,8 @@ details.feat .r{padding-left:8px;padding-right:8px}
 .dofr small{color:var(--muted)}
 /* Part environment */
 body:not(.part) .part-only{display:none!important}
-body.part #rib,body.part #lib,body.part #side,body.part #title,body.part .line-only,body.part .dsg-only,body.part #tb .tbb:not(.part-only):not(.mob),body.part #sb [data-set=fov],body.part #sb [data-set=hall],body.part #sb [data-set=shadow],body.part #sample{display:none!important}
+body.part #rib,body.part #ribTabs,body.part #mm,body.part #lib,body.part #side,body.part #title,body.part .line-only,body.part .dsg-only,body.part #tb .tbb:not(.part-only):not(.mob),body.part #sb [data-set=fov],body.part #sb [data-set=hall],body.part #sb [data-set=shadow],body.part #sample{display:none!important}
 #bPartClose .pd{display:none}body.pedit #bPartClose .pl{display:none}body.pedit #bPartClose .pd{display:inline}
-body.part #stage{box-shadow:inset 0 0 0 3px #2f7cf6}
 body:not(.sketch) .sk-only{display:none}
 body.sketch .nsk-only{display:none}
 .ptag{background:#1c5fc4}

@@ -1,72 +1,154 @@
-/* ---------- industrial theme (v4): neutral dark surfaces, one blue accent, compact toolbar ---------- */
-:root{--acc:#3d8bfd;--hot:#e5484d;--ok:#3fb950;--ax:#e5534b;--ay:#57ab5a;--az:#4c8ef7}
-:root[data-theme=dark]{--bar:#17181b;--bar2:#202226;--barink:#d6d8dc;--barmut:#8b8f97;--bg:#1e1f22;--panel:#232428;--head:#2a2c30;--rule:#34363b;--ink:#d4d6db;--muted:#8b8f97;--field:#18191c;--accbg:rgba(61,139,253,.15);--paper:#1c1e21}
-body{font:12.5px/1.4 Inter,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bar)}
-#tb{height:38px;border-bottom:1px solid var(--rule);gap:8px}
-#tb .brand{font-size:13px;letter-spacing:.2px}
-#tb .brand b{background:transparent;border:1px solid var(--rule);border-radius:4px}
-#tb .brand b svg{stroke:var(--acc)}
-#title{background:var(--field);border:1px solid var(--rule);height:26px;color:var(--ink)}
-.tbb{height:28px;padding:0 9px;color:var(--ink)}
-.tbb:hover{background:var(--head);border-color:var(--rule)}
-.tbb svg.i{color:var(--muted)}.tbb:hover svg.i{color:var(--ink)}
-.tbb.pri svg.i{color:#fff}
-/* one-row toolbar: icon + label, groups split by thin rules */
-#rib{align-items:center;height:40px;padding:0 4px;background:var(--panel)}
-.rg{flex-direction:row;align-items:center;height:26px;padding:0 6px}
-.rg .bs{align-items:center;gap:1px}
-.rg .cap{display:none}
-.rb{flex-direction:row;gap:6px;height:28px;min-width:0;padding:0 8px;font-size:12px;border-radius:4px;color:var(--ink)}
-.rb svg.i{width:16px;height:16px;color:var(--muted)}
-.rb:hover{background:var(--head);border-color:transparent}.rb:hover svg.i{color:var(--ink)}
-.rb.on{background:var(--accbg);border-color:transparent;color:var(--acc)}.rb.on svg.i{color:var(--acc)}
-.rb.play svg.i{color:var(--ok)}
-.rb.play.on{background:rgba(63,185,80,.14);border-color:transparent;color:var(--ok)}
-.simt{flex-direction:row;align-items:baseline;gap:8px;min-width:120px}
-.simt b{font:600 13px/1 ui-monospace,"SF Mono",Consolas,monospace}
-.rsel{flex-direction:row;align-items:center;gap:6px}
-.rsel select{height:24px}
-/* panels */
-.ph{background:var(--panel);height:30px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-#q{height:26px;background:var(--field);margin:6px 10px}
+/* ---------- SolidWorks-style theme: light grays, one soft blue for selection, large-icon CommandManager ----------
+   Layout, top to bottom: menu bar with the standard toolbar (#tb), CommandManager (#rib, #prib) with its tabs (.cmt),
+   then the manager pane on the left, the graphics area with the heads-up view toolbar (#hud), the task pane on the right,
+   the MotionManager (#mm) and the status bar (#sb). */
+:root{--acc:#2f6fc0;--hot:#d64545;--ok:#2f8f46;--ax:#d33b3b;--ay:#3c9a3c;--az:#2f6fc0;
+--bar:#ececec;--bar2:#e2e2e2;--barink:#262626;--barmut:#666b71;
+--bg:#ffffff;--panel:#f3f3f3;--head:#e7e8ea;--rule:#cfd2d6;--ink:#262626;--muted:#686d73;--field:#ffffff;
+--accbg:#dcebfb;--accline:#9cc3ee;--hov:#e3eefb;--paper:#e8ecf1;
+--gfx-top:#c9d3de;--gfx-bot:#fbfcfd}
+:root[data-theme=dark]{--bar:#2b2d31;--bar2:#33363b;--barink:#d6d8dc;--barmut:#8b8f97;--bg:#26282c;--panel:#2b2d31;--head:#33363b;--rule:#44474d;--ink:#d8dade;--muted:#959aa2;--field:#1f2124;--accbg:#2c3f58;--accline:#41618a;--hov:#33404f;--paper:#2a2d31;--gfx-top:#3a4049;--gfx-bot:#22252a}
+body{font:12px/1.4 "Segoe UI",Tahoma,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--panel);color:var(--ink)}
+svg.i{stroke-width:1.5}
+
+/* menu bar + standard toolbar */
+#tb{height:34px;background:var(--bar);color:var(--barink);border-bottom:1px solid var(--rule);gap:4px;padding:0 8px}
+#tb .brand{font-size:12.5px;font-weight:600;margin-right:6px}
+#tb .brand b{background:transparent;border:0;width:20px;height:20px}
+#tb .brand b svg{stroke:var(--acc);width:18px;height:18px}
+#title{background:var(--field);border:1px solid var(--rule);border-radius:2px;height:24px;color:var(--ink);width:240px}
+.tbb{height:26px;padding:0 7px;border-radius:2px;color:var(--barink);gap:5px}
+.tbb:hover{background:var(--hov);border-color:var(--accline)}
+.tbb svg.i{width:16px;height:16px;color:var(--acc)}
+.tbb.pri{background:transparent;border-color:transparent;color:var(--barink)}
+.tbb.pri:hover{background:var(--hov);border-color:var(--accline)}
+.tbb.pri span{font-weight:600}
+.dsgtag,.dsgtag.atag,.ptag{background:transparent;color:var(--muted);font-weight:600;font-size:11.5px;border:1px solid var(--rule);border-radius:2px;padding:1px 6px}
+
+/* CommandManager: large icon over its label, groups split by thin rules */
+.cm{background:var(--panel);border-bottom:0;padding:2px 4px 0;align-items:stretch;min-height:62px}
+.cm .rg{flex-direction:column;padding:2px 4px;border-right:1px solid var(--rule);margin:2px 0}
+.cm .rg:last-child{border-right:0}
+.cm .rg .bs{gap:1px;align-items:stretch}
+.cm .rg .cap{display:none}
+.rb{flex-direction:column;justify-content:flex-start;gap:3px;min-width:52px;max-width:84px;height:54px;padding:4px 4px 2px;border-radius:2px;font-size:11px;line-height:1.15;color:var(--ink);white-space:normal;text-align:center}
+.rb svg.i{width:24px;height:24px;color:var(--acc);flex:none}
+.rb:hover{background:var(--hov);border-color:var(--accline)}
+.rb.on{background:var(--accbg);border-color:var(--accline);color:var(--ink)}
+.rb:disabled svg.i{color:var(--muted)}
+/* CommandManager tabs, the tab row under the command buttons */
+.cmt{display:flex;align-items:flex-end;height:22px;padding:0 4px;background:var(--panel);border-bottom:1px solid var(--rule);flex:none}
+.cmt span,.cmt button{display:none;height:21px;padding:0 12px;border:1px solid transparent;border-bottom:0;background:transparent;font:inherit;font-size:11.5px;color:var(--muted);border-radius:2px 2px 0 0;margin-bottom:-1px}
+.cmt button{display:block;cursor:pointer}.cmt button:hover{color:var(--ink);background:var(--hov)}
+body:not(.design) .cmt .t-line,body.design.asm .cmt .t-asm,body.design:not(.asm) .cmt .t-lib{display:block;line-height:20px;background:var(--bg);border-color:var(--rule);color:var(--ink);font-weight:600}
+body:not(.sketch) #ptFeat,body.sketch #ptSketch{background:var(--bg);border-color:var(--rule);color:var(--ink);font-weight:600}
+body.part #ribTabs{display:none}
+
+/* manager pane (left) and task pane (right) */
+main{grid-template-columns:270px minmax(0,1fr) 250px}
+#side{order:1;border-left:0;border-right:1px solid var(--rule)}
+#mid{order:2}
+#lib{order:3;border-right:0;border-left:1px solid var(--rule)}
+aside{background:var(--panel)}
+.ph{background:var(--head);height:26px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);padding:0 10px}
+#q{height:24px;border-radius:2px;margin:6px 8px;width:calc(100% - 16px)}
 details.cat{border-bottom:0}
-details.cat summary{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:8px 12px 4px}
-.ent{padding:3px 10px 3px 12px;border-left-width:2px}
-.ent:hover{background:var(--head)}
-.ent .ic{width:42px;height:34px;background:var(--field);border:1px solid var(--rule);color:#9aa0a8;padding:3px}
-.ent:hover .ic{color:var(--ink);border-color:#4a4d53}
-.ent .tx b{font-weight:500;font-size:12.5px}
+details.cat summary{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);padding:5px 10px 3px}
+.ent{padding:3px 8px 3px 10px;border-left:0;border-radius:0}
+.ent:hover{background:var(--hov)}
+.ent .ic{width:40px;height:32px;background:var(--bg);border:1px solid var(--rule);border-radius:2px;color:#7b8794;padding:3px}
+.ent:hover .ic{color:var(--acc);border-color:var(--accline)}
+.ent .tx b{font-weight:400;font-size:12px}
 .ent .tx small{font-size:11px}
-.tabs{background:var(--panel)}
-.tabs button{height:30px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-.tabs button.on{background:var(--panel);color:var(--ink)}
-#pane .hd h2{font-size:14px}
-.sec{border-bottom:1px solid var(--rule);padding-bottom:8px}
-.sec h4{background:transparent;padding:9px 12px 4px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-.r input:not([type=checkbox]):not([type=color]),.r select,.r textarea,.r3 input,.rsel select{height:24px;border-radius:3px;font-size:12px;background:var(--field);border-color:var(--rule)}
+.ent .tag{border-radius:2px}
+.tabs{background:var(--panel);border-bottom:1px solid var(--rule)}
+.tabs button{height:26px;font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button.on{background:var(--bg);color:var(--ink);font-weight:600;border-bottom-color:var(--acc)}
+#pane .hd{padding:8px 10px 6px}
+#pane .hd h2{font-size:13px}
+.sec{border-bottom:1px solid var(--rule);padding-bottom:6px}
+.sec h4{background:var(--head);padding:4px 10px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);margin:0 0 4px}
+.r{padding:2px 10px}
+.r label{color:var(--ink)}
+.r input:not([type=checkbox]):not([type=color]),.r select,.r textarea,.r3 input,.rsel select{height:22px;border-radius:2px;font-size:12px;background:var(--field);border-color:var(--rule);padding:2px 5px}
 .r3 > div:nth-child(1) label{color:var(--ax)}.r3 > div:nth-child(2) label{color:var(--ay)}.r3 > div:nth-child(3) label{color:var(--az)}
 .r3 label{font-weight:600}
-.btn{height:28px;background:var(--head);border-color:var(--rule)}
-.btn:hover{border-color:#4a4d53;color:var(--ink);background:#303237}
+.btn{height:24px;border-radius:2px;background:var(--bg);border-color:#b9bec4;color:var(--ink);padding:0 9px}
+:root[data-theme=dark] .btn{border-color:var(--rule)}
+.btn:hover{background:var(--hov);border-color:var(--accline);color:var(--ink)}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-.btn.pri:hover{background:#2f7ff0;color:#fff}
-.calc{background:var(--field)}
-.tr.on,.ent.on{background:var(--accbg)}
-.tr i{border-color:var(--rule)}
-.mts button,.seg button{background:var(--head)}
-#cmenu{background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.45)}
-#cmenu button.dan{color:#f0706f}
-.tm.err b,.tm.err svg.i,.bad{color:#f0706f}
+.btn.pri:hover{background:#285fa6;color:#fff}
+.calc{background:var(--bg);border-radius:2px}
+.tr,.fi{border-left:0;padding-top:3px;padding-bottom:3px;font-size:12px}
+.tr:hover,.fi:hover,.tm:hover,.crow:hover{background:var(--hov)}
+.tr.on,.ent.on,.fi.on,.crow.on{background:var(--accbg);box-shadow:inset 0 0 0 1px var(--accline)}
+.tr i{border-color:var(--rule);border-radius:2px}
+.mts button,.seg button{background:var(--bg);border-radius:2px}
+.mts button.on,.seg button.on{background:var(--accbg);border-color:var(--accline);color:var(--ink)}
+.mtab button.on{color:var(--ink);border-bottom-color:var(--acc)}
+details.feat{border-radius:2px}
+.pmh{background:var(--head);padding:6px 10px}
+.pmh button{border-radius:2px;width:28px;height:24px}
+.drv{border-left-color:var(--acc)}
+#cmenu{background:var(--bg);border-radius:2px;box-shadow:2px 3px 10px rgba(0,0,0,.18)}
+#cmenu button:hover:not([disabled]),#cmenu button:focus{background:var(--hov)}
+#cmenu button.dan{color:var(--hot)}
+.tm.err b,.tm.err svg.i,.bad{color:var(--hot)}
 .okc{color:var(--ok)}
-.fsel.a i{background:var(--acc)}
-/* viewport overlays */
-#stage{background:var(--paper)}
-#sample{background:rgba(23,24,27,.85);color:var(--muted);border:1px solid var(--rule)}
-#prompt{background:rgba(23,24,27,.9);color:var(--ink);border:1px solid var(--rule)}
+.fsel{border-radius:2px}.fsel.a i{background:var(--acc)}
+.lock{border-radius:2px}
+
+/* graphics area: soft gradient as in SolidWorks, heads-up view toolbar on top */
+#stage{background:linear-gradient(var(--gfx-top),var(--gfx-bot))}
+#hud{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;gap:1px;padding:2px;background:color-mix(in srgb,var(--bg) 70%,transparent);border:1px solid color-mix(in srgb,var(--rule) 70%,transparent);border-radius:3px;z-index:3}
+.hb{display:grid;place-items:center;width:28px;height:26px;padding:0;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--ink)}
+.hb svg.i{width:18px;height:18px;color:var(--acc)}
+.hb:hover{background:var(--hov);border-color:var(--accline)}
+.hb .hl{display:none}
+body.part #hud .npart{display:none}
+#sample{left:8px;top:8px;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--muted);border:1px solid var(--rule);border-radius:2px}
+#prompt{bottom:8px;background:#fffbe6;color:#3a3a3a;border:1px solid #d9c77a;border-radius:2px}
+:root[data-theme=dark] #prompt,:root[data-theme=dark] #toast{background:#3b3826;color:#e8e3c8;border-color:#6b6236}
 #nogl{color:var(--muted)}
-#toast{background:#2a2c30;color:var(--ink);border:1px solid var(--rule)}
-#ghost{background:var(--panel);color:var(--ink)}
-#modal{background:rgba(0,0,0,.55)}
-#modal .box{box-shadow:0 16px 50px rgba(0,0,0,.5)}
-#sb{background:var(--bar);height:26px;font-size:11.5px}
-.tg.on{color:var(--acc)}
+#toast{background:#fffbe6;color:#3a3a3a;border:1px solid #d9c77a;border-radius:2px;box-shadow:1px 2px 6px rgba(0,0,0,.15)}
+#ghost{background:var(--bg);color:var(--ink);border-radius:2px}
+#modal{background:rgba(0,0,0,.25)}
+#modal .box{border-radius:2px;box-shadow:3px 4px 16px rgba(0,0,0,.25)}
+#modal .mh{background:var(--head)}
+
+/* MotionManager: Play, Step, Reset under the graphics area, as SolidWorks' Motion Study tab */
+#mm{display:flex;align-items:center;gap:6px;height:34px;padding:0 6px;background:var(--panel);border-top:1px solid var(--rule);flex:none;overflow-x:auto}
+#mm .mmt{display:flex;align-self:stretch;align-items:flex-start}
+#mm .mmt span{height:22px;margin-top:-1px;padding:2px 10px 0;background:var(--bg);border:1px solid var(--rule);border-top:0;border-radius:0 0 2px 2px;font-size:11.5px;font-weight:600;white-space:nowrap}
+#mm .bs{display:flex;align-items:center;gap:2px}
+#mm .rb{flex-direction:row;gap:5px;height:26px;min-width:0;max-width:none;padding:0 8px;font-size:12px;white-space:nowrap}
+#mm .rb svg.i{width:16px;height:16px}
+#mm .rb.play svg.i{color:var(--ok)}
+#mm .rb.play.on{background:#e3f3e7;border-color:#9fd2ac;color:var(--ink)}
+:root[data-theme=dark] #mm .rb.play.on{background:#24402c;border-color:#3c6b48}
+.simt{flex-direction:row;align-items:baseline;gap:8px;min-width:120px}
+.simt b{font:600 12.5px/1 Consolas,"SF Mono",ui-monospace,monospace}
+.rsel{flex-direction:row;align-items:center;gap:6px;color:var(--ink)}
+.rsel select{height:22px}
+body.part #mm{display:none}
+body.design.asm #mm{display:none}
+
+/* status bar */
+#sb{background:var(--bar);height:22px;font-size:11.5px;border-top:1px solid var(--rule);padding:0 6px}
+#sb .co{color:var(--muted)}
+.tg{height:18px;border-radius:2px;font-size:11.5px;padding:0 6px}
+.tg:hover{border-color:var(--rule);color:var(--ink)}
+.tg.on{color:var(--ink);background:var(--accbg);border-color:var(--accline)}
+#sb .mode{padding:0 8px;color:var(--ink);white-space:nowrap;border-left:1px solid var(--rule)}
+#sb .mode::after{content:"Editing Layout"}
+body.design.asm #sb .mode::after{content:"Editing Assembly"}
+body.design:not(.asm) #sb .mode::after{content:"Editing Library Component"}
+body.part #sb .mode::after{content:"Editing Part"}
+body.part.sketch #sb .mode::after{content:"Editing Sketch"}
+
+@media (max-width:900px){
+ #lib{left:auto;right:0}#side{right:auto;left:0}
+ .rb{min-width:44px;height:48px;font-size:10.5px}.rb svg.i{width:20px;height:20px}
+}
+#ptree{order:1}#pside{order:3}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}

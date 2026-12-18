@@ -29,7 +29,7 @@ src/
   styles/
     base.css            bố cục và thành phần giao diện cơ bản
     panels.css          panel thuộc tính, PropertyManager ràng buộc, menu chuột phải
-    theme.css           giao diện công nghiệp: nền tối trung tính, một màu nhấn xanh
+    theme.css           giao diện kiểu SolidWorks: nền sáng xám, CommandManager icon lớn có tab, thanh xem nổi, Motion Study
 
   core/                 dùng chung cho mọi tầng
     util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
@@ -169,6 +169,19 @@ Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặ
 Slide Unit và Rotary Table trong `library/components.json` đã được chuyển sang part của môi trường Part, mang theo file part của chúng. Linh kiện, file `.component.json` và file dây chuyền làm bằng Component Designer cũ vẫn mở và chạy như trước. Khi mở một linh kiện cũ trong môi trường Library, panel tổng quan có **Convert all**, và panel của từng chi tiết cũ có **Convert**: chi tiết được dựng lại bằng OpenCascade từ đúng các feature cũ (cung bo góc thành cung thật), giữ vị trí, mate và chuyển động. Mã chuyển ở `src/cad/legacy.js`; `node scripts/convert-legacy-library.mjs <file>` chuyển cả một file thư viện.
 
 `library/components.json` được gói vào bản build và nạp mỗi lần app mở. Thay đổi trong trình duyệt (lưu, sửa, xóa) được giữ trong localStorage chồng lên file này. Muốn đổi thư viện mặc định cho mọi người, nhấn **Export Library**, chép file tải về vào `library/components.json` rồi build lại. **Import** thêm linh kiện từ một file thư viện hoặc file `.component.json`.
+
+## Giao diện
+
+Giao diện bố trí theo SolidWorks, nền sáng xám, ít màu để nhìn lâu không mỏi mắt:
+
+- **Thanh trên cùng:** tên hệ thống và các lệnh file (New, Open, Save), cùng các nút chuyển môi trường Part, Assembly, Library.
+- **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong môi trường Part có tab **Features** và **Sketch**: bấm Sketch để bắt đầu phác thảo, bấm Features để thoát phác thảo.
+- **Bên trái:** Properties và Assembly Tree (trong Part là FeatureManager). **Bên phải:** Component Library, như Design Library trong Task Pane.
+- **Vùng vẽ:** nền chuyển màu xanh xám sang trắng, thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To).
+- **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
+- **Thanh trạng thái:** tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
+
+Màu và cỡ chữ nằm trong `src/styles/theme.css`. Nền tối vẫn còn: đặt `data-theme="dark"` trên thẻ `<html>`.
 
 ## Thêm một loại thiết bị mới
 

@@ -59,7 +59,7 @@ ok(S.mode === 'line' && vis(btn('#bAsm')) && !vis(btn('#bAsmIns')), 'the line ha
 btn('#bAsm').click();
 ok(S.mode === 'design' && S.design.env === 'asm' && d.body.classList.contains('asm'), 'Assembly opens its own environment');
 ok(vis(btn('.atag')) && !vis(btn('.dsgtag.comp-only')) && vis(btn('#bAsmIns')) && vis(btn('#bAsmStep')) && !vis(btn('#bDsgSave')), 'it shows the Assembly tag, Insert Part and Export STEP, and no Save to Library');
-ok(!vis(btn('#rib .simg')), 'the Simulation group is hidden: an assembly has no motion');
+ok(!vis(btn('#mm')), 'the Simulation group is hidden: an assembly has no motion');
 ok(d.querySelector('#libList [data-acur]') && d.querySelector('#libList [data-acur]').textContent.includes('Plate') && d.querySelector('#libList [data-afile]'), 'the left panel offers the Part environment\'s Plate and a file');
 ok(/How to build an assembly/.test(d.getElementById('pane').textContent), 'the Properties panel explains how to build an assembly');
 

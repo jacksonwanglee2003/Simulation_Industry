@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -35,7 +35,7 @@
  <button class="tbb pri" id="bPng" title="Export the viewport as an image"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg><span>Export PNG</span></button>
  <button class="tbb mob" id="bSide"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M4 12h16M4 18h12"/></svg>Properties</button>
 </div>
-<div id="rib">
+<div id="rib" class="cm">
  <div class="rg"><div class="bs">
   <button class="rb" data-tool="select" title="Select and drag on the horizontal plane (V)"><svg class="i" viewBox="0 0 24 24"><path d="M6 3l12 8-5.5 1.3L10 18z"/></svg>Select</button>
   <button class="rb" data-tool="move" title="Move with 3-axis arrows (W)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>Move</button>
@@ -53,22 +53,9 @@
   <button class="rb" id="bRot" title="Rotate 90° about the vertical axis (R rotates 15°)"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.4-5.7"/><path d="M20 4v5h-5"/><path d="M9 12h6"/></svg>Rotate 90°</button>
   <button class="rb" id="bDel" title="Delete the subassembly (Delete)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
  </div><div class="cap">Edit</div></div>
- <div class="rg simg"><div class="bs">
-  <button class="rb play" id="bPlay" title="Play or pause (Space)"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
-  <button class="rb" id="bStep" title="Advance 0.1 s (.)"><svg class="i" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg>Step</button>
-  <button class="rb" id="bReset" title="Reset: return the system to where it was before the run (Home)"><svg class="i" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 5l-10 7 10 7z"/></svg>Reset</button>
-  <div class="rsel"><label for="rate">Speed</label><select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
-  <div class="simt"><b id="simT">0.00 s</b><small id="simS">Ready</small></div>
- </div><div class="cap">Simulation</div></div>
- <div class="rg"><div class="bs">
-  <button class="rb" id="bFit" title="Zoom to Fit (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Zoom to Fit</button>
-  <button class="rb" data-view="iso" title="Isometric (1)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Isometric</button>
-  <button class="rb" data-view="top" title="Top (2)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/></svg>Top</button>
-  <button class="rb" data-view="front" title="Front (3)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M6 20V9h12v11"/></svg>Front</button>
-  <button class="rb" data-view="side" title="Right (4)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M9 20V7h6v13"/></svg>Right</button>
- </div><div class="cap">View</div></div>
 </div>
-<div id="prib" class="part-only">
+<div class="cmt" id="ribTabs" role="tablist"><span class="t-line">Layout</span><span class="t-asm">Assembly</span><span class="t-lib">Library</span></div>
+<div id="prib" class="cm part-only">
  <div class="rg"><div class="bs">
   <button class="rb" id="pSketch" title="Start a sketch on the picked plane (pick XY, XZ or YZ first, or double-click a plane)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/><rect x="3" y="3" width="8" height="6" stroke-dasharray="2 2"/></svg>Sketch</button>
   <button class="rb" id="pExit" title="Close the sketch and keep its geometry"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M15 15l5 5M20 15l-5 5"/></svg>Exit Sketch</button>
@@ -111,12 +98,8 @@
   <button class="rb" id="pRedo" title="Redo (Ctrl+Y)"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg>Redo</button>
   <button class="rb" id="pDel" title="Delete the selection (Delete)"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
  </div><div class="cap">Edit</div></div>
- <div class="rg"><div class="bs">
-  <button class="rb" id="pNormal" title="Look straight at the sketch plane (N)"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 9v6M9 12h6"/></svg>Normal To</button>
-  <button class="rb" id="pIso" title="Isometric (1)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Isometric</button>
-  <button class="rb" id="pFit" title="Zoom to Fit (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Zoom to Fit</button>
- </div><div class="cap">View</div></div>
 </div>
+<div class="cmt part-only" id="pribTabs" role="tablist"><button type="button" id="ptFeat" class="nsk-on">Features</button><button type="button" id="ptSketch" class="sk-on">Sketch</button></div>
 <main>
  <aside id="lib">
   <div class="ph">Component Library</div>
@@ -131,7 +114,24 @@
    <div id="nogl">WebGL is not available in this browser, so the 3D viewport can't be drawn. Open the file in a current version of Chrome, Edge or Firefox.</div>
    <div id="sample" hidden>Sample line · click New to start empty</div>
    <div id="prompt"></div>
+   <div id="hud" role="toolbar" aria-label="View">
+    <button class="hb npart" id="bFit" title="Zoom to Fit (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="hl">Zoom to Fit</span></button>
+    <button class="hb npart" data-view="iso" title="Isometric (1)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span class="hl">Isometric</span></button>
+    <button class="hb npart" data-view="top" title="Top (2)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/></svg><span class="hl">Top</span></button>
+    <button class="hb npart" data-view="front" title="Front (3)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M6 20V9h12v11"/></svg><span class="hl">Front</span></button>
+    <button class="hb npart" data-view="side" title="Right (4)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16M9 20V7h6v13"/></svg><span class="hl">Right</span></button>
+    <button class="hb part-only" id="pNormal" title="Look straight at the sketch plane (N)"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 9v6M9 12h6"/></svg><span class="hl">Normal To</span></button>
+    <button class="hb part-only" id="pIso" title="Isometric (1)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span class="hl">Isometric</span></button>
+    <button class="hb part-only" id="pFit" title="Zoom to Fit (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="hl">Zoom to Fit</span></button>
+   </div>
   </div>
+  <div id="mm" class="simg"><div class="mmt"><span>Motion Study</span></div><div class="bs">
+   <button class="rb play" id="bPlay" title="Play or pause (Space)"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
+   <button class="rb" id="bStep" title="Advance 0.1 s (.)"><svg class="i" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg>Step</button>
+   <button class="rb" id="bReset" title="Reset: return the system to where it was before the run (Home)"><svg class="i" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 5l-10 7 10 7z"/></svg>Reset</button>
+   <div class="rsel"><label for="rate">Speed</label><select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+   <div class="simt"><b id="simT">0.00 s</b><small id="simS">Ready</small></div>
+  </div></div>
   <div id="sb">
    <span class="co" id="co">X –  Y –</span>
    <button class="tg" data-set="grid" title="Show the 100 mm grid">Grid</button>
@@ -142,6 +142,7 @@
    <button class="tg" data-set="shadow" title="Shadows">Shadows</button>
    <button class="tg" data-set="axes" title="Origin axes">Origin</button>
    <span class="co" id="cnt" style="min-width:90px;text-align:right"></span>
+   <span class="mode" aria-hidden="true"></span>
   </div>
  </section>
  <aside id="side">

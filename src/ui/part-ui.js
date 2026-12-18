@@ -292,6 +292,9 @@ export function init() {
   $('#pSave').onclick = () => savePartFile();
   $('#pStep').onclick = () => exportStep();
   $('#pExit').onclick = () => exitSketch();
+  // CommandManager tabs: Sketch starts a sketch (as the Sketch button), Features closes the open one.
+  $('#ptSketch').onclick = () => { if (!editing()) $('#pSketch').click(); };
+  $('#ptFeat').onclick = () => { if (editing()) exitSketch(); };
   $$('[data-sk]').forEach(b => b.onclick = () => setTool(b.dataset.sk));
   $('#pCons').onclick = () => {
     const f = editing(); if (!f) return;
