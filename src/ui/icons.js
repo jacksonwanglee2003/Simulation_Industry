@@ -1,0 +1,181 @@
+// Toolbar and tree icons, drawn for this app on a 24 × 24 grid in the manner of a CAD toolbar:
+// shaded solids in warm gold or steel, sketch geometry in blue, green for go and red for stop,
+// every icon with the same thin dark outline. Buttons in index.html carry an empty
+// <svg data-ic="name">; fillIcons() puts the drawing in. The gradients are defined once (DEFS)
+// and shared by every icon on the page.
+
+const r2 = n => +n.toFixed(2);
+const P = pts => 'M' + pts.map(p => r2(p[0]) + ' ' + r2(p[1])).join('L') + 'Z';
+const SK = '#1a5fd0', DK = '#3b4652';
+
+const TONE = {
+  gold: { top: 'url(#ig-gt)', left: 'url(#ig-gl)', right: 'url(#ig-gr)', line: '#7a5512' },
+  steel: { top: 'url(#ig-st)', left: 'url(#ig-sl)', right: 'url(#ig-sr)', line: '#56606b' },
+  blue: { top: 'url(#ig-bt)', left: 'url(#ig-bl)', right: 'url(#ig-br)', line: '#1d4f9e' },
+};
+
+// An isometric box: F is the front top corner, a and b the depths to the left and right, d the height.
+// faces can recolor one face, as {top: 'blue'}.
+function box(fx, fy, a, b, d, tone = 'gold', faces = {}) {
+  const F = [fx, fy], L = [fx - a, fy - a / 2], R = [fx + b, fy - b / 2], B = [fx - a + b, fy - a / 2 - b / 2];
+  const dn = p => [p[0], p[1] + d];
+  const t = TONE[tone], f = k => TONE[faces[k] || tone][k], ln = k => TONE[faces[k] || tone].line;
+  return `<path d="${P([F, R, B, L])}" fill="${f('top')}" stroke="${ln('top')}" stroke-width=".8" stroke-linejoin="round"/>`
+    + `<path d="${P([L, F, dn(F), dn(L)])}" fill="${f('left')}" stroke="${ln('left')}" stroke-width=".8" stroke-linejoin="round"/>`
+    + `<path d="${P([F, R, dn(R), dn(F)])}" fill="${f('right')}" stroke="${ln('right')}" stroke-width=".8" stroke-linejoin="round"/>`
+    + (t ? '' : '');
+}
+// An upright cylinder: top ellipse centered at (cx, ty), radii rx, ry, height h.
+function cyl(cx, ty, rx, ry, h, tone = 'gold') {
+  const t = TONE[tone];
+  return `<path d="M${r2(cx - rx)} ${r2(ty)}v${r2(h)}a${r2(rx)} ${r2(ry)} 0 0 0 ${r2(2 * rx)} 0v${r2(-h)}z" fill="url(#ig-${tone === 'gold' ? 'gc' : 'sc'})" stroke="${t.line}" stroke-width=".8"/>`
+    + `<ellipse cx="${r2(cx)}" cy="${r2(ty)}" rx="${r2(rx)}" ry="${r2(ry)}" fill="${t.top}" stroke="${t.line}" stroke-width=".8"/>`;
+}
+// A straight filled arrow from (x1, y1) to the tip (x2, y2), w wide.
+function arrow(x1, y1, x2, y2, w = 1.8, fill = 'url(#ig-blue)', line = '#1d4f9e') {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+  const hl = Math.min(w * 2.2, L * .55), hw = w * 1.45, bx = x2 - ux * hl, by = y2 - uy * hl;
+  const pts = [[x1 + nx * w / 2, y1 + ny * w / 2], [bx + nx * w / 2, by + ny * w / 2], [bx + nx * hw, by + ny * hw], [x2, y2],
+    [bx - nx * hw, by - ny * hw], [bx - nx * w / 2, by - ny * w / 2], [x1 - nx * w / 2, y1 - ny * w / 2]];
+  return `<path d="${P(pts)}" fill="${fill}" stroke="${line}" stroke-width=".7" stroke-linejoin="round"/>`;
+}
+// A curved arrow: a tube along an SVG path and a head at its end, tip at (tx, ty) pointing at angle deg.
+function tube(d, tx, ty, deg, c = 'blue') {
+  const [dark, light, fill] = c === 'green' ? ['#1f6b2a', '#7fd36d', 'url(#ig-green)'] : ['#1d4f9e', '#7fb3f0', 'url(#ig-blue)'];
+  return `<path d="${d}" fill="none" stroke="${dark}" stroke-width="3.4" stroke-linecap="butt"/><path d="${d}" fill="none" stroke="${light}" stroke-width="1.8" stroke-linecap="butt"/>`
+    + `<path d="M0 -3.6L4.2 0 0 3.6z" transform="translate(${r2(tx)} ${r2(ty)}) rotate(${deg})" fill="${fill}" stroke="${dark}" stroke-width=".7" stroke-linejoin="round"/>`;
+}
+const pt = (x, y) => `<rect x="${r2(x - 1.3)}" y="${r2(y - 1.3)}" width="2.6" height="2.6" fill="#fff" stroke="${SK}" stroke-width=".9"/>`;
+const skl = (d, extra = '') => `<path d="${d}" fill="none" stroke="${SK}"${/stroke-width/.test(extra) ? '' : ' stroke-width="1.5"'} stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+const page = (x = 5, y = 2.5, w = 14, h = 19) => `<path d="M${x} ${y}h${w - 4.5}l4.5 4.5V${y + h}H${x}z" fill="url(#ig-page)" stroke="#6b7785" stroke-width=".9" stroke-linejoin="round"/><path d="M${x + w - 4.5} ${y}v4.5h4.5" fill="#d9dee5" stroke="#6b7785" stroke-width=".9" stroke-linejoin="round"/>`;
+const badge = (cx, cy, kind = 'plus') => `<circle cx="${cx}" cy="${cy}" r="4.3" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width=".8"/>`
+  + (kind === 'plus' ? `<path d="M${cx - 2.3} ${cy}h4.6M${cx} ${cy - 2.3}v4.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>` : '');
+const cursor = (s = 1, x = 0, y = 0) => `<path transform="translate(${x} ${y}) scale(${s})" d="M6 2.5v16l4.2-3.7 2.9 6.4 2.7-1.2-2.9-6.3H19z" fill="url(#ig-page)" stroke="#1e2328" stroke-width="1.1" stroke-linejoin="round"/>`;
+const paper = () => `<rect x="2.5" y="4.5" width="16" height="16" fill="#fff" stroke="#6b7785" stroke-width=".9"/><path d="M6.5 4.5v16M10.5 4.5v16M14.5 4.5v16M2.5 8.5h16M2.5 12.5h16M2.5 16.5h16" stroke="#cfdef3" stroke-width=".6"/>`;
+const pencil = (x = 16.5, y = 6, deg = 45, s = 1) => `<g transform="translate(${x} ${y}) rotate(${deg}) scale(${s})"><rect x="-1.6" y="-7.5" width="3.2" height="2.2" fill="#e98ea0" stroke="#7a5512" stroke-width=".6"/><rect x="-1.6" y="-5.3" width="3.2" height="8.8" fill="url(#ig-gl)" stroke="#7a5512" stroke-width=".6"/><path d="M-1.6 3.5h3.2L0 7.3z" fill="#f3dcb0" stroke="#7a5512" stroke-width=".6" stroke-linejoin="round"/><path d="M-.55 5.8h1.1L0 7.3z" fill="#333"/></g>`;
+const xmark = (s = 1) => `<path transform="translate(12 12) rotate(45) scale(${s})" d="M-1.9 -8.6h3.8v6.7h6.7v3.8h-6.7v6.7h-3.8v-6.7h-6.7v-3.8h6.7z" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8" stroke-linejoin="round"/>`;
+function gear(cx, cy, ro, ri, n) {
+  const pts = [];
+  for (let i = 0; i < n * 4; i++) { const a = (i / (n * 4)) * Math.PI * 2, r = (i % 4 < 2) ? ro : ri; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+  return `<path d="${P(pts)}" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8" stroke-linejoin="round"/><circle cx="${cx}" cy="${cy}" r="${r2(ri * .42)}" fill="#fff" stroke="#56606b" stroke-width=".8"/>`;
+}
+const books = () => `<rect x="3.5" y="5" width="5" height="15" rx=".6" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".8"/><rect x="9" y="3.5" width="5" height="16.5" rx=".6" fill="url(#ig-gl)" stroke="#7a5512" stroke-width=".8"/><rect x="14.5" y="6" width="5" height="14" rx=".6" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width=".8"/><path d="M4.5 8h3M10 6.5h3M15.5 9h3M4.5 17h3M10 17h3M15.5 17h3" stroke="#fff" stroke-width=".8" opacity=".8"/><path d="M2.5 20.6h19" stroke="#56606b" stroke-width="1.2"/>`;
+const panel = () => `<rect x="3.5" y="3" width="17" height="18" rx="1" fill="url(#ig-page)" stroke="#6b7785" stroke-width=".9"/><rect x="3.5" y="3" width="17" height="4" rx="1" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".8"/><path d="M6.5 10.5h4M12 10.5h6M6.5 14h4M12 14h6M6.5 17.5h4M12 17.5h6" stroke="#8a949f" stroke-width="1.1" stroke-linecap="round"/>`;
+const bar = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".7" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".8"/>`;
+const tri = (pts, c = 'green') => `<path d="${P(pts)}" fill="url(#ig-${c})" stroke="${c === 'green' ? '#1f6b2a' : '#1d4f9e'}" stroke-width=".8" stroke-linejoin="round"/>`;
+const plane = (x = 12, y = 12, w = 9, h = 4.6, op = 1) => `<path d="${P([[x - w, y], [x, y - h], [x + w, y], [x, y + h]])}" fill="url(#ig-plane)" stroke="#4f78b0" stroke-width=".8" stroke-linejoin="round" opacity="${op}"/>`;
+
+const I = {};
+// ---- files and environments
+I.new = page();
+I.partNew = page(3.5, 2, 13, 18) + box(17, 16.5, 4.2, 4.2, 4.2);
+I.open = `<path d="M2.5 6.2h6.2l2 2h9.2V19h-17.4z" fill="#dca33a" stroke="#8a5f10" stroke-width=".8" stroke-linejoin="round"/><path d="M2.5 19.2l2.6-8.4h17.2l-2.6 8.4z" fill="url(#ig-folder)" stroke="#8a5f10" stroke-width=".8" stroke-linejoin="round"/>`;
+I.save = `<path d="M3.5 4.5a1 1 0 011-1h12.6l3.4 3.4v12.6a1 1 0 01-1 1h-15a1 1 0 01-1-1z" fill="url(#ig-disk)" stroke="#173d78" stroke-width=".9" stroke-linejoin="round"/><rect x="7" y="3.5" width="9" height="6" fill="#eef2f6" stroke="#173d78" stroke-width=".7"/><rect x="12.6" y="4.6" width="2" height="3.8" fill="#3b4652"/><rect x="6.5" y="13" width="11" height="7.5" rx=".5" fill="#fff" stroke="#173d78" stroke-width=".7"/><path d="M8.5 15.5h7M8.5 18h7" stroke="#b7c2cf" stroke-width=".8"/>`;
+I.undo = tube('M8 9.5h6.5a4.8 4.8 0 010 9.6H10', 4.2, 9.5, 180);
+I.redo = `<g transform="translate(24 0) scale(-1 1)">${I.undo}</g>`;
+I.delete = xmark(.92);
+I.step = page(3, 2, 13, 18) + box(9.5, 12, 4, 4, 4) + arrow(12, 19, 22, 19, 2.2, 'url(#ig-green)', '#1f6b2a');
+I.png = `<rect x="2.5" y="4.5" width="19" height="15" rx="1" fill="#fff" stroke="#6b7785" stroke-width=".9"/><rect x="4" y="6" width="16" height="12" fill="url(#ig-sky)"/><path d="M4 18l5-6 3.5 3.5 2.5-2.5 5 5z" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width=".6" stroke-linejoin="round"/><circle cx="16" cy="9.2" r="1.8" fill="#ffd34d" stroke="#b8860b" stroke-width=".5"/>`;
+I.library = books();
+I.libSave = books() + badge(18.5, 17.5);
+I.sample = `<rect x="2" y="14" width="20" height="5" rx="2.5" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8"/><circle cx="4.6" cy="16.5" r="1.4" fill="#8a949f" stroke="#3b4652" stroke-width=".6"/><circle cx="19.4" cy="16.5" r="1.4" fill="#8a949f" stroke="#3b4652" stroke-width=".6"/>` + box(10, 11, 4, 4, 3) + box(17, 9.5, 2.8, 2.8, 2.6, 'steel');
+I.part = box(12, 13, 8, 8, 7.5);
+I.back = arrow(20.5, 12, 3, 12, 4.2);
+I.assembly = box(16, 9.5, 5, 5, 5, 'steel') + box(9, 13.5, 5.5, 5.5, 6);
+I.motion = gear(10, 13, 7.2, 5.4, 9) + tube('M13.5 4.6a7 7 0 016.6 7.8', 19.9, 13.6, 96, 'green');
+I.props = panel();
+// ---- assembly and layout commands
+I.select = cursor();
+I.move = arrow(12, 12, 12, 2.3, 2.1) + arrow(12, 12, 12, 21.7, 2.1) + arrow(12, 12, 2.3, 12, 2.1) + arrow(12, 12, 21.7, 12, 2.1) + `<circle cx="12" cy="12" r="2.2" fill="#fff" stroke="#1d4f9e" stroke-width=".9"/>`;
+I.rotate = box(12, 14, 4, 4, 4) + tube('M5.2 15.5A7.5 7.5 0 1119 15.5', 19, 15.6, 105);
+I.insert = box(10.5, 11.5, 6.5, 6.5, 6.5) + badge(18, 18);
+I.mate = box(12, 7.5, 6.5, 6.5, 3.5, 'steel') + box(12, 19.5, 6.5, 6.5, 3) + arrow(20.5, 8.5, 20.5, 14.5, 1.7) + arrow(3.5, 8.5, 3.5, 14.5, 1.7);
+I.fix = `<path d="M8.6 15.4L3.5 20.5" stroke="#6b7785" stroke-width="1.6" stroke-linecap="round"/><path d="M6.8 11.9l5.3 5.3 1.6-1.6-.4-2.4 3.9-3.9 1.8.4 1.2-1.2-5.4-5.4-1.2 1.2.4 1.8-3.9 3.9-2.4-.4z" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8" stroke-linejoin="round"/>`;
+I.detach = `<rect x="2.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#1d4f9e" stroke-width="2.6"/><rect x="2.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#7fb3f0" stroke-width="1.2"/><rect x="12.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#1d4f9e" stroke-width="2.6"/><rect x="12.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#7fb3f0" stroke-width="1.2"/><path d="M12 3.5v3M9 4.5l1.3 2M15 4.5l-1.3 2M12 20.5v-3M9 19.5l1.3-2M15 19.5l-1.3-2" stroke="#c62828" stroke-width="1.2" stroke-linecap="round"/>`;
+I.copy = box(15, 10, 5, 5, 5, 'steel') + box(10, 15, 5.5, 5.5, 5.5);
+I.rot90 = box(12, 15, 6, 6, 5) + tube('M4 8.5Q12 1 20 8.5', 20.3, 8.8, 40);
+// ---- part features
+I.extrude = `<path d="${P([[11, 20], [18, 16.5], [11, 13], [4, 16.5]])}" fill="none" stroke="${SK}" stroke-width="1.2" stroke-dasharray="1.6 1"/>` + box(11, 13, 7, 7, 7) + arrow(21, 18, 21, 2.5, 1.9);
+I.revolve = cyl(11, 6.5, 6.2, 2.4, 11) + tube('M2 13.2a9.4 3.4 0 0016.5 2.6', 18.6, 15.7, -38);
+I.cut = box(12, 13, 8, 8, 7.5) + `<path d="${P([[12, 11.4], [15.6, 9.2], [12, 7], [8.4, 9.2]])}" fill="url(#ig-dk)" stroke="#5a3e0c" stroke-width=".8" stroke-linejoin="round"/><path d="${P([[8.4, 9.2], [12, 7], [15.6, 9.2], [12, 7.8]])}" fill="#3a2706" opacity=".45"/>`;
+I.rcut = cyl(12, 5.5, 7, 2.7, 13) + `<path d="M5 10.5a7 2.7 0 0014 0v2.6a7 2.7 0 01-14 0z" fill="url(#ig-dk)" stroke="#5a3e0c" stroke-width=".7"/>`;
+I.fillet = box(12, 13, 8, 8, 7.5) + `<path d="M10.3 12.1Q12 14.2 13.7 12.1V19.6Q12 21.7 10.3 19.6z" fill="url(#ig-round)" stroke="${SK}" stroke-width="1"/>`;
+I.chamfer = box(12, 13, 8, 8, 7.5) + `<path d="M10.3 12.1L12 13l1.7-.9V19.6L12 20.5l-1.7-.9z" fill="#fbe7a9" stroke="${SK}" stroke-width="1" stroke-linejoin="round"/>`;
+I.hole = box(12, 13.5, 8, 8, 7) + `<ellipse cx="12" cy="9.5" rx="4.6" ry="2.3" fill="#d6a33f" stroke="#5a3e0c" stroke-width=".7"/><ellipse cx="12" cy="9.6" rx="3" ry="1.5" fill="url(#ig-dk)" stroke="#3a2706" stroke-width=".7"/>`;
+I.lpattern = arrow(3.5, 21, 21.5, 12, 1.3) + box(6.5, 13.5, 3.4, 3.4, 3.4) + box(12.5, 10.5, 3.4, 3.4, 3.4) + box(18.5, 7.5, 3.4, 3.4, 3.4);
+I.cpattern = `<ellipse cx="12" cy="12.5" rx="8.5" ry="6.5" fill="none" stroke="${SK}" stroke-width="1.1" stroke-dasharray="2 1.3"/><path d="M12 4.5v16" stroke="${SK}" stroke-width=".9" stroke-dasharray="3 1 1 1"/>` + box(12, 5, 2.8, 2.8, 2.8) + box(20, 11, 2.8, 2.8, 2.8) + box(4, 11, 2.8, 2.8, 2.8) + box(12, 17, 2.8, 2.8, 2.8);
+I.mirror = box(6.5, 11, 3.5, 3.5, 8) + `<path d="${P([[10.5, 6], [13.5, 4.5], [13.5, 19], [10.5, 20.5]])}" fill="url(#ig-plane)" opacity=".85" stroke="#4f78b0" stroke-width=".8" stroke-dasharray="1.8 1"/>` + box(17.5, 8.8, 3.5, 3.5, 8);
+// ---- sketch
+I.sketch = paper() + skl('M5.5 17.5h8v-6h-8z') + pencil(17.6, 8.8, 45);
+I.exitSketch = paper() + skl('M5.5 17.5h8v-6h-8z') + arrow(12, 9, 22.5, 9, 2.6, 'url(#ig-green)', '#1f6b2a');
+I.dim = `<rect x="4" y="15" width="16" height="5.5" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8"/><path d="M4 14V7M20 14V7" stroke="${SK}" stroke-width=".9"/>` + skl('M6.8 10h10.4', ' stroke-width="1.1"') + `<path d="M4.4 10l3.2-1.8v3.6zM19.6 10l-3.2-1.8v3.6z" fill="${SK}"/><rect x="8.6" y="2.2" width="6.8" height="5" rx=".6" fill="#fff" stroke="${SK}" stroke-width=".9"/><path d="M10.3 4.7h3.4" stroke="${SK}" stroke-width="1.2"/>`;
+I.line = skl('M4.5 19L19.5 5') + pt(4.5, 19) + pt(19.5, 5);
+I.rect = skl('M4 6.5h16v11H4z') + pt(4, 6.5) + pt(20, 6.5) + pt(20, 17.5) + pt(4, 17.5);
+I.slot = skl('M8 7h8a5 5 0 010 10H8a5 5 0 010-10z') + `<path d="M8 12h8" stroke="${SK}" stroke-width=".9" stroke-dasharray="2.2 1 .8 1"/>` + pt(8, 12) + pt(16, 12);
+I.circle = skl('M19.5 12a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z') + `<path d="M12 9.5v5M9.5 12h5" stroke="${SK}" stroke-width=".8"/>` + pt(19.5, 12);
+I.arc = skl('M4 17.5A8.5 8.5 0 0120 17.5') + pt(4, 17.5) + pt(20, 17.5) + pt(12, 5.6);
+I.point = `<path d="M12 4v16M4 12h16" stroke="#b9c9e2" stroke-width=".8" stroke-dasharray="1.5 1"/><circle cx="12" cy="12" r="3" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".9"/>`;
+I.trim = `<path d="M2.5 19.5H8.5M15.5 19.5h6" stroke="${SK}" stroke-width="1.6" stroke-linecap="round"/><path d="M8.5 19.5h7" stroke="#c62828" stroke-width="1.4" stroke-dasharray="1.6 1.2"/><path d="M9.3 8.3l5.6 9.2M14.7 8.3l-5.6 9.2" stroke="#6b7785" stroke-width="2.2" stroke-linecap="round"/><path d="M9.3 8.3l5.6 9.2M14.7 8.3l-5.6 9.2" stroke="#dde2e8" stroke-width=".8" stroke-linecap="round"/><circle cx="7.6" cy="5.4" r="2.6" fill="none" stroke="#c62828" stroke-width="1.7"/><circle cx="16.4" cy="5.4" r="2.6" fill="none" stroke="#c62828" stroke-width="1.7"/><circle cx="12" cy="12.6" r=".9" fill="#3b4652"/>`;
+I.construction = `<circle cx="12" cy="12" r="8" fill="none" stroke="${SK}" stroke-width="1.3" stroke-dasharray="3.2 1.4 .9 1.4"/>` + `<path d="M4 20L20 4" stroke="${SK}" stroke-width="1.3" stroke-dasharray="3.2 1.4 .9 1.4"/>` + pt(12, 12);
+// ---- managers, confirmation corner, views, motion
+I.tree = `<path d="M6 4.5V18.5M6 6.5h4M6 12.5h4M6 18.5h4" stroke="#6b7785" stroke-width="1"/><rect x="3.5" y="2.5" width="5" height="3.5" fill="url(#ig-gl)" stroke="#7a5512" stroke-width=".7"/><rect x="10.5" y="4.5" width="10" height="4" fill="url(#ig-plane)" stroke="#4f78b0" stroke-width=".7"/><rect x="10.5" y="10.5" width="10" height="4" fill="url(#ig-gl)" stroke="#7a5512" stroke-width=".7"/><rect x="10.5" y="16.5" width="10" height="4" fill="url(#ig-gl)" stroke="#7a5512" stroke-width=".7"/>`;
+I.pm = panel();
+I.ok = `<path d="M3.6 12.6l3-3 3.6 3.6 7.6-7.7 3 3-10.6 10.7z" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width=".9" stroke-linejoin="round"/>`;
+I.cancel = xmark(.9);
+I.fit = `<circle cx="10" cy="10" r="6.6" fill="url(#ig-lens)" stroke="#3b4652" stroke-width="1.5"/>` + box(10, 11, 3, 3, 3) + `<path d="M15 15l6 6" stroke="#3b4652" stroke-width="3" stroke-linecap="round"/>`;
+I.iso = box(12, 13, 8, 8, 7.5, 'steel');
+I.top = box(12, 13, 8, 8, 7.5, 'steel', { top: 'blue' });
+I.front = box(12, 13, 8, 8, 7.5, 'steel', { left: 'blue' });
+I.right = box(12, 13, 8, 8, 7.5, 'steel', { right: 'blue' });
+I.normal = box(12, 15, 7.5, 7.5, 6, 'steel', { top: 'blue' }) + arrow(12, 11.3, 12, 1.5, 1.8);
+I.play = tri([[6.5, 4], [19.5, 12], [6.5, 20]]);
+I.pause = bar(6, 4.5, 4.2, 15) + bar(13.8, 4.5, 4.2, 15);
+I.stepFwd = tri([[4.5, 5], [15, 12], [4.5, 19]]) + bar(16, 5, 3.6, 14);
+I.reset = bar(4.5, 5, 3.6, 14) + tri([[20, 5], [9.5, 12], [20, 19]], 'blue');
+// ---- FeatureManager tree
+I.plane = plane(12, 12, 9.5, 5.5);
+I.origin = arrow(8, 16, 8, 3.5, 1.5, 'url(#ig-green)', '#1f6b2a') + arrow(8, 16, 20.5, 16, 1.5, 'url(#ig-red)', '#8e1b1b') + `<circle cx="8" cy="16" r="2.2" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".8"/>`;
+I.skItem = paper() + skl('M5.5 17.5h10v-8h-10z');
+I.import = box(10, 14, 6.5, 6.5, 6.5, 'steel') + arrow(22, 4, 15, 9.5, 2);
+// ---- mate types
+I.m_coin = box(12, 10, 7.5, 7.5, 3, 'steel') + box(12, 16.5, 7.5, 7.5, 3) + `<path d="M4.5 13.2L12 16.9l7.5-3.7" fill="none" stroke="${SK}" stroke-width="1.3"/>`;
+I.m_para = box(12, 8, 8, 8, 2.4, 'steel') + box(12, 17, 8, 8, 2.4) + `<path d="M21.5 6.5v11" stroke="${SK}" stroke-width="1.2"/><path d="M20 6.5h3M20 17.5h3" stroke="${SK}" stroke-width="1.2"/>`;
+I.m_perp = box(10, 17, 8, 4, 3) + box(15, 13.5, 2.5, 2.5, 9, 'steel') + `<path d="M3 6v4h4" fill="none" stroke="${SK}" stroke-width="1.2"/>`;
+I.m_conc = cyl(12, 7, 8.5, 3.2, 10) + `<ellipse cx="12" cy="7" rx="4.2" ry="1.6" fill="url(#ig-dk)" stroke="#5a3e0c" stroke-width=".7"/>` + cyl(12, 3.5, 2.8, 1.1, 5, 'steel') + `<path d="M12 1v22" stroke="${SK}" stroke-width=".9" stroke-dasharray="2.4 1 .8 1"/>`;
+I.m_dist = box(12, 6.5, 7, 7, 2.2, 'steel') + box(12, 17.5, 7, 7, 2.2) + `<path d="M21 5.5v12" stroke="${SK}" stroke-width="1.1"/><path d="M21 5.5l-1.6 2.6h3.2zM21 17.5l-1.6-2.6h3.2z" fill="${SK}"/>`;
+I.m_angle = `<path d="${P([[2, 19], [16, 19], [22, 15], [8, 15]])}" fill="url(#ig-gt)" stroke="#7a5512" stroke-width=".8" stroke-linejoin="round"/><path d="${P([[2, 19], [13, 5], [19, 2], [8, 15]])}" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8" stroke-linejoin="round"/>` + skl('M11 19a8 8 0 00-2.2-5.6', ' stroke-width="1.2"');
+I.m_lock = `<path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="#56606b" stroke-width="2.2"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="#c7ced6" stroke-width=".9"/><rect x="5" y="10.5" width="14" height="10" rx="1.2" fill="url(#ig-folder)" stroke="#8a5f10" stroke-width=".9"/><circle cx="12" cy="15" r="1.4" fill="#5a3e0c"/><path d="M12 15.5v2.6" stroke="#5a3e0c" stroke-width="1.2"/>`;
+I.m_profile = box(12, 17, 8.5, 8.5, 3) + box(12, 10, 4.5, 4.5, 6, 'steel') + `<path d="M12 1v22" stroke="${SK}" stroke-width=".9" stroke-dasharray="2.4 1 .8 1"/>`;
+I.m_sym = box(5.5, 13, 3, 3, 6, 'steel') + `<path d="${P([[10.5, 6], [13.5, 4.5], [13.5, 19], [10.5, 20.5]])}" fill="url(#ig-plane)" opacity=".85" stroke="#4f78b0" stroke-width=".8" stroke-dasharray="1.8 1"/>` + box(18.5, 10, 3, 3, 6, 'steel');
+I.m_width = `<path d="M2.5 8v13M21.5 8v13" stroke="#7a5512" stroke-width="2.4"/>` + box(12, 13, 4, 4, 8, 'steel') + `<path d="M3.5 4.5h17" stroke="${SK}" stroke-width="1.1"/><path d="M3 4.5l2.6-1.6v3.2zM21 4.5l-2.6-1.6v3.2z" fill="${SK}"/>`;
+I.m_path = skl('M2.5 18.5c4-10 8 2 12-6s5-6 7-6', ' stroke-width="1.6"') + `<circle cx="9" cy="13.6" r="3" fill="url(#ig-gl)" stroke="#7a5512" stroke-width=".8"/>`;
+I.m_coupler = arrow(3, 8, 14, 8, 2) + arrow(21, 16, 10, 16, 2) + `<path d="M15 4l-6 16" stroke="${SK}" stroke-width=".9" stroke-dasharray="2.4 1 .8 1"/>`;
+I.m_limdist = box(12, 5.5, 7, 7, 2, 'steel') + box(12, 18, 7, 7, 2) + `<path d="M9 6.5v11M15 9v6.5" stroke="${SK}" stroke-width="1.1"/><path d="M9 6.5l-1.5 2.4h3zM9 17.5l-1.5-2.4h3zM15 9l-1.5 2.4h3zM15 15.5l-1.5-2.4h3z" fill="${SK}"/>`;
+I.m_limang = `<path d="${P([[2, 20], [16, 20], [22, 16.5], [8, 16.5]])}" fill="url(#ig-gt)" stroke="#7a5512" stroke-width=".8" stroke-linejoin="round"/><path d="${P([[2, 20], [11, 4.5], [17, 2], [8, 16.5]])}" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8" stroke-linejoin="round" opacity=".9"/>` + skl('M14 20a10 10 0 00-1.6-6.4', ' stroke-width="1.1" stroke-dasharray="1.8 1"') + skl('M10.5 20a7 7 0 00-1-3.8', ' stroke-width="1.1"');
+// ---- library row buttons
+I.pen = pencil(12, 12, 45, 1.25);
+I.bin = `<path d="M6 7.5h12l-1.1 13.2H7.1z" fill="url(#ig-st)" stroke="#56606b" stroke-width=".9" stroke-linejoin="round"/><path d="M9.5 10v8.5M12 10v8.5M14.5 10v8.5" stroke="#8a949f" stroke-width=".9"/><rect x="4.5" y="5" width="15" height="2.5" rx=".6" fill="url(#ig-st)" stroke="#56606b" stroke-width=".9"/><path d="M9.5 5V3.5h5V5" fill="none" stroke="#56606b" stroke-width=".9"/>`;
+
+export const ICONS = I;
+
+const lg = (id, a, b, h) => `<linearGradient id="${id}" x1="0" y1="0" x2="${h ? 1 : 0}" y2="${h ? 0 : 1}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+export const DEFS = '<defs>'
+  + lg('ig-gt', '#fff7d9', '#f6dc8c') + lg('ig-gl', '#f4cf6a', '#d9a032') + lg('ig-gr', '#d39a2e', '#a8700f')
+  + lg('ig-st', '#ffffff', '#dfe4ea') + lg('ig-sl', '#d9dfe6', '#b9c2cc') + lg('ig-sr', '#aab4bf', '#8995a2')
+  + lg('ig-bt', '#cfe3fb', '#8dbaf0') + lg('ig-bl', '#7fb0ee', '#3f7fd4') + lg('ig-br', '#3f7fd4', '#2559a8')
+  + '<linearGradient id="ig-gc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c58a1f"/><stop offset=".38" stop-color="#fbe2a0"/><stop offset="1" stop-color="#a8700f"/></linearGradient>'
+  + '<linearGradient id="ig-sc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9aa5b1"/><stop offset=".38" stop-color="#ffffff"/><stop offset="1" stop-color="#8995a2"/></linearGradient>'
+  + '<linearGradient id="ig-round" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e0aa3e"/><stop offset=".45" stop-color="#fff3cf"/><stop offset="1" stop-color="#b47b16"/></linearGradient>'
+  + lg('ig-dk', '#4a3207', '#b4812a') + lg('ig-blue', '#8cc0f5', '#2f6fc0') + lg('ig-green', '#9be08a', '#2f8f3a')
+  + lg('ig-red', '#ff8f86', '#c62828') + lg('ig-page', '#ffffff', '#e4e9ef') + lg('ig-folder', '#ffe594', '#e8b13a')
+  + lg('ig-disk', '#5b95e0', '#1f4f9a') + lg('ig-sky', '#d7ebff', '#9fc9f2') + lg('ig-plane', '#e6f0fc', '#b3cdef')
+  + '<radialGradient id="ig-lens" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bcd6f3"/></radialGradient>'
+  + '</defs>';
+
+export const ic = (name, cls = 'i xi') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[name] || ''}</svg>`;
+
+// Put the shared gradients in the page once and draw every <svg data-ic> under root.
+export function fillIcons(root = document) {
+  if (!document.getElementById('icdefs')) document.body.insertAdjacentHTML('afterbegin', `<svg id="icdefs" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">${DEFS}</svg>`);
+  root.querySelectorAll('svg[data-ic]').forEach(s => { s.innerHTML = I[s.dataset.ic] || ''; s.setAttribute('viewBox', '0 0 24 24'); s.classList.add('xi'); });
+}

@@ -2,6 +2,7 @@
 // On the line it also lists My Components (saved from the Component Designer) with Edit and Delete;
 // in the Component Designer it lists the part templates instead.
 import { S } from '../core/state.js';
+import { ic } from './icons.js';
 import { $, esc } from '../core/util.js';
 import { closeDesigner, newComponent, openDesigner } from '../document/designer.js';
 import { addPreset } from '../document/edit.js';
@@ -27,7 +28,7 @@ const ICON = {
   custom: '<path d="M8 34l26-10 20 7-26 10z"/><path d="M8 34v4l20 7v-4M54 31v4L28 45"/><path d="M24 27l10-4 8 3-10 4z" fill="currentColor" fill-opacity=".25"/><path d="M33 23V10M33 10l-4 4M33 10l4 4"/>',
 };
 const iconSVG = (t) => `<svg viewBox="0 0 64 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICON[t] || ICON.part}</svg>`;
-const PEN = '<svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>', BIN = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+const PEN = ic('pen'), BIN = ic('bin');
 const entHTML = (key, id, type, name, sub, extra = '') => `<div class="ent" data-${key}="${esc(id)}" title="Drag into the viewport, or click to add"><div class="ic">${iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
 const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.join('')}${extra}</details>`;
 

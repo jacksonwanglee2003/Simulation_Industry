@@ -16,6 +16,7 @@ import { axes, camera, canvas, factory, grid, selHelper, world } from '../viewpo
 import { cancelPend, editDim, setTool } from '../viewport/sketch-input.js';
 import { modal, toast } from './dialogs.js';
 import { setCorner, ui } from './ribbon.js';
+import { ic } from './icons.js';
 
 const PL_NAME = { XY: 'Top Plane (XY)', XZ: 'Front Plane (XZ)', YZ: 'Right Plane (YZ)' };
 const planeName = p => typeof p === 'string' ? PL_NAME[p] || p : 'Face';
@@ -71,22 +72,8 @@ export function partUi() {
 }
 
 // ---------- FeatureManager tree ----------
-const IC = {
-  plane: '<svg class="i" viewBox="0 0 24 24"><path d="M3 8l8-4 10 4-8 4z"/><path d="M3 8v8l10 4 8-4V8"/></svg>',
-  origin: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/><circle cx="12" cy="12" r="2"/></svg>',
-  sketch: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><rect x="3" y="3" width="8" height="6" stroke-dasharray="2 2"/></svg>',
-  extrude: '<svg class="i" viewBox="0 0 24 24"><path d="M5 15l7-4 7 4-7 4z"/><path d="M5 15V8l7-4 7 4v7"/></svg>',
-  cut: '<svg class="i" viewBox="0 0 24 24"><path d="M3 9l9-4 9 4-9 4z"/><path d="M3 9v7l9 4 9-4V9"/><ellipse cx="12" cy="9" rx="3" ry="1.4"/></svg>',
-  revolve: '<svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="2.5"/><path d="M5 7v10c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V7"/></svg>',
-  fillet: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20V10a6 6 0 016-6h10"/></svg>',
-  chamfer: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20V10l6-6h10"/></svg>',
-  hole: '<svg class="i" viewBox="0 0 24 24"><path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M10 8v6h4V8"/></svg>',
-  lpattern: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="9" width="5" height="5"/><rect x="10" y="9" width="5" height="5"/><rect x="17" y="9" width="4" height="5"/></svg>',
-  cpattern: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-dasharray="2 2"/><rect x="10" y="3" width="4" height="4"/></svg>',
-  mirror: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L4 12l5 5zM15 7l5 5-5 5z"/></svg>',
-  import: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
-};
-IC.rcut = IC.cut;
+const IC = Object.fromEntries(['plane', 'origin', 'extrude', 'cut', 'rcut', 'revolve', 'fillet', 'chamfer', 'hole', 'lpattern', 'cpattern', 'mirror', 'import'].map(k => [k, ic(k)]));
+IC.sketch = ic('skItem');
 export function renderTree() {
   const el = $('#ptree'); if (!el || !S.part) return;
   const P = S.pe, f0 = editing();

@@ -23,6 +23,7 @@ import { mateCancel, mateOK, openMate } from './mate-manager.js';
 import { matePrompt } from './mate-pane.js';
 import { partHooks } from '../document/part-hooks.js';
 import { renderLib } from './library.js';
+import { ICONS } from './icons.js';
 
 // Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
 let ccOk = null, ccCancel = null;
@@ -52,7 +53,7 @@ export function ui() {
   $('#bUndo').disabled = !undoS.length || lk; $('#bRedo').disabled = !redoS.length || lk;
   const pb = $('#bPlay'); pb.classList.toggle('on', S.play);
   pb.querySelector('span').textContent = S.play ? 'Pause' : (world.t > 0 ? 'Resume' : 'Play');
-  pb.querySelector('svg').innerHTML = S.play ? '<path d="M7 4h4v16H7zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>';
+  pb.querySelector('svg').innerHTML = S.play ? ICONS.pause : ICONS.play;
   $('#bReset').disabled = !lk && world.t === 0;
   $('#simS').textContent = S.play ? 'Running' : world.t > 0 ? 'Paused' : 'Ready';
   $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));

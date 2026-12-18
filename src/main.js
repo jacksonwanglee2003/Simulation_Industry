@@ -26,6 +26,7 @@ import * as libEnv from './document/lib-env.js';
 import { partAction } from './ui/part-editor.js';
 import { cad, cadReady } from './cad/client.js';
 import { init as initUiDialogs } from './ui/dialogs.js';
+import { fillIcons } from './ui/icons.js';
 import { init as initViewportPointer } from './viewport/pointer.js';
 import { init as initViewportCameraControls } from './viewport/camera-controls.js';
 import { init as initUiMateManager } from './ui/mate-manager.js';
@@ -46,7 +47,8 @@ import * as partFeat from './document/part-features.js';
 import { pickBody } from './viewport/body-view.js';
 import * as sketch from './cad/sketch.js';
 
-// Wire up the interface, in the order the handlers were registered before the split.
+// Draw the toolbar icons, then wire up the interface, in the order the handlers were registered before the split.
+fillIcons();
 initUiDialogs();
 initViewportPointer();
 initViewportCameraControls();

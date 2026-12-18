@@ -3,10 +3,10 @@
    then the manager pane on the left, the graphics area with the heads-up view toolbar (#hud), the task pane on the right,
    the MotionManager (#mm) and the status bar (#sb). */
 :root{--acc:#2f6fc0;--hot:#d64545;--ok:#2f8f46;--ax:#d33b3b;--ay:#3c9a3c;--az:#2f6fc0;
---bar:#ececec;--bar2:#e2e2e2;--barink:#262626;--barmut:#666b71;
---bg:#ffffff;--panel:#f3f3f3;--head:#e7e8ea;--rule:#cfd2d6;--ink:#262626;--muted:#686d73;--field:#ffffff;
---accbg:#dcebfb;--accline:#9cc3ee;--hov:#e3eefb;--paper:#e8ecf1;
---gfx-top:#c9d3de;--gfx-bot:#fbfcfd}
+--bar:#ffffff;--bar2:#f4f5f6;--barink:#000000;--barmut:#4d5258;
+--bg:#ffffff;--panel:#ffffff;--head:#f3f4f6;--rule:#d5d8dc;--ink:#000000;--muted:#4d5258;--field:#ffffff;
+--accbg:#cce4f7;--accline:#7eb4ea;--hov:#e5f1fb;--paper:#f3f5f8;
+--gfx-top:#eef2f6;--gfx-bot:#ffffff}
 :root[data-theme=dark]{--bar:#2b2d31;--bar2:#33363b;--barink:#d6d8dc;--barmut:#8b8f97;--bg:#26282c;--panel:#2b2d31;--head:#33363b;--rule:#44474d;--ink:#d8dade;--muted:#959aa2;--field:#1f2124;--accbg:#2c3f58;--accline:#41618a;--hov:#33404f;--paper:#2a2d31;--gfx-top:#3a4049;--gfx-bot:#22252a}
 body{font:12px/1.4 "Segoe UI",Tahoma,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--panel);color:var(--ink)}
 svg.i{stroke-width:1.5}
@@ -189,3 +189,19 @@ body.part:not(.pmv) #mtTree,body.part.pmv #mtPm{background:var(--bg);border-colo
 /* the hint for the current command sits in the status bar, as in SolidWorks */
 #sb #prompt{position:static;transform:none;flex:1;min-width:120px;order:-1;padding:0 8px;background:none;border:0;border-radius:0;color:var(--ink);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;box-shadow:none;display:block!important}
 #sb .sp{display:none}
+
+/* Multi-tone icons (src/ui/icons.js): each shape carries its own colors, so the icon takes none from the text */
+svg.xi{fill:none;stroke:none;stroke-width:1;overflow:visible}
+.rb svg.i.xi{width:28px;height:28px}
+.rb{height:58px;color:#000}
+button:disabled svg.xi{filter:grayscale(1);opacity:.4}
+.tbb.ic svg.i.xi{width:19px;height:19px}
+.tbb svg.i.xi{width:18px;height:18px}
+.hb svg.i.xi{width:20px;height:20px}
+#mm .rb svg.i.xi{width:18px;height:18px}
+#cc svg.i.xi{width:22px;height:22px}
+#mgrTabs svg.i.xi{width:17px;height:17px}
+.fi svg.i.xi,.tm svg.i.xi{width:16px;height:16px}
+.mts button svg.i.xi{width:24px;height:24px}
+.ent .ub svg.i.xi{width:15px;height:15px}
+@media (max-width:900px){.rb svg.i.xi{width:22px;height:22px}.rb{height:50px}}

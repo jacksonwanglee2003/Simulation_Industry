@@ -29,7 +29,7 @@ src/
   styles/
     base.css            bố cục và thành phần giao diện cơ bản
     panels.css          panel thuộc tính, PropertyManager ràng buộc, menu chuột phải
-    theme.css           giao diện kiểu SolidWorks: nền sáng xám, CommandManager icon lớn có tab, thanh xem nổi, Motion Study
+    theme.css           giao diện kiểu SolidWorks: nền trắng chữ đen, CommandManager icon lớn có tab, thanh xem nổi, Motion Study
 
   core/                 dùng chung cho mọi tầng
     util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
@@ -107,6 +107,7 @@ src/
   ui/                   các panel giao diện
     ribbon.js           thanh công cụ
     library.js          thư viện thiết bị, kéo thả vào canvas
+    icons.js            bộ biểu tượng CAD nhiều tông màu, cùng khung 24×24
     properties.js       panel thuộc tính và cây lắp ghép
     mate-manager.js     PropertyManager tạo và sửa ràng buộc
     mate-pane.js        danh sách ràng buộc và dòng hướng dẫn khi chọn đặc trưng
@@ -172,12 +173,12 @@ Slide Unit và Rotary Table trong `library/components.json` đã được chuy�
 
 ## Giao diện
 
-Giao diện bố trí theo SolidWorks, nền sáng xám, ít màu để nhìn lâu không mỏi mắt:
+Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để nhìn lâu không mỏi mắt. Biểu tượng là một bộ vẽ riêng, cùng khung 24×24, đổ bóng nhiều tông (vàng cho chi tiết, thép xám, xanh dương cho thao tác, xanh lá cho OK, đỏ cho Cancel và xóa), nằm trong `src/ui/icons.js`. Nút chỉ cần `<svg class="i xi" data-ic="tên">`, `fillIcons()` lúc khởi động sẽ vẽ vào:
 
 - **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
 - **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
 - **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
-- **Vùng vẽ:** nền chuyển màu xanh xám sang trắng, thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
+- **Vùng vẽ:** nền gần trắng, chuyển rất nhẹ từ xám xanh ở trên xuống trắng, thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
 - **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 

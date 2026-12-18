@@ -79,7 +79,7 @@ export function makeLook(renderer, scene) {
   }
   let bgTex = null;
   function setTheme(dark) {
-    const top = dark ? '#3a4049' : '#c9d3de', bot = dark ? '#22252a' : '#fbfcfd', bg = `linear-gradient(${top},${bot})`;
+    const top = dark ? '#3a4049' : '#eef2f6', bot = dark ? '#22252a' : '#ffffff', bg = `linear-gradient(${top},${bot})`;
     if (bgTex) bgTex.dispose();
     scene.background = bgTex = gradient(top, bot);
     floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2);
