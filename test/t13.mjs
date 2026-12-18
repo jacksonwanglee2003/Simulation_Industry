@@ -83,6 +83,9 @@ function holds(sk, t, r, before) {
       const d = K.dist(e(a).c, e(b).c); return Math.abs(d - e(a).r - e(b).r) < E || Math.abs(d - Math.abs(e(a).r - e(b).r)) < E;
     }
     case 'symmetric': {
+      // three points: one of them (the one in the middle, whatever the picking order) halves the other two,
+      // which do not end up on top of each other
+      if (r.every(x => kd(x) === 'pt')) return r.some((m, i) => { const o = r.filter((_, j) => j !== i); return K.dist(K.mul(K.add(P(o[0]), P(o[1])), 0.5), P(m)) < E && K.dist(P(o[0]), P(o[1])) > 1e-3; });
       const m = r.find(x => kd(x) === 'line' && (r.filter(y => kd(y) === 'line').length < 3 || e(x).cons)) || r[2];
       const o = r.filter(x => x !== m);
       if (kd(m) === 'pt') return K.dist(K.mul(K.add(P(o[0]), P(o[1])), 0.5), P(m)) < E;
@@ -188,4 +191,32 @@ ok(!applyBad.length && tried > 300, `all ${tried} offered relations apply: solve
     if (holds(sk, t, r, before)) works++; else silent.push(`${t} on ${r.join(', ')}`);
   }
   ok(!silent.length && works > 200, `on a rectangle, circle and arc: ${works} relations work, ${refused} are refused as over defining, none does nothing` + (silent.length ? '\n  ' + silent.slice(0, 20).join('\n  ') : ''));
+}
+
+// ---- Symmetric that is partly given by other relations already (the screenshot): two equal circles level
+// with the origin, one 22 from it. Symmetric on the two centers and the origin must still go in (its
+// left-right half is new), whatever order the three were picked in, with the origin as the middle point.
+for (const order of [[0, 1, 2], [2, 0, 1], [1, 2, 0]]) {
+  const sk = K.newSketch();
+  const c1 = K.addCircle(sk, [25, 3], 10), c2 = K.addCircle(sk, [-20, -2], 10);
+  K.constrain(sk, 'equal', [c2.id, c1.id]); K.constrain(sk, 'diameter', [c2.id], 20);
+  K.constrain(sk, 'horizontal', ['O', c2.id + '.c']); K.constrain(sk, 'horizontal', ['O', c1.id + '.c']);
+  K.constrain(sk, 'dx', [c2.id + '.c', 'O'], 22);
+  const s0 = solve(sk);
+  const three = [c2.id + '.c', c1.id + '.c', 'O'], k = K.constrain(sk, 'symmetric', order.map(i => three[i])), s = solve(sk);
+  ok(s0.dof === 1 && k && k.r[2] === 'O' && s.state === 'full' && Math.abs(K.ent(sk, c1.id).c[0] - 22) < 1e-6 && Math.abs(K.ent(sk, c1.id).c[1]) < 1e-6,
+    `Symmetric on two centers already level with the origin, picked in order ${order.join('')}: the origin is the middle, the sketch becomes fully defined`);
+}
+{ // two points already level, Symmetric about a vertical center line: the up-down half is a repeat, the rest goes in
+  const sk = K.newSketch(); const L = K.addLine(sk, [0, -10], [1, 30], 1), p = K.addPoint(sk, [-15, 7]), q = K.addPoint(sk, [12, 9]);
+  K.constrain(sk, 'vertical', [L.id]); K.constrain(sk, 'horizontal', [p.id + '.p', q.id + '.p']); solve(sk);
+  K.constrain(sk, 'symmetric', [p.id + '.p', q.id + '.p', L.id]); const s = solve(sk);
+  const a = K.ent(sk, p.id).p, b = K.ent(sk, q.id).p, x = K.ent(sk, L.id).a[0];
+  ok(s.state !== 'over' && Math.abs((a[0] + b[0]) / 2 - x) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-9, 'two level points made Symmetric about a vertical center line: taken, and they mirror across it');
+}
+{ // a Symmetric that could only hold with its two points on top of each other is refused
+  const sk = K.newSketch(); const L = K.addLine(sk, [0, 0], [40, 0]), p = K.addPoint(sk, [10, 10]);
+  K.constrain(sk, 'horizontal', [L.id]); K.constrain(sk, 'fix', [L.id]); solve(sk);
+  K.constrain(sk, 'symmetric', [L.id + '.b', p.id + '.p', L.id]); const s = solve(sk);
+  ok(s.state === 'over', 'Symmetric of a line end and a point about that same line (the point would have to land on the end) is refused');
 }

@@ -176,6 +176,7 @@ body.sketch .nsk-only{display:none}
 #skov .rel{font-size:10px;font-weight:700;line-height:14px;min-width:15px;height:15px;text-align:center;color:#fff;background:#4a6a8f;border-radius:2px;padding:0 2px}
 #skov .bad{color:#fff;background:#e5484d}
 #skov .on{outline:2px solid #f08c00}
+#skov .rel.on{background:#f08c00}
 #skov .dimed{position:absolute;left:0;top:0;width:90px;height:24px;pointer-events:auto;border:2px solid #9c5cf0;border-radius:3px;background:var(--field);font-size:13px;padding:1px 5px;transform-origin:0 0}
 .dimdlg{position:absolute;z-index:30;width:206px;background:var(--bg);border:1px solid var(--rule);border-radius:4px;box-shadow:0 6px 22px rgba(0,0,0,.22);font-size:12px;user-select:none}
 .dimdlg .ddh{padding:4px 8px;font-weight:600;border-bottom:1px solid var(--rule);background:var(--panel,var(--bg))}
@@ -205,7 +206,8 @@ body.sketch .nsk-only{display:none}
 /* Properties of a sketch selection (Ctrl-select), as in SolidWorks */
 #pside .ph.sm{font-size:11.5px;padding-top:8px;padding-bottom:3px;border-top:0}
 #pside .lbox{margin:0 12px 4px;border:1px solid var(--rule);border-radius:3px;background:var(--field);max-height:132px;overflow:auto}
-#pside .lrow{display:flex;align-items:center;gap:6px;padding:3px 6px;font-size:12px;cursor:default}
+#pside .lrow{display:flex;align-items:center;gap:6px;padding:3px 6px;font-size:12px;cursor:pointer}
+#pside .lrow:hover{background:color-mix(in srgb,var(--accbg) 50%,transparent)}
 #pside .lrow span{flex:1;min-width:0;display:flex;flex-direction:column}
 #pside .lrow small{color:var(--muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pside .lrow.on{background:var(--accbg)}

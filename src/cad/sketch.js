@@ -215,7 +215,9 @@ export function orderRefs(sk, t, r) {
   const rank = { pt: 0, line: 1, circle: 2, arc: 3, point: 0 };
   if (t === 'symmetric') {
     const ls = r.filter(x => kind(sk, x) === 'line');
-    const m = ls.length === 3 ? symMirror(sk, r) || ls[2] : ls[0] || r[2];
+    // three points: the one in the middle is the mirror, wherever it was in the picking order
+    const mid = () => { const P = r.map(x => pt(sk, x)), off = i => { const [a, b] = P.filter((_, j) => j !== i); return dist(P[i], mul(add(a, b), 0.5)) / (dist(a, b) || 1); }; return r[[0, 1, 2].reduce((b, i) => off(i) < off(b) ? i : b, 2)]; };
+    const m = ls.length === 3 ? symMirror(sk, r) || ls[2] : ls[0] || (r.length === 3 && r.every(x => kind(sk, x) === 'pt') ? mid() : r[2]);
     return [...r.filter(x => x !== m), m];
   }
   if (['coincident', 'tangent', 'distance', 'midpoint', 'concentric', 'coradial'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
@@ -271,7 +273,7 @@ export function remove(sk, ids) {
 // ---------- to and from the solver ----------
 // Builds PlaneGCS primitives. map takes each solver constraint id back to its sketch constraint.
 // omit: solver constraint ids to leave out (parts of a Fix that other relations already give).
-export function toPrims(sk, extra = [], omit) {
+export function toPrims(sk, extra = [], omit, split) {
   const P = [], map = {};
   const point = (id, p, fixed = false) => P.push({ id, type: 'point', x: p[0], y: p[1], fixed });
   for (const [id, p] of Object.entries(REF_PTS)) point(id, p, true);
@@ -287,19 +289,33 @@ export function toPrims(sk, extra = [], omit) {
     }
   }
   // Fix goes last, so where it repeats what other relations say, the solver names the Fix as the repeat
-  for (const k of [...sk.cons.filter(k => k.t !== 'fix'), ...sk.cons.filter(k => k.t === 'fix'), ...extra]) {
-    const G = gcsOf(sk, k);
+  // and so does a relation run() split into its conditions, so the part that repeats is the one named
+  const late = k => k.t === 'fix' || (split && split.has(k.id));
+  for (const k of [...sk.cons.filter(k => !late(k)), ...sk.cons.filter(late), ...extra]) {
+    const G = gcsOf(sk, k, split && split.has(k.id));
     G.forEach((g, i) => { g.id = k.id + '#' + i; if (omit && omit.has(g.id)) return; map[g.id] = k.id; P.push(g); });
   }
   return { prims: P, map };
 }
 // Solver constraints for one sketch constraint. An unknown or broken one gives none.
-export function gcsOf(sk, k) {
+export function gcsOf(sk, k, split = false) {
   const r = k.r, K = r.map(x => kind(sk, x)), tmp = k.tmp ? { temporary: true } : {};
   if (K.some(x => !x)) return [];
   const pid = x => x === 'O' ? 'O' : x; // point ids are the references themselves
   const deg = Math.PI / 180, out = [];
   const T = (o) => out.push({ ...o, ...tmp });
+  // Symmetric is two conditions. The solver takes them as one (p2p_symmetric); when that one is a repeat of
+  // what other relations already say (both points level with the origin, then Symmetric about it), run() in
+  // gcs.js asks for them split: about a point m, m is on the line p1-p2 and as far from both; about a center
+  // line, both its ends are as far from p1 as from p2. Then only the repeated part is left out.
+  const symP = (p1, p2, m) => {
+    if (!split) return T({ type: 'p2p_symmetric_ppp', p1_id: p1, p2_id: p2, p_id: m });
+    T({ type: 'point_on_line_ppp', p_id: m, lp1_id: p1, lp2_id: p2 }); T({ type: 'point_on_perp_bisector_ppp', p_id: m, lp1_id: p1, lp2_id: p2 });
+  };
+  const symL = (p1, p2, l) => {
+    if (!split) return T({ type: 'p2p_symmetric_ppl', p1_id: p1, p2_id: p2, l_id: l });
+    for (const e of ['.a', '.b']) T({ type: 'point_on_perp_bisector_ppp', p_id: l + e, lp1_id: p1, lp2_id: p2 });
+  };
   switch (k.t) {
     case 'coincident':
       if (K[1] === 'pt') T({ type: 'p2p_coincident', p1_id: pid(r[0]), p2_id: pid(r[1]) });
@@ -355,16 +371,15 @@ export function gcsOf(sk, k) {
     case 'symmetric':
       if (K[0] === 'line' && K[1] === 'line') { // two lines about a center line: their ends in pairs
         const [p, q] = k.sw ? ['b', 'a'] : ['a', 'b'];
-        T({ type: 'p2p_symmetric_ppl', p1_id: r[0] + '.a', p2_id: r[1] + '.' + p, l_id: r[2] });
-        T({ type: 'p2p_symmetric_ppl', p1_id: r[0] + '.b', p2_id: r[1] + '.' + q, l_id: r[2] });
+        symL(r[0] + '.a', r[1] + '.' + p, r[2]); symL(r[0] + '.b', r[1] + '.' + q, r[2]);
       } else if (K[0] === 'circle' && K[1] === 'circle') { // two circles: centers mirrored, same size
-        T({ type: 'p2p_symmetric_ppl', p1_id: r[0] + '.c', p2_id: r[1] + '.c', l_id: r[2] });
+        symL(r[0] + '.c', r[1] + '.c', r[2]);
         T({ type: 'equal_radius_cc', c1_id: r[0], c2_id: r[1] });
-      } else if (K[2] === 'line') T({ type: 'p2p_symmetric_ppl', p1_id: pid(r[0]), p2_id: pid(r[1]), l_id: r[2] });
-      else T({ type: 'p2p_symmetric_ppp', p1_id: pid(r[0]), p2_id: pid(r[1]), p_id: pid(r[2]) });
+      } else if (K[2] === 'line') symL(pid(r[0]), pid(r[1]), r[2]);
+      else symP(pid(r[0]), pid(r[1]), pid(r[2]));
       break;
     case 'midpoint': // the point halfway along the line: symmetric to its two ends about the point
-      if (K[1] === 'line' && r[1] !== 'H' && r[1] !== 'V') T({ type: 'p2p_symmetric_ppp', p1_id: r[1] + '.a', p2_id: r[1] + '.b', p_id: pid(r[0]) });
+      if (K[1] === 'line' && r[1] !== 'H' && r[1] !== 'V') symP(r[1] + '.a', r[1] + '.b', pid(r[0]));
       break;
     case 'distance':
       if (r.length === 1) T({ type: 'p2p_distance', p1_id: r[0] + '.a', p2_id: r[0] + '.b', distance: +k.v });

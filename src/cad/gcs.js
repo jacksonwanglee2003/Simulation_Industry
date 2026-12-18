@@ -1,7 +1,7 @@
 // Solves a sketch with PlaneGCS, FreeCAD's 2D geometric constraint solver (@salusoft89/planegcs, LGPL-2.0+).
 // The module is started once with its wasm bytes; solving is synchronous after that, so dragging stays live.
 import { GcsWrapper, init_planegcs_module } from '@salusoft89/planegcs';
-import { arcSpan, dist, ent, ptsOf, readBack, toPrims } from './sketch.js';
+import { arcSpan, dist, ent, kind, pt, ptsOf, readBack, toPrims } from './sketch.js';
 
 let mod = null, gw = null;
 // wasm: the planegcs.wasm bytes (ArrayBuffer or Uint8Array).
@@ -21,23 +21,43 @@ export const gcsReady = () => !!gw;
 // Fix holds every coordinate of what it fixes, as SolidWorks' Fix does. Where another relation already holds
 // one of them (Fix on a Horizontal line: its two ends are level anyway), that part of the Fix is a repeat the
 // solver would call redundant; SolidWorks takes the Fix all the same, so the repeated parts are left out.
+// The same goes for the other relations made of several conditions (Symmetric, Midpoint, Collinear, Coradial,
+// Distance between lines): a part that other relations already give is left out, as long as some part of the
+// relation still says something new. One whose every part is a repeat is redundant, as SolidWorks says.
+// (Whether a relation just added says anything new at all is checked where it is added: the degrees of
+// freedom must go down; see the Add Relations buttons in part-ui.js.)
 function run(sk, extra) {
-  const fixes = new Set(sk.cons.filter(k => k.t === 'fix').map(k => k.id)), omit = new Set();
+  const fixes = new Set(sk.cons.filter(k => k.t === 'fix').map(k => k.id)), omit = new Set(), split = new Set();
+  const twofold = new Set(sk.cons.filter(k => k.t === 'symmetric' || k.t === 'midpoint').map(k => k.id));
   for (let pass = 0; ; pass++) {
-    const { prims, map } = toPrims(sk, extra, omit);
+    const { prims, map } = toPrims(sk, extra, omit, split);
     // DogLeg is fast but can stall when a new relation moves geometry far (a point to the center of a
     // distant arc); FreeCAD's other two solvers then usually still find the answer, so they are tried in turn.
-    let status = 2;
+    // "Converged" (1) can mean stuck short of the answer, so the next solver is still tried; when none meets
+    // every relation exactly, the first that converged is taken.
+    let status = 2, conv = -1;
+    const go = alg => { gw.clear_data(); gw.push_primitives_and_params(prims); return gw.solve(alg); };
     for (const alg of [2, 1, 0]) {
-      gw.clear_data();
-      gw.push_primitives_and_params(prims);
-      status = gw.solve(alg);
-      if (status === 0 || status === 1) break;
+      status = go(alg);
+      if (status === 0) break;
+      if (status === 1 && conv < 0) conv = alg;
     }
+    if (status !== 0 && conv >= 0 && conv !== 0) status = go(conv);
+    else if (status !== 0 && conv === 0) status = 1;
     const ids = list => [...new Set(list.map(x => map[x]).filter(Boolean))];
     const rawRed = gw.get_gcs_redundant_constraints(), conflict = ids(gw.get_gcs_conflicting_constraints()), redundant = ids(rawRed);
-    const rep = rawRed.filter(x => fixes.has(map[x]));
-    if (pass < 6 && rep.length && rep.length === rawRed.length && conflict.every(id => fixes.has(id))) { rep.forEach(x => omit.add(x)); continue; }
+    if (pass < 10 && rawRed.length) {
+      // a Symmetric or Midpoint named as a repeat is tried again as its two conditions
+      // (which relation the solver names among those that repeat each other is its own pick, so every one
+      // not split yet is split)
+      const sp = [...twofold].filter(id => !split.has(id));
+      if (sp.length && conflict.every(id => redundant.includes(id))) { sp.forEach(id => split.add(id)); continue; }
+      // parts left per relation once the repeated ones go
+      const left = {}; for (const x in map) left[map[x]] = (left[map[x]] || 0) + 1;
+      for (const x of rawRed) if (map[x]) left[map[x]]--;
+      const part = x => map[x] && !map[x].startsWith('T') && !map[x].startsWith('G') && (fixes.has(map[x]) || left[map[x]] >= 1);
+      if (rawRed.every(part) && conflict.every(id => rawRed.some(x => map[x] === id))) { rawRed.forEach(x => omit.add(x)); continue; }
+    }
     return { status, map, conflict, redundant };
   }
 }
@@ -52,7 +72,9 @@ export function solve(sk, drag = []) {
   const extra = drag.map((k, i) => ({ id: 'T' + i, ...k, tmp: 1 }));
   const size0 = sizes(sk), keep = sk.ents.map(e => JSON.parse(JSON.stringify(e)));
   const pass = x => {
-    const r = run(sk, x), ok = r.status === 0 || r.status === 1;
+    // "Converged" without meeting every relation exactly (a relation that can only be met by squashing
+    // something) is no answer; while dragging, the pulls toward the mouse cannot all be met, so it is.
+    const r = run(sk, x), ok = r.status === 0 || (r.status === 1 && drag.length > 0);
     if (ok) { gw.apply_solution(); readBack(sk, gw.sketch_index.get_primitives()); }
     // A line shrunk to a point or a circle to no size meets every relation on paper; when the relations
     // really fight (Horizontal on a Vertical line) SolidWorks calls that over defined, and so does this.
@@ -92,9 +114,17 @@ export function solve(sk, drag = []) {
 }
 
 // Length of each line and radius of each circle or arc, by id.
+// A Symmetric also counts the gap between its two mirrored points (or circle centers): the solver can meet
+// "as far from both" by putting them on top of each other, which is no symmetry at all.
 function sizes(sk) {
   const o = {};
   for (const e of sk.ents) if (e.t === 'line') o[e.id] = dist(e.a, e.b); else if (e.t !== 'point') o[e.id] = Math.abs(e.r);
+  for (const k of sk.cons) {
+    if (k.t !== 'symmetric' || k.r.length !== 3) continue;
+    const K = k.r.slice(0, 2).map(x => kind(sk, x));
+    if (K[0] === 'pt' && K[1] === 'pt') o[k.id] = dist(pt(sk, k.r[0]), pt(sk, k.r[1]));
+    else if (K[0] === 'circle' && K[1] === 'circle') o[k.id] = dist(ent(sk, k.r[0]).c, ent(sk, k.r[1]).c);
+  }
   return o;
 }
 

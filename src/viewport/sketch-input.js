@@ -393,6 +393,7 @@ export function editDim(cid) {
 let drag = null;
 function selClick(f, e, h) {
   const P = S.pe, add = e.ctrlKey || e.metaKey || e.shiftKey;
+  P.focus = null; // a row lit in the Properties lists goes out when the selection changes in the sketch
   if (!h) { if (!add) P.sel = []; partHooks.redraw(); return; }
   if (add) P.sel = P.sel.includes(h.ref) ? P.sel.filter(r => r !== h.ref) : [...P.sel, h.ref];
   else if (!P.sel.includes(h.ref)) P.sel = [h.ref];
@@ -430,8 +431,9 @@ function onDown(e) {
     e.stopImmediatePropagation(); controls.enabled = false;
     selClick(f, e, h);
     const ent = h.k === 'pt' ? null : K.ent(f.sk, h.ref);
-    // the origin cannot be dragged; leave the view's controls on for the next drag
-    if (h.ref === 'O') { controls.enabled = true; return; }
+    // the origin cannot be dragged, and a Ctrl- or Shift-click only adds to the selection (a hand that shakes
+    // a little while picking must not move the point); leave the view's controls on for the next drag
+    if (h.ref === 'O' || e.ctrlKey || e.metaKey || e.shiftKey) { controls.enabled = true; return; }
     drag = { f, ref: h.ref, k: h.k === 'pt' ? 'pt' : 'ent', p0: p, q0: h.k === 'pt' ? [...K.pt(f.sk, h.ref)] : null, a0: ent && ent.a ? [...ent.a] : null, b0: ent && ent.b ? [...ent.b] : null, moved: false, x: e.clientX, y: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
     return;

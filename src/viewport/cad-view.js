@@ -84,9 +84,17 @@ export function curve2(e) {
   for (let i = 0; i <= n; i++) out.push(polar(e.c, e.r, a0 + span * i / n));
   return out;
 }
+// What a row picked in the Properties lists points at (P.focus): the item itself, or every item a relation
+// or dimension ties together. It is drawn lit, as SolidWorks lights what is picked in those lists.
+export function focusRefs(f) {
+  const P = S.pe, id = P && P.focus; if (!id || !f) return new Set();
+  const k = f.sk.cons.find(x => x.id === id);
+  return new Set(k ? k.r : [id]);
+}
 function entColor(f, e, active) {
   if (!active) return S.pe && S.pe.fi >= 0 ? faintCol() : COL.other;
   const P = S.pe;
+  if (focusRefs(f).has(e.id)) return COL.hov; // lit from the lists: stands out from the rest of the selection
   if (P.sel.includes(e.id)) return COL.sel;
   if (P.hover === e.id) return COL.hov;
   const st = P.st;
@@ -100,35 +108,40 @@ export function conflictEnts(f) {
   return out;
 }
 function drawSketch(g, f, active) {
-  const by = new Map();
+  const by = new Map(), foc = active ? focusRefs(f) : new Set();
   for (const e of f.sk.ents) {
     if (e.t === 'point') continue;
-    const key = entColor(f, e, active) + (e.cons ? '|d' : '') + (active && (S.pe.sel.includes(e.id) || S.pe.hover === e.id) ? '|w' : '');
+    const key = entColor(f, e, active) + (e.cons ? '|d' : '') + (active && (S.pe.sel.includes(e.id) || S.pe.hover === e.id || foc.has(e.id)) ? '|w' : '');
     if (!by.has(key)) by.set(key, []);
     by.get(key).push(curve2(e).map(p => w3(f.plane, p)));
   }
   for (const [key, polys] of by) addLines(g, polys, key.split('|')[0], key.includes('|w') ? 3 : active ? 2 : 1.5, key.includes('|d'), active ? 20 : 10, !active);
   if (!active) return;
-  // points: end points, centers and point entities, as small squares
-  const P = S.pe, pts = [], cols = [];
+  // points: end points, centers and point entities, as small squares; a selected, pointed-at or lit point
+  // is drawn larger on top, so it can be told from the others at a glance
+  const P = S.pe, pts = [], cols = [], big = [], bcols = [];
+  const lit = ref => foc.has(ref) ? COL.hov : P.sel.includes(ref) ? COL.sel : P.hover === ref ? COL.hov : null;
   const push = (ref, p) => {
-    pts.push(w3(f.plane, p));
-    const c = new THREE.Color(P.sel.includes(ref) ? COL.sel : P.hover === ref ? COL.hov : P.free.has(ref) ? COL.under : fullCol());
-    cols.push(c.r, c.g, c.b);
+    const L = lit(ref), c = new THREE.Color(L || (P.free.has(ref) ? COL.under : fullCol()));
+    if (L) { big.push(w3(f.plane, p)); bcols.push(c.r, c.g, c.b); return; }
+    pts.push(w3(f.plane, p)); cols.push(c.r, c.g, c.b);
   };
   for (const e of f.sk.ents) {
     if (e.t === 'line') { push(e.id + '.a', e.a); push(e.id + '.b', e.b); }
     else if (e.t === 'point') push(e.id + '.p', e.p);
     else { push(e.id + '.c', e.c); if (e.t === 'arc') { push(e.id + '.s', polar(e.c, e.r, e.a0)); push(e.id + '.e', polar(e.c, e.r, e.a0 + arcSpan(e))); } }
   }
-  if (pts.length) {
-    const geo = new THREE.BufferGeometry().setFromPoints(pts); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const m = new THREE.Points(geo, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
-    m.renderOrder = 30; m.userData.nopick = 1; g.add(m);
-  }
-  // origin point and axes of the sketch
-  const o = new THREE.Points(new THREE.BufferGeometry().setFromPoints([w3(f.plane, [0, 0])]), new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, color: '#e5484d', depthTest: false, transparent: true }));
-  o.renderOrder = 31; g.add(o);
+  const dots = (list, cl, size, order) => {
+    if (!list.length) return;
+    const geo = new THREE.BufferGeometry().setFromPoints(list); geo.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    const m = new THREE.Points(geo, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
+    m.renderOrder = order; m.userData.nopick = 1; m.userData.kind = size > 7 ? 'litpts' : 'pts'; g.add(m);
+  };
+  dots(pts, cols, 7, 30); dots(big, bcols, 11, 33);
+  // origin point and axes of the sketch; the origin turns orange when selected, yellow when pointed at or lit
+  const oc = lit('O');
+  const o = new THREE.Points(new THREE.BufferGeometry().setFromPoints([w3(f.plane, [0, 0])]), new THREE.PointsMaterial({ size: oc ? 12 : 8, sizeAttenuation: false, color: oc || '#e5484d', depthTest: false, transparent: true }));
+  o.renderOrder = oc ? 34 : 31; o.userData.nopick = 1; o.userData.kind = 'origin'; g.add(o);
   const ax = 60;
   addLines(g, [[w3(f.plane, [0, 0]), w3(f.plane, [ax, 0])]], '#e5484d', 1.5, false, 5);
   addLines(g, [[w3(f.plane, [0, 0]), w3(f.plane, [0, ax])]], '#2f9e44', 1.5, false, 5);
@@ -238,7 +251,7 @@ function buildLabels(f) {
   const mid = r => { const K = kind(sk, r); if (K === 'pt') return pt(sk, r); const e = sk.ents.find(x => x.id === r); if (!e) return null; if (e.t === 'line') return mul(add(e.a, e.b), 0.5); if (e.t === 'circle') return polar(e.c, e.r, Math.PI / 2); return polar(e.c, e.r, e.a0 + arcSpan(e) / 2); };
   let n = 0;
   for (const k of [...sk.cons, ...(S.pe.dimPrev ? [S.pe.dimPrev] : [])]) {
-    const cls = (bad.has(k.id) ? ' bad' : '') + (S.pe.sel.includes(k.id) ? ' on' : '') + (k === S.pe.dimPrev ? ' prev' : '');
+    const cls = (bad.has(k.id) ? ' bad' : '') + (S.pe.sel.includes(k.id) || S.pe.focus === k.id ? ' on' : '') + (k === S.pe.dimPrev ? ' prev' : '');
     if (DIMS.has(k.t)) {
       const el = document.createElement('div'); el.className = 'dim' + cls; el.dataset.k = k.id; el.textContent = dimText(k);
       el.title = `${CON_NAMES[k.t]} · double-click to change`;

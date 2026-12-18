@@ -222,12 +222,17 @@ export function renderSide() {
   if (selGeo.length) {
     const own = new Set(selGeo.map(K.owner));
     near = sk.cons.filter(k => k.r.some(r => own.has(K.owner(r))));
+  }
+  // a row lit in the lists stays lit only while it is still listed
+  if (P.focus && !selGeo.includes(P.focus) && !near.some(k => k.id === P.focus)) P.focus = null;
+  if (selGeo.length) {
+    const own = new Set(selGeo.map(K.owner));
     const ents = selGeo.filter(r => !r.includes('.') && K.ent(sk, r));
     const es = selGeo.map(r => r === 'O' || r === 'H' || r === 'V' || /^[HV]\./.test(r) ? 'full' : P.es[K.owner(r)] || 'full');
     const sst = near.some(k => bad.has(k.id)) ? 'over' : es.includes('under') ? 'under' : 'full';
     const kindOfRef = r => { const k = K.kind(sk, r); return k === 'pt' ? 'pt' : k; };
-    h += `<div class="ph">Properties</div><div class="ph sm">Selected Entities</div><div class="lbox" id="psSelList">${selGeo.map(r => `<div class="lrow" data-sr="${esc(r)}">${ENT_IC[kindOfRef(r)] || ''}<span>${esc(refName(sk, r))}</span><button class="lnk" data-unsel="${esc(r)}" title="Remove from the selection">×</button></div>`).join('')}</div>`;
-    h += `<div class="ph sm">Existing Relations</div><div class="lbox" id="psNear">${near.map(k => `<div class="lrow${bad.has(k.id) ? ' bad' : ''}${P.sel.includes(k.id) ? ' on' : ''}" data-k="${k.id}">${relIc(k.t)}<span>${K.CON_NAMES[k.t]}${K.DIMS.has(k.t) ? ' ' + esc(dimText(k)) : ''}${k.r.length > 1 || !own.has(K.owner(k.r[0])) ? `<small>${esc(k.r.map(r => refName(sk, r)).join(', '))}</small>` : ''}</span><button class="lnk" data-del="${k.id}" title="Delete">×</button></div>`).join('') || '<div class="empty">None</div>'}</div>`;
+    h += `<div class="ph">Properties</div><div class="ph sm">Selected Entities</div><div class="lbox" id="psSelList">${selGeo.map(r => `<div class="lrow${P.focus === r ? ' on' : ''}" data-sr="${esc(r)}" title="Click to light it up in the sketch">${ENT_IC[kindOfRef(r)] || ''}<span>${esc(refName(sk, r))}</span><button class="lnk" data-unsel="${esc(r)}" title="Remove from the selection">×</button></div>`).join('')}</div>`;
+    h += `<div class="ph sm">Existing Relations</div><div class="lbox" id="psNear">${near.map(k => `<div class="lrow${bad.has(k.id) ? ' bad' : ''}${P.focus === k.id ? ' on' : ''}" data-k="${k.id}" title="Click to light up what it ties together">${relIc(k.t)}<span>${K.CON_NAMES[k.t]}${K.DIMS.has(k.t) ? ' ' + esc(dimText(k)) : ''}${k.r.length > 1 || !own.has(K.owner(k.r[0])) ? `<small>${esc(k.r.map(r => refName(sk, r)).join(', '))}</small>` : ''}</span><button class="lnk" data-del="${k.id}" title="Delete">×</button></div>`).join('') || '<div class="empty">None</div>'}</div>`;
     h += `<div class="selst ${sst}" id="psSelSt">${sst === 'over' ? 'Over Defined' : sst === 'under' ? 'Under Defined' : 'Fully Defined'}</div>`;
     const ap = K.applicable(sk, selGeo), rel = ap.filter(t => !K.DIMS.has(t)), dims = ap.filter(t => K.DIMS.has(t));
     h += `<div class="ph sm">Add Relations</div>` + (rel.length ? `<div class="rels rl">${rel.map(t => `<button data-rel="${t}" title="${K.CON_NAMES[t]}">${relIc(t)}${K.CON_NAMES[t]}</button>`).join('')}</div>` : `<div class="empty">No relation fits this selection.</div>`);
@@ -245,16 +250,25 @@ export function renderSide() {
     h += `<div class="ph">Dimensions (${dims.length})</div>${dims.map(row).join('') || '<div class="empty">None yet. Use Smart Dimension (D).</div>'}`;
   }
   h += `<div class="r3" style="grid-template-columns:1fr;padding:10px 12px"><button class="btn pri" id="psExit">Exit Sketch</button></div>`;
+  // the panel is rebuilt on every change; its lists keep their scroll position, so they do not jump back up
+  const scrolls = [el, ...el.querySelectorAll('.lbox[id]')].map(x => [x.id, x.scrollTop]);
   el.innerHTML = h;
+  for (const [id, top] of scrolls) { const x = id === el.id ? el : el.querySelector('#' + id); if (x && top) x.scrollTop = top; }
   el.querySelectorAll('[data-rel]').forEach(b => b.onclick = () => {
     // A relation that over-defines the sketch is taken back, as one that is already there is not added twice.
     // Only the new relations count, so a sketch that was over defined before can still take a good one.
-    const t = b.dataset.rel, was = S.pe.st ? S.pe.st.state : 'under', had = new Set(sk.cons.map(x => x.id)), snap = K.clone(sk);
+    const t = b.dataset.rel, was = S.pe.st ? S.pe.st.state : 'under', dof0 = S.pe.st ? S.pe.st.dof : Infinity, had = new Set(sk.cons.map(x => x.id)), snap = K.clone(sk);
     const k = addRelation(t, selGeo), fresh = sk.cons.filter(x => !had.has(x.id)).map(x => x.id);
     if (!k && !fresh.length) { S.pe.undo.pop(); toast(`${K.CON_NAMES[t]} is already there on this selection`); redraw(); return; }
     const st = S.pe.st;
-    if (st && st.state === 'over' && (was !== 'over' || fresh.some(id => st.conflict.includes(id) || st.redundant.includes(id)))) {
-      const why = fresh.some(id => st.conflict.includes(id)) ? 'conflicts with the relations or dimensions already in the sketch' : 'is already set by the other relations and dimensions';
+    // A relation that holds nothing new (the degrees of freedom stay the same) only repeats the others: the
+    // solver can take it by leaving out a part of an older Symmetric or Fix, but SolidWorks calls the new one
+    // redundant, and so does this. One that is partly a repeat and partly new goes in.
+    const repeat = st && st.state !== 'over' && was !== 'over' && !(st.dof < dof0);
+    if (st && (repeat || (st.state === 'over' && (was !== 'over' || fresh.some(id => st.conflict.includes(id) || st.redundant.includes(id)))))) {
+      const why = !repeat && fresh.some(id => st.conflict.includes(id)) ? 'conflicts with the relations or dimensions already in the sketch'
+        : !repeat && st.collapsed && st.collapsed.length && !st.conflict.length && !st.redundant.length ? 'can only be met by shrinking geometry to nothing or putting two points on top of each other'
+          : 'is already set by the other relations and dimensions';
       toast(`${K.CON_NAMES[t]} ${why} (it would over-define the sketch), so it was not added`);
       // back to the sketch as it was, with the selection kept, as SolidWorks leaves it
       S.pe.undo.pop(); skEdit(s => { s.ents = snap.ents; s.cons = snap.cons; s.n = snap.n; }, { undo: false }); return;
@@ -263,12 +277,15 @@ export function renderSide() {
   });
   const cb = $('#psCons'); if (cb) cb.onchange = () => skEdit(sk => { for (const r of selGeo) { const e = K.ent(sk, r); if (!e) continue; if (cb.checked) e.cons = 1; else delete e.cons; } });
   el.querySelectorAll('[data-dv]').forEach(i => i.onchange = () => { const k = sk.cons.find(x => x.id === i.dataset.dv); let v = parseFloat(i.value); if (!k) return; if (k.t === 'angle') { if (!(v > 0 && v < 180)) { toast('Type an angle between 0 and 180'); return redraw(); } v = K.angleFromShown(k, v); } if (!setDim(i.dataset.dv, v)) redraw(); });
-  el.querySelectorAll('[data-unsel]').forEach(b => b.onclick = () => { const r = b.dataset.unsel; P.sel = P.sel.filter(x => x !== r); redraw(); });
+  el.querySelectorAll('[data-unsel]').forEach(b => b.onclick = e => { e.stopPropagation(); const r = b.dataset.unsel; P.sel = P.sel.filter(x => x !== r); redraw(); });
+  // an item picked in Selected Entities is lit in the sketch (click again to put the light out)
+  el.querySelectorAll('.lrow[data-sr]').forEach(r => r.onclick = e => { if (e.target.closest('[data-unsel]')) return; const id = r.dataset.sr; P.focus = P.focus === id ? null : id; redraw(); });
   el.querySelectorAll('.crow[data-k], .lrow[data-k]').forEach(r => r.onclick = e => {
     if (e.target.closest('[data-del]')) return;
     const id = r.dataset.k, add = e.ctrlKey || e.metaKey || e.shiftKey;
-    // a relation picked in the selection's own list is added to the selection, which stays
-    if (r.classList.contains('lrow')) { P.sel = P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]; redraw(); return; }
+    // a relation picked in the selection's own list is lit in the sketch with what it ties together, as in
+    // SolidWorks; the selection stays as it is (click again to put the light out)
+    if (r.classList.contains('lrow')) { P.focus = P.focus === id ? null : id; redraw(); return; }
     P.sel = add ? (P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]) : [id]; redraw();
   });
   el.querySelectorAll('.crow[data-k], .lrow[data-k]').forEach(r => r.ondblclick = () => { const k = sk.cons.find(x => x.id === r.dataset.k); if (k && K.DIMS.has(k.t)) editDim(k.id); });
@@ -373,6 +390,8 @@ export function partKey(e) {
     case 'Delete': case 'Backspace':
       e.preventDefault();
       if (P.dlg) break;
+      // a relation lit in Existing Relations is the one Delete removes, as in SolidWorks
+      if (f && P.focus && f.sk.cons.some(k => k.id === P.focus)) { const id = P.focus; P.focus = null; skEdit(sk => K.remove(sk, [id])); P.sel = P.sel.filter(x => x !== id); redraw(); break; }
       if (f) deleteSel(); else if (P.tsel != null) { const i = P.tsel; P.tsel = null; askDelete(i); }
       break;
     case 'Enter': if (P.dlg) { if (!e.target.closest || !e.target.closest('input,select')) okFeature(); break; } if (f && !P.pend) exitSketch(); break;

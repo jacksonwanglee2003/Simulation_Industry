@@ -78,5 +78,62 @@ ok(sk().cons.length === nc && toasts.some(t => /conflicts|already set/.test(t)) 
 ok(Math.hypot(K.ent(sk(), side.id).a[0] - K.ent(sk(), side.id).b[0], K.ent(sk(), side.id).a[1] - K.ent(sk(), side.id).b[1]) > 1, 'the side keeps its length (it is not shrunk to a point)');
 relBtn('fix').click(); await wait(20);
 ok(sk().cons.some(k => k.t === 'fix' && k.r[0] === side.id) && S.pe.st.state !== 'over', 'Fix on a horizontal side goes in without over-defining the sketch');
+
+// ---- the case from the screenshot: two equal circles level with the origin, one 22 from it; Ctrl-pick
+// center 1, the origin, then center 2; Symmetric makes the sketch fully defined
+d.getElementById('pSketch').click(); await wait(20); // a new sketch on the same plane (Top is still picked)
+if (!P.editing() || P.editing().sk.ents.length) { P.exitSketch && P.exitSketch(); d.querySelector('#ptree [data-pl="XY"]').click(); d.getElementById('pSketch').click(); await wait(20); }
+const a1 = P.skEdit(s => K.addCircle(s, [25, 3], 10)), a2 = P.skEdit(s => K.addCircle(s, [-20, -2], 10));
+key('Escape'); key('Escape');
+sel([a2.id, a1.id]); relBtn('equal').click(); await wait(20);
+P.addRelation('diameter', [a2.id], 20);
+sel([a2.id + '.c', 'O']); relBtn('horizontal').click(); await wait(20);
+sel([a1.id + '.c', 'O']); relBtn('horizontal').click(); await wait(20);
+P.addRelation('dx', [a2.id + '.c', 'O'], 22);
+ok(S.pe.st.state === 'under' && S.pe.st.dof === 1, 'the screenshot sketch: under defined with 1 degree of freedom left');
+S.pe.sel = []; P.skEdit(() => { }, { undo: false });
+const c1At = [...K.ent(sk(), a1.id).c];
+// a hand that shakes a little while Ctrl-picking: the point is picked, not moved
+const jclick = (p, o) => { const [x, y] = scr(p); cv.dispatchEvent(pe('pointerdown', x, y, o)); cv.dispatchEvent(pe('pointermove', x + 5, y + 2, o)); cv.dispatchEvent(pe('pointerup', x + 5, y + 2, { buttons: 0, ...o })); };
+jclick(c1At, { ctrlKey: true }); click([0, 0], { ctrlKey: true }); jclick(K.ent(sk(), a2.id).c, { ctrlKey: true });
+ok(S.pe.sel.join() === [a1.id + '.c', 'O', a2.id + '.c'].join(), 'Ctrl-click center 1, the origin, then center 2: all three stay selected');
+ok(K.dist(K.ent(sk(), a1.id).c, c1At) < 1e-9, 'a Ctrl-click that shakes a few pixels does not drag the point');
+const objs = kind => { const o = []; A.scene.traverse(x => { if (x.userData && x.userData.kind === kind) o.push(x); }); return o; };
+const org = objs('origin')[0];
+ok(org && '#' + org.material.color.getHexString() === '#f08c00' && org.material.size > 8, 'the selected origin is drawn orange and larger');
+ok(objs('litpts').some(m => m.geometry.attributes.position.count === 2), 'the two selected centers are drawn as larger marks');
+ok(relBtn('symmetric'), 'Symmetric is offered for the three points');
+relBtn('symmetric').click(); await wait(20);
+const sy = sk().cons.find(k => k.t === 'symmetric');
+ok(sy && sy.r[2] === 'O' && S.pe.st.state === 'full' && Math.abs(K.ent(sk(), a1.id).c[0] - 22) < 1e-6, 'Symmetric goes in with the origin in the middle, center 1 moves to 22 and the sketch is fully defined');
+ok(!toasts.some(t => /Symmetric .*over-define/.test(t)), 'no "over-define" message for it');
+// a Horizontal the Symmetric already gives is refused as a repeat
+const nk = sk().cons.length;
+sel([a1.id + '.c', a2.id + '.c']); relBtn('horizontal').click(); await wait(20);
+ok(sk().cons.length === nk && S.pe.st.state === 'full', 'Horizontal between the two centers adds nothing and is not added');
+
+// ---- rows in Selected Entities and Existing Relations light the item up and keep the selection and the scroll
+S.pe.sel = [a1.id + '.c', a2.id + '.c', 'O']; S.pe.focus = null; P.skEdit(() => { }, { undo: false });
+const nearBox = () => d.getElementById('psNear'), rows = () => [...d.querySelectorAll('#psNear .lrow')];
+ok(rows().length >= 5, 'Existing Relations lists the relations on the three points (' + rows().length + ')');
+nearBox().scrollTop = 40;
+const symRow = rows().find(r => r.dataset.k === sy.id);
+symRow.click(); await wait(10);
+ok(S.pe.sel.length === 3 && S.pe.focus === sy.id, 'clicking the Symmetric row lights it and leaves the selection as it was');
+ok(nearBox().scrollTop === 40 || nearBox().scrollHeight <= nearBox().clientHeight, 'the list keeps its scroll position (it does not jump back up)');
+ok(rows().find(r => r.dataset.k === sy.id).classList.contains('on') && rows().filter(r => r.classList.contains('on')).length === 1, 'only the clicked row is highlighted');
+ok(!d.querySelector('#pside [data-dv]'), 'no Value box pops up and shifts the panel');
+ok(d.querySelector(`#skov .rel.on[data-k="${sy.id}"]`), 'the Symmetric mark in the sketch is lit');
+ok(objs('litpts').some(m => m.geometry.attributes.position.count >= 2), 'the points the Symmetric ties together are lit in the sketch');
+rows().find(r => r.dataset.k === sy.id).click(); await wait(10);
+ok(S.pe.focus === null && !rows().some(r => r.classList.contains('on')), 'clicking it again puts the light out');
+const dimRow = rows().find(r => sk().cons.find(k => k.id === r.dataset.k).t === 'dx');
+dimRow.click(); await wait(10);
+ok(S.pe.focus === dimRow.dataset.k && d.querySelector(`#skov .dim.on[data-k="${dimRow.dataset.k}"]`) && S.pe.sel.length === 3, 'clicking the 22 dimension row lights the dimension, the selection stays');
+const entRow = [...d.querySelectorAll('#psSelList .lrow')].find(r => r.dataset.sr === 'O');
+entRow.click(); await wait(10);
+ok(S.pe.focus === 'O' && d.querySelector('#psSelList .lrow[data-sr="O"]').classList.contains('on') && '#' + objs('origin')[0].material.color.getHexString() === '#fab005', 'clicking Origin in Selected Entities lights the origin in the sketch');
+click([60, 60]); await wait(10);
+ok(S.pe.focus === null && !S.pe.sel.length, 'a click in an empty spot of the sketch clears the selection and puts the light out');
 ok(!errs.length, 'no errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
 process.exit();
