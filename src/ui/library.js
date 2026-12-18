@@ -7,7 +7,7 @@ import { closeDesigner, newComponent, openDesigner } from '../document/designer.
 import { addPreset } from '../document/edit.js';
 import { currentPart, insertAgain, insertCurrentPart } from '../document/asm.js';
 import { getSrc } from '../document/cad-src.js';
-import { libDelete, libFile, libGet, libImport, libList } from '../document/library.js';
+import { libDelete, libFile, libGet, libImport, libList, libUseSrcs } from '../document/library.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
 import { PART_PRESETS } from '../equipment/sketch.js';
 import { groundAt, overCanvas, pick } from '../viewport/pointer.js';
@@ -34,19 +34,22 @@ const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><
 export function renderLib() {
   const q = $('#q').value.trim().toLowerCase(), has = s => !q || s.toLowerCase().includes(q);
   const design = S.mode === 'design', asm = design && S.design && S.design.env === 'asm';
-  $('#lib .ph').textContent = asm ? 'Insert Part' : design ? 'Part Templates' : 'Component Library';
+  $('#lib .ph').textContent = asm ? 'Insert Part' : design ? 'Insert Part' : 'Component Library';
   let html;
-  if (asm) {
+  if (design) {
     // the part open in the Part environment, a file, and another copy of a part already in the assembly
     const cp = currentPart(), used = new Map();
     for (const i of S.doc.items) if (i.type === 'cad') used.set(i.src, (used.get(i.src) || 0) + 1);
     const act = (k, v, name, sub) => `<div class="ent aent" data-${k}="${esc(v)}" title="Click to insert"><div class="ic">${iconSVG('part')}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div></div>`;
-    const ins = [cp ? act('acur', 1, cp.name, 'The part open in the Part environment') : '', act('afile', 1, 'From a file…', 'A .part.json from the Part environment or a STEP file')].filter(Boolean);
-    const mine = [...used].map(([k, n]) => { const sc = getSrc(k); return sc && has(sc.name) ? act('asrc', k, sc.name, `${n} in the assembly · ${sc.kind === 'step' ? 'STEP file' : 'part file'} · click for another copy`) : ''; }).filter(Boolean);
-    html = catHTML('Insert', ins) + (mine.length ? catHTML('Parts in this assembly', mine) : '');
-  } else if (design) {
-    const ents = PART_PRESETS.filter(p => has(p.name + ' ' + p.sub)).map(p => entHTML('part', p.id, 'part', p.name, p.sub));
-    html = ents.length ? catHTML('Part Templates', ents) : '';
+    const ins = [cp ? act('acur', 1, cp.name, 'The part open in the Part environment') : '', act('afile', 1, 'From a file…', 'A .part.json from the Part environment or a STEP file'),
+      asm ? '' : act('aopen', 1, 'Open an assembly…', 'An .asm.json or STEP file, as the whole component')].filter(Boolean);
+    const mine = [...used].map(([k, n]) => { const sc = getSrc(k); return sc && has(sc.name) ? act('asrc', k, sc.name, `${n} in the ${asm ? 'assembly' : 'component'} · ${sc.kind === 'step' ? 'STEP file' : 'part file'} · click for another copy`) : ''; }).filter(Boolean);
+    html = catHTML('Insert', ins) + (mine.length ? catHTML(asm ? 'Parts in this assembly' : 'Parts in this component', mine) : '');
+    if (!asm) {
+      // simple parts modeled right here, as before the Part environment
+      const ents = PART_PRESETS.filter(p => has(p.name + ' ' + p.sub)).map(p => entHTML('part', p.id, 'part', p.name, p.sub));
+      if (ents.length) html += catHTML('Part Templates', ents);
+    }
   } else {
     const cats = [...new Set(Object.values(TYPES).filter(t => t.cat !== 'Parts' && t.cat !== 'My Components').map(t => t.cat))];
     html = cats.map(cat => {
@@ -70,7 +73,7 @@ let libDrag = null;
 const entPreset = en => {
   if (en.dataset.pre) return PRESETS.find(p => p.id === en.dataset.pre);
   if (en.dataset.part) { const p = PART_PRESETS.find(x => x.id === en.dataset.part); return p && { type: 'part', name: p.name, part: p.part }; }
-  if (en.dataset.lib) { const c = libGet(en.dataset.lib); return c && { type: 'custom', name: c.name, def: c.def, lib: c.id }; }
+  if (en.dataset.lib) { const c = libGet(en.dataset.lib); if (c) libUseSrcs(c); return c && { type: 'custom', name: c.name, def: c.def, lib: c.id }; }
   return null;
 };
 
@@ -84,6 +87,7 @@ export function init() {
       if (a.dataset.acur) return insertCurrentPart();
       if (a.dataset.afile) return $('#fAsmIns').click();
       if (a.dataset.asrc) return insertAgain(a.dataset.asrc);
+      if (a.dataset.aopen) return $('#fComp').click();
     }
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'lNew') return newComponent();

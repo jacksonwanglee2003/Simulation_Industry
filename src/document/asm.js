@@ -50,9 +50,10 @@ export function newAssembly() {
   toast('Started a new assembly');
 }
 
-// Insert every body of a part source as a component. Resolves to the new items ([] if it failed).
+// Insert every body of a part source as a component (in the Assembly or the Library environment).
+// Resolves to the new items ([] if it failed).
 export async function insertSrc(src) {
-  if (!inAsm()) return [];
+  if (S.mode !== 'design') return [];
   if (locked()) resetSim();
   const key = addSrc(src), bodies = await loadSrc(key);
   if (!bodies || !bodies.length) { toast(`Could not build ${src.name || 'the part'}: ${errorOf(key) || 'no solid body'}`); return []; }

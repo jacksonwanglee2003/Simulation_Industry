@@ -1,8 +1,10 @@
-// Assembly environment controls: the Assembly button on the line, Insert Part, Export STEP and the
-// file pickers for opening an assembly and inserting a part file.
+// Assembly and Library environment controls: the Assembly button on the line, Insert Part, Export STEP,
+// Add Motion (the assembly into the Library environment) and the file pickers for opening an assembly,
+// a STEP or component file in the Library environment and inserting a part file.
 import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
 import { currentPart, exportAsmStep, insertCurrentPart, insertFile, openAssembly, openAsmFile } from '../document/asm.js';
+import { asmToLibrary, openLibFile } from '../document/lib-env.js';
 import { modal } from './dialogs.js';
 
 // Insert Part: the part open in the Part environment, or a file.
@@ -20,5 +22,7 @@ export function init() {
   $('#bAsmStep').onclick = () => exportAsmStep();
   $('#fAsm').onchange = e => readFile(e, openAsmFile);
   $('#fAsmIns').onchange = e => readFile(e, insertFile);
+  $('#bAsmLib').onclick = () => asmToLibrary();
+  $('#fComp').onchange = e => readFile(e, openLibFile);
 }
 export const asmOpen = () => S.mode === 'design' && S.design && S.design.env === 'asm';

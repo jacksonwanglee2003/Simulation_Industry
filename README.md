@@ -95,6 +95,7 @@ src/
     playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
     asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
+    lib-env.js          môi trường Library: mở .asm.json, STEP hoặc .component.json làm linh kiện; Add Motion từ Assembly
     cad-src.js          nguồn của các part (feature của part hoặc nội dung STEP), giữ trong trình duyệt, dựng lưới khi cần
     library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
     part.js             tài liệu Part: các feature, sketch, undo/redo, lưu trong trình duyệt
@@ -113,7 +114,7 @@ src/
     keyboard.js         phím tắt
     part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
     part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
-    asm-ui.js           nút Assembly, Insert Part, Export STEP và hộp chọn file của môi trường Assembly
+    asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -147,16 +148,16 @@ Một số quy ước cần giữ:
 - Trạng thái dùng chung nằm trong `core/state.js` (đối tượng `S`). Không gán lại một biến được import từ module khác, vì JavaScript không cho phép. Nếu cần đổi giá trị, hãy viết một hàm trong module sở hữu biến đó, ví dụ `panEnd()` trong `camera-controls.js`.
 - Ràng buộc lưu chỉ số của các mesh chọn được trên chi tiết. Vì vậy thứ tự, loại hình và số phân đoạn của các mesh này là một phần của định dạng file. Chi tiết trang trí mới phải thêm bằng `deco()`, `dbox()`, `dcylZ()`… trong `parts.js`, để không làm lệch chỉ số. Bài `t4` sẽ báo lỗi nếu điều này bị phá vỡ.
 
-## Component Designer và thư viện linh kiện
+## Môi trường Library và thư viện linh kiện
 
-Nút **New Component** mở một không gian thiết kế riêng, dây chuyền được cất lại và trở về nguyên vẹn khi đóng.
+Nút **Library** (trước đây là Component Designer) mở một không gian thiết kế riêng, dây chuyền được cất lại và trở về nguyên vẹn khi đóng.
 
-1. Thêm chi tiết từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
+1. Bấm **Open** để mở một assembly `.asm.json` hoặc một file STEP. File STEP có nhiều khối được mở thành mỗi khối một part, giữ đúng vị trí trong file, part đầu tiên được cố định. Trong môi trường Assembly, nút **Add Motion** đưa thẳng assembly đang mở sang đây. **Insert Part** chèn thêm part từ môi trường Part hoặc từ file. Cũng có thể thêm chi tiết đơn giản từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
 2. Chọn chi tiết để sửa các tính năng trong panel thuộc tính: phác thảo trên mặt XY, XZ, YZ (chữ nhật, tròn, rãnh, đa giác, đường gấp khúc), Extrude, Revolve và Cut-Extrude. Cut-Extrude có điều kiện kết thúc **Blind** với độ sâu tùy chỉnh, **Through All** và **Through All, both directions**.
 3. Dùng Mate để lắp ghép. Panel thuộc tính và cây hiện số bậc tự do còn lại của từng chi tiết, mũi tên trên chi tiết đang chọn chỉ các bậc đó. Khi còn 0 bậc, chi tiết là fully defined.
 4. Với mỗi bậc tự do còn lại, nhấn **Add motion** để gán chuyển động: giới hạn A và B, tốc độ, gia tốc, thời gian dừng, kiểu chạy (qua lại, một lần, quay liên tục, chia độ).
 5. Nhấn Play để mô phỏng thử, Reset để về vị trí lắp.
-6. **Save to Library** lưu linh kiện vào My Components rồi trở về dây chuyền. Linh kiện chưa lưu được giữ làm bản nháp.
+6. **Save to Library** lưu linh kiện vào My Components rồi trở về dây chuyền. Linh kiện chưa lưu được giữ làm bản nháp. Linh kiện làm từ part của môi trường Part hoặc file STEP mang theo các file part đó (trường `srcs` của mục thư viện), nên thư viện, file `.component.json` và file dây chuyền đều mở được một mình.
 
 Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặt vào dây chuyền chạy chuyển động của nó cùng mô phỏng, và các chi tiết của nó là điểm gắn cho thiết bị khác.
 
@@ -252,7 +253,8 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
 - **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.
-- Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật.
+- **Add Motion** mở assembly trong môi trường Library để gán chuyển động cho các bậc tự do còn trống.
+- Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật. Bài `ui13` lắp ray và con trượt, đưa sang Library, gán chuyển động, mô phỏng, lưu vào thư viện và chạy trong dây chuyền.
 
 ## Ghi chú
 

@@ -11,6 +11,7 @@ import { closeDesigner, newComponent, openDesigner, saveToLibrary } from '../doc
 import { demoDoc } from '../equipment/sample-line.js';
 import { dofOverlay } from '../viewport/dof-overlay.js';
 import { inAsm, newAssembly, openAsmFile, saveAssembly } from '../document/asm.js';
+import { addSrcs, srcsOf } from '../document/cad-src.js';
 import { slotKeys } from '../mates/geometry.js';
 import { fixMates } from '../mates/solver.js';
 import { play, resetSim, stepOnce } from '../document/playback.js';
@@ -91,15 +92,18 @@ export function init() {
   $('#bDemo').onclick = () => { if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.sel = null; S.isDemo = true; loadDoc(demoDoc()); persist(); toast('Loaded the sample line · click Play to run it'); };
   $('#bSave').onclick = () => {
     if (inAsm()) return saveAssembly();
-    if (S.mode === 'design') { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; download(slug() + '.component.json', JSON.stringify({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, null, 1), 'application/json'); return; }
-    const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, null, 1), 'application/json'); };
-  $('#bOpen').onclick = () => $(inAsm() ? '#fAsm' : '#fOpen').click();
+    // part files that parts from the Part environment or STEP files refer to travel with the file
+    const withParts = (o, items) => { const p = srcsOf(items); return Object.keys(p).length ? { ...o, parts: p } : o; };
+    if (S.mode === 'design') { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; download(slug() + '.component.json', JSON.stringify(withParts({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, d.items), null, 1), 'application/json'); return; }
+    const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify(withParts({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, items), null, 1), 'application/json'); };
+  $('#bOpen').onclick = () => $(inAsm() ? '#fAsm' : S.mode === 'design' ? '#fComp' : '#fOpen').click();
   $('#fOpen').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
       const o = JSON.parse(await f.text());
       if (!o || !Array.isArray(o.items)) throw new Error('bad');
       if (o.kind === 'assembly') return openAsmFile(f.name, JSON.stringify(o));
+      addSrcs(o.parts);
       // a component file opens in the designer
       if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && (i.type === 'part' || i.type === 'cad'))) return toast('The designer opens component files (.component.json)'); return openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); }
       if (locked()) resetSim();

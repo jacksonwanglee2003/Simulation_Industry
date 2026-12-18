@@ -3,14 +3,27 @@
 // Components saved, changed or deleted in the browser are kept in localStorage on top of that file.
 // Export Library downloads the whole library as components.json: put it in library/ and rebuild to make
 // it the default for everyone who opens the app.
+// A component made of parts from the Part environment or STEP files carries those part files (srcs), so
+// the library file is complete on its own.
 import BUNDLED from '../../library/components.json';
 import { KEYLIB, store } from '../core/storage.js';
 import { fixDef } from '../equipment/catalog.js';
+import { addSrcs, cleanSrc, getSrc } from './cad-src.js';
 
-const clean = e => e && e.def && e.name ? {
-  id: String(e.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))), name: String(e.name).slice(0, 80),
-  sub: String(e.sub || ''), def: fixDef(e.def), ...(e.at ? { at: +e.at || 0 } : {}),
-} : null;
+// The part files a component's parts refer to: from the entry itself, or from this browser.
+function srcsFor(def, given) {
+  const out = {};
+  for (const i of def.items) if (i.type === 'cad' && !out[i.src]) { const s = (given && typeof given === 'object' && given[i.src]) || getSrc(i.src); if (s) out[i.src] = cleanSrc(s); }
+  return out;
+}
+const clean = e => {
+  if (!e || !e.def || !e.name) return null;
+  const def = fixDef(e.def), srcs = srcsFor(def, e.srcs);
+  return { id: String(e.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))), name: String(e.name).slice(0, 80),
+    sub: String(e.sub || ''), def, ...(Object.keys(srcs).length ? { srcs } : {}), ...(e.at ? { at: +e.at || 0 } : {}) };
+};
+// Make the part files of a component (or of every component) known to this browser, so its parts can be built.
+export function libUseSrcs(e) { for (const c of e ? [e] : libList()) if (c && c.srcs) addSrcs(c.srcs); }
 const bundled = () => (Array.isArray(BUNDLED && BUNDLED.components) ? BUNDLED.components : []).map(clean).filter(Boolean);
 // Browser changes: { components: [saved or changed entries], deleted: [ids of bundled entries] }
 const local = () => { const o = store.get(KEYLIB) || {}; return { components: (Array.isArray(o.components) ? o.components : []).map(clean).filter(Boolean), deleted: Array.isArray(o.deleted) ? o.deleted.map(String) : [] }; };
@@ -47,8 +60,8 @@ export const libFile = () => ({ app: 'vsim3d', kind: 'library', v: 1, components
 // Add the components of a library file (or a single component file). Returns how many were added.
 export function libImport(o) {
   const list = o && o.kind === 'library' && Array.isArray(o.components) ? o.components
-    : o && o.kind === 'component' ? [{ id: o.id, name: o.title || 'Component', def: o }] : null;
+    : o && o.kind === 'component' ? [{ id: o.id, name: o.title || 'Component', def: o, srcs: o.parts }] : null;
   if (!list) return -1;
-  let n = 0; for (const c of list) if (libSave(c)) n++;
+  let n = 0; for (const c of list) { const e = libSave(c); if (e) { libUseSrcs(e); n++; } }
   return n;
 }

@@ -157,7 +157,7 @@ await until(() => S.doc.items.length === 2 && built());
 ok(S.design.env === 'asm' && S.doc.items.length === 2, 'Assembly opens again on the last assembly');
 btn('#bDsgClose').click();
 btn('#bComp').click();
-ok(S.design.env === 'comp' && !d.body.classList.contains('asm') && vis(btn('#bDsgSave')) && !vis(btn('#bAsmIns')), 'the Component Designer still opens as before');
+ok(S.design.env === 'comp' && !d.body.classList.contains('asm') && vis(btn('#bDsgSave')) && vis(btn('#bAsmIns')) && !vis(btn('#bAsmStep')) && !vis(btn('#bAsmLib')), 'the Component Designer still opens as before');
 btn('#bDsgClose').click();
 
 ok(!errs.length, 'no errors in the page' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));

@@ -1,4 +1,6 @@
-// Component Designer: a workspace of its own for modeling parts, mating them and adding motion.
+// Library environment (the Component Designer): a workspace of its own for putting a component together
+// from an assembly, a STEP file or parts, mating it, giving its free degrees of freedom motion and saving
+// it to the component library.
 // Opening it puts the production line aside (with its undo history) and brings it back on close.
 // The component being designed is kept as a draft in the browser until it is saved to the library.
 import { S, redoS, run, undoS } from '../core/state.js';
@@ -8,7 +10,7 @@ import { fixDef } from '../equipment/catalog.js';
 import { toast } from '../ui/dialogs.js';
 import { renderLib } from '../ui/library.js';
 import { mateCancel } from '../ui/mate-manager.js';
-import { libGet, libSave } from './library.js';
+import { libGet, libSave, libUseSrcs } from './library.js';
 import { loadDoc, persist } from './lifecycle.js';
 import { resetSim } from './playback.js';
 import { locked } from './query.js';
@@ -21,12 +23,12 @@ export function openDesigner({ lib, comp } = {}) {
   if (locked()) resetSim();
   if (S.mate) mateCancel();
   let doc;
-  if (lib) { const e = libGet(lib); if (!e) return toast('That component is no longer in the library'); doc = asComponent(e.def, e.name, e.id); }
+  if (lib) { const e = libGet(lib); if (!e) return toast('That component is no longer in the library'); libUseSrcs(e); doc = asComponent(e.def, e.name, e.id); }
   else if (comp) doc = asComponent(comp, comp.title || 'Component', comp.lib);
   else { const d = store.get(KEYDRAFT); doc = d && Array.isArray(d.items) && d.items.length ? asComponent(d, d.title || 'New component', d.lib) : emptyComponent(); }
   enterDesign('comp');
   loadDoc(doc); persist();
-  toast(lib ? `Editing ${doc.title} · Save to Library to keep the changes` : doc.items.length ? `Continuing ${doc.title} · click New to start over` : 'Component Designer · add parts from the library on the left');
+  toast(lib ? `Editing ${doc.title} · Save to Library to keep the changes` : doc.items.length ? `Continuing ${doc.title} · click New to start over` : 'Library · Open an assembly or STEP file, or insert parts from the left');
 }
 // Put the line aside (with its undo history) and switch to one of the designer's environments:
 // 'comp' (Component Designer) or 'asm' (Assembly). Switching between them keeps the line put aside.

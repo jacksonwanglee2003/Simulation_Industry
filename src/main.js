@@ -21,7 +21,8 @@ import { axes, camera, factory, grid, sun, world } from './viewport/scene.js';
 import { select, tc } from './viewport/selection.js';
 import { view } from './viewport/views.js';
 import { closeDesigner, newComponent, openDesigner, saveToLibrary } from './document/designer.js';
-import { libDelete, libList } from './document/library.js';
+import { libDelete, libList, libUseSrcs } from './document/library.js';
+import * as libEnv from './document/lib-env.js';
 import { partAction } from './ui/part-editor.js';
 import { cad, cadReady } from './cad/client.js';
 import { init as initUiDialogs } from './ui/dialogs.js';
@@ -61,6 +62,7 @@ initPartUi();
 initAsmUi();
 
 function start() {
+  libUseSrcs(); // part files of library components, so their parts can be built in the line
   renderLib();
   grid.visible = !!S.set.grid; axes.visible = !!S.set.axes; sun.castShadow = !!S.set.shadow;
   const saved = store.get(KEY);
@@ -72,4 +74,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { asm, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool };
+window.__app = { asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool };
