@@ -316,11 +316,14 @@ function onDown(e) {
   }
   e.stopImmediatePropagation(); controls.enabled = false;
   P.down = { x: e.clientX, y: e.clientY, tool: 1 };
+  // keep the release on the canvas even when it happens outside it, or the view stayed locked after the click
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
 }
 let hovT = 0;
 function onMove(e) {
   if (S.mode !== 'part') return;
   const f = editing(), P = S.pe;
+  if (drag && e.pointerType === 'mouse' && !(e.buttons & 1)) { onUp({ button: 0, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }); return; }
   if (drag) {
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3) return;
     if (!drag.moved) { drag.moved = true; pushPartUndo(); }
@@ -358,6 +361,7 @@ function onUp(e) {
   }
   const d = P && P.down; if (P) P.down = null;
   if (!d || e.button !== 0) return;
+  if (d.tool) { try { canvas.releasePointerCapture(e.pointerId); } catch (_) { } }
   controls.enabled = true;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return; // the view was turned
   if (!f) {
@@ -391,11 +395,17 @@ export function init() {
   // labels of dimensions and relations
   ov.addEventListener('pointerdown', e => {
     const el = e.target.closest('.dim,.rel'); if (!el) return;
+    if (e.button !== 0) { // right and middle drag pan over a label as anywhere else in the view
+      e.preventDefault();
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, buttons: e.buttons, clientX: e.clientX, clientY: e.clientY, bubbles: true, cancelable: true }));
+      return;
+    }
     e.preventDefault(); e.stopPropagation();
     const P = S.pe, id = el.dataset.k, add = e.ctrlKey || e.metaKey || e.shiftKey;
     P.sel = add ? (P.sel.includes(id) ? P.sel.filter(r => r !== id) : [...P.sel, id]) : [id];
     partHooks.redraw();
   });
+  ov.addEventListener('contextmenu', e => e.preventDefault());
   ov.addEventListener('dblclick', e => { const el = e.target.closest('.dim'); if (el) { e.preventDefault(); editDim(el.dataset.k); } });
 }
 export { deleteSel };

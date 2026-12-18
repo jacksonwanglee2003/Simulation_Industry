@@ -113,6 +113,8 @@ export function init() {
   });
   window.addEventListener('pointermove', e => {
     if (!libDrag) return;
+    // the button was let go outside the page: drop the drag instead of leaving the ghost stuck to the cursor
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) { libDrag = null; $('#ghost').style.display = 'none'; return; }
     if (!libDrag.on && Math.hypot(e.clientX - libDrag.x, e.clientY - libDrag.y) > 6) {
       libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr.type); g.style.display = 'block';
       document.body.classList.remove('libOpen');
@@ -128,4 +130,5 @@ export function init() {
     addPreset(d.pr, hit ? { hit } : { ground: groundAt(e, 0) });
   });
   window.addEventListener('pointercancel', () => { libDrag = null; $('#ghost').style.display = 'none'; });
+  window.addEventListener('blur', () => { if (libDrag) { libDrag = null; $('#ghost').style.display = 'none'; } });
 }

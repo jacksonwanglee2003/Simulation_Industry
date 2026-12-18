@@ -84,7 +84,7 @@ function showCo(p) { $('#co').textContent = p ? `X ${nf(p.x)}  Y ${nf(p.y)} mm` 
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
-  // registered before OrbitControls so it can take over left-drag on a part
+  // OrbitControls hears this press too (it was made first); a drag on a part turns it off for the drag
   canvas.addEventListener('pointerdown', e => {
     canvas.focus({ preventScroll: true });
     closeMenu();
@@ -118,6 +118,7 @@ export function init() {
   canvas.addEventListener('pointermove', e => {
     if (pan) { panMove(e); return; }
     if (down) { down.lx = e.clientX; down.ly = e.clientY; }
+    if (drag && e.pointerType === 'mouse' && !(e.buttons & 1)) { endDrag({ type: 'pointerup', button: 0, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }); return; }
     if (drag) {
       const p = planeAt(e, drag.P, drag.p0); if (!p) return;
       if (!drag.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) return;

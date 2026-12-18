@@ -5,7 +5,7 @@ import { cur } from '../document/query.js';
 import { advance } from '../document/playback.js';
 import { ovl, syncOverlays } from '../ui/mate-manager.js';
 import { livePos, repane } from '../ui/properties.js';
-import { controls } from './camera-controls.js';
+import { controls, fitClip } from './camera-controls.js';
 import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
 import { ownBox } from './selection.js';
 import { cadResize, placeLabels } from './cad-view.js';
@@ -26,7 +26,7 @@ export function frame(now) {
   const it = cur();
   selHelper.visible = S.mode !== 'part' && !S.mate && !!it && ownBox(it.id);
   if (ovl.children.length || S.mate) syncOverlays();
-  controls.update();
+  controls.update(); fitClip();
   if (S.mode === 'part') placeLabels();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
