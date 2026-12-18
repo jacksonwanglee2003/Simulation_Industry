@@ -51,11 +51,20 @@ export const world = new World(scene);
 export const selBox = new THREE.Box3(), selHelper = new THREE.Box3Helper(selBox, 0x4c9aff); selHelper.visible = false; scene.add(selHelper);
 
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches; };
-function applyTheme() {
-  const d = isDark(), bg = look.setTheme(d);
-  stage.style.background = bg;
-  makeGrid(d); grid.visible = !!S.set.grid;
+// Part, Assembly and Library get a plain white graphics area, as in SolidWorks. The floor, the layout grid and
+// the factory hall show only in Layout (S.mode 'line'), where the line is simulated.
+let backKey = null;
+export const plainBack = () => S.mode !== 'line';
+export function backdrop() {
+  const plain = plainBack(), d = isDark(), key = d + '|' + plain;
+  grid.visible = !plain && !!S.set.grid;
+  if (key === backKey) return;
+  if (backKey === null || backKey.split('|')[0] !== String(d)) makeGrid(d);
+  backKey = key;
+  stage.style.background = look.setTheme(d, plain);
+  grid.visible = !plain && !!S.set.grid;
 }
+function applyTheme() { backKey = null; backdrop(); }
 applyTheme();
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (_) { }
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

@@ -12,7 +12,7 @@ import { renderFeatureSide, sigName } from './part-pm.js';
 import { D2R } from '../equipment/catalog.js';
 import { cadResize, drawPart, dimText } from '../viewport/cad-view.js';
 import { controls } from '../viewport/camera-controls.js';
-import { axes, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
+import { axes, backdrop, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
 import { cancelPend, editDim, setTool } from '../viewport/sketch-input.js';
 import { modal, toast } from './dialogs.js';
 import { setCorner, ui } from './ribbon.js';
@@ -122,7 +122,7 @@ const refName = (sk, r) => {
   const pn = { a: 'start', b: 'end', c: 'center', s: 'start', e: 'end', p: '' }[p];
   return p ? `${pn ? pn + ' of ' : ''}${n}${id.slice(1)}`.replace(/^./, c => c.toUpperCase()) : `${n}${id.slice(1)}${e && e.cons ? ' (construction)' : ''}`;
 };
-const GL = { coincident: '◎', horizontal: '—', vertical: '|', parallel: '∥', perpendicular: '⊥', tangent: '◠', equal: '=', symmetric: '⇹', fix: '⚓' };
+const GL = { coincident: '◎', horizontal: '—', vertical: '|', parallel: '∥', perpendicular: '⊥', tangent: '◠', equal: '=', symmetric: '⇹', midpoint: '◇', fix: '⚓' };
 
 export function renderSide() {
   const el = $('#pside'); if (!el || !S.part) return;
@@ -218,16 +218,18 @@ function enter() {
   saved = { root: world.root.visible, grid: grid.visible, axes: axes.visible, hall: factory.visible };
   world.root.visible = false; grid.visible = false; axes.visible = false; selHelper.visible = false;
   if (typeof factory.setVisible === 'function') factory.setVisible(false);
+  backdrop();
   cadResize(); bodyResize(); isoView();
 }
 function leave() {
   canvas.classList.remove('cross');
   document.body.classList.remove('sketch');
-  if (saved) { world.root.visible = saved.root; grid.visible = !!S.set.grid; axes.visible = !!S.set.axes; }
+  if (saved) { world.root.visible = saved.root; axes.visible = !!S.set.axes; }
+  backdrop();
   saved = null;
   drawPart();
   ui();
-  if (typeof factory.setVisible === 'function' && S.set.hall && S.mode !== 'design') factory.setVisible(true);
+  if (typeof factory.setVisible === 'function' && S.set.hall && S.mode === 'line') factory.setVisible(true);
 }
 function enterSketch(f) { if (pendTool) { S.pe.tool = pendTool; pendTool = null; } normalTo(f.plane); setTool(S.pe.tool); redraw(); }
 function exitSk() { canvas.classList.remove('cross'); isoView(); redraw(); }

@@ -14,7 +14,7 @@ const planeG = new THREE.Group(), sketchG = new THREE.Group(), activeG = new THR
 cadRoot.add(planeG, sketchG, activeG);
 export const ov = document.createElement('div'); ov.id = 'skov'; stage.append(ov);
 
-export const COL = { under: '#2f7cf6', over: '#e5484d', sel: '#f08c00', hov: '#fab005', other: '#8a929c', dim: '#9c5cf0', plane: '#4c9aff' };
+export const COL = { under: '#2f7cf6', over: '#e5484d', sel: '#f08c00', hov: '#fab005', other: '#8a929c', dim: '#9c5cf0', plane: '#4c9aff', snap: '#f08c00', infer: '#2f7cf6' };
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
 export const fullCol = () => isDark() ? '#eef0f2' : '#111418';
 
@@ -129,6 +129,15 @@ function drawSketch(g, f, active) {
   addLines(g, [[w3(f.plane, [0, 0]), w3(f.plane, [0, ax])]], '#2f9e44', 1.5, false, 5);
   // in-progress tool preview
   if (P.preview && P.preview.length) addLines(g, P.preview.map(poly => poly.map(p => w3(f.plane, p))), COL.sel, 1.5, true, 25);
+  // what the pointer snaps to: a marker on the spot and dotted inference lines to the points it lines up with
+  const I = P.infer;
+  if (I) {
+    if (I.guides && I.guides.length) addLines(g, I.guides.map(([a, b]) => [w3(f.plane, a), w3(f.plane, b)]), COL.infer, 1, true, 24);
+    if (I.kind && I.kind !== 'align') {
+      const m = new THREE.Points(new THREE.BufferGeometry().setFromPoints([w3(f.plane, I.p)]), new THREE.PointsMaterial({ size: 10, sizeAttenuation: false, color: COL.snap, depthTest: false, transparent: true }));
+      m.renderOrder = 32; m.userData.nopick = 1; g.add(m);
+    }
+  }
   drawDims(g, f);
 }
 
@@ -157,7 +166,7 @@ export function dimPts(sk, k) {
 }
 function drawDims(g, f) {
   const sk = f.sk, polys = [];
-  for (const k of sk.cons) if (DIMS.has(k.t)) {
+  for (const k of dimsOf(sk)) {
     const o = k.o || dimAnchor(sk, k);
     if (k.t === 'radius' || k.t === 'diameter') {
       const e = sk.ents.find(x => x.id === k.r[0]); if (!e) continue;
@@ -181,8 +190,25 @@ function drawDims(g, f) {
   addLines(g, polys.map(P => P.map(p => w3(f.plane, p))), COL.dim, 1, false, 15);
 }
 
+// The sketch's dimensions, plus the one Smart Dimension would place where the pointer is.
+const dimsOf = sk => { const D = sk.cons.filter(k => DIMS.has(k.t)); if (S.pe && S.pe.dimPrev) D.push(S.pe.dimPrev); return D; };
+
 // ---------- labels ----------
-const GLYPH = { horizontal: 'H', vertical: 'V', parallel: '∥', perpendicular: '⊥', tangent: 'T', equal: '=', symmetric: '⇹', fix: '⚓', coincident: '•' };
+// Glyphs shown by the cursor for what it snaps to, and for the relation a line being drawn will take.
+const SN = (d, extra = '') => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>${extra}`;
+export const SNAP_GLYPH = {
+  end: [SN('<rect x="4.5" y="4.5" width="7" height="7" fill="currentColor" stroke="none"/><path d="M1 15L4.5 11.5"/>'), 'Endpoint'],
+  cen: [SN('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v6M5 8h6"/>'), 'Center'],
+  mid: [SN('<path d="M1.5 12.5L14.5 3.5"/><path d="M8 5l3 3-3 3-3-3z" fill="currentColor"/>'), 'Midpoint'],
+  quad: [SN('<circle cx="8" cy="9" r="5.5"/><circle cx="8" cy="3.5" r="2" fill="currentColor" stroke="none"/>'), 'Quadrant'],
+  int: [SN('<path d="M3 3l10 10M13 3L3 13"/><circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none"/>'), 'Intersection'],
+  on: [SN('<path d="M2 12c2-6 10-9 12-8"/><circle cx="8" cy="6.4" r="2" fill="currentColor" stroke="none"/>'), 'On Entity'],
+  horizontal: [SN('<path d="M2 8h12" stroke-width="2"/>'), 'Horizontal'],
+  vertical: [SN('<path d="M8 2v12" stroke-width="2"/>'), 'Vertical'],
+  perpendicular: [SN('<path d="M2.5 13.5h11M8 13.5V2.5"/><path d="M8 10.5h3v3"/>'), 'Perpendicular'],
+  tangent: [SN('<circle cx="8" cy="10" r="4"/><path d="M1.5 6h13"/>'), 'Tangent'],
+};
+const GLYPH = { horizontal: 'H', vertical: 'V', parallel: '∥', perpendicular: '⊥', tangent: 'T', equal: '=', symmetric: '⇹', midpoint: 'M', fix: '⚓', coincident: '•' };
 let labels = [];
 export function dimText(k) {
   if (k.t === 'angle') return nf(Math.abs(k.v), 2) + '°';
@@ -193,11 +219,18 @@ export function dimText(k) {
 function buildLabels(f) {
   ov.innerHTML = ''; labels = [];
   if (!f) return;
+  const I = S.pe.infer;
+  if (I && (I.rel || (I.kind && I.kind !== 'align'))) {
+    const el = document.createElement('div'); el.className = 'snapg';
+    const parts = [I.kind && I.kind !== 'align' ? SNAP_GLYPH[I.kind] : null, I.rel ? SNAP_GLYPH[I.rel] : null].filter(Boolean);
+    el.innerHTML = parts.map(x => x[0]).join(''); el.title = parts.map(x => x[1]).join(' · ');
+    ov.append(el); labels.push({ el, p: I.p, dx: 22, dy: 20 });
+  }
   const sk = f.sk, st = S.pe.st, bad = new Set([...(st?.conflict || []), ...(st?.redundant || [])]);
   const mid = r => { const K = kind(sk, r); if (K === 'pt') return pt(sk, r); const e = sk.ents.find(x => x.id === r); if (!e) return null; if (e.t === 'line') return mul(add(e.a, e.b), 0.5); if (e.t === 'circle') return polar(e.c, e.r, Math.PI / 2); return polar(e.c, e.r, e.a0 + arcSpan(e) / 2); };
   let n = 0;
-  for (const k of sk.cons) {
-    const cls = (bad.has(k.id) ? ' bad' : '') + (S.pe.sel.includes(k.id) ? ' on' : '');
+  for (const k of [...sk.cons, ...(S.pe.dimPrev ? [S.pe.dimPrev] : [])]) {
+    const cls = (bad.has(k.id) ? ' bad' : '') + (S.pe.sel.includes(k.id) ? ' on' : '') + (k === S.pe.dimPrev ? ' prev' : '');
     if (DIMS.has(k.t)) {
       const el = document.createElement('div'); el.className = 'dim' + cls; el.dataset.k = k.id; el.textContent = dimText(k);
       el.title = `${CON_NAMES[k.t]} · double-click to change`;

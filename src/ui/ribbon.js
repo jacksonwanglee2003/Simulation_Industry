@@ -15,7 +15,7 @@ import { addSrcs, srcsOf } from '../document/cad-src.js';
 import { slotKeys } from '../mates/geometry.js';
 import { fixMates } from '../mates/solver.js';
 import { play, resetSim, stepOnce } from '../document/playback.js';
-import { axes, camera, canvas, factory, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
+import { axes, backdrop, camera, canvas, factory, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
 import { refreshGizmo, tc } from '../viewport/selection.js';
 import { view } from '../viewport/views.js';
 import { download, slug, toast } from './dialogs.js';
@@ -84,7 +84,7 @@ export function init() {
   $$('[data-view]').forEach(b => b.onclick = () => view(b.dataset.view));
   $$('[data-set]').forEach(b => b.onclick = () => {
     const k = b.dataset.set; S.set[k] = S.set[k] ? 0 : 1; store.set(KEYSET, S.set);
-    if (k === 'grid') grid.visible = !!S.set.grid;
+    if (k === 'grid') backdrop();
     if (k === 'fov') world.setFov(!!S.set.fov);
     if (k === 'axes') axes.visible = !!S.set.axes;
     if (k === 'shadow') { sun.castShadow = !!S.set.shadow; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
@@ -141,4 +141,4 @@ export function init() {
 
 // The factory building shows around the production line only; the designer works in an open studio.
 let hallOn = null;
-function showHall() { const v = !!S.set.hall && S.mode !== 'design'; if (v !== hallOn) { hallOn = v; factory.setVisible(v); } }
+function showHall() { backdrop(); const v = !!S.set.hall && S.mode === 'line'; if (v !== hallOn) { hallOn = v; factory.setVisible(v); } }

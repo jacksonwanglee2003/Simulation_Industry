@@ -1,4 +1,4 @@
-// Studio look: environment lighting, shadows and the concrete floor.
+// Studio look: environment lighting, shadows, the concrete floor (Layout only) and the graphics-area background.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -78,9 +78,13 @@ export function makeLook(renderer, scene) {
     return t;
   }
   let bgTex = null;
-  function setTheme(dark) {
-    const top = dark ? '#3a4049' : '#eef2f6', bot = dark ? '#22252a' : '#ffffff', bg = `linear-gradient(${top},${bot})`;
+  // plain: Part, Assembly and Library, which show a flat background with no floor, as SolidWorks does.
+  function setTheme(dark, plain) {
+    const top = dark ? '#3a4049' : '#eef2f6', bot = dark ? '#22252a' : '#ffffff';
     if (bgTex) bgTex.dispose();
+    floor.visible = !plain;
+    if (plain) { bgTex = null; const c = dark ? '#2b2f35' : '#ffffff'; scene.background = new THREE.Color(c); floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2); hemi.intensity = dark ? 0.85 : 1.0; return c; }
+    const bg = `linear-gradient(${top},${bot})`;
     scene.background = bgTex = gradient(top, bot);
     floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2);
     hemi.intensity = dark ? 0.85 : 1.0;

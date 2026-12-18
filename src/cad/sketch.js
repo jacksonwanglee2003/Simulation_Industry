@@ -12,14 +12,14 @@
 //
 // Constraints are {id:'K5', t, r:[refs], v?, o?} where v is the value of a dimension (mm, or degrees
 // for an angle) and o the 2D place of its label. Types: coincident, horizontal, vertical, parallel,
-// perpendicular, tangent, equal, symmetric, distance, dx, dy, radius, diameter, angle, fix.
+// perpendicular, tangent, equal, symmetric, midpoint, distance, dx, dy, radius, diameter, angle, fix.
 
 export const TAU = Math.PI * 2;
-export const CON_TYPES = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'equal', 'symmetric', 'fix', 'distance', 'dx', 'dy', 'radius', 'diameter', 'angle'];
+export const CON_TYPES = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'equal', 'symmetric', 'midpoint', 'fix', 'distance', 'dx', 'dy', 'radius', 'diameter', 'angle'];
 export const DIMS = new Set(['distance', 'dx', 'dy', 'radius', 'diameter', 'angle']);
 export const CON_NAMES = {
   coincident: 'Coincident', horizontal: 'Horizontal', vertical: 'Vertical', parallel: 'Parallel', perpendicular: 'Perpendicular',
-  tangent: 'Tangent', equal: 'Equal', symmetric: 'Symmetric', fix: 'Fix', distance: 'Distance', dx: 'Horizontal Distance',
+  tangent: 'Tangent', equal: 'Equal', symmetric: 'Symmetric', midpoint: 'Midpoint', fix: 'Fix', distance: 'Distance', dx: 'Horizontal Distance',
   dy: 'Vertical Distance', radius: 'Radius', diameter: 'Diameter', angle: 'Angle',
 };
 
@@ -157,7 +157,7 @@ export function applicable(sk, r) {
   } else if (n === 2) {
     if (pts === 2) out.push('coincident', 'horizontal', 'vertical', 'distance', 'dx', 'dy');
     if (pts === 1 && (lines === 1 || curves === 1)) out.push('coincident');
-    if (pts === 1 && lines === 1) out.push('distance');
+    if (pts === 1 && lines === 1) { out.push('distance'); if (!r.includes('H') && !r.includes('V')) out.push('midpoint'); }
     if (lines === 2) {
       out.push('parallel', 'perpendicular', 'equal', 'angle');
       const [a1, b1] = lineEnds(sk, r[0]), [a2, b2] = lineEnds(sk, r[1]);
@@ -177,7 +177,7 @@ export function applicable(sk, r) {
 export function orderRefs(sk, t, r) {
   const rank = { pt: 0, line: 1, circle: 2, arc: 3, point: 0 };
   if (t === 'symmetric') { const m = r.find(x => kind(sk, x) === 'line') || r[2]; return [...r.filter(x => x !== m), m]; }
-  if (['coincident', 'tangent', 'distance'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
+  if (['coincident', 'tangent', 'distance', 'midpoint'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
   return [...r];
 }
 // Adds a constraint of type t on refs r, with a dimension value taken from the geometry when none is given.
@@ -273,6 +273,9 @@ export function gcsOf(sk, k) {
     case 'symmetric':
       if (K[2] === 'line') T({ type: 'p2p_symmetric_ppl', p1_id: pid(r[0]), p2_id: pid(r[1]), l_id: r[2] });
       else T({ type: 'p2p_symmetric_ppp', p1_id: pid(r[0]), p2_id: pid(r[1]), p_id: pid(r[2]) });
+      break;
+    case 'midpoint': // the point halfway along the line: symmetric to its two ends about the point
+      if (K[1] === 'line' && r[1] !== 'H' && r[1] !== 'V') T({ type: 'p2p_symmetric_ppp', p1_id: r[1] + '.a', p2_id: r[1] + '.b', p_id: pid(r[0]) });
       break;
     case 'distance':
       if (r.length === 1) T({ type: 'p2p_distance', p1_id: r[0] + '.a', p2_id: r[0] + '.b', distance: +k.v });

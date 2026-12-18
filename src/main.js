@@ -17,7 +17,7 @@ import { applyField } from './ui/properties.js';
 import { controls, pan } from './viewport/camera-controls.js';
 import { dragPlane, pickFeat } from './viewport/pointer.js';
 import { frame, resize } from './viewport/render-loop.js';
-import { axes, camera, factory, grid, sun, world } from './viewport/scene.js';
+import { axes, backdrop, camera, factory, grid, scene, sun, world } from './viewport/scene.js';
 import { select, tc } from './viewport/selection.js';
 import { view } from './viewport/views.js';
 import { closeDesigner, newComponent, openDesigner, saveToLibrary } from './document/designer.js';
@@ -66,7 +66,7 @@ initAsmUi();
 function start() {
   libUseSrcs(); // part files of library components, so their parts can be built in the line
   renderLib();
-  grid.visible = !!S.set.grid; axes.visible = !!S.set.axes; sun.castShadow = !!S.set.shadow;
+  backdrop(); axes.visible = !!S.set.axes; sun.castShadow = !!S.set.shadow;
   const saved = store.get(KEY);
   let doc = null;
   if (saved && Array.isArray(saved.items)) { const items = saved.items.map(fixItem).filter(Boolean).filter(i => !i.spawned); doc = { app: 'vsim3d', v: 2, title: String(saved.title || ''), items, mates: fixMates(saved.mates, new Set(items.map(i => i.id))) }; S.isDemo = !!saved.demo; }
@@ -76,4 +76,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool };
+window.__app = { asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool };

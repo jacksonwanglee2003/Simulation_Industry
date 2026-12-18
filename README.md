@@ -86,6 +86,7 @@ src/
     dof-overlay.js      mũi tên chỉ bậc tự do còn lại của chi tiết đang chọn
     cad-view.js         vẽ môi trường Part: ba mặt phẳng gốc, sketch theo màu trạng thái, nhãn kích thước và ràng buộc
     sketch-input.js     chuột trong sketch: các công cụ vẽ, Trim, Smart Dimension, chọn và kéo
+    sketch-infer.js     bắt điểm khi vẽ: đầu mút, tâm, trung điểm, góc phần tư, giao điểm, đường gióng, hướng line
     body-view.js        vẽ khối của Part, tô sáng và chọn mặt, cạnh
 
   document/             các lệnh trên bản thiết kế
@@ -128,8 +129,8 @@ scripts/
   convert-legacy-library.mjs  chuyển các chi tiết kiểu cũ trong một file thư viện sang part của môi trường Part
 
 test/
-  t1–t11.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
-  ui–ui14.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  t1–t12.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
+  ui–ui17.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -178,7 +179,7 @@ Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để
 - **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
 - **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
 - **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
-- **Vùng vẽ:** nền gần trắng, chuyển rất nhẹ từ xám xanh ở trên xuống trắng, thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
+- **Vùng vẽ:** ở Part, Assembly và Library là nền trắng trơn, không sàn, không lưới, không nhà xưởng như SolidWorks. Sàn, lưới, nhà xưởng và nền chuyển màu nhẹ chỉ có ở Layout, nơi mô phỏng dây chuyền. Phía trên có thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
 - **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 
@@ -224,7 +225,7 @@ Nút có biểu tượng trục ở cuối mỗi dòng Assembly Tree bật hoặ
 
 ## Nhà xưởng
 
-Dây chuyền được đặt trong một nhà xưởng 30 × 20 m, tường cao 7 m, đỉnh mái 8,4 m (các kích thước nằm trong `HALL` ở `viewport/factory.js`). Nút **Building** ở thanh trạng thái bật hoặc tắt nhà xưởng.
+Dây chuyền được đặt trong một nhà xưởng 30 × 20 m, tường cao 7 m, đỉnh mái 8,4 m (các kích thước nằm trong `HALL` ở `viewport/factory.js`). Nút **Building** ở thanh trạng thái bật hoặc tắt nhà xưởng.  Nhà xưởng, sàn và lưới chỉ hiện ở Layout.
 
 - Nhà xưởng được dựng hoàn toàn bằng code, không dùng file mô hình, rồi gộp lại thành khoảng 11 mesh, nên nhẹ và chạy mượt.
 - Đây chỉ là cảnh nền: không nằm trong bản thiết kế, không đổ bóng và không chọn được bằng chuột.
@@ -246,8 +247,11 @@ Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống 
 
 - Chọn Top Plane (XY), Front Plane (XZ) hoặc Right Plane (YZ) trong cây hoặc trong khung nhìn, rồi bấm Sketch (hoặc nhấp đúp vào mặt phẳng).
 - Công cụ vẽ: Line (L), Rectangle (R), Circle (C), 3 Point Arc (A), Straight Slot, Point, Trim (T), Smart Dimension (D) và Construction.
-- Khi vẽ, điểm bấm trùng điểm có sẵn tự thêm Coincident, đường gần nằm ngang hay thẳng đứng tự thêm Horizontal hay Vertical.
-- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Fix, cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
+- Khi vẽ, con trỏ tự bắt điểm như SolidWorks (`src/viewport/sketch-infer.js`): đầu mút, tâm, giao điểm, trung điểm, góc phần tư của đường tròn hay cung, rồi điểm trên nét và trục sketch. Điểm bắt được có dấu cam, cạnh con trỏ có biểu tượng nhỏ cho biết kiểu bắt. Bấm xong thì tự thêm ràng buộc tương ứng: Coincident, Midpoint, điểm trên đường tròn cùng Horizontal hay Vertical với tâm (góc phần tư), hay Coincident với cả hai nét (giao điểm).
+- Đường gióng nét đứt màu xanh hiện khi con trỏ thẳng hàng ngang hay dọc với một điểm có sẵn; con trỏ bắt theo đường đó nhưng không thêm ràng buộc. Giữ Shift để tắt đường gióng và lưới.
+- Line gần ngang hay dọc (dưới 3°) tự thành Horizontal hay Vertical. Line nối tiếp từ đầu một line khác mà gần vuông góc thì thành Perpendicular, nối tiếp từ đầu một cung mà gần tiếp tuyến thì thành Tangent. Ràng buộc nào làm sketch thừa ràng buộc thì bị bỏ.
+- Smart Dimension: rê chuột lên điểm thì điểm sáng lên với dấu bắt điểm. Chọn nét hay điểm xong, kích thước đi theo chuột (ngang, dọc hay thẳng tùy chỗ đặt) trước khi bấm để đặt.
+- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Midpoint, Fix, cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
 - Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
 - Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
 - Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.

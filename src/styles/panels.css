@@ -178,3 +178,7 @@ body.sketch .nsk-only{display:none}
  #ptree{left:0}#pside{right:0}
  body.part:not(.libOpen) #ptree,body.part:not(.sideOpen) #pside{display:none}
 }
+/* sketch inference: the glyph by the cursor for what it snaps to, and Smart Dimension's preview */
+#skov .snapg{position:absolute;left:0;top:0;display:flex;gap:1px;color:#e07800;background:color-mix(in srgb,var(--paper) 85%,transparent);border-radius:2px;padding:1px;pointer-events:none}
+#skov .snapg svg{display:block}
+#skov .dim.prev{opacity:.85;pointer-events:none;outline:1px dashed #9c5cf0}

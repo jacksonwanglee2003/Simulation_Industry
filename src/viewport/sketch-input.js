@@ -1,7 +1,8 @@
 // Mouse input in the Part environment: picking an origin plane, and in a sketch the drawing tools
 // (Line, Rectangle, Circle, Arc, Slot, Point), Trim, Smart Dimension and Select (with drag).
-// Drawing infers relations the way SolidWorks does: a click on a point makes it Coincident, a click on a
-// curve puts the point on it, and a line close to level or upright becomes Horizontal or Vertical.
+// Drawing infers relations the way SolidWorks does (see sketch-infer.js): the pointer snaps to end points,
+// centers, midpoints, quadrants, intersections, curves and dotted inference lines, shows what it snapped to
+// beside the cursor, and the click adds the matching relations.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $, V3, nf } from '../core/util.js';
@@ -15,10 +16,10 @@ import { pickOnBody, pickWants, selectOnBody, sketchOnFace } from '../document/p
 import { controls } from './camera-controls.js';
 import { ray, setRay } from './pointer.js';
 import { canvas } from './scene.js';
+import { AX, curveDist, infer, lineDir, startEnt } from './sketch-infer.js';
 
 // origin planes that are drawn (they are hidden while a feature's PropertyManager is open)
 const planeMeshes = () => allPlanes().filter(m => m.parent && m.parent.visible);
-const AX = 60; // length of the drawn sketch axes (mm), which can be picked as references
 // Mouse position on the sketch plane, in sketch coordinates.
 export function at2(e, plane) {
   setRay(e);
@@ -26,14 +27,6 @@ export function at2(e, plane) {
   return ray.ray.intersectPlane(P, p) ? K.to2(plane, p.toArray()) : null;
 }
 const pxMM = (f, p) => pxAt(w3(f.plane, p));
-function segDist(p, a, b) { const u = K.sub(b, a), t = Math.max(0, Math.min(1, K.dot(K.sub(p, a), u) / (K.dot(u, u) || 1))); return [K.dist(p, K.add(a, K.mul(u, t))), K.add(a, K.mul(u, t))]; }
-// Closest curve point to p on entity e: [distance, point].
-function curveDist(e, p) {
-  if (e.t === 'line') return segDist(p, e.a, e.b);
-  const v = K.sub(p, e.c), l = K.len(v) || 1e-9, q = K.add(e.c, K.mul(v, e.r / l));
-  if (e.t === 'arc') { const t = K.norm(Math.atan2(v[1], v[0]) - e.a0); if (t > K.arcSpan(e)) return [Infinity, q]; }
-  return [Math.abs(l - e.r), q];
-}
 function allPts(sk) {
   const out = [['O', [0, 0]]];
   for (const e of sk.ents) for (const r of K.ptsOf(e)) out.push([r, K.pt(sk, r)]);
@@ -56,22 +49,19 @@ export function hitAt(f, p, skip = []) {
   if (Math.abs(p[0]) < 6 * px && p[1] > -2 * px && p[1] < AX) return { ref: 'V', k: 'line', q: [0, p[1]], d: Math.abs(p[0]) };
   return null;
 }
-// Where a click puts a new point, and the relation it implies ({ref} of a point or curve, or none).
+// Where a click puts a new point and the relations it implies (see infer() in sketch-infer.js).
+// Shift turns off the dotted inference lines and the grid; points and curves still snap.
 function snapAt(f, e, skip) {
   const p = at2(e, f.plane); if (!p) return null;
-  const h = hitAt(f, p, skip);
-  if (h && h.ref !== 'H' && h.ref !== 'V') return { p: h.q, ref: h.ref };
-  if (h) return { p: h.q, ref: h.ref };
-  if (S.set.snap && !e.shiftKey) { const g = pxMM(f, p) > 0.5 ? 1 : 0.1; return { p: [Math.round(p[0] / g) * g, Math.round(p[1] / g) * g] }; }
-  return { p };
+  const px = pxMM(f, p), P = S.pe, from = P && P.pend && P.pend.pts ? P.pend.pts.map(x => x.p) : [];
+  return infer(f.sk, p, px, { skip, from, grid: S.set.snap ? (px > 0.5 ? 1 : 0.1) : 0, free: !!e.shiftKey });
 }
-// Relations a new point takes from where it was clicked.
+// Relations a new point (ref) takes from the snap s it was clicked at.
 function autoFor(sk, ref, s) {
-  if (!s || !s.ref) return [];
-  if (K.isPt(s.ref)) return [['coincident', [ref, s.ref]]];
-  return [['coincident', [ref, s.ref]]];
+  return s && s.rels ? s.rels.map(([t, r]) => [t, r.map(x => x === '$' ? ref : x)]) : [];
 }
-const near = a => Math.abs(Math.sin(a)) < Math.sin(3 * Math.PI / 180);
+// The line or arc a new line starts on, for perpendicular and tangent inference.
+function lineFrom(sk, P, a) { return startEnt(sk, P.pend && P.pend.prev ? P.pend.prev : a.ref); }
 // Adds geometry made by fn(sk) plus inferred relations; drops any inferred relation that would over-define.
 function create(fn) {
   const f = editing(); if (!f) return;
@@ -92,12 +82,12 @@ function create(fn) {
 export const TOOLS = ['select', 'line', 'rect', 'circle', 'arc', 'slot', 'point', 'trim', 'dim'];
 export function setTool(t) {
   const P = S.pe; if (!P) return;
-  P.tool = t; P.pend = null; P.preview = null;
+  P.tool = t; P.pend = null; P.preview = null; P.infer = null; P.dimPrev = null;
   if (t !== 'select') P.sel = P.sel.filter(r => t === 'dim' ? false : r);
   canvas.classList.toggle('cross', t !== 'select');
   partHooks.redraw();
 }
-export function cancelPend() { const P = S.pe; if (!P) return false; const had = !!P.pend; P.pend = null; P.preview = null; if (had) partHooks.redraw(); return had; }
+export function cancelPend() { const P = S.pe; if (!P) return false; const had = !!P.pend; P.pend = null; P.preview = null; P.dimPrev = null; if (had) partHooks.redraw(); return had; }
 
 function clickTool(f, e) {
   const P = S.pe, t = P.tool, cons = P.cons ? 1 : 0;
@@ -113,13 +103,13 @@ function clickTool(f, e) {
   const A = P.pend.pts;
   if (t === 'line') {
     const a = A[0], dir = K.sub(s.p, a.p), lenOk = K.len(dir) > 1e-6; if (!lenOk) return;
-    let b = s.p, hv = null;
-    if (!s.ref) { const ang = Math.atan2(dir[1], dir[0]); if (near(ang)) { b = [s.p[0], a.p[1]]; hv = 'horizontal'; } else if (near(ang - Math.PI / 2)) { b = [a.p[0], s.p[1]]; hv = 'vertical'; } }
+    const dl = s.lock ? { b: s.p, rel: null } : lineDir(a.p, s.p, lineFrom(f.sk, P, a));
+    const b = dl.b; if (K.dist(a.p, b) < 1e-6) return;
     const L = create((sk, auto) => {
       const L = K.addLine(sk, a.p, b, cons);
       if (P.pend.prev) auto('coincident', [L.id + '.a', P.pend.prev]); else autoFor(sk, L.id + '.a', a).forEach(([x, r]) => auto(x, r));
       autoFor(sk, L.id + '.b', s).forEach(([x, r]) => auto(x, r));
-      if (hv) auto(hv, [L.id]);
+      if (dl.rel) auto(dl.rel[0], dl.rel[1].map(x => x === '$L' ? L.id : x));
       return L;
     });
     // keep drawing from the new end, as SolidWorks' Line does, until Esc, a double-click or a closed loop
@@ -154,23 +144,41 @@ function clickTool(f, e) {
     P.pend = null; partHooks.redraw(); return;
   }
 }
-// Preview of the tool in progress, as polylines in sketch coordinates.
-function preview(f, e) {
-  const P = S.pe; if (!P.pend || !P.pend.pts) { if (P.preview) { P.preview = null; return true; } return false; }
-  const s = snapAt(f, e, P.pend.skip); if (!s) return false;
-  const A = P.pend.pts, t = P.tool, out = [];
+// While the pointer moves: what it snaps to (P.infer, drawn as a marker, dotted inference lines and a
+// glyph by the cursor), the tool in progress (P.preview, polylines in sketch coordinates) and, for Smart
+// Dimension, the dimension that a click would place (P.dimPrev). Returns true when any of them changed.
+export const DRAW_TOOLS = new Set(['line', 'rect', 'circle', 'arc', 'slot', 'point']);
+let lastHover = '';
+function hover(f, e) {
+  const P = S.pe;
+  P.infer = null; P.preview = null; P.dimPrev = null;
+  if (DRAW_TOOLS.has(P.tool)) {
+    const s = snapAt(f, e, P.pend && P.pend.skip ? P.pend.skip : []);
+    if (s) { P.infer = { p: s.p, kind: s.kind, guides: s.guides, rel: null }; if (P.pend && P.pend.pts) preview(f, s); }
+  } else if (P.tool === 'dim') dimHover(f, e);
+  const key = JSON.stringify([P.infer, P.preview, P.dimPrev]);
+  if (key === lastHover) return false;
+  lastHover = key; return true;
+}
+function preview(f, s) {
+  const P = S.pe, A = P.pend.pts, t = P.tool, out = [];
   const circ = (c, r, a0 = 0, sp = K.TAU) => { const o = []; for (let i = 0; i <= 64; i++) o.push(K.polar(c, r, a0 + sp * i / 64)); return o; };
-  if (t === 'line') out.push([A[0].p, s.p]);
+  if (t === 'line') {
+    const dl = s.lock ? { b: s.p, rel: null } : lineDir(A[0].p, s.p, lineFrom(f.sk, P, A[0]));
+    out.push([A[0].p, dl.b]);
+    if (dl.rel) { P.infer.rel = dl.rel[0]; P.infer.p = dl.b; P.infer.guides = []; }
+  }
   else if (t === 'rect') { const a = A[0].p, b = s.p; out.push([a, [b[0], a[1]], b, [a[0], b[1]], a]); }
   else if (t === 'circle') out.push(circ(A[0].p, K.dist(A[0].p, s.p)));
   else if (t === 'arc') { if (A.length === 1) out.push([A[0].p, s.p]); else { const k = K.circle3(A[0].p, A[1].p, s.p); if (k) { const sk = K.newSketch(), a = K.arc3(sk, A[0].p, A[1].p, s.p); out.push(circ(a.c, a.r, a.a0, K.arcSpan(a))); } } }
   else if (t === 'slot') { if (A.length === 1) out.push([A[0].p, s.p]); else { const sk = K.newSketch(), G = K.addSlot(sk, A[0].p, A[1].p, s.p); if (G) for (const g of G.slice(0, 4)) out.push(g.t === 'line' ? [g.a, g.b] : circ(g.c, g.r, g.a0, K.arcSpan(g))); } }
-  P.preview = out; return true;
+  P.preview = out;
 }
 
 // ---------- smart dimension ----------
 function dimClick(f, e) {
   const P = S.pe, p = at2(e, f.plane), h = hitAt(f, p);
+  P.dimPrev = null;
   if (!P.pend) P.pend = { refs: [] };
   const refs = P.pend.refs;
   if (h) {
@@ -186,6 +194,17 @@ function dimClick(f, e) {
   P.pend = null; P.sel = [];
   partHooks.redraw();
   if (k) editDim(k.id);
+}
+// Smart Dimension under the pointer: a point lights up with its snap marker; with items picked and the
+// pointer off them, the dimension follows the pointer (horizontal, vertical or aligned by where it is).
+function dimHover(f, e) {
+  const P = S.pe, p = at2(e, f.plane); if (!p) return;
+  const h = hitAt(f, p);
+  if (h && h.k === 'pt') P.infer = { p: h.q, kind: h.ref.endsWith('.c') ? 'cen' : 'end', guides: [], rel: null };
+  const refs = P.pend && P.pend.refs; if (!refs || !refs.length || h) return;
+  const d = dimFor(f.sk, refs, p); if (!d) return;
+  const r = K.orderRefs(f.sk, d.t, d.r);
+  try { P.dimPrev = { id: '~dim', t: d.t, r, v: Math.round(K.measure(f.sk, d.t, r) * 1000) / 1000, o: p }; } catch (_) { P.dimPrev = null; }
 }
 // Dimension type for picked refs, from where the label is put (as SolidWorks does for two points).
 export function dimFor(sk, refs, o) {
@@ -323,8 +342,8 @@ function onMove(e) {
   }
   const p = at2(e, f.plane);
   if (p) $('#co').textContent = `X ${nf(p[0], 2)}  Y ${nf(p[1], 2)} mm`;
-  let changed = preview(f, e);
-  const h = p ? hitAt(f, p, P.pend && P.pend.skip ? P.pend.skip : []) : null, ref = h ? h.ref : null;
+  let changed = hover(f, e);
+  const h = p && !DRAW_TOOLS.has(P.tool) ? hitAt(f, p, P.pend && P.pend.skip ? P.pend.skip : []) : null, ref = h ? h.ref : null;
   if (ref !== P.hover) { P.hover = ref; changed = true; }
   if (changed) partHooks.redraw(true);
 }
@@ -358,6 +377,7 @@ export function init() {
   canvas.addEventListener('pointerdown', onDown, { capture: true });
   canvas.addEventListener('pointermove', onMove, { capture: true });
   canvas.addEventListener('pointerup', onUp, { capture: true });
+  canvas.addEventListener('pointerleave', () => { const P = S.pe; if (S.mode === 'part' && P && (P.infer || P.dimPrev)) { P.infer = null; P.dimPrev = null; lastHover = ''; partHooks.redraw(true); } });
   canvas.addEventListener('dblclick', e => {
     if (S.mode !== 'part' || !S.pe) return;
     if (S.pe.fi < 0) {
