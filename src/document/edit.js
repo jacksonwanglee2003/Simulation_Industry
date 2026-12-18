@@ -1,4 +1,5 @@
 // Editing commands on items: add from the library, copy, delete, rotate, nudge.
+import * as THREE from 'three';
 import { S, run } from '../core/state.js';
 import { V3, r1 } from '../core/util.js';
 import { D2R, newItem, uid } from '../equipment/catalog.js';
@@ -13,9 +14,11 @@ import { T, cur, item, locked } from './query.js';
 
 export function addPreset(pr, at) {
   if (locked()) return lockMsg();
-  if (S.mode === 'design' && pr.type !== 'part') return toast('The designer takes parts only. Close the designer to add equipment to the line.');
-  if (S.mode !== 'design' && pr.type === 'part') return toast('Open the Component Designer to model parts');
-  const it = newItem(pr.type, { name: pr.name, brand: pr.brand, model: pr.model, color: pr.color, p: pr.p, part: pr.part, def: pr.def });
+  const asm = S.mode === 'design' && S.design && S.design.env === 'asm';
+  if (asm && pr.type !== 'cad') return toast('The assembly takes parts from the Part environment or STEP files. Use Insert Part.');
+  if (S.mode === 'design' && pr.type !== 'part' && pr.type !== 'cad') return toast('The designer takes parts only. Close the designer to add equipment to the line.');
+  if (S.mode !== 'design' && (pr.type === 'part' || pr.type === 'cad')) return toast('Open the Component Designer to model parts');
+  const it = newItem(pr.type, { name: pr.name, brand: pr.brand, model: pr.model, color: pr.color, p: pr.p, part: pr.part, def: pr.def, src: pr.src, body: pr.body });
   if (pr.lib) it.lib = pr.lib;
   const names = new Set(S.doc.items.map(i => i.name));
   if (names.has(it.name)) { let n = 2; while (names.has(`${pr.name} ${n}`)) n++; it.name = `${pr.name} ${n}`; }
@@ -27,9 +30,12 @@ export function addPreset(pr, at) {
   if (S.mode === 'design') {
     // parts sit side by side in the designer; mates position them
     if (!S.doc.items.length) { it.fixed = 1; it.pos = [0, 0, 0]; }
+    else if (it.type === 'cad' && !at) it.pos = besideAll(pr.bbox);
     else { const p = at && (at.hit ? at.hit.point : at.ground) || controls.target.clone().setZ(0); const n = S.doc.items.length; it.pos = [r1(p.x + (at ? 0 : n * 40)), r1(p.y + (at ? 0 : n * 40)), at && at.hit ? r1(p.z) : 0]; }
     pushUndo(); S.doc.items.push(it); S.sel = it.id; changed();
-    return toast(it.fixed ? `Added ${it.name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${it.name} · use Mate to assemble it`);
+    if (pr.quiet) return it;
+    toast(it.fixed ? `Added ${it.name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${it.name} · use Mate to assemble it`);
+    return it;
   }
   if (at && at.hit) {
     let hid = at.hit.object.userData.id;
@@ -75,6 +81,15 @@ export function addPreset(pr, at) {
   toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}` : `Added ${it.name}`);
 }
 function subtree(id) { return [item(id), ...world.descendants(id)]; }
+// Where a new part goes so it sits clear of the others: to the right of everything (+X), 40 mm apart.
+// bb: the part's own box [[min], [max]] in its coordinates, when known.
+function besideAll(bb) {
+  const all = new THREE.Box3();
+  for (const it of S.doc.items) { const r = world.rt.get(it.id); if (r) all.expandByObject(r.g); }
+  if (all.isEmpty()) return [0, 0, 0];
+  const lo = bb ? bb[0] : [0, 0, 0];
+  return [r1(all.max.x + 40 - lo[0]), r1(all.min.y - lo[1]), r1(-lo[2] + Math.max(0, all.min.z))];
+}
 export function del() {
   if (locked()) return lockMsg();
   const it = cur(); if (!it) return;

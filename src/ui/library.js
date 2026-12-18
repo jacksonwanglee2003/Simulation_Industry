@@ -5,6 +5,8 @@ import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
 import { closeDesigner, newComponent, openDesigner } from '../document/designer.js';
 import { addPreset } from '../document/edit.js';
+import { currentPart, insertAgain, insertCurrentPart } from '../document/asm.js';
+import { getSrc } from '../document/cad-src.js';
 import { libDelete, libFile, libGet, libImport, libList } from '../document/library.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
 import { PART_PRESETS } from '../equipment/sketch.js';
@@ -31,10 +33,18 @@ const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><
 
 export function renderLib() {
   const q = $('#q').value.trim().toLowerCase(), has = s => !q || s.toLowerCase().includes(q);
-  const design = S.mode === 'design';
-  $('#lib .ph').textContent = design ? 'Part Templates' : 'Component Library';
+  const design = S.mode === 'design', asm = design && S.design && S.design.env === 'asm';
+  $('#lib .ph').textContent = asm ? 'Insert Part' : design ? 'Part Templates' : 'Component Library';
   let html;
-  if (design) {
+  if (asm) {
+    // the part open in the Part environment, a file, and another copy of a part already in the assembly
+    const cp = currentPart(), used = new Map();
+    for (const i of S.doc.items) if (i.type === 'cad') used.set(i.src, (used.get(i.src) || 0) + 1);
+    const act = (k, v, name, sub) => `<div class="ent aent" data-${k}="${esc(v)}" title="Click to insert"><div class="ic">${iconSVG('part')}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div></div>`;
+    const ins = [cp ? act('acur', 1, cp.name, 'The part open in the Part environment') : '', act('afile', 1, 'From a file…', 'A .part.json from the Part environment or a STEP file')].filter(Boolean);
+    const mine = [...used].map(([k, n]) => { const sc = getSrc(k); return sc && has(sc.name) ? act('asrc', k, sc.name, `${n} in the assembly · ${sc.kind === 'step' ? 'STEP file' : 'part file'} · click for another copy`) : ''; }).filter(Boolean);
+    html = catHTML('Insert', ins) + (mine.length ? catHTML('Parts in this assembly', mine) : '');
+  } else if (design) {
     const ents = PART_PRESETS.filter(p => has(p.name + ' ' + p.sub)).map(p => entHTML('part', p.id, 'part', p.name, p.sub));
     html = ents.length ? catHTML('Part Templates', ents) : '';
   } else {
@@ -49,7 +59,7 @@ export function renderLib() {
     `<div class="libact"><button class="btn" id="lNew">+ New Component</button>${!mine.length ? '<div class="empty" style="padding:0">No components yet. Click New Component to model parts, mate them and give them motion.</div>' : ''}</div>`) + html;
   }
   $('#libList').innerHTML = html || '<div class="empty">No matching components</div>';
-  $('#libHelp').hidden = design; $('#dsgHelp').hidden = !design;
+  $('#libHelp').hidden = design; $('#dsgHelp').hidden = !design || asm;
 }
 function delLib(id) {
   const c = libGet(id); if (!c) return;
@@ -68,6 +78,13 @@ const entPreset = en => {
 export function init() {
   $('#q').addEventListener('input', renderLib);
   $('#libList').addEventListener('click', e => {
+    const a = e.target.closest('.aent');
+    if (a) {
+      document.body.classList.remove('libOpen');
+      if (a.dataset.acur) return insertCurrentPart();
+      if (a.dataset.afile) return $('#fAsmIns').click();
+      if (a.dataset.asrc) return insertAgain(a.dataset.asrc);
+    }
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'lNew') return newComponent();
     if (b.dataset.ledit) return openDesigner({ lib: b.dataset.ledit });
@@ -85,7 +102,7 @@ export function init() {
   $('#dClose').onclick = closeDesigner;
   $('#libList').addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
-    const en = e.target.closest('.ent'); if (!en || e.button !== 0) return;
+    const en = e.target.closest('.ent'); if (!en || en.classList.contains('aent') || e.button !== 0) return;
     const pr = entPreset(en); if (!pr) return;
     libDrag = { pr, x: e.clientX, y: e.clientY, on: false };
   });

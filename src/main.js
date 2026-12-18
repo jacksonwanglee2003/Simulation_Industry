@@ -36,6 +36,10 @@ import { init as initUiKeyboard } from './ui/keyboard.js';
 import { init as initViewportRenderLoop } from './viewport/render-loop.js';
 import { init as initSketchInput, setTool } from './viewport/sketch-input.js';
 import { init as initPartUi } from './ui/part-ui.js';
+import { init as initAsmUi } from './ui/asm-ui.js';
+import * as asm from './document/asm.js';
+import * as cadSrc from './document/cad-src.js';
+import * as cadReg from './cad/registry.js';
 import * as part from './document/part.js';
 import * as partFeat from './document/part-features.js';
 import { pickBody } from './viewport/body-view.js';
@@ -54,6 +58,7 @@ initUiKeyboard();
 initViewportRenderLoop();
 initSketchInput();
 initPartUi();
+initAsmUi();
 
 function start() {
   renderLib();
@@ -67,4 +72,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool };
+window.__app = { asm, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool };

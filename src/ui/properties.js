@@ -15,7 +15,7 @@ import { menuAt } from './context-menu.js';
 import { toast } from './dialogs.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
 import { mateHTML, mateLine } from './mate-pane.js';
-import { applyPartField, customHTML, designerOverview, dofHTML, dofText, partAction, partHTML } from './part-editor.js';
+import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 function fieldHTML(it, f) {
@@ -82,10 +82,11 @@ function propHTML() {
     <div style="padding:2px 12px 2px;font-size:11.5px;color:var(--muted)">${it.parent ? 'Coordinates relative to the ' + esc(hostName(it).toLowerCase()) : 'Coordinates relative to the ground origin'}</div>${n3('pos', ['X', 'Y', 'Z'], 'mm')}${n3('rot', ['Rotate X', 'Rotate Y', 'Rotate Z'], '°')}
     <div class="calc"><p id="live" style="margin:0">${esc(liveText(it))}</p></div>`)}
   ${sec(`Mates (${myMates.length})`, (myMates.length ? myMates.map(m => mateLine(m, true)).join('') : '<div class="empty">None yet. Click Mate… to assemble it with another component.</div>'))}
-  ${it.type === 'part' && S.mode === 'design' ? dofHTML(it) : ''}
+  ${(it.type === 'part' || it.type === 'cad') && S.mode === 'design' ? dofHTML(it) : ''}
   ${it.type === 'part' ? partHTML(it) : ''}
+  ${it.type === 'cad' ? cadHTML(it) : ''}
   ${it.type === 'custom' ? customHTML(it) : ''}
-  ${grp(it.type === 'part' ? 'Appearance' : 'Dimensions', Ty.size)}
+  ${grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
   ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
   <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
@@ -110,8 +111,8 @@ function treeHTML() {
     for (const k of kids) walk(k, d + 1);
   };
   for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
-  const ms = S.doc.mates, dv = S.mode === 'design' ? S.doc.drivers || [] : [];
-  const motions = S.mode === 'design' ? `<div class="tf">Motions (${dv.length})</div>${dv.length ? dv.map(d => `<div class="tr" data-id="${d.part}" style="padding-left:12px"><span class="tw"></span><b>${esc((item(d.part) || {}).name || '')}</b><i>${d.k === 'lin' ? 'Linear' : 'Rotary'} · ${esc(d.mode)}</i></div>`).join('') : '<div class="empty">No motions yet. Select a part with free degrees of freedom and click Add motion.</div>'}` : '';
+  const asm = !!S.design && S.design.env === 'asm', ms = S.doc.mates, dv = S.mode === 'design' && !asm ? S.doc.drivers || [] : [];
+  const motions = S.mode === 'design' && !asm ? `<div class="tf">Motions (${dv.length})</div>${dv.length ? dv.map(d => `<div class="tr" data-id="${d.part}" style="padding-left:12px"><span class="tw"></span><b>${esc((item(d.part) || {}).name || '')}</b><i>${d.k === 'lin' ? 'Linear' : 'Rotary'} · ${esc(d.mode)}</i></div>`).join('') : '<div class="empty">No motions yet. Select a part with free degrees of freedom and click Add motion.</div>'}` : '';
   return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">(f) fixed, or fully defined: its mates remove all 6 degrees of freedom. (-) under defined, hover to see how many are free. (+) over defined: one of its mates can't be satisfied. A fully defined component moves with the part it is mated to, and a component nested under another moves with it. The axes button shows or hides a component's coordinate system. Right-click a row for the menu.</div>${rows.join('')}
   <div class="tf">Mates (${ms.length})</div>${ms.length ? ms.map(m => mateLine(m, true)).join('') : '<div class="empty">No mates yet. Click Mate (M) on the toolbar.</div>'}${motions}`;
 }

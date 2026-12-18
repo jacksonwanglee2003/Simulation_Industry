@@ -10,6 +10,7 @@ import { fixItem } from '../equipment/catalog.js';
 import { closeDesigner, newComponent, openDesigner, saveToLibrary } from '../document/designer.js';
 import { demoDoc } from '../equipment/sample-line.js';
 import { dofOverlay } from '../viewport/dof-overlay.js';
+import { inAsm, newAssembly, openAsmFile, saveAssembly } from '../document/asm.js';
 import { slotKeys } from '../mates/geometry.js';
 import { fixMates } from '../mates/solver.js';
 import { play, resetSim, stepOnce } from '../document/playback.js';
@@ -20,9 +21,13 @@ import { download, slug, toast } from './dialogs.js';
 import { mateCancel, openMate } from './mate-manager.js';
 import { matePrompt } from './mate-pane.js';
 import { partHooks } from '../document/part-hooks.js';
+import { renderLib } from './library.js';
 
+let asmLibKey = null;
 export function ui() {
   if (S.mode === 'part') { partHooks.redraw(true); return; }
+  // the Assembly's left panel lists the parts in it: draw it again when they change
+  if (inAsm()) { const k = S.doc.items.map(i => i.src).join(); if (k !== asmLibKey) { asmLibKey = k; renderLib(); } } else asmLibKey = null;
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool && !S.mate));
   $('#bMate').classList.toggle('on', !!S.mate);
   const it = cur(), lk = locked();
@@ -49,6 +54,7 @@ export function ui() {
   $('#prompt').textContent = M ? matePrompt(M)
     : S.play ? 'Simulating · Space to pause · Home to reset · you can still orbit the view'
     : world.t > 0 ? 'Paused · Space to resume · Home to reset and edit'
+    : inAsm() && !S.doc.items.length ? 'Assembly · Insert Part adds a part from the Part environment or a STEP file'
     : S.mode === 'design' && !S.doc.items.length ? 'Component Designer · add a part from Part Templates on the left'
     : S.tool === 'select' ? 'Drag a component to move it in the plane facing you (XY, XZ or YZ) · right-click to Fix or Mate · drag empty space to orbit'
     : it && it.fixed ? `${it.name} is fixed · right-click and choose Float to move it`
@@ -81,19 +87,21 @@ export function init() {
   $('#bComp').onclick = () => openDesigner();
   $('#bDsgClose').onclick = closeDesigner;
   $('#bDsgSave').onclick = saveToLibrary;
-  $('#bNew').onclick = () => { if (S.mode === 'design') { if (locked()) resetSim(); if (S.mate) mateCancel(); newComponent(); toast('Started a new component'); return; } if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.isDemo = false; S.sel = null; loadDoc({ app: 'vsim3d', v: 2, title: 'New system', items: [], mates: [] }, { fit: false }); persist(); view('iso'); toast('Started an empty system · Ctrl+Z to undo'); };
+  $('#bNew').onclick = () => { if (inAsm()) return newAssembly(); if (S.mode === 'design') { if (locked()) resetSim(); if (S.mate) mateCancel(); newComponent(); toast('Started a new component'); return; } if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.isDemo = false; S.sel = null; loadDoc({ app: 'vsim3d', v: 2, title: 'New system', items: [], mates: [] }, { fit: false }); persist(); view('iso'); toast('Started an empty system · Ctrl+Z to undo'); };
   $('#bDemo').onclick = () => { if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.sel = null; S.isDemo = true; loadDoc(demoDoc()); persist(); toast('Loaded the sample line · click Play to run it'); };
   $('#bSave').onclick = () => {
+    if (inAsm()) return saveAssembly();
     if (S.mode === 'design') { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; download(slug() + '.component.json', JSON.stringify({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, null, 1), 'application/json'); return; }
     const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, null, 1), 'application/json'); };
-  $('#bOpen').onclick = () => $('#fOpen').click();
+  $('#bOpen').onclick = () => $(inAsm() ? '#fAsm' : '#fOpen').click();
   $('#fOpen').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
       const o = JSON.parse(await f.text());
       if (!o || !Array.isArray(o.items)) throw new Error('bad');
+      if (o.kind === 'assembly') return openAsmFile(f.name, JSON.stringify(o));
       // a component file opens in the designer
-      if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && i.type === 'part')) return toast('The designer opens component files (.component.json)'); return openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); }
+      if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && (i.type === 'part' || i.type === 'cad'))) return toast('The designer opens component files (.component.json)'); return openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); }
       if (locked()) resetSim();
       const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
       if (S.mate) mateCancel();

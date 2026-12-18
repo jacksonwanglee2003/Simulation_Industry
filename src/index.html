@@ -14,15 +14,19 @@
  <div class="brand"><b><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></b>3D Motion Simulator</div>
  <input id="title" type="text" aria-label="System name">
  <button class="tbb mob" id="bLib"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>Library</button>
- <span class="dsgtag dsg-only">Component Designer</span>
+ <span class="dsgtag dsg-only comp-only">Component Designer</span>
+ <span class="dsgtag atag asm-only">Assembly</span>
  <span class="dsgtag ptag part-only">Part</span>
  <div class="sp"></div>
  <button class="tbb line-only" id="bPart" title="Model a part from 2D sketches and features, as in SolidWorks"><svg class="i" viewBox="0 0 24 24"><path d="M4 18l6-12 4 8 2-3 4 7z"/></svg><span>Part</span></button>
  <button class="tbb part-only" id="bPartNew" title="Start a new empty part"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg><span>New Part</span></button>
  <button class="tbb part-only" id="bPartClose" title="Close the Part environment and go back to the line (the part is kept in this browser)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Back to Line</span></button>
+ <button class="tbb line-only" id="bAsm" title="Assemble parts from the Part environment or STEP files with mates, and save them as an .asm.json file"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="12" width="9" height="8"/><rect x="12" y="4" width="9" height="8"/><path d="M12 12v-2h2"/></svg><span>Assembly</span></button>
+ <button class="tbb pri asm-only" id="bAsmIns" title="Insert a part from the Part environment, a .part.json file or a STEP file"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Insert Part</span></button>
+ <button class="tbb asm-only" id="bAsmStep" title="Export the whole assembly as one STEP file"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg><span>Export STEP</span></button>
  <button class="tbb line-only" id="bComp" title="Model parts, mate them and add motion, then save the result to the library"><svg class="i" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4V12M20 8v8l-8 4"/></svg><span>New Component</span></button>
  <button class="tbb dsg-only" id="bDsgClose" title="Close the designer and go back to the line (the component stays as a draft)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Back to Line</span></button>
- <button class="tbb pri dsg-only" id="bDsgSave" title="Save this component to My Components in the library"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 13l2 2 4-4"/></svg><span>Save to Library</span></button>
+ <button class="tbb pri dsg-only comp-only" id="bDsgSave" title="Save this component to My Components in the library"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M9 13l2 2 4-4"/></svg><span>Save to Library</span></button>
  <button class="tbb" id="bNew" title="New empty system"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg><span>New</span></button>
  <button class="tbb line-only" id="bDemo" title="Load the sample line"><svg class="i" viewBox="0 0 24 24"><path d="M3 17h18M5 17V9h6v8M13 17v-5h6v5"/></svg><span>Sample</span></button>
  <button class="tbb" id="bOpen" title="Open file (.json)"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>Open</span></button>
@@ -151,6 +155,8 @@
 <div id="ghost"></div>
 <input type="file" id="fOpen" accept=".json,application/json" hidden>
 <input type="file" id="fLib" accept=".json,application/json" hidden>
+<input type="file" id="fAsm" accept=".json,.step,.stp,application/json" hidden>
+<input type="file" id="fAsmIns" accept=".json,.step,.stp,application/json" hidden>
 <input type="file" id="fPart" accept=".json,.step,.stp,application/json" hidden>
 <datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>
 <script type="text/plain" id="cad-worker">/*CADWORKER*/</script>

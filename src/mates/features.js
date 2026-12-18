@@ -1,6 +1,7 @@
 // Features (faces, edges, axes, points) picked on a part, in local and world coordinates.
 import { V3 } from './geometry.js';
 import { partFeat } from '../equipment/sketch.js';
+import { cadFeat } from '../equipment/builders/cad.js';
 
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 function bbox(m) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }
@@ -19,6 +20,8 @@ export function featFromHit(world, h) {
   const mi = r.own.indexOf(m); if (mi < 0) return null;
   const n = h.face.normal, t = m.geometry.type;
   // Modeled parts: the feature carries its own local point, read from the hit.
+  // Parts from the CAD kernel: the B-rep face under the mouse, a plane or the axis of a round face.
+  if (m.userData.cad) { const cf = cadFeat(m, h); return cf ? { id, mi, ...cf } : null; }
   if (m.userData.pf) { const pf = partFeat(m.userData.pf, m.worldToLocal(h.point.clone()), n.clone()); return pf ? { id, mi, ...pf } : null; }
   if (t === 'TorusGeometry') return { id, mi, k: 'axis', n: [0, 0, 1] };
   if (t === 'CylinderGeometry') return Math.abs(n.y) > 0.7 ? { id, mi, k: 'plane', n: [0, Math.sign(n.y), 0] } : { id, mi, k: 'axis', n: [0, 1, 0] };

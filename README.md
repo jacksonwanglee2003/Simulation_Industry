@@ -39,11 +39,12 @@ src/
   cad/                  lõi CAD OpenCascade, chạy trong Web Worker
     client.js           phía trang: khởi động worker lần đầu cần, gửi lệnh cad(op, args) và nhận kết quả
     worker.js           điểm vào của worker: giải nén lõi, chạy lệnh, trả kết quả
-    ops.js              các lệnh worker chạy trên lõi (đọc STEP, khối hộp thử)
+    ops.js              các lệnh worker chạy trên lõi: đọc STEP, dựng Part, dựng các khối của một part, xuất STEP lắp ráp
     mesh.js             lưới tam giác của khối B-rep, kèm bảng mặt (mặt phẳng, trục trụ) và cạnh (đoạn thẳng, đường tròn)
     sketch.js           mô hình sketch 2D: đường, cung, tròn, điểm, ràng buộc, kích thước, Trim, tìm biên kín (profile)
     gcs.js              gọi bộ giải PlaneGCS của FreeCAD: giải sketch, đếm bậc tự do, tìm ràng buộc xung đột
     part-build.js       dựng cây feature của Part trên OpenCascade, tìm lại mặt và cạnh sau mỗi lần dựng
+    registry.js         lưới của các part trong Assembly theo khóa nguồn (khóa băm từ nội dung part hoặc file STEP)
 
   equipment/            mô hình thiết bị (không đụng tới DOM)
     catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
@@ -53,6 +54,7 @@ src/
       index.js          bảng BUILD: loại thiết bị -> hàm dựng
       conveyor.js  rotary.js  linear.js  structure.js  vision.js  product.js
       part.js           chi tiết vẽ trong Component Designer
+      cad.js            part từ môi trường Part hoặc file STEP: lưới của lõi CAD kèm bảng mặt B-rep để mate
       custom.js         linh kiện tự tạo từ thư viện, dựng thành một World con
     sketch.js           phác thảo 2D, Extrude, Revolve, Cut-Extrude (Blind, Through All), mẫu chi tiết
 
@@ -91,7 +93,9 @@ src/
     edit.js             thêm từ thư viện, sao chép, xóa, xoay, dịch
     assembly.js         gắn vào giá đỡ, tháo ra, Fix/Float
     playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
-    designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện
+    designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
+    asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
+    cad-src.js          nguồn của các part (feature của part hoặc nội dung STEP), giữ trong trình duyệt, dựng lưới khi cần
     library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
     part.js             tài liệu Part: các feature, sketch, undo/redo, lưu trong trình duyệt
     part-features.js    PropertyManager của feature, xem trước, dựng lại, mở/lưu .part.json, xuất STEP
@@ -109,6 +113,7 @@ src/
     keyboard.js         phím tắt
     part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
     part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
+    asm-ui.js           nút Assembly, Insert Part, Export STEP và hộp chọn file của môi trường Assembly
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -237,6 +242,17 @@ Sau khi có sketch kín, các nút trên ribbon dựng khối bằng OpenCascade
 - Mặt và cạnh được lưu bằng đặc trưng hình học (mặt phẳng, trục, đường thẳng, đường tròn) và tìm lại sau mỗi lần dựng. Nếu chỉ dời chỗ, feature vẫn dựng nhưng có dấu ⚠; nếu không còn, feature báo đỏ, rê chuột lên để xem lý do.
 - File: Save Part lưu `.part.json` để mở sửa tiếp; Export STEP xuất khối ra `.step`; Open mở `.part.json` hoặc `.step` (STEP thành một khối nhập vào, có thể thêm feature lên trên).
 - Mã: `src/cad/part-build.js` dựng cây feature (chạy cả trên Node), `src/document/part-features.js` quản lý PropertyManager và việc dựng lại, `src/viewport/body-view.js` vẽ và chọn mặt, cạnh, `src/ui/part-pm.js` là các bảng thuộc tính. Bài `t9` kiểm tra từng feature trên Node, bài `ui11` kiểm tra thao tác bằng chuột trong bản build với kernel thật.
+
+## Môi trường Assembly
+
+Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép. Viền khung nhìn đổi màu xanh lá.
+
+- **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
+- **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó.
+- Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
+- **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
+- **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.
+- Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật.
 
 ## Ghi chú
 

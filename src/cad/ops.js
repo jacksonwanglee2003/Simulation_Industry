@@ -3,6 +3,24 @@
 import { meshOf } from './mesh.js';
 import { buildPart, bboxOf } from './part-build.js';
 
+// The solids a part source is made of: a part's body, or each solid of a STEP file.
+// src: { kind: 'part', feats } or { kind: 'step', text }.
+function srcShapes(k, src) {
+  if (!src || typeof src !== 'object') throw new Error('Unknown part source');
+  if (src.kind === 'part') {
+    const r = buildPart(k, src.feats || []);
+    if (!r.body) throw new Error(`${src.name || 'The part'} has no solid body`);
+    return [r.body];
+  }
+  if (src.kind === 'step') {
+    const sh = k.importStep(String(src.text || '')), solids = k.getSubShapes(sh, 'solid');
+    return solids.length ? solids : [sh];
+  }
+  throw new Error('Unknown part source');
+}
+// 3x4 row-major rigid placement, as occt-wasm takes it.
+const isRigid = m => Array.isArray(m) && m.length === 12 && m.every(Number.isFinite);
+
 export function makeOps(k) {
   return {
     ping: () => 'pong',
@@ -27,6 +45,37 @@ export function makeOps(k) {
       if (!r.body) { k.releaseAll(); throw new Error('The part has no solid body to export'); }
       const text = k.exportStep(r.body); k.releaseAll();
       return { text, bad };
+    },
+    // The bodies of a part source (a .part.json part or a STEP file), each as a mesh with its tables.
+    srcBodies({ src }) {
+      const shapes = srcShapes(k, src);
+      const bodies = shapes.map((s, i) => ({ name: shapes.length > 1 ? `${src.name || 'Body'} ${i + 1}` : src.name || 'Part', mesh: meshOf(k, s), volume: k.getVolume(s), bbox: bboxOf(k, s) }));
+      k.releaseAll();
+      return { bodies };
+    },
+    // An assembly as one STEP file: each instance is a placed copy of its source body, named and colored.
+    // parts: [{ src, body, m (3x4 row-major placement), name, color [r,g,b] 0..1 }]; srcs: { key: src }.
+    asmStep({ title = 'Assembly', parts = [], srcs = {} } = {}) {
+      if (!parts.length) throw new Error('The assembly has no parts to export');
+      const cache = new Map(), placed = [];
+      for (const p of parts) {
+        if (!cache.has(p.src)) cache.set(p.src, srcShapes(k, srcs[p.src]));
+        const sh = cache.get(p.src)[p.body || 0];
+        if (!sh) throw new Error(`${p.name || 'A part'} refers to a body its file does not have`);
+        if (!isRigid(p.m)) throw new Error(`${p.name || 'A part'} has no valid placement`);
+        placed.push(k.located(sh, p.m));
+      }
+      const doc = k.createXCAFDocument();
+      try {
+        doc.setLengthUnit('mm');
+        const root = doc.addShape(k.makeCompound(placed), { assembly: true, name: title });
+        doc.getChildren(root).forEach((c, i) => {
+          const p = parts[i]; if (!p) return;
+          if (p.name) doc.setName(c, p.name);
+          if (Array.isArray(p.color)) { try { doc.setColor(doc.getReferredLabel(c) ?? c, p.color); } catch { /* color is optional */ } }
+        });
+        return { text: doc.exportSTEP(), count: parts.length };
+      } finally { doc.close(); k.releaseAll(); }
     },
     // A box, for checking that the kernel answers with a real mesh.
     box({ x = 10, y = 10, z = 10 } = {}) {

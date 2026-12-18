@@ -1,6 +1,8 @@
 // Component Designer panels: a part's features and sketches, its degrees of freedom and the motions
 // (drivers) on them, and the motion settings of a designed component placed in the line.
 import { S } from '../core/state.js';
+import { bodiesOf, errorOf } from '../cad/registry.js';
+import { getSrc } from '../document/cad-src.js';
 import { esc, nf, numStr } from '../core/util.js';
 import { changed, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
@@ -91,13 +93,32 @@ export function dofHTML(it) {
   if (!D) h = '<div class="empty">Click Reset to see the degrees of freedom.</div>';
   else if (D.fixed) h = '<div class="dofst ok">Fixed: this part doesn\'t move. Other parts are mated to it.</div>';
   else if (D.n === 0) h = '<div class="dofst ok">Fully defined: the mates constrain all 6 degrees of freedom, so this part can\'t move.</div>';
+  else if (asmEnv()) h = `<div class="dofst">${D.n} of 6 degrees of freedom are still free. Add mates to fully define it, or leave them free and give them motion in the Library environment.</div>
+    ${D.free.map(f => `<div class="dofr"><span>${esc(f.label || dofLabel(f))}</span></div>`).join('')}`;
   else h = `<div class="dofst">${D.n} of 6 degrees of freedom are still free. Mate them, or give a free motion a speed and limits with Add motion.</div>
     ${D.free.map((f, i) => { const has = mine.some(d => sameMotion(d, f)); return `<div class="dofr"><span>${esc(f.label || dofLabel(f))}</span>${has ? '<small>has a motion</small>' : `<button class="btn sm" data-pa="adddrv:${i}"${dis}>Add motion</button>`}</div>`; }).join('')}`;
   const drv = mine.map(d => drvHTML(d, 'drv.' + d.id, dis, (d.k === 'lin' ? 'Linear motion · ' : 'Rotary motion · ') + dofLabel({ k: d.k, axis: d.ax, pt: d.pt }))).join('');
   return sec(`Degrees of Freedom${D && !D.fixed ? ` (${D.n})` : ''}`, h + drv);
 }
 // Overview of the component when nothing is selected in the designer.
+const asmEnv = () => !!S.design && S.design.env === 'asm';
+// What a part from the Part environment or a STEP file is: its file, its body and its volume.
+export function cadHTML(it) {
+  const s = getSrc(it.src), bs = bodiesOf(it.src), b = bs && bs[it.body || 0], err = errorOf(it.src);
+  const rows = [['Made in', s ? (s.kind === 'step' ? 'STEP file' : 'Part environment') : 'Unknown'], ['File', s ? s.file || s.name : 'Not in this browser']];
+  if (bs && bs.length > 1) rows.push(['Body', `${(it.body || 0) + 1} of ${bs.length}`]);
+  if (b) rows.push(['Volume', nf(b.volume, 0) + ' mm³'], ['Size', b.bbox ? [0, 1, 2].map(i => nf(b.bbox[1][i] - b.bbox[0][i], 1)).join(' × ') + ' mm' : '–']);
+  return sec('Part', `<div class="calc">${rows.map(([a, v]) => `<div><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('')}</div>${err ? `<div class="dofst bad">${esc(err)}</div>` : !b ? '<div class="empty">Building the part…</div>' : ''}`);
+}
+// Overview of the assembly when nothing is selected in the Assembly environment.
+function asmOverview() {
+  const parts = S.doc.items, full = parts.filter(p => S.dof[p.id] && (S.dof[p.id].fixed || S.dof[p.id].n === 0)).length;
+  return `<div class="hd"><h2>${esc(S.doc.title || 'Assembly1')}</h2><div>Assembly · ${parts.length} part${parts.length === 1 ? '' : 's'} · ${S.doc.mates.length} mate${S.doc.mates.length === 1 ? '' : 's'}${parts.length ? ` · ${full} of ${parts.length} fully defined` : ''}</div></div>
+  ${parts.length ? sec('Parts', `<table><tbody>${parts.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${esc(dofText(S.dof[p.id]))}</td></tr>`).join('')}</tbody></table>`) : ''}
+  ${sec('How to build an assembly', `<ol class="steps"><li>Model a part in the <b>Part</b> environment and save it, or have a STEP file ready.</li><li>Click <b>Insert Part</b> and pick the part from the Part environment or a file. The first part is fixed, like the first part of a SolidWorks assembly. A STEP file with several bodies comes in as one part per body.</li><li>Click <b>Mate</b>, pick faces or round faces (their axes) on two parts and choose Coincident, Concentric, Distance and the other SolidWorks mates.</li><li>Each part shows how many degrees of freedom are still free. When the mates take all 6, it is fully defined.</li><li><b>Save</b> writes an .asm.json file with the part files it uses; <b>Export STEP</b> writes the whole assembly as one STEP file.</li></ol>`)}`;
+}
 export function designerOverview() {
+  if (asmEnv()) return asmOverview();
   const parts = S.doc.items, dv = S.doc.drivers || [];
   return `<div class="hd"><h2>${esc(S.doc.title || 'New component')}</h2><div>Component Designer · ${parts.length} part${parts.length === 1 ? '' : 's'} · ${dv.length} motion${dv.length === 1 ? '' : 's'}</div></div>
   ${parts.length ? sec('Parts', `<table><tbody>${parts.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${esc(dofText(S.dof[p.id]))}</td></tr>`).join('')}</tbody></table>`) : ''}

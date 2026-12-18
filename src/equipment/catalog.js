@@ -123,6 +123,13 @@ export const TYPES = {
     motion: [],
   },
   // A component saved from the Component Designer: parts, mates and drivers, kept in it.def.
+  cad: {
+    label: 'Part', cat: 'Parts', color: '#c3c9cf', mount: null,
+    sub: 'From the Part environment or a STEP file',
+    p: { fin: 'alu' },
+    size: [SEL('fin', 'Finish', [['alu', 'Machined metal'], ['paint', 'Painted']])],
+    motion: [],
+  },
   custom: {
     label: 'Custom Component', cat: 'My Components', color: '#c3c9cf', mount: null,
     sub: 'Assembled in the Component Designer',
@@ -155,13 +162,14 @@ export function newItem(type, over = {}) {
   return { id: uid(), type, name: over.name || T.label, brand: over.brand || '', model: over.model || '', color: over.color || T.color,
     pos: [0, 0, 0], rot: [0, 0, 0], parent: null, p: { ...T.p, ...(over.p || {}) },
     ...(type === 'part' ? { part: over.part ? fixPart(over.part) : defaultPart() } : {}),
-    ...(type === 'custom' ? { def: fixDef(over.def) } : {}) };
+    ...(type === 'custom' ? { def: fixDef(over.def) } : {}),
+    ...(type === 'cad' ? { src: String(over.src || ''), body: Math.max(0, Math.round(+over.body || 0)) } : {}) };
 }
 
 // A designed component's definition: { items: parts, mates, drivers }, cleaned for files and the library.
 export function fixDef(def) {
   const d = def && typeof def === 'object' ? def : {};
-  const items = (Array.isArray(d.items) ? d.items : []).filter(i => i && i.type === 'part').map(fixItem).filter(Boolean).map(i => ({ ...i, parent: null }));
+  const items = (Array.isArray(d.items) ? d.items : []).filter(i => i && (i.type === 'part' || i.type === 'cad')).map(fixItem).filter(Boolean).map(i => ({ ...i, parent: null }));
   const ids = new Set(items.map(i => i.id));
   return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids) };
 }
@@ -184,5 +192,6 @@ export function fixItem(i) {
     parent: i.parent && i.parent.id ? { id: String(i.parent.id), mount: T && i.parent.mount ? String(i.parent.mount) : '' } : null,
     p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
     ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
-    ...(i.type === 'custom' && i.lib ? { lib: String(i.lib) } : {}) };
+    ...(i.type === 'custom' && i.lib ? { lib: String(i.lib) } : {}),
+    ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}) };
 }

@@ -162,7 +162,7 @@ function nameFree(world, ms, id, nullB, c0, L) {
 // DOF of every part in the document: { [id]: { n, fixed, free } }.
 export function dofAll(world, doc) {
   const out = {};
-  for (const it of doc.items || []) if (it.type === 'part') { const d = partDof(world, doc, it.id); if (d) out[it.id] = d; }
+  for (const it of doc.items || []) if (it.type === 'part' || it.type === 'cad') { const d = partDof(world, doc, it.id); if (d) out[it.id] = d; }
   return out;
 }
 // Whether a motion (driver) is still one of the part's free motions.
