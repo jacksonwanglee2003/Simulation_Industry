@@ -2,7 +2,32 @@
 // Linear/Linear Coupler: the direction and offset each one asks of the moving part.
 import * as THREE from 'three';
 import { featWorld } from './features.js';
-import { D2R, V3, ang, clamp, perpPart, rotateAbout, translate } from './geometry.js';
+import { D2R, V3, ang, clamp, perpPart, rotateAbout, slotKeys, translate } from './geometry.js';
+
+// The direction of another mate of component id that is square to u (the normal of the face it sits on, the
+// axis it turns about), or null. Used where a turn has no single axis: a half turn, or tilting a face away
+// from a parallel one for an Angle mate. Turning about that direction keeps the other mate holding.
+export function otherAxis(world, m, id, u) {
+  for (const o of world.doc && world.doc.mates || []) {
+    if (o === m || o.id === m.id) continue;
+    for (const k of slotKeys(o)) {
+      const f = o[k]; if (!f || f.id !== id) continue;
+      const F = featWorld(world, f); if (F && Math.abs(F.n.dot(u)) < 1e-3) return F.n.clone().normalize();
+    }
+  }
+  return null;
+}
+// Rotation taking direction u to v (both unit), about otherAxis when it is a half turn.
+export function turn(world, m, id, u, v) {
+  if (u.dot(v) > -0.9999) return new THREE.Quaternion().setFromUnitVectors(u, v);
+  const N = otherAxis(world, m, id, u);
+  return N ? new THREE.Quaternion().setFromAxisAngle(N, Math.PI) : new THREE.Quaternion().setFromUnitVectors(u, v);
+}
+// Unit direction square to n to tilt it toward, for a turn away from base: square to another mate's direction when there is one.
+export function tiltDir(world, m, id, n, base) {
+  if (Math.abs(n.dot(base)) > 0.9999) { const N = otherAxis(world, m, id, n); if (N) return N.clone().cross(base).normalize(); }
+  return perpPart(n, base);
+}
 
 // Reference frame a coupler measures travel in: the top of the assembly the component sits in, or the ground.
 function couplerFrame(world, id) {
@@ -34,7 +59,7 @@ export function couplerShift(world, m, side) {
   if (Math.abs(c.k) < 1e-9) return null;
   const d = c.da / c.k - c.db; return c.bn.clone().transformDirection(c.B.fr.matrixWorld).multiplyScalar(d);
 }
-function reflect(P, O) {
+export function reflect(P, O) {
   const n = O.n.clone().sub(P.n.clone().multiplyScalar(2 * O.n.dot(P.n))).normalize();
   const p = O.p.clone().sub(P.n.clone().multiplyScalar(2 * O.p.clone().sub(P.p).dot(P.n)));
   return { n, p, k: O.k };
@@ -48,7 +73,7 @@ export function advDir(world, m, side) {
     if (m.t !== 'limang') return { piv: Mv.p, from: Mv.n, to: base };
     const th = ang(Mv.n, base), lo = Math.min(+m.v || 0, +m.v2 || 0), hi = Math.max(+m.v || 0, +m.v2 || 0), c = clamp(th, lo, hi);
     if (Math.abs(c - th) < 1e-6) return null;
-    const u = perpPart(Mv.n, base), r = c * D2R;
+    const u = tiltDir(world, m, (sw ? m.b : m.a).id, Mv.n, base), r = c * D2R;
     return { piv: Mv.p, from: Mv.n, to: base.multiplyScalar(Math.cos(r)).add(u.multiplyScalar(Math.sin(r))).normalize() };
   }
   if (m.t === 'sym') {
@@ -91,7 +116,7 @@ export function advShift(world, m, side) {
 export function moveBy(world, g, side, m) {
   let moved = 0;
   const D = advDir(world, m, side);
-  if (D) { const a = ang(D.from.clone().normalize(), D.to.clone().normalize()); if (a > 1e-4) { rotateAbout(g, new THREE.Quaternion().setFromUnitVectors(D.from.clone().normalize(), D.to.clone().normalize()), D.piv); moved += a; } }
+  if (D) { const a = ang(D.from.clone().normalize(), D.to.clone().normalize()); if (a > 1e-4) { rotateAbout(g, turn(world, m, g.userData.root, D.from.clone().normalize(), D.to.clone().normalize()), D.piv); moved += a; } }
   const sh = advShift(world, m, side);
   if (sh && sh.length() > 1e-5) { translate(g, sh); moved += sh.length(); }
   return moved;

@@ -57,7 +57,8 @@ export function setFixed(it, v) {
   if (!!it.fixed === !!v) return;
   pushUndo();
   let sup = null;
-  if (v && !it.parent) { sup = findSupport(it); if (sup && canHost(sup.id, it)) world.reparent(it, sup.id, sup.grp); else sup = null; }
+  // in the line a fixed product sits on what's under it; in an assembly Fix only holds the part where it is, as in SolidWorks
+  if (v && !it.parent && S.mode !== 'design') { sup = findSupport(it); if (sup && canHost(sup.id, it)) world.reparent(it, sup.id, sup.grp); else sup = null; }
   if (v) it.fixed = 1; else delete it.fixed;
   if (v && tc.object === world.rt.get(it.id)?.g) tc.detach();
   changed(false);

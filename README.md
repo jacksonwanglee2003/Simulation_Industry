@@ -65,7 +65,7 @@ src/
     geometry.js         chi tiết nào di chuyển, phép xoay và tịnh tiến
     advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
     coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
-    solver.js           bộ giải: áp mọi ràng buộc, đo sai số, làm sạch ràng buộc đã lưu
+    solver.js           bộ giải toàn cục: mọi chi tiết chưa cố định cùng di chuyển, mate cũ được ưu tiên, đo sai số, làm sạch ràng buộc đã lưu
     dof.js              đếm bậc tự do còn lại của mỗi chi tiết, tìm chi tiết đi theo khi chi tiết khác di chuyển
     dof-free.js         trong Component Designer: gọi tên từng bậc tự do còn trống (trục, điểm) để gán chuyển động
 
@@ -289,6 +289,7 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 
 - **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
 - **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh. Mặt và cạnh đang chọn trong Part tô xanh như SolidWorks, còn cái dưới con trỏ tô vàng. Bài `ui22` kiểm tra right-click nhanh, hộp Modify, màu chọn, khối đặc khi vẽ sketch và panel Properties.
+- **Bộ giải mate** giải mọi mate cùng lúc như SolidWorks: chi tiết nào chưa cố định cũng có thể di chuyển, không chỉ chi tiết chọn trước. Mate mới gắn một chi tiết vào cụm đã lắp thì chi tiết mới đi tới cụm, cụm đứng yên. Khi các mate không thể cùng đúng, mate cũ được giữ và mate gây thừa ràng buộc bị đánh đỏ, dấu (+) trên cây, kèm thông báo. Coincident và Distance giữa hai mặt cùng hướng mặc định là Aligned (hai mặt phẳng hàng), hai mặt ngược hướng là Anti-Aligned. Kéo một chi tiết thì các chi tiết mate với nó đi theo. Fix trong Assembly chỉ giữ chi tiết tại chỗ, không gắn nó vào chi tiết bên dưới. Bài `ui24` kiểm tra các trường hợp này.
 - Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
 - **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.

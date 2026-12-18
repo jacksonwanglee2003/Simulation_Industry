@@ -24,15 +24,24 @@ export function persist() {
   saveT = setTimeout(() => { if (!locked() && now() === k) store.set(k, k === KEY ? { ...S.doc, demo: S.isDemo ? 1 : 0 } : S.doc) }, 300);
 }
 export function pushUndo() { undoS.push(JSON.stringify(S.doc)); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false; }
-export function solveNow() { if (locked() || !S.doc) return; S.mres = solveMates(world, S.doc); S.dof = S.mode === 'design' ? dofAll(world, S.doc) : {}; }
+export function solveNow(opt) { if (locked() || !S.doc) return; S.mres = solveMates(world, S.doc, 12, opt); S.dof = S.mode === 'design' ? dofAll(world, S.doc) : {}; }
 // Fully defined components ride along with the part they are mated to while it is moved by hand.
 // followStart(id) before the move, followApply() after each step of it, followEnd() when it ends.
-let fol = null;
-export function followStart(id) { fol = locked() || !S.doc ? null : captureFollow(world, S.doc, id, S.mres); }
+let fol = null, lead = null;
+export function followStart(id) { lead = id || null; fol = locked() || !S.doc ? null : captureFollow(world, S.doc, id, S.mres); }
 export function followApply() { if (!fol || !fol.length) return; world.root.updateMatrixWorld(true); applyFollow(world, fol); }
-export function followEnd() { fol = null; }
-// Solve after a hand move of component id, with its followers kept with it before and after the solve.
-export function solveMoved() { followApply(); solveNow(); followApply(); }
+export function followEnd() { fol = null; lead = null; }
+// Solve after a hand move of the component being moved, with its followers kept with it before and after the solve.
+// In the part designer the moved part is held where the hand put it and the parts mated to it come along
+// (as when dragging in SolidWorks); only when its mates can't hold there does it go back to where they allow.
+export function solveMoved() {
+  followApply();
+  if (S.mode === 'design' && lead && item(lead) && !item(lead).fixed) {
+    solveNow({ hold: lead, quick: true });
+    if (Object.values(S.mres).some(r => !r.ok && r.why !== 'missing')) solveNow();
+  } else solveNow();
+  followApply();
+}
 // One-shot hand move: fn() changes component id, then followers come along and mates are solved.
 export function carry(id, fn) { followStart(id); fn(); world.root.updateMatrixWorld(true); solveMoved(); followEnd(); }
 export function loadDoc(doc, { fit = true } = {}) {

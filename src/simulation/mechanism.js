@@ -132,7 +132,7 @@ export class Mechanism {
     if ((this.doc.mates || []).length) {
       const held = [];
       for (const id of driven) { const it = W.item(id); if (it && !it.fixed) { it.fixed = 1; held.push(it); } }
-      try { this.res = solveMates(W, this.doc, 8); } finally { for (const it of held) delete it.fixed; }
+      try { this.res = solveMates(W, this.doc, 8, { quick: true }); } finally { for (const it of held) delete it.fixed; }
     }
   }
 }

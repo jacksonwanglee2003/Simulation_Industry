@@ -48,6 +48,7 @@ export function mateHTML() {
   else if (!M.res) st = '';
   else if (M.res.ok) st = '<b class="okc">Mate satisfied.</b> Click OK (Enter) to keep it, or change the type below.';
   else if (M.res.why === 'fixed') st = '<b class="bad">Nothing can move:</b> the parts are fixed, or one is mounted on the other. Float one of them first.';
+  else if (M.res.over) st = `<b class="bad">Over defining:</b> this mate can't hold together with the mates already there (off by ${nf(M.res.mm, 1)} mm and ${nf(M.res.deg, 1)}°), so they are kept and this one would be marked red. Change the type, the value or the flip, or Cancel.`;
   else st = `<b class="bad">Not satisfied:</b> off by ${nf(M.res.mm, 1)} mm and ${nf(M.res.deg, 1)}°. It may conflict with another mate.`;
   const al = both && !adv ? allowed(ka, kb) : [];
   const types = Object.keys(MATE).filter(x => MATE[x].g === (adv ? 'adv' : 'std'));

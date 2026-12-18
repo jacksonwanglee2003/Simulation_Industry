@@ -72,8 +72,8 @@ function propHTML() {
   const grp = (title, fs) => { const v = fs.filter(f => !f.show || f.show(it.p)); return v.length ? sec(title, v.map(f => fieldHTML(it, f)).join('')) : ''; };
   const myMates = S.doc.mates.filter(m => inMate(m, it.id));
   const pl = h => `${esc(h.name)} · ${esc(grpLabel(h, it.parent && it.parent.id === h.id ? it.parent.mount : T(h).mount || 'body'))}`;
-  const dt = S.mode === 'design' && dofText(S.dof[it.id]);
-  const st = defState(it, dofMap(world, S.doc, S.mres)[it.id]);
+  const dt = S.mode === 'design' && !S.doc.mates.some(m => inMate(m, it.id) && S.mres[m.id] && S.mres[m.id].why === 'conflict') && dofText(S.dof[it.id]);
+  const st = defState(it, defMap()[it.id]);
   return `<div class="hd"><h2>${mark(st)} ${esc(it.name)}</h2><div>${dt ? esc(dt) + ' · ' : ''}${esc(Ty.label)}${it.brand || it.model ? ' · ' + esc([it.brand, it.model].filter(Boolean).join(' ')) : ''} · moves with ${esc(hostName(it))} · <span id="defst">${esc(st.text)}</span></div></div>${lockNote}
   ${sec('Information', txt('name', 'Name', it.name) + txt('brand', 'Manufacturer', it.brand, ' list="brands"') + txt('model', 'Model', it.model) + `<div class="r"><label>Color</label><input type="color" data-k="color" value="${esc(it.color)}"${dis}></div>`)}
   ${sec('Position and Assembly', `${S.mode === 'design' ? '' : `<div class="r"><label>Moves with</label><select data-k="parent"${dis}><option value="">Ground (stationary)</option>${hosts.map(h => h.type === 'custom' ? h.def.items.map(p => `<option value="${h.id}|p:${p.id}"${it.parent && it.parent.id === h.id && it.parent.mount === 'p:' + p.id ? ' selected' : ''}>${esc(h.name)} · part ${esc(p.name)}</option>`).join('') : `<option value="${h.id}"${it.parent && it.parent.id === h.id ? ' selected' : ''}>${pl(h)}</option>`).join('')}</select></div>`}
@@ -91,6 +91,18 @@ function propHTML() {
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
   <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
 }
+// Constraint state per component. In the part designer the count comes from S.dof, which counts every
+// mate of the part with the other parts held (so a part counts as defined whichever side of a mate it was picked on).
+function defMap() {
+  const D = dofMap(world, S.doc, S.mres);
+  if (S.mode !== 'design') return D;
+  for (const it of S.doc.items) {
+    const d = D[it.id] || (D[it.id] = {}), f = S.dof && S.dof[it.id];
+    if (f && Number.isFinite(f.n)) d.dof = f.n;
+    d.over = S.doc.mates.some(m => inMate(m, it.id) && S.mres[m.id] && !S.mres[m.id].ok && S.mres[m.id].why === 'conflict');
+  }
+  return D;
+}
 // SolidWorks-style constraint state of a component from its degrees of freedom (see mates/dof.js).
 function defState(it, d) {
   if (it.fixed) return { m: 'f', k: 'fixed', text: 'fixed', tip: 'Fixed in place' };
@@ -104,7 +116,7 @@ const AXES_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="
 const csysBtn = (it, label) => `<button class="axb${it.csys ? ' on' : ''}" data-csys="${it.id}" aria-pressed="${it.csys ? 'true' : 'false'}" title="${it.csys ? 'Hide' : 'Show'} the coordinate system of ${esc(it.name)} (X red, Y green, Z blue)">${AXES_ICON}${label ? `<span>${it.csys ? 'Shown' : 'Hidden'}</span>` : ''}</button>`;
 function treeHTML() {
   if (!S.doc.items.length) return '<div class="empty">No components yet</div>';
-  const rows = [], D = dofMap(world, S.doc, S.mres);
+  const rows = [], D = defMap();
   const walk = (it, d) => {
     const kids = world.children(it.id);
     rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}</div>`);

@@ -50,7 +50,8 @@ export function openMate(first, editId) {
     const m = S.doc.mates.find(x => x.id === editId); if (!m) return;
     Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: isAdv(m.t) ? 'adv' : 'std', s: m.s || 1, editId, id: m.id, rel: m.rel, ref: m.ref });
     for (const f of MATE[m.t].f || []) M.v[f.k] = +m[f.m] || 0;
-    const d = JSON.parse(orig); d.mates = d.mates.filter(x => x.id !== editId); M.base = JSON.stringify(d);
+    // the edited mate keeps its place in the list, so the older mates still win over the newer ones
+    const d = JSON.parse(orig); M.idx = d.mates.findIndex(x => x.id === editId); d.mates = d.mates.filter(x => x.id !== editId); M.base = JSON.stringify(d);
   } else if (first) M.a = first;
   S.mate = M; S.tab = 'prop'; tc.detach();
   matePreview();
@@ -73,7 +74,7 @@ export function matePreview() {
   if (m) {
     if (m.t === 'lock') m.rel = M.editId && M.rel ? M.rel : lockRel(world, m);
     if (m.t === 'coupler') m.ref = M.editId && M.ref ? M.ref : couplerRef(world, m);
-    S.doc.mates.push(m);
+    if (M.idx >= 0 && M.idx <= S.doc.mates.length) S.doc.mates.splice(M.idx, 0, m); else S.doc.mates.push(m);
     const info = moverInfo(world, m);
     if (info && !NOFOLLOW.has(m.t) && S.mode !== 'design') { // in the designer parts stay side by side; mates and drivers move them // the moving side follows the other one in the simulation
       const mv = item(info.id);
@@ -129,7 +130,9 @@ export function M_setType(t) {
     if (lost) toast(`${MATE[t].l} needs other selections, so ${lost} selection${lost > 1 ? 's were' : ' was'} cleared`);
   }
   const [ka, kb] = mateKinds();
-  if (((t === 'coin' || t === 'dist') && ka === kb && ka === 'plane') || t === 'profile' || t === 'limdist') M.s = -1;
+  // Coincident and Distance between faces take the alignment that needs the least turning, as in SolidWorks
+  // (two faces facing each other: Anti-Aligned; two faces facing the same way, to be flush: Aligned)
+  if (t === 'profile') M.s = -1;
   else if (t === 'coupler' || t === 'sym' || t === 'width') M.s = 1;
   else {
     baseWorld();
@@ -149,12 +152,14 @@ export function mateOK() {
   const M = S.mate; if (!M) return;
   const m = mateDoc();
   if (!m) { if (SLOTK.some(k => M[k])) return toast(M.t ? `Fill every selection ${MATE[M.t].l} needs, then click OK` : M.a && !M.b ? 'Select a second face or edge on another part, then click OK' : 'Choose a mate type, then click OK'); return mateClose(); }
+  let warn = '';
   if (!M.res || !M.res.ok) {
     if (M.res && M.res.why === 'fixed') return toast('Nothing can move: the parts are fixed, or one is mounted on the other. Float one of them first.');
-    toast('This mate is not satisfied yet. It was saved anyway and is marked red in the tree.');
+    warn = M.res && M.res.over ? ' It over defines the assembly: the other mates were kept, and this one is marked red in the tree. Edit or delete it.'
+      : ' It is not satisfied yet and is marked red in the tree.';
   }
   undoS.push(M.orig); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false;
-  toast(`${M.editId ? 'Edited' : 'Added'} ${MATE[m.t].l} mate: ${mateNames(m).join(', ')}`);
+  toast(`${M.editId ? 'Edited' : 'Added'} ${MATE[m.t].l} mate: ${mateNames(m).join(', ')}.${warn}`);
   S.mate = null; persist();
   openMate(); // stays open for the next mate, like SolidWorks
   if (M.tab === 'adv' && S.mate) { S.mate.tab = 'adv'; repane(); }
