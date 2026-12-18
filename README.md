@@ -174,12 +174,12 @@ Slide Unit và Rotary Table trong `library/components.json` đã được chuy�
 
 Giao diện bố trí theo SolidWorks, nền sáng xám, ít màu để nhìn lâu không mỏi mắt:
 
-- **Thanh trên cùng:** tên hệ thống và các lệnh file (New, Open, Save), cùng các nút chuyển môi trường Part, Assembly, Library.
-- **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong môi trường Part có tab **Features** và **Sketch**: bấm Sketch để bắt đầu phác thảo, bấm Features để thoát phác thảo.
-- **Bên trái:** Properties và Assembly Tree (trong Part là FeatureManager). **Bên phải:** Component Library, như Design Library trong Task Pane.
-- **Vùng vẽ:** nền chuyển màu xanh xám sang trắng, thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To).
+- **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
+- **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
+- **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
+- **Vùng vẽ:** nền chuyển màu xanh xám sang trắng, thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
 - **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
-- **Thanh trạng thái:** tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
+- **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 
 Màu và cỡ chữ nằm trong `src/styles/theme.css`. Nền tối vẫn còn: đặt `data-theme="dark"` trên thẻ `<html>`.
 

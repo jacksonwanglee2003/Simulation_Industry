@@ -34,7 +34,7 @@ const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><
 export function renderLib() {
   const q = $('#q').value.trim().toLowerCase(), has = s => !q || s.toLowerCase().includes(q);
   const design = S.mode === 'design', asm = design && S.design && S.design.env === 'asm';
-  $('#lib .ph').textContent = asm ? 'Insert Part' : design ? 'Insert Part' : 'Component Library';
+  $('#lib .ph').textContent = asm ? 'Insert Components' : design ? 'Insert Components' : 'Component Library';
   let html;
   if (design) {
     // the part open in the Part environment, a file, and another copy of a part already in the assembly

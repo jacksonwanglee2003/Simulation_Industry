@@ -1,5 +1,5 @@
 // The Part environment's interface: its ribbon, the FeatureManager tree on the left, the
-// PropertyManager on the right (Add Relations, dimensions, status of the sketch), the views and the keys.
+// PropertyManager (sharing the left pane with the tree) (Add Relations, dimensions, status of the sketch), the views and the keys.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $, $$, V3, esc, nf } from '../core/util.js';
@@ -15,7 +15,7 @@ import { controls } from '../viewport/camera-controls.js';
 import { axes, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
 import { cancelPend, editDim, setTool } from '../viewport/sketch-input.js';
 import { modal, toast } from './dialogs.js';
-import { ui } from './ribbon.js';
+import { setCorner, ui } from './ribbon.js';
 
 const PL_NAME = { XY: 'Top Plane (XY)', XZ: 'Front Plane (XZ)', YZ: 'Right Plane (YZ)' };
 const planeName = p => typeof p === 'string' ? PL_NAME[p] || p : 'Face';
@@ -33,10 +33,20 @@ const TOOL_HINT = {
 const STATE_TXT = { under: 'Under Defined', full: 'Fully Defined', over: 'Over Defined' };
 
 // ---------- ribbon and status bar ----------
+// The CommandManager tab (Features or Sketch) and the left pane (FeatureManager or PropertyManager)
+// follow what is going on, as in SolidWorks; a click on a tab overrides that until the state changes.
+let tabPin = null, tabAuto = null, pmPin = null, pmAuto = null, pendTool = null;
 export function partUi() {
   const P = S.pe; if (!P) return;
   const f = editing();
   document.body.classList.toggle('sketch', !!f);
+  if (!!f !== tabAuto) { tabAuto = !!f; tabPin = null; }
+  document.body.classList.toggle('sktab', tabPin != null ? tabPin : tabAuto);
+  const pa = !!P.dlg || !!(f && P.sel.length);
+  if (pa !== pmAuto) { pmAuto = pa; pmPin = null; }
+  document.body.classList.toggle('pmv', pmPin != null ? pmPin : pmAuto);
+  setCorner(P.dlg ? okFeature : f ? () => { if (!P.pend) exitSketch(); } : null, P.dlg ? cancelFeature : null,
+    P.dlg ? 'OK (Enter)' : 'Exit Sketch (Enter)');
   $$('[data-sk]').forEach(b => b.classList.toggle('on', !!f && b.dataset.sk === P.tool));
   $('#pSketch').disabled = !!f;
   $('#pSketch').classList.toggle('on', !f && !!P.plane);
@@ -52,10 +62,11 @@ export function partUi() {
   $('#cnt').textContent = f ? (st ? STATE_TXT[st.state] : '') : P.busy ? 'Rebuilding…' : `${S.part.feats.length} feature${S.part.feats.length === 1 ? '' : 's'}${vol}`;
   $('#cnt').style.color = f && st ? (st.state === 'over' ? '#e5484d' : st.state === 'under' ? '#2f7cf6' : '') : '';
   $('#prompt').textContent = f ? TOOL_HINT[P.tool] || ''
-    : P.dlg ? (P.dlg.pick ? 'Pick in the viewport for the box highlighted in orange · ✓ (Enter) to finish, ✕ (Esc) to cancel' : `${KINDS[P.dlg.kind].title} · set its options on the right · ✓ (Enter) to finish, ✕ (Esc) to cancel`)
-    : P.plane ? `${planeName(P.plane)} picked · click Sketch, or double-click it, to sketch on it`
-    : (P.bsel || []).length ? `${P.bsel.length} item${P.bsel.length === 1 ? '' : 's'} selected (${P.bsel.map(b => sigName(b.info)).join(', ')}) · Fillet, Chamfer or Hole Wizard use them`
-    : 'Part · pick a plane (Top, Front or Right) or a flat face, then click Sketch; then make a feature from the sketch';
+    : P.dlg ? (P.dlg.pick ? 'Pick in the graphics area for the box highlighted in orange' : `${KINDS[P.dlg.kind].title}: set the options, then OK`)
+    : P.plane ? `${planeName(P.plane)} selected · click Sketch to sketch on it`
+    : (P.bsel || []).length ? `${P.bsel.length} item${P.bsel.length === 1 ? '' : 's'} selected (${P.bsel.map(b => sigName(b.info)).join(', ')})`
+    : 'Select a plane or a flat face, then click Sketch';
+  $('#prompt').title = $('#prompt').textContent;
   $('#prompt').style.display = $('#prompt').textContent ? '' : 'none';
 }
 
@@ -140,8 +151,7 @@ export function renderSide() {
     }
     el.innerHTML = `<div class="ph">PropertyManager</div>` + (t
       ? `<div class="skst ${t.state || 'under'}">${esc(t.name)}<small>${planeName(t.plane)} · ${STATE_TXT[t.state] || 'Not solved yet'} · ${t.sk.ents.length} item${t.sk.ents.length === 1 ? '' : 's'}, ${t.sk.cons.length} relation${t.sk.cons.length === 1 ? '' : 's'}</small></div><div class="r3" style="grid-template-columns:1fr 1fr"><button class="btn" id="psEdit">Edit Sketch</button><button class="btn" id="psDel">Delete</button></div>`
-      : `<div class="empty">Nothing selected. Pick a plane to sketch on, or a feature in the tree.</div>`)
-      + `<div class="ph">Keys</div><div class="keys"><b>L R C A</b><span>Line, Rectangle, Circle, Arc</span><b>D</b><span>Smart Dimension</span><b>T</b><span>Trim</span><b>Esc</b><span>End the tool, then select</span><b>N</b><span>Normal To</span><b>1 · F</b><span>Isometric · Zoom to Fit</span><b>Ctrl+Z</b><span>Undo</span></div>`;
+      : `<div class="empty">Select a plane, a face or a feature.</div>`);
     if (t) { $('#psEdit').onclick = () => editSketch(P.tsel); $('#psDel').onclick = () => { const i = P.tsel; P.tsel = null; deleteFeature(i); }; }
     return;
   }
@@ -232,15 +242,21 @@ function leave() {
   ui();
   if (typeof factory.setVisible === 'function' && S.set.hall && S.mode !== 'design') factory.setVisible(true);
 }
-function enterSketch(f) { normalTo(f.plane); setTool(S.pe.tool); redraw(); }
+function enterSketch(f) { if (pendTool) { S.pe.tool = pendTool; pendTool = null; } normalTo(f.plane); setTool(S.pe.tool); redraw(); }
 function exitSk() { canvas.classList.remove('cross'); isoView(); redraw(); }
 function sketchOn(plane) { if (!editing()) startSketch(plane); }
 Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk, sketchOn, fit: () => setTimeout(fitView, 0) });
 
 // Pick a plane when Sketch is pressed with none picked.
-function askPlane() {
-  modal('Sketch on which plane?', `<p>Pick the plane for the new sketch. You can also double-click a plane in the viewport.</p><div class="r3" style="padding:0">${['XY', 'XZ', 'YZ'].map(p => `<button class="btn" data-pp="${p}">${PL_NAME[p]}</button>`).join('')}</div>`, [{ t: 'Cancel' }]);
-  $$('#mbox [data-pp]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); startSketch(b.dataset.pp); });
+function askPlane(tool) {
+  modal('Sketch on which plane?', `<p>Pick the plane for the new sketch. You can also double-click a plane in the graphics area.</p><div class="r3" style="padding:0">${['XY', 'XZ', 'YZ'].map(p => `<button class="btn" data-pp="${p}">${PL_NAME[p]}</button>`).join('')}</div>`, [{ t: 'Cancel' }]);
+  $$('#mbox [data-pp]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); pendTool = tool || null; startSketch(b.dataset.pp); });
+}
+// Sketch, or a sketch tool clicked with no sketch open, starts a sketch as in SolidWorks.
+function beginSketch(tool) {
+  if (editing()) return;
+  if (S.pe.dlg) cancelFeature();
+  if (S.pe.plane) { pendTool = tool || null; startSketch(S.pe.plane, S.pe.planeFace || undefined); } else askPlane(tool);
 }
 
 export function partKey(e) {
@@ -278,11 +294,7 @@ export function init() {
   $('#bPart').onclick = () => openPart();
   $('#bPartClose').onclick = () => closePart();
   $('#bPartNew').onclick = () => { if (editing()) exitSketch(); newPart(); isoView(); };
-  $('#pSketch').onclick = () => {
-    if (editing()) return;
-    if (S.pe.dlg) cancelFeature();
-    if (S.pe.plane) startSketch(S.pe.plane, S.pe.planeFace || undefined); else askPlane();
-  };
+  $('#pSketch').onclick = () => beginSketch();
   $$('[data-feat]').forEach(b => b.onclick = () => newFeature(b.dataset.feat));
   $('#pOpen').onclick = () => $('#fPart').click();
   $('#fPart').onchange = async e => {
@@ -292,10 +304,12 @@ export function init() {
   $('#pSave').onclick = () => savePartFile();
   $('#pStep').onclick = () => exportStep();
   $('#pExit').onclick = () => exitSketch();
-  // CommandManager tabs: Sketch starts a sketch (as the Sketch button), Features closes the open one.
-  $('#ptSketch').onclick = () => { if (!editing()) $('#pSketch').click(); };
-  $('#ptFeat').onclick = () => { if (editing()) exitSketch(); };
-  $$('[data-sk]').forEach(b => b.onclick = () => setTool(b.dataset.sk));
+  // CommandManager tabs only switch the commands shown; the FeatureManager and PropertyManager tabs switch the left pane.
+  $('#ptSketch').onclick = () => { tabPin = true; partUi(); };
+  $('#ptFeat').onclick = () => { tabPin = false; partUi(); };
+  $('#mtTree').onclick = () => { pmPin = false; partUi(); };
+  $('#mtPm').onclick = () => { pmPin = true; partUi(); };
+  $$('[data-sk]').forEach(b => b.onclick = () => { if (editing()) setTool(b.dataset.sk); else if (b.dataset.sk !== 'select') beginSketch(b.dataset.sk); });
   $('#pCons').onclick = () => {
     const f = editing(); if (!f) return;
     const ents = S.pe.sel.filter(r => !r.includes('.') && K.ent(f.sk, r));

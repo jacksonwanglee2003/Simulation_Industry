@@ -15,7 +15,7 @@ import { T, cur, item, locked } from './query.js';
 export function addPreset(pr, at) {
   if (locked()) return lockMsg();
   const asm = S.mode === 'design' && S.design && S.design.env === 'asm';
-  if (asm && pr.type !== 'cad') return toast('The assembly takes parts from the Part environment or STEP files. Use Insert Part.');
+  if (asm && pr.type !== 'cad') return toast('The assembly takes parts from the Part environment or STEP files. Use Insert Components.');
   if (S.mode === 'design' && pr.type !== 'part' && pr.type !== 'cad') return toast('The designer takes parts only. Close the designer to add equipment to the line.');
   if (S.mode !== 'design' && (pr.type === 'part' || pr.type === 'cad')) return toast('Open the Component Designer to model parts');
   const it = newItem(pr.type, { name: pr.name, brand: pr.brand, model: pr.model, color: pr.color, p: pr.p, part: pr.part, def: pr.def, src: pr.src, body: pr.body });

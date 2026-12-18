@@ -147,7 +147,7 @@ ok(near(vols[0], Math.PI * 100 * 60, 1e-3) && near(vols[1], 100 * 60 * 20 - Math
 const fiBad = [{ name: 'notes.json', text: async () => '{"hello":1}' }];
 Object.defineProperty(fi, 'files', { configurable: true, value: fiBad }); fi.dispatchEvent(new w.Event('change'));
 await sleep(100);
-ok(S.doc.items.length === 2 && /Insert Part takes/.test(d.getElementById('toast').textContent), 'a JSON that is not a part is refused');
+ok(S.doc.items.length === 2 && /Insert Components takes/.test(d.getElementById('toast').textContent), 'a JSON that is not a part is refused');
 
 // ---- close and come back; the Component Designer is untouched
 btn('#bDsgClose').click();

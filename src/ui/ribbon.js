@@ -19,14 +19,25 @@ import { axes, camera, canvas, factory, grid, renderer, scene, selHelper, sun, w
 import { refreshGizmo, tc } from '../viewport/selection.js';
 import { view } from '../viewport/views.js';
 import { download, slug, toast } from './dialogs.js';
-import { mateCancel, openMate } from './mate-manager.js';
+import { mateCancel, mateOK, openMate } from './mate-manager.js';
 import { matePrompt } from './mate-pane.js';
 import { partHooks } from '../document/part-hooks.js';
 import { renderLib } from './library.js';
 
+// Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
+let ccOk = null, ccCancel = null;
+export function setCorner(ok, cancel, tip) {
+  ccOk = ok || null; ccCancel = cancel || null;
+  const el = $('#cc'); if (!el) return;
+  el.hidden = !ccOk && !ccCancel;
+  $('#ccOk').hidden = !ccOk; $('#ccCancel').hidden = !ccCancel;
+  $('#ccOk').title = tip || 'OK (Enter)';
+}
+
 let asmLibKey = null;
 export function ui() {
   if (S.mode === 'part') { partHooks.redraw(true); return; }
+  setCorner(S.mate ? mateOK : null, S.mate ? mateCancel : null);
   // the Assembly's left panel lists the parts in it: draw it again when they change
   if (inAsm()) { const k = S.doc.items.map(i => i.src).join(); if (k !== asmLibKey) { asmLibKey = k; renderLib(); } } else asmLibKey = null;
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool && !S.mate));
@@ -55,16 +66,19 @@ export function ui() {
   $('#prompt').textContent = M ? matePrompt(M)
     : S.play ? 'Simulating · Space to pause · Home to reset · you can still orbit the view'
     : world.t > 0 ? 'Paused · Space to resume · Home to reset and edit'
-    : inAsm() && !S.doc.items.length ? 'Assembly · Insert Part adds a part from the Part environment or a STEP file'
+    : inAsm() && !S.doc.items.length ? 'Assembly · click Insert Components to add a part'
     : S.mode === 'design' && !S.doc.items.length ? 'Component Designer · add a part from Part Templates on the left'
-    : S.tool === 'select' ? 'Drag a component to move it in the plane facing you (XY, XZ or YZ) · right-click to Fix or Mate · drag empty space to orbit'
+    : S.tool === 'select' ? 'Drag a component to move it · right-click for Fix or Mate'
     : it && it.fixed ? `${it.name} is fixed · right-click and choose Float to move it`
     : it ? (S.tool === 'move' ? 'Drag an arrow or plane handle to move along it' : 'Drag a colored ring to rotate about that axis') : 'Select a component to show the handles';
+  $('#prompt').title = $('#prompt').textContent;
   $('#prompt').style.display = $('#prompt').textContent ? '' : 'none';
 }
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
+  $('#ccOk').onclick = () => { if (ccOk) ccOk(); };
+  $('#ccCancel').onclick = () => { if (ccCancel) ccCancel(); };
   $$('[data-tool]').forEach(b => b.onclick = () => { if (S.mate) mateCancel(); S.tool = b.dataset.tool; refreshGizmo(); ui(); });
   $$('[data-view]').forEach(b => b.onclick = () => view(b.dataset.view));
   $$('[data-set]').forEach(b => b.onclick = () => {

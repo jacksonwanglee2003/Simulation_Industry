@@ -38,7 +38,7 @@ export function openAssembly({ doc } = {}) {
   const a = d && Array.isArray(d.items) ? asmDoc(d) : emptyAssembly();
   enterDesign('asm');
   loadDoc(a); persist();
-  toast(a.items.length ? `Assembly ${a.title} · Insert Part adds more parts` : 'Assembly · Insert Part adds a part from the Part environment or a file');
+  toast(a.items.length ? `Assembly ${a.title} · Insert Components adds more parts` : 'Assembly · Insert Components adds a part from the Part environment or a file');
 }
 export function newAssembly() {
   store.set(KEYASM, null);
@@ -87,7 +87,7 @@ export function insertFile(name, text) {
   let o = null; try { o = JSON.parse(text); } catch { o = null; }
   if (o && o.kind === 'assembly') { toast('That is an assembly file. Use Open to open it.'); return Promise.resolve([]); }
   const p = o && o.kind === 'part' ? fixPart(o) : null;
-  if (!p) { toast('Insert Part takes a .part.json file from the Part environment or a STEP file'); return Promise.resolve([]); }
+  if (!p) { toast('Insert Components takes a .part.json file from the Part environment or a STEP file'); return Promise.resolve([]); }
   return insertSrc({ kind: 'part', name: p.name || baseName(name), file: name, feats: p.feats });
 }
 

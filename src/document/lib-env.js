@@ -35,7 +35,7 @@ export async function openLibFile(name, text) {
     return true;
   }
   let o = null; try { o = JSON.parse(text); } catch { o = null; }
-  if (o && o.kind === 'part') { toast('That is a part file. Insert it with Insert Part.'); return false; }
+  if (o && o.kind === 'part') { toast('That is a part file. Insert it with Insert Components.'); return false; }
   const parts = o && Array.isArray(o.items) && o.items.every(i => i && (i.type === 'part' || i.type === 'cad'));
   if (!o || !(o.kind === 'assembly' || o.kind === 'component' || (parts && !o.kind))) { toast('The Library environment opens .asm.json, STEP and .component.json files'); return false; }
   addSrcs(o.parts);

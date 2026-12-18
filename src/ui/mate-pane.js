@@ -85,7 +85,7 @@ export function mateHTML() {
 }
 export function matePrompt(M) {
   const adv = M.tab === 'adv', tt = adv && M.t ? M.t : 'coin', next = slotList(M).find(x => !M[x[0]]);
-  if (adv && !M.t) return 'Mate: choose an advanced mate type in the panel on the right · Esc to cancel';
+  if (adv && !M.t) return 'Mate: choose an advanced mate type on the left';
   if (next) return `Mate: select the ${slotHint(tt, next[0]).toLowerCase()} · Esc to cancel`;
-  return M.t ? 'Mate: Enter for OK · Esc to cancel' : 'Mate: choose a mate type in the panel on the right · Esc to cancel';
+  return M.t ? 'Mate: Enter or ✓ for OK, Esc to cancel' : 'Mate: choose a mate type on the left';
 }

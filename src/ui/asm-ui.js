@@ -1,4 +1,4 @@
-// Assembly and Library environment controls: the Assembly button on the line, Insert Part, Export STEP,
+// Assembly and Library environment controls: the Assembly button on the line, Insert Components, Export STEP,
 // Add Motion (the assembly into the Library environment) and the file pickers for opening an assembly,
 // a STEP or component file in the Library environment and inserting a part file.
 import { S } from '../core/state.js';
@@ -8,11 +8,11 @@ import { asmToLibrary, openLibFile } from '../document/lib-env.js';
 import { convertParts, editCadPart } from '../document/edit-part.js';
 import { modal } from './dialogs.js';
 
-// Insert Part: the part open in the Part environment, or a file.
+// Insert Components: the part open in the Part environment, or a file.
 export function insertMenu() {
   const p = currentPart();
   if (!p) { $('#fAsmIns').click(); return; }
-  modal('Insert Part', `<p>Insert <b>${esc(p.name)}</b>, the part open in the Part environment, or a part file (.part.json or STEP).</p>`,
+  modal('Insert Components', `<p>Insert <b>${esc(p.name)}</b>, the part open in the Part environment, or a part file (.part.json or STEP).</p>`,
     [{ t: 'Cancel' }, { t: 'From a file…', fn: () => $('#fAsmIns').click() }, { t: `Insert ${p.name}`, pri: 1, fn: () => insertCurrentPart() }]);
 }
 const readFile = async (e, fn) => { const f = e.target.files[0]; e.target.value = ''; if (f) return fn(f.name, await f.text()); };
