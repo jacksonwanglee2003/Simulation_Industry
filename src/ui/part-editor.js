@@ -5,7 +5,7 @@ import { esc, nf, numStr } from '../core/util.js';
 import { changed, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
 import { CUT_END, ENT, PLANES, entLoop, fixPart } from '../equipment/sketch.js';
-import { dofLabel } from '../mates/dof.js';
+import { dofLabel } from '../mates/dof-free.js';
 import { recipCycle } from '../simulation/kinematics.js';
 import { DRV, newDriver } from '../simulation/mechanism.js';
 import { toast } from './dialogs.js';

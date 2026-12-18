@@ -16,6 +16,25 @@ function halfXY(it) {
 
 const r1 = x => Math.round(x * 10) / 10;
 
+// A coordinate triad of length L (mm), drawn over the parts, never picked or used for mates.
+// Used for each component's own frame and for the global frame at the ground origin.
+const CSYS_MAT = [0xe5484d, 0x30a46c, 0x3e7bfa, 0xf2f2f2].map(c => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: 0.95, toneMapped: false }));
+export function makeCsys(L) {
+  const g = new THREE.Group(); g.name = 'csys'; g.userData.csys = 1;
+  const r = Math.max(2, L * 0.018), hl = L * 0.2;
+  const add = (geo, mat, rot, pos) => { const m = new THREE.Mesh(geo, mat); if (rot) m.rotation.set(...rot); m.position.set(...pos); g.add(m); return m; };
+  // cylinders and cones point along +Y; turn them onto X, Y and Z
+  const turns = [[0, 0, -Math.PI / 2], null, [Math.PI / 2, 0, 0]];
+  for (let k = 0; k < 3; k++) {
+    const at = d => { const v = [0, 0, 0]; v[k] = d; return v; };
+    add(new THREE.CylinderGeometry(r, r, L - hl, 10), CSYS_MAT[k], turns[k], at((L - hl) / 2));
+    add(new THREE.ConeGeometry(r * 3, hl, 14), CSYS_MAT[k], turns[k], at(L - hl / 2));
+  }
+  add(new THREE.SphereGeometry(r * 2.4, 14, 10), CSYS_MAT[3], null, [0, 0, 0]);
+  g.traverse(o => { o.userData.nopick = 1; o.userData.deco = 1; o.renderOrder = 999; o.castShadow = false; o.receiveShadow = false; if (o.isMesh) o.raycast = () => {}; });
+  return g;
+}
+
 export class World {
   constructor(scene) {
     this.root = new THREE.Group(); this.root.name = 'world';
@@ -46,6 +65,8 @@ export class World {
     });
     r.it = it;
     this.rt.set(it.id, r);
+    r.size = new THREE.Box3().setFromObject(r.g).getSize(new V3()).length();
+    if (it.csys) this.setCsys(it.id, true);
     return r;
   }
   parentGroup(it) {
@@ -104,6 +125,15 @@ export class World {
     }
   }
 
+  // Show or hide a component's own coordinate system: X red, Y green, Z blue arrows at its origin.
+  setCsys(id, on) {
+    const r = this.rt.get(id); if (!r) return;
+    if (r.csys) { r.g.remove(r.csys); r.csys.traverse(o => { if (o.geometry) o.geometry.dispose(); }); r.csys = null; }
+    if (!on) return;
+    r.csys = makeCsys(Math.max(80, Math.min(450, (r.size || 600) * 0.3)));
+    r.csys.traverse(o => { o.userData.id = id; });
+    r.g.add(r.csys);
+  }
   children(id) { return this.doc.items.filter(i => i.parent && i.parent.id === id); }
   descendants(id) { const out = []; const walk = x => { for (const c of this.children(x)) { out.push(c); walk(c.id); } }; walk(id); return out; }
 

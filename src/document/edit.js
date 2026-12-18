@@ -1,13 +1,14 @@
 // Editing commands on items: add from the library, copy, delete, rotate, nudge.
-import { S } from '../core/state.js';
+import { S, run } from '../core/state.js';
 import { V3, r1 } from '../core/util.js';
 import { D2R, newItem, uid } from '../equipment/catalog.js';
 import { featFromHit, featLocal, featWorld } from '../mates/features.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
+import { repane } from '../ui/properties.js';
 import { controls } from '../viewport/camera-controls.js';
 import { world } from '../viewport/scene.js';
-import { changed, lockMsg, pushUndo } from './lifecycle.js';
+import { carry, changed, lockMsg, pushUndo } from './lifecycle.js';
 import { T, cur, item, locked } from './query.js';
 
 export function addPreset(pr, at) {
@@ -101,11 +102,21 @@ export function dup() {
   S.doc.items.push(...copies); S.doc.mates.push(...cm); S.sel = top.id; changed();
   toast(copies.length > 1 ? `Copied the subassembly: ${copies.length} components` : 'Copied');
 }
+// Show or hide a component's own coordinate system. Saved with the design, and undoable when editing.
+export function toggleCsys(id) {
+  const it = item(id); if (!it) return;
+  const on = !it.csys, lk = locked();
+  if (!lk) pushUndo();
+  if (on) it.csys = 1; else delete it.csys;
+  world.setCsys(id, on);
+  if (lk && run.snap0) { const d = JSON.parse(run.snap0), x = d.items.find(i => i.id === id); if (x) { if (on) x.csys = 1; else delete x.csys; run.snap0 = JSON.stringify(d); } }
+  if (lk) repane(); else changed(false);
+}
 export function rotZ(deg) {
   if (locked()) return lockMsg();
   const it = cur(); if (!it) return;
   if (it.fixed) return toast(`${it.name} is fixed. Float it before rotating.`);
-  pushUndo(); it.rot[2] = r1(((it.rot[2] + deg) % 360 + 540) % 360 - 180); world.place(it); changed(false);
+  pushUndo(); carry(it.id, () => { it.rot[2] = r1(((it.rot[2] + deg) % 360 + 540) % 360 - 180); world.place(it); }); changed(false);
 }
 export function nudge(dx, dy, dz) {
   if (locked()) return lockMsg();
@@ -113,5 +124,5 @@ export function nudge(dx, dy, dz) {
   if (it.fixed) return toast(`${it.name} is fixed. Float it before moving.`);
   pushUndo();
   const g = world.rt.get(it.id).g, w = g.getWorldPosition(new V3()).add(new V3(dx, dy, dz));
-  g.parent.worldToLocal(w); it.pos = [r1(w.x), r1(w.y), r1(w.z)]; world.place(it); changed(false);
+  carry(it.id, () => { g.parent.worldToLocal(w); it.pos = [r1(w.x), r1(w.y), r1(w.z)]; world.place(it); }); changed(false);
 }

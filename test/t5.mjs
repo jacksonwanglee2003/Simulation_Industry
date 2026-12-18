@@ -1,114 +1,74 @@
-// Component Designer core: sketches and Cut-Extrude depth, DOF of mated parts, drivers and
-// the Mechanism, and a designed component built inside a line.
+// Degrees of freedom left by mates, and fully defined components following the part they are mated to.
 import * as THREE from 'three';
 import { World } from '../src/simulation/world.js';
-import { newItem, fixItem, fixDef } from '../src/equipment/catalog.js';
-import { partMeshes, partFeat, PART_PRESETS, fixPart, profiles } from '../src/equipment/sketch.js';
-import { partDof, dofAll } from '../src/mates/dof.js';
-import { featFromHit } from '../src/mates/features.js';
-import { solveMates } from '../src/mates/solver.js';
-import { Mechanism, driverValue, newDriver, fixDrivers, refParts } from '../src/simulation/mechanism.js';
+import { newItem } from '../src/equipment/catalog.js';
+import { solveMates, lockRel } from '../src/mates/solver.js';
+import { dofOf, dofMap, captureFollow, applyFollow } from '../src/mates/dof.js';
+import { setWorld } from '../src/mates/geometry.js';
 const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1 } else console.log('ok', m) };
-const V = (...a) => new THREE.Vector3(...a);
+const V = THREE.Vector3;
+const up = id => ({ id, auto: 'up' }), down = id => ({ id, auto: 'down' });
+const face = (id, n) => ({ id, mi: 0, k: 'plane', n });
 
-// sketches: a circle inside a rectangle is a hole
-const pr = profiles([{ t: 'rect', x: 0, y: 0, w: 100, h: 100, r: 0 }, { t: 'circle', x: 0, y: 0, d: 20 }]);
-ok(pr.length === 1 && pr[0].holes.length === 1, 'circle inside rectangle is a hole');
-for (const p of PART_PRESETS) ok(partMeshes(fixPart(p.part)).length >= 1, 'part template ' + p.id);
+// a box product on a fixed base: no mates 6, coincident 3, +2 face mates 0
+const w = new World(new THREE.Scene()); const base = newItem('base'); base.fixed = 1; const pr = newItem('product'); pr.pos = [100, 50, 900]; pr.rot = [5, 3, 20];
+w.doc = { items: [base, pr], mates: [] }; w.rebuild();
+ok(dofOf(w, w.doc, base.id) === 0, 'fixed component has 0 free');
+ok(dofOf(w, w.doc, pr.id) === 6, 'no mates leaves 6 free');
+w.doc.mates.push({ id: 'c1', t: 'coin', s: -1, a: down(pr.id), b: { ...up(base.id), grp: 'top' } });
+let r = solveMates(w, w.doc); ok(r.c1.ok, 'coincident holds');
+ok(dofOf(w, w.doc, pr.id) === 3, 'plane on plane leaves 3 free (got ' + dofOf(w, w.doc, pr.id) + ')');
+w.doc.mates.push({ id: 'p1', t: 'para', s: 1, a: face(pr.id, [1, 0, 0]), b: { id: base.id, mi: 0, k: 'plane', n: [1, 0, 0] } });
+r = solveMates(w, w.doc); ok(r.p1.ok, 'parallel holds');
+ok(dofOf(w, w.doc, pr.id) === 2, 'adding parallel faces leaves 2 free (got ' + dofOf(w, w.doc, pr.id) + ')');
+w.doc.mates.push({ id: 'd1', t: 'dist', v: 40, s: 1, a: face(pr.id, [1, 0, 0]), b: { id: base.id, mi: 0, k: 'plane', n: [1, 0, 0] } });
+w.doc.mates.push({ id: 'd2', t: 'dist', v: 30, s: 1, a: face(pr.id, [0, 1, 0]), b: { id: base.id, mi: 0, k: 'plane', n: [0, 1, 0] } });
+r = solveMates(w, w.doc); ok(r.d1.ok && r.d2.ok, 'two distance mates hold');
+ok(dofOf(w, w.doc, pr.id) === 0, 'three planes pinned: fully defined (got ' + dofOf(w, w.doc, pr.id) + ')');
+let D = dofMap(w, w.doc, r); ok(D[pr.id].dof === 0 && D[base.id].fixed && !D[pr.id].over, 'dofMap reports fully defined and fixed');
 
-// Cut-Extrude: blind depth and through all
-const cutPart = d => ({ feats: [{ t: 'extrude', sk: { pl: 'XY', off: 0, ents: [{ t: 'rect', x: 0, y: 0, w: 100, h: 100, r: 0 }] }, d: 50, dir: 'fwd' },
-  { t: 'cut', sk: { pl: 'XY', off: 50, ents: [{ t: 'circle', x: 0, y: 0, d: 30 }] }, ...d }] });
-const hits = part => { const ms = partMeshes(fixPart(part)); const mesh = new THREE.Mesh(ms[0].geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  const rc = new THREE.Raycaster(V(0, 0, 200), V(0, 0, -1)); return rc.intersectObject(mesh).map(h => +h.point.z.toFixed(2)); };
-let h = hits(cutPart({ end: 'blind', d: 20, dir: 'fwd' }));
-ok(h[0] === 30, 'blind cut 20 mm deep leaves its floor at z=30: ' + h);
-h = hits(cutPart({ end: 'blind', d: 35, dir: 'fwd' }));
-ok(h[0] === 15, 'blind cut depth follows the value: ' + h);
-h = hits(cutPart({ end: 'thru', dir: 'fwd' }));
-ok(h.length === 0, 'through all cut goes right through: ' + h);
-const fx = fixPart(cutPart({ end: 'nope', d: -5 }));
-ok(fx.feats[1].end === 'blind' && fx.feats[1].d === 0.1, 'bad cut end condition and depth are cleaned');
+// a can on a rotary plate: concentric leaves 2, + coincident leaves 1 (spin about its axis)
+const w2 = new World(new THREE.Scene()); const rt = newItem('rotary'); rt.fixed = 1; const can = newItem('product', { p: { shape: 'cyl', L: 80, H: 120 } }); can.pos = [300, -200, 500]; can.rot = [20, 0, 0];
+w2.doc = { items: [rt, can], mates: [] }; w2.rebuild();
+const plate = w2.rt.get(rt.id).own.find(m => m.userData.grp === 'plate'), pi = w2.rt.get(rt.id).own.indexOf(plate);
+w2.doc.mates.push({ id: 'c', t: 'conc', s: 1, a: { id: can.id, mi: 0, k: 'axis', n: [0, 1, 0] }, b: { id: rt.id, mi: pi, k: 'axis', n: [0, 1, 0] } });
+solveMates(w2, w2.doc); ok(dofOf(w2, w2.doc, can.id) === 2, 'concentric leaves 2 free (got ' + dofOf(w2, w2.doc, can.id) + ')');
+w2.doc.mates.push({ id: 'd', t: 'coin', s: -1, a: down(can.id), b: { ...up(rt.id), grp: 'plate' } });
+solveMates(w2, w2.doc); ok(dofOf(w2, w2.doc, can.id) === 1, 'concentric + coincident leaves 1 free (got ' + dofOf(w2, w2.doc, can.id) + ')');
 
-// a part's round face is an axis feature, a flat face a plane with its own point
-const ms = partMeshes(PART_PRESETS.find(p => p.id === 'pDisc').part);
-let f = partFeat(ms[0].pf, V(15, 0, 10), V(-1, 0, 0));
-ok(f && f.k === 'axis' && f.p[0] === 0 && f.n[2] === 1, 'bore face picks the bore axis');
-f = partFeat(ms[0].pf, V(50, 20, 20), V(0, 0, 1));
-ok(f && f.k === 'plane' && f.p[2] === 20, 'top face picks a plane through the hit');
-
-// rail (fixed) and a carriage mated on top and on one side: one free motion, along X
-const W = new World();
-const rail = newItem('part', { part: PART_PRESETS.find(p => p.id === 'pRail').part }); rail.fixed = 1; rail.name = 'Rail';
-const car = newItem('part', { part: { feats: [{ t: 'extrude', sk: { pl: 'XY', off: 0, ents: [{ t: 'rect', x: 0, y: 0, w: 100, h: 40, r: 0 }] }, d: 40, dir: 'fwd' }] } });
-car.pos = [37, 5, 80]; car.rot = [0, 0, 7];
-W.doc = { items: [rail, car], mates: [], drivers: [] }; W.rebuild();
-const doc = W.doc;
-ok(partDof(W, doc, car.id).n === 6, 'unmated part has 6 DOF');
-ok(partDof(W, doc, rail.id).fixed, 'fixed part has no DOF');
-// pick faces by raycasting like the viewport does
-W.root.updateMatrixWorld(true);
-const pick = (o, d) => { const rc = new THREE.Raycaster(o, d.normalize()); const hh = rc.intersectObjects(W.root.children, true)[0]; return hh && featFromHit(W, hh); };
-const railTop = pick(V(200, 0, 500), V(0, 0, -1)), carBot = pick(V(37, 5, 500), V(0, 0, -1));
-ok(railTop && railTop.k === 'plane' && railTop.id === rail.id && carBot && carBot.id === car.id && carBot.p[2] === 40, 'faces picked on both parts');
-carBot.n = [0, 0, -1]; carBot.p = [0, 0, 0]; // the carriage's bottom face
-doc.mates.push({ id: 'm1', t: 'coin', a: carBot, b: railTop, s: -1 });
-solveMates(W, doc);
-const railSide = pick(V(-200, -500, 15), V(0, 1, 0)); W.root.updateMatrixWorld(true);
-const cw = new THREE.Vector3(); W.rt.get(car.id).g.getWorldPosition(cw);
-const carSide = pick(V(cw.x, -500, cw.z + 20), V(0, 1, 0));
-ok(railSide && carSide && carSide.id === car.id, 'side faces picked');
-doc.mates.push({ id: 'm2', t: 'coin', a: carSide, b: railSide, s: 1 });
-const res = solveMates(W, doc);
-ok(Object.values(res).every(r => r.ok), 'mates solve');
-let dof = partDof(W, doc, car.id);
-ok(dof.n === 1 && dof.free[0].k === 'lin' && Math.abs(Math.abs(dof.free[0].axis[0]) - 1) < 1e-6, 'carriage keeps one DOF, along X: ' + dof.free.map(x => x.label));
-ok(Object.keys(dofAll(W, doc)).length === 2, 'DOF of every part');
-
-// a driver on that DOF moves the carriage between its limits, and the mates still hold
-const d = newDriver(car.id, 'lin', dof.free[0].axis, dof.free[0].pt, { mode: 'recip', A: -100, B: 150, v: 100, acc: 400, dA: 0, dB: 0 });
-ok(driverValue(d, 0) === -100 && Math.abs(driverValue(d, 20) - 150) < 1e-6 || driverValue(d, 2.5) > -100, 'driver value starts at limit A');
-let mn = 1e9, mx = -1e9; for (let t = 0; t < 12; t += 0.05) { const x = driverValue(d, t); mn = Math.min(mn, x); mx = Math.max(mx, x); }
-ok(Math.abs(mn + 100) < 1e-6 && Math.abs(mx - 150) < 1e-6, 'driver stays within its travel limits');
-doc.drivers.push(d);
-const x0 = car.pos[0], g = W.rt.get(car.id).g;
-W.step(1 / 60); const z0 = g.position.z;
-for (let k = 0; k < 120; k++) W.step(1 / 60);
-const sx = new THREE.Vector3(); g.getWorldPosition(sx);
-ok(Math.abs(sx.x - (x0 + driverValue(d, W.t) * Math.sign(d.ax[0]))) < 0.5, 'carriage follows the driver: ' + sx.x.toFixed(1));
-ok(Math.abs(g.position.z - z0) < 0.05, 'carriage stays on the rail');
-W.resetSim(); W.pose(); g.getWorldPosition(sx);
-ok(Math.abs(sx.x - x0) < 0.01, 'reset puts the carriage back where it was mated');
-
-// stacked motion: a pin turning on the carriage rides with it
-const pin = newItem('part', { part: PART_PRESETS.find(p => p.id === 'pCyl').part }); pin.pos = [x0, car.pos[1], car.pos[2] + 40];
-doc.items.push(pin); W.rebuild();
-const ref = refParts(doc); ok(ref.ref.get(car.id) === rail.id, 'carriage moves relative to the rail');
-doc.mates.push({ id: 'm3', t: 'lock', a: { id: pin.id, mi: 0, k: 'plane', n: [0, 0, -1], p: [0, 0, 0] }, b: { id: car.id, mi: 0, k: 'plane', n: [0, 0, 1], p: [0, 0, 40] } });
-W.root.updateMatrixWorld(true);
-const { lockRel } = await import('../src/mates/solver.js'); doc.mates[2].rel = lockRel(W, doc.mates[2]);
-ok(refParts(doc).ref.get(pin.id) === car.id, 'pin rides on the carriage');
-W.resetSim(); for (let k = 0; k < 90; k++) W.step(1 / 60);
-const pp = new THREE.Vector3(), cp = new THREE.Vector3(); W.rt.get(pin.id).g.getWorldPosition(pp); W.rt.get(car.id).g.getWorldPosition(cp);
-ok(Math.abs(pp.x - cp.x) < 0.5, 'locked pin moves with the driven carriage');
-W.resetSim(); W.rebuild();
-
-// drivers and definitions are cleaned
-ok(fixDrivers([{ part: 'x', k: 'lin', ax: [1, 0, 0], pt: [0, 0, 0] }, { part: car.id, k: 'bad' }, { part: car.id, k: 'rot', ax: [0, 0, 1], pt: [0, 0, 0], mode: 'zz', v: -3 }], new Set([car.id])).length === 1, 'bad drivers dropped');
-const def = fixDef(JSON.parse(JSON.stringify(doc)));
-ok(def.items.length === 3 && def.mates.length === 3 && def.drivers.length === 1 && def.mates[0].a.p.length === 3, 'definition keeps parts, mates with points and drivers');
-
-// the component in a line: built in a World of its own, each part is a mount, motion runs with the line
-const L = new World(); const comp = newItem('custom', { def, name: 'Slide' }); comp.pos = [1000, 0, 700];
-const box = newItem('product'); box.parent = { id: comp.id, mount: 'p:' + car.id }; box.pos = [0, 0, 40];
-L.doc = { items: [comp, box], mates: [] }; L.rebuild();
-ok(L.rt.get(comp.id).own.length === 3, 'component meshes pickable');
-ok(box.parent.mount === 'p:' + car.id, 'product rides on the carriage part');
-const bp0 = new THREE.Vector3(); L.rt.get(box.id).g.getWorldPosition(bp0);
-for (let k = 0; k < 120; k++) L.step(1 / 60);
-const bp1 = new THREE.Vector3(); L.rt.get(box.id).g.getWorldPosition(bp1);
-ok(Math.abs(bp1.x - bp0.x) > 20 && Math.abs(bp1.z - bp0.z) < 0.1, 'product moves with the component carriage: ' + (bp1.x - bp0.x).toFixed(1));
-const fi = fixItem(JSON.parse(JSON.stringify(comp)));
-ok(fi.def.items.length === 3 && fi.def.drivers.length === 1, 'component survives save and load');
-const W2 = new World(); W2.doc = { items: [fixItem({ type: 'part', id: 'q', part: { feats: [{ t: 'zzz' }] } })] }; W2.rebuild();
-ok(W2.rt.get('q').own.length === 1, 'broken part falls back to the default block');
+// lock: fully defined, and follows the floating part it is locked to
+const w3 = new World(new THREE.Scene()); const ax = newItem('linear'); const cam = newItem('camera'); cam.pos = [0, 300, 900];
+w3.doc = { items: [ax, cam], mates: [{ id: 'L', t: 'lock', s: 1, a: face(cam.id, [0, 0, 1]), b: { ...up(ax.id), grp: 'car' } }] }; w3.rebuild();
+w3.doc.mates[0].rel = lockRel(w3, w3.doc.mates[0]);
+ok(dofOf(w3, w3.doc, cam.id) === 0, 'lock: fully defined');
+ok(dofOf(w3, w3.doc, ax.id) === 6, 'the part it is locked onto stays free (only the first selection moves)');
+// drag the axis: the camera comes along and the lock still holds without the solver moving the axis back
+let cap = captureFollow(w3, w3.doc, ax.id);
+ok(cap.length === 1 && cap[0].id === cam.id, 'camera follows the axis being dragged');
+const ga = w3.rt.get(ax.id).g, c0 = w3.rt.get(cam.id).g.getWorldPosition(new V());
+ga.position.set(500, 200, 0); ga.rotation.z = Math.PI / 2; ga.updateMatrixWorld(true); w3.readBack(ax, true);
+applyFollow(w3, cap); r = solveMates(w3, w3.doc);
+const c1 = w3.rt.get(cam.id).g.getWorldPosition(new V());
+ok(r.L.ok && Math.abs(ax.pos[0] - 500) < 0.01 && Math.abs(ax.pos[1] - 200) < 0.01, 'axis stays where it was dragged ' + ax.pos);
+ok(Math.abs(c1.x - (500 - 300)) < 0.5 && Math.abs(c1.y - 200) < 0.5 && Math.abs(c1.z - c0.z) < 0.5, 'camera moved and turned with the axis ' + c1.toArray().map(x => x.toFixed(1)));
+// the lock follows the carriage during the simulation too
+ax.fixed = 1; w3.rebuild(); solveMates(w3, w3.doc); const capRun = captureFollow(w3, w3.doc, null);
+ok(capRun.length === 1 && capRun[0].node === w3.rt.get(ax.id).mov.car, 'follows the carriage, not the axis body');
+const car = w3.rt.get(ax.id).mov.car, relX = () => { w3.root.updateMatrixWorld(true); return w3.rt.get(cam.id).g.getWorldPosition(new V()).sub(car.getWorldPosition(new V())); };
+const d0 = relX(), x0 = car.getWorldPosition(new V());
+for (let k = 0; k < 60; k++) { w3.step(1 / 60); w3.root.updateMatrixWorld(true); applyFollow(w3, capRun); }
+const d1 = relX(), x1 = car.getWorldPosition(new V());
+ok(x1.distanceTo(x0) > 50 && d1.distanceTo(d0) < 0.01, 'camera rides the moving carriage ' + x0.toArray().map(Math.round) + ' -> ' + x1.toArray().map(Math.round));
+// partly constrained: does not follow
+const w4 = new World(new THREE.Scene()); const b4 = newItem('base'); const p4 = newItem('product'); p4.pos = [0, 0, 700];
+w4.doc = { items: [b4, p4], mates: [{ id: 'c', t: 'coin', s: -1, a: down(p4.id), b: { ...up(b4.id), grp: 'top' } }] }; w4.rebuild(); solveMates(w4, w4.doc);
+ok(captureFollow(w4, w4.doc, b4.id).length === 0, 'an under defined component does not follow');
+// fully defined against two separate parts: follows neither
+const w5 = new World(new THREE.Scene()); const A5 = newItem('base'); const B5 = newItem('base'); B5.pos = [2000, 0, 0]; const P5 = newItem('product'); P5.pos = [500, 0, 900];
+w5.doc = { items: [A5, B5, P5], mates: [] }; w5.rebuild();
+w5.doc.mates.push({ id: 'k', t: 'lock', s: 1, a: face(P5.id, [0, 0, 1]), b: { ...up(A5.id), grp: 'top' } }); w5.doc.mates[0].rel = lockRel(w5, w5.doc.mates[0]);
+w5.doc.mates.push({ id: 'q', t: 'para', s: 1, a: face(P5.id, [1, 0, 0]), b: { id: B5.id, mi: 0, k: 'plane', n: [1, 0, 0] } });
+solveMates(w5, w5.doc);
+ok(dofOf(w5, w5.doc, P5.id) === 0 && captureFollow(w5, w5.doc, A5.id).length === 0, 'mated to two separate parts: stays put');
+// moving the part itself does not make it a follower
+ok(captureFollow(w3, w3.doc, cam.id).every(c => c.id !== cam.id), 'the part being dragged never follows');

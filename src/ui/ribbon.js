@@ -10,11 +10,10 @@ import { fixItem } from '../equipment/catalog.js';
 import { closeDesigner, newComponent, openDesigner, saveToLibrary } from '../document/designer.js';
 import { demoDoc } from '../equipment/sample-line.js';
 import { dofOverlay } from '../viewport/dof-overlay.js';
-import { hall } from '../viewport/factory.js';
 import { slotKeys } from '../mates/geometry.js';
 import { fixMates } from '../mates/solver.js';
 import { play, resetSim, stepOnce } from '../document/playback.js';
-import { axes, camera, canvas, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
+import { axes, camera, canvas, factory, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
 import { refreshGizmo, tc } from '../viewport/selection.js';
 import { view } from '../viewport/views.js';
 import { download, slug, toast } from './dialogs.js';
@@ -39,7 +38,7 @@ export function ui() {
   $('#simS').textContent = S.play ? 'Running' : world.t > 0 ? 'Paused' : 'Ready';
   $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));
   $('#sample').hidden = !S.isDemo || S.mode === 'design';
-  hall.visible = !!S.set.hall && S.mode !== 'design';
+  showHall();
   dofOverlay();
   $('#stage').classList.toggle('att', !!S.mate);
   const n = S.doc.items.filter(i => !i.spawned).length;
@@ -66,7 +65,6 @@ export function init() {
     if (k === 'axes') axes.visible = !!S.set.axes;
     if (k === 'shadow') { sun.castShadow = !!S.set.shadow; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
     if (k === 'snap') refreshGizmo();
-    if (k === 'hall') hall.visible = !!S.set.hall;
     ui();
   });
   $('#bMate').onclick = () => S.mate ? mateCancel() : openMate();
@@ -111,3 +109,7 @@ export function init() {
     download(slug() + '.png', url, 'image/png');
   };
 }
+
+// The factory building shows around the production line only; the designer works in an open studio.
+let hallOn = null;
+function showHall() { const v = !!S.set.hall && S.mode !== 'design'; if (v !== hallOn) { hallOn = v; factory.setVisible(v); } }

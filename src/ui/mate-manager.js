@@ -1,6 +1,6 @@
 // Mate PropertyManager: create and edit a mate step by step, with preview and on-canvas markers.
 import * as THREE from 'three';
-import { dofAll } from '../mates/dof.js';
+import { dofAll } from '../mates/dof-free.js';
 import { S, redoS, undoS } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';

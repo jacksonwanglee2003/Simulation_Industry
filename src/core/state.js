@@ -8,5 +8,5 @@ export const S = {
   doc: null, sel: null, tool: 'select', mate: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null,
   set: { grid: 1, snap: 1, fov: 1, shadow: 1, axes: 1, hall: 1, ...(store.get(KEYSET) || {}) },
 };
-export const run = { snap0: null }; // design before the simulation started
+export const run = { snap0: null, follow: null }; // design before the simulation started, followers during it
 export const undoS = [], redoS = [];
