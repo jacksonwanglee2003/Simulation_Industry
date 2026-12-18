@@ -33,6 +33,10 @@ self.onmessage = async ({ data }) => {
     await ready;
     if (!ops || !ops[op]) throw new Error(`unknown CAD operation ${op}`);
     const value = ops[op](args || {});
-    self.postMessage({ id, ok: true, value }, transfers(value));
-  } catch (e) { self.postMessage({ id, ok: false, error: String(e && e.message || e) }); }
+    const st = value && value.status ? Object.values(value.status).map(s => s && s.err).filter(Boolean) : [];
+    self.postMessage({ id, ok: true, value, fatal: st.some(isFatal) ? 1 : 0 }, transfers(value));
+  } catch (e) { const error = String(e && e.message || e); self.postMessage({ id, ok: false, error, fatal: isFatal(error) ? 1 : 0 }); }
 };
+// Errors after which the WebAssembly kernel is no longer usable (its memory ran out or was corrupted):
+// the page then starts a fresh worker for the next operation.
+function isFatal(m) { return /out of memory|memory could not grow|table index is out of bounds|memory access out of bounds|unreachable/i.test(String(m)); }

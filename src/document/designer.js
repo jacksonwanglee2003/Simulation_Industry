@@ -10,7 +10,7 @@ import { fixDef } from '../equipment/catalog.js';
 import { toast } from '../ui/dialogs.js';
 import { renderLib } from '../ui/library.js';
 import { mateCancel } from '../ui/mate-manager.js';
-import { libGet, libSave, libUseSrcs } from './library.js';
+import { libGet, libList, libSave, libUseSrcs } from './library.js';
 import { loadDoc, persist } from './lifecycle.js';
 import { resetSim } from './playback.js';
 import { locked } from './query.js';
@@ -64,7 +64,10 @@ export function saveToLibrary() {
   if (S.mode !== 'design') return;
   const d = run.snap0 ? JSON.parse(run.snap0) : S.doc;
   if (!d.items.length) return toast('Add at least one part before saving the component');
-  const name = (d.title || '').trim() || 'Component';
+  let name = (d.title || '').trim() || 'Component';
+  // a new component whose name another one already has gets a number, so the two can be told apart
+  const taken = new Set(libList().filter(c => c.id !== d.lib).map(c => c.name));
+  if (taken.has(name)) { let i = 2; while (taken.has(`${name} (${i})`)) i++; name = `${name} (${i})`; }
   const e = libSave({ id: d.lib || undefined, name, def: d });
   if (!e) return toast('Could not save the component');
   store.set(KEYDRAFT, null);

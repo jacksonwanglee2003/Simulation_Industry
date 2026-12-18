@@ -44,9 +44,10 @@ export function rebuild() {
   // sketches alone make no solid, so the kernel is not started for them
   if (!S.part.feats.some(f => f.t !== 'sketch')) { P.full = null; partHooks.redraw(); return Promise.resolve(); }
   P.busy = (P.busy || 0) + 1;
+  // the count belongs to this editing session: after Close and reopen, S.pe is a new one with its own count
   return cad('partBuild', { feats: S.part.feats }).then(r => {
-    if (!S.pe) return; S.pe.busy--;
-    if (id !== seqFull) return;
+    P.busy--;
+    if (S.pe !== P || id !== seqFull) return;
     S.pe.full = r;
     // sketches on faces follow their face when the body changes
     let moved = false;
@@ -54,7 +55,7 @@ export function rebuild() {
     if (moved) persistPart();
     if (S.pe.dlg && S.pe.dlg.fi < 0) S.pe.base = r;
     partHooks.redraw();
-  }, e => { if (S.pe) S.pe.busy--; fail(e); });
+  }, e => { P.busy--; if (S.pe === P) fail(e); });
 }
 partHooks.rebuild = rebuild;
 

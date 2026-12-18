@@ -178,7 +178,7 @@ export function renderSide() {
   }
   for (const id of selCons) {
     const k = sk.cons.find(x => x.id === id); if (!k || !K.DIMS.has(k.t)) continue;
-    h += `<div class="ph">${K.CON_NAMES[k.t]}</div><div class="crow"><span>Value (${k.t === 'angle' ? '°' : 'mm'})</span><input type="number" step="any" data-dv="${k.id}" value="${+(+k.v).toFixed(4)}"></div>`;
+    h += `<div class="ph">${K.CON_NAMES[k.t]}</div><div class="crow"><span>Value (${k.t === 'angle' ? '°' : 'mm'})</span><input type="number" step="any" data-dv="${k.id}" value="${+(k.t === 'angle' ? K.angleShown(k) : +k.v).toFixed(4)}"></div>`;
   }
   const rels = sk.cons.filter(k => !K.DIMS.has(k.t)), dims = sk.cons.filter(k => K.DIMS.has(k.t));
   const row = k => `<div class="crow${bad.has(k.id) ? ' bad' : ''}${P.sel.includes(k.id) ? ' on' : ''}" data-k="${k.id}"><span>${GL[k.t] ? GL[k.t] + ' ' : ''}${K.CON_NAMES[k.t]}${K.DIMS.has(k.t) ? ' ' + esc(dimText(k)) : ''}</span><small>${esc(k.r.map(r => refName(sk, r)).join(', '))}</small><button class="lnk" data-del="${k.id}" title="Delete">×</button></div>`;
@@ -192,7 +192,7 @@ export function renderSide() {
     if (K.DIMS.has(t) && k) { S.pe.sel = [k.id]; redraw(); }
   });
   const cb = $('#psCons'); if (cb) cb.onchange = () => skEdit(sk => { for (const r of selGeo) { const e = K.ent(sk, r); if (!e) continue; if (cb.checked) e.cons = 1; else delete e.cons; } });
-  el.querySelectorAll('[data-dv]').forEach(i => i.onchange = () => { const k = sk.cons.find(x => x.id === i.dataset.dv); let v = parseFloat(i.value); if (!k) return; if (!setDim(i.dataset.dv, v)) redraw(); });
+  el.querySelectorAll('[data-dv]').forEach(i => i.onchange = () => { const k = sk.cons.find(x => x.id === i.dataset.dv); let v = parseFloat(i.value); if (!k) return; if (k.t === 'angle') { if (!(v > 0 && v < 180)) { toast('Type an angle between 0 and 180'); return redraw(); } v = K.angleFromShown(k, v); } if (!setDim(i.dataset.dv, v)) redraw(); });
   el.querySelectorAll('.crow[data-k]').forEach(r => r.onclick = e => {
     if (e.target.closest('[data-del]')) return;
     const id = r.dataset.k, add = e.ctrlKey || e.metaKey || e.shiftKey;

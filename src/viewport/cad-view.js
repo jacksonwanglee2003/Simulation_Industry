@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { S } from '../core/state.js';
 import { $, V3, esc, nf } from '../core/util.js';
-import { CON_NAMES, DIMS, PLANES, arcSpan, frameOf, kind, measure, owner, polar, pt, sub, add, mul, dot, len, dist, cross } from '../cad/sketch.js';
+import { CON_NAMES, DIMS, PLANES, angleShown, arcSpan, frameOf, kind, measure, owner, polar, pt, sub, add, mul, dot, len, dist, cross } from '../cad/sketch.js';
 import { camera, renderer, scene, stage } from './scene.js';
 
 export const cadRoot = new THREE.Group(); cadRoot.name = 'cad'; cadRoot.visible = false; scene.add(cadRoot);
@@ -177,7 +177,10 @@ function drawDims(g, f) {
     } else if (k.t === 'angle') {
       const [p, q] = lineEndsOf(sk, k.r[0]), [s, t] = lineEndsOf(sk, k.r[1]);
       const u = sub(q, p), v = sub(t, s), den = cross(u, v); if (Math.abs(den) < 1e-12) continue;
-      const X = add(p, mul(u, cross(sub(s, p), v) / den)), R = Math.max(dist(X, o), 5), a1 = Math.atan2(u[1], u[0]), sp = (k.v || 0) * Math.PI / 180;
+      const X = add(p, mul(u, cross(sub(s, p), v) / den)), R = Math.max(dist(X, o), 5), w = sub(o, X);
+      // the arc runs between the two rays that bound the label's sector
+      const su = cross(w, v) / den < 0 ? -1 : 1, sv = (k.sup ? -1 : 1) * su, U = mul(u, su), Vv = mul(v, sv);
+      const a1 = Math.atan2(U[1], U[0]), sp = Math.atan2(cross(U, Vv), dot(U, Vv));
       const arc = []; for (let i = 0; i <= 24; i++) arc.push(polar(X, R, a1 + sp * i / 24));
       polys.push(arc);
     } else {
@@ -213,7 +216,7 @@ export const SNAP_GLYPH = {
 const GLYPH = { horizontal: 'H', vertical: 'V', parallel: '∥', perpendicular: '⊥', tangent: 'T', equal: '=', symmetric: '⇹', midpoint: 'M', fix: '⚓', coincident: '•' };
 let labels = [];
 export function dimText(k) {
-  if (k.t === 'angle') return nf(Math.abs(k.v), 2) + '°';
+  if (k.t === 'angle') return nf(angleShown(k), 2) + '°';
   if (k.t === 'diameter') return 'Ø' + nf(k.v, 3);
   if (k.t === 'radius') return 'R' + nf(k.v, 3);
   return nf(Math.abs(k.v), 3);

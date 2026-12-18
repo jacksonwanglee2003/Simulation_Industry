@@ -88,9 +88,12 @@ export function partUndo(redo) {
   const P = S.pe, from = redo ? P.redo : P.undo, to = redo ? P.undo : P.redo;
   if (!from.length) return;
   to.push(JSON.stringify(S.part)); S.part = JSON.parse(from.pop());
-  if (P.fi >= S.part.feats.length) P.fi = -1;
+  // the sketch being edited may be gone (undo past its creation) or another feature may sit at its place now
+  const gone = P.fi >= 0 && (!S.part.feats[P.fi] || S.part.feats[P.fi].t !== 'sketch');
+  if (gone) { P.fi = -1; P.tool = 'select'; }
   P.sel = []; P.pend = null; P.dlg = null; P.prev = P.base = null; P.bsel = []; P.tsel = null;
-  resolve(); persistPart(); partHooks.rebuild(); partHooks.redraw();
+  resolve(); persistPart(); partHooks.rebuild();
+  if (gone) partHooks.exitSketch(); else partHooks.redraw();
 }
 
 export const editing = () => S.pe && S.pe.fi >= 0 ? S.part.feats[S.pe.fi] : null;

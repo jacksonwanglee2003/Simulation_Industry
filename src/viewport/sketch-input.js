@@ -204,7 +204,7 @@ function dimHover(f, e) {
   const refs = P.pend && P.pend.refs; if (!refs || !refs.length || h) return;
   const d = dimFor(f.sk, refs, p); if (!d) return;
   const r = K.orderRefs(f.sk, d.t, d.r);
-  try { P.dimPrev = { id: '~dim', t: d.t, r, v: Math.round(K.measure(f.sk, d.t, r) * 1000) / 1000, o: p }; } catch (_) { P.dimPrev = null; }
+  try { P.dimPrev = { id: '~dim', t: d.t, r, v: Math.round(K.measure(f.sk, d.t, r) * 1000) / 1000, o: p }; if (d.t === 'angle' && K.angleSup(f.sk, r, p)) P.dimPrev.sup = 1; } catch (_) { P.dimPrev = null; }
 }
 // Dimension type for picked refs, from where the label is put (as SolidWorks does for two points).
 export function dimFor(sk, refs, o) {
@@ -252,7 +252,7 @@ export function editDim(cid) {
   const lab = ov.querySelector(`.dim[data-k="${cid}"]`);
   const box = document.createElement('input');
   box.className = 'dimed'; box.type = 'text'; box.inputMode = 'decimal';
-  box.value = String(Math.round(Math.abs(k.v) * 1000) / 1000);
+  box.value = String(Math.round((k.t === 'angle' ? K.angleShown(k) : Math.abs(k.v)) * 1000) / 1000);
   box.style.transform = lab ? lab.style.transform : 'translate(50%,50%)';
   ov.append(box); box.focus(); box.select();
   let done = false;
@@ -261,7 +261,8 @@ export function editDim(cid) {
     const raw = box.value.trim().replace(',', '.'); box.remove();
     if (!ok) return;
     let v = parseFloat(raw); if (!Number.isFinite(v)) return toast('Type a number');
-    if (k.t === 'dx' || k.t === 'dy' || k.t === 'angle') v = Math.sign(k.v || 1) * Math.abs(v);
+    if (k.t === 'angle') { if (v <= 0 || v >= 180) return toast('Type an angle between 0 and 180'); v = K.angleFromShown(k, v); }
+    else if (k.t === 'dx' || k.t === 'dy') v = Math.sign(k.v || 1) * Math.abs(v);
     setDim(cid, v);
   };
   box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });

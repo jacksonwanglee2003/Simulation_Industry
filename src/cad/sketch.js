@@ -53,8 +53,22 @@ export function addCon(sk, t, r, v, o) {
   const k = { id: nid(sk, 'K'), t, r: [...r] };
   if (v !== undefined && v !== null) k.v = v;
   if (o) k.o = copy(o);
+  if (t === 'angle' && o && angleSup(sk, k.r, o)) k.sup = 1;
   sk.cons.push(k); return k;
 }
+// An angle dimension measures the sector its label sits in, as SolidWorks does. The solver keeps the
+// angle from the first line's direction to the second's; in the two sectors between a line and the
+// other one reversed, the angle shown is its supplement (k.sup).
+export function angleSup(sk, r, o) {
+  const [p, q] = lineEnds(sk, r[0]), [s, t] = lineEnds(sk, r[1]);
+  const u = sub(q, p), v = sub(t, s), den = cross(u, v); if (Math.abs(den) < 1e-12) return false;
+  const w = sub(o, add(p, mul(u, cross(sub(s, p), v) / den)));
+  return (cross(w, v) / den) * (cross(u, w) / den) < 0;
+}
+// The angle shown for an angle dimension, 0..180.
+export const angleShown = k => k.sup ? 180 - Math.abs(k.v) : Math.abs(k.v);
+// The solver value for an angle typed as shown, keeping the turn's direction.
+export const angleFromShown = (k, d) => Math.sign(k.v || 1) * (k.sup ? 180 - Math.abs(d) : Math.abs(d));
 // Circle (or arc) through three points, or null when they are in a line.
 export function circle3(p0, p1, p2) {
   const ax = p0[0], ay = p0[1], bx = p1[0], by = p1[1], cx = p2[0], cy = p2[1];

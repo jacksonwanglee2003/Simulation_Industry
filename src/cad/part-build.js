@@ -176,7 +176,9 @@ export function buildPart(k, feats, { upto = Infinity } = {}) {
           if (f.axis === 'H') { a = [0, 0]; b = [1, 0]; } else if (f.axis === 'V') { a = [0, 0]; b = [0, 1]; }
           else { const e = s.sk.ents.find(x => x.id === f.axis); if (!e || e.t !== 'line') fail('Pick a line of the sketch, or an axis, to revolve about'); a = e.a; b = e.b; }
           const p = to3(s.plane, a), u = unit(sub3(to3(s.plane, b), p)), dirv = f.flip ? mul3(u, -1) : u;
-          const ang = Math.min(Math.max(+f.ang || 360, 0.01), 360) * D2R;
+          const a0 = f.ang === undefined || f.ang === null || f.ang === '' ? 360 : +f.ang;
+          if (!(a0 > 0 && a0 <= 360)) fail('Enter an angle above 0 and up to 360°');
+          const ang = a0 * D2R;
           let prof = one(k, faces);
           if (f.mid && ang < 2 * Math.PI - 1e-9) prof = k.rotate(prof, { point: V(p), direction: V(dirv) }, -ang / 2);
           const tool = k.revolve(prof, { point: V(p), direction: V(dirv) }, ang);
@@ -243,6 +245,8 @@ export function buildPart(k, feats, { upto = Infinity } = {}) {
 }
 
 // The copies a pattern or mirror makes, as functions from a shape to its moved copy.
+// Each copy is a boolean in the kernel, whose memory is limited, so a pattern has at most MAX_INST.
+const MAX_INST = 100;
 function axisOf(k, body, r, ctx) {
   if (typeof r === 'string') { if (AXES[r]) return { p: [0, 0, 0], u: AXES[r] }; fail('Pick an axis'); }
   const kind = r.k === 'plane' || r.k === 'axis' ? 'face' : 'edge', hit = find(k, body, r, kind, ctx);
@@ -260,13 +264,17 @@ function transforms(k, f, body, ctx) {
     const d1 = axisOf(k, body, f.dir || 'X', ctx), u1 = mul3(d1.u, f.flip ? -1 : 1), n1 = Math.max(1, f.n | 0), s1 = +f.d || 0;
     const d2 = f.dir2 ? axisOf(k, body, f.dir2, ctx) : null, u2 = d2 ? mul3(d2.u, f.flip2 ? -1 : 1) : null, n2 = d2 ? Math.max(1, f.n2 | 0) : 1, s2 = +f.d2 || 0;
     if (n1 > 1 && !(s1 > 0)) fail('Enter a spacing above 0');
+    if (n2 > 1 && !(s2 > 0)) fail('Enter a spacing above 0 for Direction 2');
+    if (n1 * n2 > MAX_INST) fail(`Use at most ${MAX_INST} instances in a pattern`);
     for (let i = 0; i < n1; i++) for (let j = 0; j < n2; j++) {
       if (!i && !j) continue;
       const t = add3(mul3(u1, s1 * i), u2 ? mul3(u2, s2 * j) : [0, 0, 0]);
       out.push(s => k.translate(s, t[0], t[1], t[2]));
     }
   } else if (f.t === 'cpattern') {
-    const ax = axisOf(k, body, f.axis || 'Z', ctx), n = Math.max(1, f.n | 0), tot = (+f.ang || 360);
+    const ax = axisOf(k, body, f.axis || 'Z', ctx), n = Math.max(1, f.n | 0), tot = f.ang === undefined || f.ang === null || f.ang === '' ? 360 : +f.ang;
+    if (!(tot > 0)) fail('Enter an angle above 0');
+    if (n > MAX_INST) fail(`Use at most ${MAX_INST} instances in a pattern`);
     const step = (f.equal === false ? tot : Math.abs(tot - 360) < 1e-9 ? tot / n : tot / Math.max(1, n - 1)) * D2R * (f.flip ? -1 : 1);
     for (let i = 1; i < n; i++) out.push(s => k.rotate(s, { point: V(ax.p), direction: V(ax.u) }, step * i));
   } else {
