@@ -209,5 +209,14 @@ await until(() => P.editing() && P.editing().plane === 'XY', 5000);
 ok(P.editing() && P.editing().plane === 'XY', '...and Sketch starts a sketch on it');
 P.exitSketch(); await sleep(20);
 
+// the browser's own right-click menu never opens over the app: on Windows its contextmenu event comes after the
+// button is up, aimed at the app's menu that just opened under the pointer; text boxes keep it for Copy/Paste
+const ctx = el => { const e = new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }); el.dispatchEvent(e); return e.defaultPrevented; };
+rclick(...scr3([15, 12, 0]));
+ok(menuOpen() && ctx(d.getElementById('cmenu')) && ctx(d.querySelector('#cmenu button')), 'a contextmenu event on the app\'s open menu is blocked, so the browser menu does not cover it');
+ok(ctx(cv) && ctx(d.getElementById('stage')) && ctx(d.getElementById('pside')) && ctx(d.body), 'and on the view, the panels and the page');
+ok(!ctx(d.getElementById('pName')), 'a text box still gets the browser menu (Copy, Paste)');
+d.getElementById('cmenu').classList.remove('open');
+
 ok(!errs.length, 'no errors: ' + errs.join(' | '));
 process.exit();

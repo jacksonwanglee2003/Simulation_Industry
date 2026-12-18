@@ -59,6 +59,14 @@ function zoomTo(id) {
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
+  // The app opens its own menu when the right button comes up. On Windows the browser sends its contextmenu
+  // event after that, aimed at whatever is under the pointer by then (often the app's menu itself), so the
+  // browser's menu (Back, Reload, Inspect ...) opened on top. Keep the browser's menu out of the whole app,
+  // except in text boxes, where it still gives Copy and Paste.
+  document.addEventListener('contextmenu', e => {
+    const t = e.target, ed = t && t.closest && t.closest('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, [contenteditable=""], [contenteditable=true]');
+    if (!ed) e.preventDefault();
+  }, true);
   document.addEventListener('pointerdown', e => { const m = $('#cmenu'); if (m && m.classList.contains('open') && !m.contains(e.target)) closeMenu(); }, true);
   $('#cmenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; let r = $('#cmenu')._rows[+b.dataset.i]; if (b.dataset.j != null) r = r.bar[+b.dataset.j]; closeMenu(); r.fn(); });
   $('#cmenu').addEventListener('keydown', e => {
