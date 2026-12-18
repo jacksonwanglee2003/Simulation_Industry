@@ -36,7 +36,7 @@ export function slotProblem(t, slot, f, M, kindOf) {
     if ((slot === 'c' || slot === 'd') && M.a && f.id === M.a.id) return 'The tab must be on a different component from the width selections';
     return '';
   }
-  if (slot === 'b' && M.a && f.id === M.a.id) return 'Select an entity on a different component';
+  if (slot === 'b' && M.a && f.id === M.a.id) return 'Both selections are on the same part. A mate joins two parts, so pick the second one on another part';
   if (t === 'sym' && slot === 'b' && M.a && kindOf(M.a) !== k) return 'Both entities must be the same kind: two faces or two axes';
   return '';
 }

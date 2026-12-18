@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $, $$, V3, esc, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
-import { addRelation, closePart, deleteFeature, deleteSel, editSketch, editing, exitSketch, newPart, openPart, partUndo, persistPart, pushPartUndo, setDim, skEdit, startSketch } from '../document/part.js';
+import { addRelation, childFeatures, closePart, deleteFeature, deleteSel, editSketch, editing, exitSketch, newPart, openPart, partUndo, persistPart, pushPartUndo, setDim, skEdit, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { KINDS, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, savePartFile } from '../document/part-features.js';
 import { bodyResize, drawBody } from '../viewport/body-view.js';
@@ -126,7 +126,7 @@ export function renderTree() {
     r.ondblclick = e => { if (e.target.closest('button')) return; editAt(i); };
   });
   el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editAt(+b.dataset.ed));
-  el.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const i = +b.dataset.dl; if (P.dlg) cancelFeature(); P.tsel = null; deleteFeature(i); });
+  el.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const i = +b.dataset.dl; if (P.dlg) cancelFeature(); P.tsel = null; askDelete(i); });
 }
 
 // Edit a sketch or a feature from the tree.
@@ -154,13 +154,13 @@ export function renderSide() {
     if (t && t.t !== 'sketch') {
       const st = P.full && P.full.status[t.id];
       el.innerHTML = `<div class="ph">PropertyManager</div><div class="skst ${st && !st.ok ? 'over' : 'full'}">${esc(t.name)}<small>${esc(KINDS[kindOf(t)].title)}${st && !st.ok ? ' · ' + esc(st.err) : st && st.warn ? ' · ' + esc(st.warn) : ''}</small></div><div class="r3" style="grid-template-columns:1fr 1fr"><button class="btn" id="psEdit">Edit Feature</button><button class="btn" id="psDel">Delete</button></div>`;
-      $('#psEdit').onclick = () => editFeature(P.tsel); $('#psDel').onclick = () => { const i = P.tsel; P.tsel = null; deleteFeature(i); };
+      $('#psEdit').onclick = () => editFeature(P.tsel); $('#psDel').onclick = () => { const i = P.tsel; P.tsel = null; askDelete(i); };
       return;
     }
     el.innerHTML = `<div class="ph">PropertyManager</div>` + (t
       ? `<div class="skst ${t.state || 'under'}">${esc(t.name)}<small>${planeName(t.plane)} · ${STATE_TXT[t.state] || 'Not solved yet'} · ${t.sk.ents.length} item${t.sk.ents.length === 1 ? '' : 's'}, ${t.sk.cons.length} relation${t.sk.cons.length === 1 ? '' : 's'}</small></div><div class="r3" style="grid-template-columns:1fr 1fr"><button class="btn" id="psEdit">Edit Sketch</button><button class="btn" id="psDel">Delete</button></div>`
       : `<div class="empty">Select a plane, a face or a feature.</div>`);
-    if (t) { $('#psEdit').onclick = () => editSketch(P.tsel); $('#psDel').onclick = () => { const i = P.tsel; P.tsel = null; deleteFeature(i); }; }
+    if (t) { $('#psEdit').onclick = () => editSketch(P.tsel); $('#psDel').onclick = () => { const i = P.tsel; P.tsel = null; askDelete(i); }; }
     return;
   }
   const sk = f.sk, st = P.st || { state: 'under', dof: 0, conflict: [], redundant: [] };
@@ -255,6 +255,16 @@ function leave() {
 function enterSketch(f) { if (pendTool) { S.pe.tool = pendTool; pendTool = null; } normalTo(f.plane); setTool(S.pe.tool); redraw(); }
 function exitSk() { canvas.classList.remove('cross'); isoView(); redraw(); }
 function sketchOn(plane) { if (!editing()) startSketch(plane); }
+// Delete a feature. As SolidWorks does, when other features use it (an extrude of a sketch, a pattern of
+// an extrude) ask whether they go too.
+export function askDelete(i) {
+  const f = S.part.feats[i]; if (!f) return;
+  const kids = childFeatures(i);
+  if (!kids.length) return deleteFeature(i);
+  const names = kids.map(k => `<li>${esc(S.part.feats[k].name)}</li>`).join('');
+  modal('Confirm Delete', `<p><b>${esc(f.name)}</b> is used by:</p><ul>${names}</ul><p>Delete them too? If you keep them, they will show an error until you give them another ${f.t === 'sketch' ? 'sketch' : 'feature'}.</p>`,
+    [{ t: 'Cancel' }, { t: `Delete only ${f.name}`, fn: () => deleteFeature(i) }, { t: 'Delete all', pri: 1, fn: () => deleteFeature(i, { children: true }) }]);
+}
 Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk, sketchOn, fit: () => setTimeout(fitView, 0) });
 
 // Pick a plane when Sketch is pressed with none picked.
@@ -284,7 +294,7 @@ export function partKey(e) {
     case 'Delete': case 'Backspace':
       e.preventDefault();
       if (P.dlg) break;
-      if (f) deleteSel(); else if (P.tsel != null) { const i = P.tsel; P.tsel = null; deleteFeature(i); }
+      if (f) deleteSel(); else if (P.tsel != null) { const i = P.tsel; P.tsel = null; askDelete(i); }
       break;
     case 'Enter': if (P.dlg) { if (!e.target.closest || !e.target.closest('input,select')) okFeature(); break; } if (f && !P.pend) exitSketch(); break;
     case 'l': case 'L': if (f) setTool('line'); break;
@@ -328,7 +338,7 @@ export function init() {
   };
   $('#pUndo').onclick = () => partUndo(false);
   $('#pRedo').onclick = () => partUndo(true);
-  $('#pDel').onclick = () => { if (editing()) deleteSel(); else if (S.pe.tsel != null) { const i = S.pe.tsel; S.pe.tsel = null; deleteFeature(i); } };
+  $('#pDel').onclick = () => { if (editing()) deleteSel(); else if (S.pe.tsel != null) { const i = S.pe.tsel; S.pe.tsel = null; askDelete(i); } };
   $('#pNormal').onclick = () => { const f = editing(); normalTo(f ? f.plane : S.pe.plane); };
   $('#pIso').onclick = () => isoView();
   $('#pPlanes').onclick = togglePlanes;

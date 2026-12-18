@@ -122,12 +122,27 @@ export function exitSketch() {
   S.pe.fi = -1; S.pe.sel = []; S.pe.pend = null; S.pe.tool = 'select';
   persistPart(); partHooks.rebuild(); partHooks.exitSketch();
 }
-export function deleteFeature(fi) {
+// The features that use feature fi, directly or through another one: an extrude or revolve of its
+// sketch, a pattern or mirror that copies it. Their indices, in order.
+export function childFeatures(fi) {
+  const feats = S.part.feats; if (!feats[fi]) return [];
+  const gone = new Set([feats[fi].id]), out = [];
+  for (let i = fi + 1; i < feats.length; i++) {
+    const f = feats[i];
+    if (gone.has(f.sketch) || (f.feats || []).some(id => gone.has(id))) { gone.add(f.id); out.push(i); }
+  }
+  return out;
+}
+// Delete feature fi; with children, also the features that use it (one step to undo).
+export function deleteFeature(fi, { children = false } = {}) {
   if (!S.part.feats[fi]) return;
   pushPartUndo();
-  if (S.pe.fi === fi) { S.pe.fi = -1; S.pe.sel = []; partHooks.exitSketch(); }
-  else if (S.pe.fi > fi) S.pe.fi--;
-  S.part.feats.splice(fi, 1);
+  const del = [fi, ...(children ? childFeatures(fi) : [])].sort((a, b) => b - a);
+  for (const i of del) {
+    if (S.pe.fi === i) { S.pe.fi = -1; S.pe.sel = []; partHooks.exitSketch(); }
+    else if (S.pe.fi > i) S.pe.fi--;
+    S.part.feats.splice(i, 1);
+  }
   persistPart(); partHooks.rebuild(); partHooks.redraw();
 }
 export function renameFeature(fi, name) { const f = S.part.feats[fi]; if (!f || !name.trim()) return; pushPartUndo(); f.name = name.trim(); persistPart(); partHooks.redraw(); }

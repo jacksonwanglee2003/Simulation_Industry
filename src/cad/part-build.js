@@ -49,6 +49,24 @@ export function sketchFaces(k, f) {
     return face;
   });
 }
+// Does the closed profile of a sketch lie on both sides of the line through a and b? A revolve of it
+// would make a solid that runs into itself, which the kernel can't build.
+function crossesAxis(sk, a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+  const side = p => ux * (p[1] - a[1]) - uy * (p[0] - a[0]);
+  let lo = Infinity, hi = -Infinity;
+  const add = (v, r = 0) => { lo = Math.min(lo, v - r); hi = Math.max(hi, v + r); };
+  for (const R of profiles(sk).regions) for (const loop of [R.outer, ...R.holes]) for (const s of loop.segs) {
+    if (s.t === 'circle') add(side(s.c), s.r);
+    else if (s.t === 'arc') {
+      const t0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]), t1 = Math.atan2(s.b[1] - s.c[1], s.b[0] - s.c[0]);
+      let sp = s.ccw ? t1 - t0 : t0 - t1; sp = ((sp % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
+      for (let i = 0; i <= 32; i++) { const t = t0 + (s.ccw ? 1 : -1) * sp * i / 32; add(side([s.c[0] + s.r * Math.cos(t), s.c[1] + s.r * Math.sin(t)])); }
+    } else { add(side(s.a)); add(side(s.b)); }
+  }
+  const eps = 1e-6 * Math.max(1, hi - lo);
+  return lo < -eps && hi > eps;
+}
 const one = (k, shapes) => shapes.length === 1 ? shapes[0] : k.makeCompound(shapes);
 
 // ---------- finding faces and edges again ----------
@@ -175,6 +193,7 @@ export function buildPart(k, feats, { upto = Infinity } = {}) {
           let a, b;
           if (f.axis === 'H') { a = [0, 0]; b = [1, 0]; } else if (f.axis === 'V') { a = [0, 0]; b = [0, 1]; }
           else { const e = s.sk.ents.find(x => x.id === f.axis); if (!e || e.t !== 'line') fail('Pick a line of the sketch, or an axis, to revolve about'); a = e.a; b = e.b; }
+          if (crossesAxis(s.sk, a, b)) fail('The profile crosses the axis of revolution. Keep the whole profile on one side of the axis (it may touch it)');
           const p = to3(s.plane, a), u = unit(sub3(to3(s.plane, b), p)), dirv = f.flip ? mul3(u, -1) : u;
           const a0 = f.ang === undefined || f.ang === null || f.ang === '' ? 360 : +f.ang;
           if (!(a0 > 0 && a0 <= 360)) fail('Enter an angle above 0 and up to 360°');

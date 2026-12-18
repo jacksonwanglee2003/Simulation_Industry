@@ -146,7 +146,7 @@ const mateNames = m => [...new Set(slotKeys(m).map(k => item(m[k].id)?.name).fil
 export function mateOK() {
   const M = S.mate; if (!M) return;
   const m = mateDoc();
-  if (!m) { if (SLOTK.some(k => M[k])) return toast(M.t ? `Fill every selection ${MATE[M.t].l} needs, then click OK` : 'Choose a mate type, then click OK'); return mateClose(); }
+  if (!m) { if (SLOTK.some(k => M[k])) return toast(M.t ? `Fill every selection ${MATE[M.t].l} needs, then click OK` : M.a && !M.b ? 'Select a second face or edge on another part, then click OK' : 'Choose a mate type, then click OK'); return mateClose(); }
   if (!M.res || !M.res.ok) {
     if (M.res && M.res.why === 'fixed') return toast('Nothing can move: the parts are fixed, or one is mounted on the other. Float one of them first.');
     toast('This mate is not satisfied yet. It was saved anyway and is marked red in the tree.');

@@ -98,8 +98,16 @@ export function del() {
   S.doc.items = S.doc.items.filter(i => !gone.has(i.id)); world.doc = S.doc;
   S.doc.mates = S.doc.mates.filter(m => !slotKeys(m).some(k => gone.has(m[k].id)));
   if (S.doc.drivers) S.doc.drivers = S.doc.drivers.filter(d => !gone.has(d.part));
+  // In Assembly and Library an assembly keeps a fixed base part: when the only fixed one goes, the
+  // first part left becomes fixed where it is (the same part an assembly starts from).
+  let base = null;
+  if (S.mode === 'design' && all.some(i => i.fixed) && S.doc.items.length && !S.doc.items.some(i => i.fixed)) {
+    base = S.doc.items.find(i => !i.parent) || null;
+    if (base) { base.fixed = 1; if (S.doc.drivers) S.doc.drivers = S.doc.drivers.filter(d => d.part !== base.id); }
+  }
   S.sel = null; changed();
-  toast(all.length > 1 ? `Deleted ${it.name} and ${all.length - 1} component${all.length > 2 ? 's' : ''} mounted on it (Ctrl+Z to undo)` : `Deleted ${it.name}`);
+  const what = all.length > 1 ? `Deleted ${it.name} and ${all.length - 1} component${all.length > 2 ? 's' : ''} mounted on it` : `Deleted ${it.name}`;
+  toast(base ? `${what}. ${base.name} is now the fixed part (Ctrl+Z to undo)` : all.length > 1 ? `${what} (Ctrl+Z to undo)` : what);
 }
 export function dup() {
   if (locked()) return lockMsg();

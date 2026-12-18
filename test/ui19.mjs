@@ -2,7 +2,9 @@
 // an angle dimension shows the angle of the sector its label sits in (26.57°, not 153.43°) and takes a
 // typed angle there; Undo past a sketch's creation leaves the sketch; closing and reopening Part during a
 // rebuild leaves it ready; Revolve refuses 0°; a pattern refuses more than 100 instances or a zero
-// spacing in Direction 2; and Save to Library numbers a name that another component already has.
+// spacing in Direction 2; Revolve says when a profile crosses its axis; deleting a sketch a feature uses
+// asks first; Save to Library numbers a name that another component already has; a mate between two
+// faces of one part says why it can't be; and deleting the only fixed part fixes the part left.
 import { JSDOM, VirtualConsole } from 'jsdom';
 import fs from 'fs';
 import { cadWorkerFactory } from './lib/cad-worker.mjs';
@@ -93,6 +95,32 @@ ok(/at most 100 instances/.test(await draft('lpattern', { n: 11, d: 60, dir2: 'Y
 ok(/Direction 2/.test(await draft('lpattern', { n: 2, d: 60, dir2: 'Y', n2: 3, d2: 0 })), 'and a zero spacing in Direction 2');
 ok(/at most 100 instances/.test(await draft('cpattern', { n: 101 })), 'a circular pattern refuses 101 instances');
 ok(await draft('lpattern', { n: 3, d: 60 }) === null, 'a pattern of 3 is fine');
+// ---- Revolve of a profile that crosses its axis
+async function revolveOf(p0, p1) {
+  P.newPart(); P.startSketch('XY'); P.skEdit(s => K.addRect(s, p0, p1)); P.exitSketch();
+  return draft('revolve', { axis: 'V' });
+}
+ok(/crosses the axis of revolution/.test(await revolveOf([-10, 0], [10, 20])), 'Revolve says why it can\'t revolve a profile that crosses its axis');
+ok(await revolveOf([0, 0], [10, 20]) === null, 'a profile that only touches the axis revolves');
+
+// ---- deleting a sketch that a feature uses asks, as SolidWorks does
+P.newPart(); P.startSketch('XY'); P.skEdit(s => K.addRect(s, [0, 0], [30, 30])); P.exitSketch();
+d.querySelector('[data-feat="extrude"]').click(); await until(() => S.pe.prev); d.getElementById('pmOk').click(); await until(() => S.pe.full && S.pe.full.mesh && !S.pe.busy, 30000);
+const mbtn = t => [...d.querySelectorAll('#mbox .mf button')].find(b => b.textContent === t);
+const modalOpen = () => d.getElementById('modal').classList.contains('open');
+S.pe.tsel = 0; key('Delete'); await sleep(50);
+ok(modalOpen() && /Confirm Delete/.test(d.getElementById('mbox').textContent) && /Boss-Extrude1/.test(d.getElementById('mbox').textContent) && S.part.feats.length === 2, 'deleting Sketch1 asks first, naming Boss-Extrude1 that uses it');
+mbtn('Delete all').click(); await sleep(50);
+ok(!modalOpen() && !S.part.feats.length, 'Delete all removes the sketch and the extrude');
+key('z', { ctrlKey: true }); await until(() => !S.pe.busy); await sleep(200);
+ok(S.part.feats.length === 2, 'one Undo brings both back');
+S.pe.tsel = 0; key('Delete'); await sleep(50); mbtn('Delete only Sketch1').click(); await until(() => !S.pe.busy); await sleep(300);
+ok(S.part.feats.length === 1 && S.part.feats[0].t === 'extrude', 'Delete only Sketch1 keeps the extrude, which then shows an error');
+key('z', { ctrlKey: true }); await until(() => !S.pe.busy); await sleep(200);
+S.pe.tsel = 0; key('Delete'); await sleep(50); mbtn('Cancel').click(); await sleep(50);
+ok(S.part.feats.length === 2, 'Cancel deletes nothing');
+S.pe.tsel = 1; key('Delete'); await sleep(50);
+ok(!modalOpen() && S.part.feats.length === 1, 'a feature nothing uses is deleted without asking');
 d.getElementById('bPartClose').click(); await sleep(50);
 
 // ---- Save to Library numbers a name another component has
@@ -106,6 +134,32 @@ for (let i = 0; i < 2; i++) {
 }
 const names = A.libList().map(c => c.name).filter(n => n.startsWith('Twin block'));
 ok(names.length === 2 && names.includes('Twin block') && names.includes('Twin block (2)'), `a second component saved as Twin block becomes Twin block (2): ${names}`);
+
+// ---- Assembly: a mate between two faces of one part, and deleting the only fixed part
+d.getElementById('bAsm').click(); await sleep(50); if (S.doc.items.length) { d.getElementById('bNew').click(); await sleep(50); }
+pick(d.getElementById('fAsmIns'), 'rail.part.json', box('Rail', 100)); await until(() => S.doc.items.length === 1 && built());
+pick(d.getElementById('fAsmIns'), 'car.part.json', box('Carriage', 20)); await until(() => S.doc.items.length === 2 && built());
+const [rail, car] = S.doc.items;
+const meshOf = id => W.rt.get(id).own.find(m => m.userData.cad);
+function faceHit(id, test) { const m = meshOf(id), c = m.userData.cad; for (let g = 0; g < c.groups.length; g += 3) { const f = c.faces[c.groups[g + 2]]; if (test(f)) return { object: m, faceIndex: c.groups[g] / 3, face: { normal: new A.camera.position.constructor(0, 0, 1) }, point: m.localToWorld(new A.camera.position.constructor(...f.p)) }; } return null; }
+const pickOn = (id, test) => A.featFromHit(W, faceHit(id, test));
+const toastT = () => d.getElementById('toast').textContent;
+A.openMate(); A.mateClick(pickOn(car.id, f => f.k === 'plane' && f.n[2] < -0.9)); A.mateClick(pickOn(car.id, f => f.k === 'plane' && f.n[2] > 0.9));
+ok(/same part/.test(toastT()) && S.mate.a && !S.mate.b, 'a second face on the same part is refused with a message that says why');
+A.mateOK();
+ok(/second face or edge on another part/.test(toastT()) && !S.doc.mates.length, 'OK with one selection says what is missing');
+A.mateCancel();
+const mate = (a, b) => { A.openMate(); A.mateClick(a); A.mateClick(b); A.mateOK(); A.mateCancel(); };
+mate(pickOn(car.id, f => f.k === 'plane' && f.n[2] < -0.9), pickOn(rail.id, f => f.k === 'plane' && f.n[2] > 0.9));
+await until(() => S.dof[car.id] && S.dof[car.id].n === 3, 5000);
+const wpos = id => { const v = W.root.position.clone(); W.rt.get(id).g.getWorldPosition(v); return v; };
+const before = wpos(car.id);
+A.select(rail.id); key('Delete'); await sleep(200);
+const c2 = S.doc.items.find(i => i.id === car.id);
+ok(S.doc.items.length === 1 && c2.fixed && new RegExp(c2.name + ' is now the fixed part').test(toastT()), 'deleting the only fixed part makes the part left the fixed one, and says so');
+ok(wpos(car.id).distanceTo(before) < 1e-6, 'it stays where it was');
+key('z', { ctrlKey: true }); await until(() => S.doc.items.length === 2 && built(), 10000); await sleep(100);
+ok(S.doc.items.find(i => i.id === rail.id).fixed && !S.doc.items.find(i => i.id === car.id).fixed && S.doc.mates.length === 1, 'Undo brings the rail back as the fixed part, with its mate');
 
 ok(!errs.length, 'no errors in the page' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
 cw.stop();
