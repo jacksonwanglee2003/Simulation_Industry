@@ -12,7 +12,8 @@ export function closeModal() { $('#modal').classList.remove('open'); }
 
 // downloads (same approach as the 2D app)
 const inFrame = (() => { try { return self !== top } catch (_) { return true } })();
-let dlNs = null;
+// In the Claude artifact viewer a page saves files through the downloads capability; elsewhere a plain link does.
+let dlNs = null, dlP = null;
 function dataBytes(u) { const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++)a[i] = b.charCodeAt(i); return a }
 function copyText(t) { try { navigator.clipboard.writeText(t).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.')) } catch (_) { toast('Could not copy') } }
 function showFallback(name, data) {
@@ -20,7 +21,9 @@ function showFallback(name, data) {
   modal(name, `<p>If the file does not download, copy the text below and save it as <b>${esc(name)}</b>.</p><textarea readonly>${esc(data)}</textarea>`, [{ t: 'Copy', keep: 1, fn: () => copyText(data) }, { t: 'Close', pri: 1 }]);
 }
 export function download(name, data, mime) {
-  if (dlNs) { dlNs.save({ filename: name, data: data.startsWith('data:') ? dataBytes(data) : data }).then(() => toast('Saved ' + name), err => { if (err?.code === 'declined') toast('Save cancelled'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else showFallback(name, data) }); return }
+  // the capability answers a moment after the page starts: wait for it (at most 3 s) before falling back to a link
+  if (!dlNs && dlP) { const p = dlP; dlP = null; Promise.race([p, new Promise(r => setTimeout(r, 3000))]).then(() => download(name, data, mime)); return }
+  if (dlNs) { dlNs.save({ filename: name, data: data.startsWith('data:') ? dataBytes(data) : data }).then(() => toast('Saved ' + name), err => { if (err?.code === 'declined') toast('Save cancelled'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else if (err?.code === 'host_unavailable') toast('This app cannot save files. Open the page in a browser or on a computer to save ' + name + '.'); else showFallback(name, data) }); return }
   try { const url = data.startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type: mime })); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove() } catch (_) { }
   if (!inFrame) { toast('Downloaded ' + name); return } showFallback(name, data);
 }
@@ -28,5 +31,5 @@ export const slug = () => (S.doc.title || 'system').normalize('NFD').replace(/[Ì
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
-  $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); }); try { window.claude?.use?.('downloads')?.then(x => { dlNs = x }).catch(() => { }) } catch (_) { }
+  $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); }); try { const u = window.claude?.use?.('downloads'); if (u) dlP = u.then(x => { dlNs = x; dlP = null }, () => { dlP = null }) } catch (_) { }
 }
