@@ -1,0 +1,145 @@
+// Toolbar: new, open, save, undo, the edit and mate tools, play controls and view settings.
+import { S, redoS, run, undoS } from '../core/state.js';
+import { KEYSET, store } from '../core/storage.js';
+import { $, $$ } from '../core/util.js';
+import { detach, mateCount, setFixed } from '../document/assembly.js';
+import { del, dup, rotZ } from '../document/edit.js';
+import { loadDoc, persist, pushUndo, redo, undo } from '../document/lifecycle.js';
+import { cur, locked } from '../document/query.js';
+import { fixItem } from '../equipment/catalog.js';
+import { closeDesigner, newComponent, openDesigner, saveToLibrary } from '../document/designer.js';
+import { demoDoc } from '../equipment/sample-line.js';
+import { dofOverlay } from '../viewport/dof-overlay.js';
+import { inAsm, newAssembly, openAsmFile, saveAssembly } from '../document/asm.js';
+import { addSrcs, srcsOf } from '../document/cad-src.js';
+import { slotKeys } from '../mates/geometry.js';
+import { fixMates } from '../mates/solver.js';
+import { play, resetSim, stepOnce } from '../document/playback.js';
+import { axes, backdrop, camera, canvas, factory, grid, renderer, scene, selHelper, sun, world } from '../viewport/scene.js';
+import { refreshGizmo, tc } from '../viewport/selection.js';
+import { view } from '../viewport/views.js';
+import { download, slug, toast } from './dialogs.js';
+import { mateCancel, mateOK, openMate } from './mate-manager.js';
+import { matePrompt } from './mate-pane.js';
+import { partHooks } from '../document/part-hooks.js';
+import { renderLib } from './library.js';
+import { ICONS } from './icons.js';
+
+// Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
+let ccOk = null, ccCancel = null;
+export function setCorner(ok, cancel, tip) {
+  ccOk = ok || null; ccCancel = cancel || null;
+  const el = $('#cc'); if (!el) return;
+  el.hidden = !ccOk && !ccCancel;
+  $('#ccOk').hidden = !ccOk; $('#ccCancel').hidden = !ccCancel;
+  $('#ccOk').title = tip || 'OK (Enter)';
+}
+
+let asmLibKey = null;
+export function ui() {
+  if (S.mode === 'part') { partHooks.redraw(true); return; }
+  setCorner(S.mate ? mateOK : null, S.mate ? mateCancel : null);
+  // the Assembly's left panel lists the parts in it: draw it again when they change
+  if (inAsm()) { const k = S.doc.items.map(i => i.src).join(); if (k !== asmLibKey) { asmLibKey = k; renderLib(); } } else asmLibKey = null;
+  $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool && !S.mate));
+  $('#bMate').classList.toggle('on', !!S.mate);
+  const it = cur(), lk = locked();
+  for (const id of ['#bDup', '#bRot', '#bDel', '#bFix']) $(id).disabled = !it || lk || !!S.mate;
+  $('#bRot').disabled = $('#bRot').disabled || !!(it && it.fixed);
+  $('#bMate').disabled = lk;
+  $('#bFix').classList.toggle('on', !!(it && it.fixed));
+  $('#bFix').querySelector('span').textContent = it && it.fixed ? 'Float' : 'Fix';
+  $('#bDetach').disabled = !it || !(it.parent || mateCount(it.id)) || lk || !!S.mate;
+  $('#bUndo').disabled = !undoS.length || lk; $('#bRedo').disabled = !redoS.length || lk;
+  const pb = $('#bPlay'); pb.classList.toggle('on', S.play);
+  pb.querySelector('span').textContent = S.play ? 'Pause' : (world.t > 0 ? 'Resume' : 'Play');
+  pb.querySelector('svg').innerHTML = S.play ? ICONS.pause : ICONS.play;
+  $('#bReset').disabled = !lk && world.t === 0;
+  $('#simS').textContent = S.play ? 'Running' : world.t > 0 ? 'Paused' : 'Ready';
+  $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));
+  $('#sample').hidden = !S.isDemo || S.mode === 'design';
+  showHall();
+  dofOverlay();
+  $('#stage').classList.toggle('att', !!S.mate);
+  const n = S.doc.items.filter(i => !i.spawned).length;
+  $('#cnt').textContent = S.mode === 'design' ? `${n} part${n === 1 ? '' : 's'}` : `${n} component${n === 1 ? '' : 's'}`;
+  const M = S.mate;
+  $('#prompt').textContent = M ? matePrompt(M)
+    : S.play ? 'Simulating · Space to pause · Home to reset · you can still orbit the view'
+    : world.t > 0 ? 'Paused · Space to resume · Home to reset and edit'
+    : inAsm() && !S.doc.items.length ? 'Assembly · click Insert Components to add a part'
+    : S.mode === 'design' && !S.doc.items.length ? 'Component Designer · add a part from Part Templates on the left'
+    : S.tool === 'select' ? 'Drag a component to move it · right-click for Fix or Mate'
+    : it && it.fixed ? `${it.name} is fixed · right-click and choose Float to move it`
+    : it ? (S.tool === 'move' ? 'Drag an arrow or plane handle to move along it' : 'Drag a colored ring to rotate about that axis') : 'Select a component to show the handles';
+  $('#prompt').title = $('#prompt').textContent;
+  $('#prompt').style.display = $('#prompt').textContent ? '' : 'none';
+}
+
+// Event wiring. main.js calls init() once, in the order the original single file ran these lines.
+export function init() {
+  $('#ccOk').onclick = () => { if (ccOk) ccOk(); };
+  $('#ccCancel').onclick = () => { if (ccCancel) ccCancel(); };
+  $$('[data-tool]').forEach(b => b.onclick = () => { if (S.mate) mateCancel(); S.tool = b.dataset.tool; refreshGizmo(); ui(); });
+  $$('[data-view]').forEach(b => b.onclick = () => view(b.dataset.view));
+  $$('[data-set]').forEach(b => b.onclick = () => {
+    const k = b.dataset.set; S.set[k] = S.set[k] ? 0 : 1; store.set(KEYSET, S.set);
+    if (k === 'grid') backdrop();
+    if (k === 'fov') world.setFov(!!S.set.fov);
+    if (k === 'axes') axes.visible = !!S.set.axes;
+    if (k === 'shadow') { sun.castShadow = !!S.set.shadow && S.mode === 'line'; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
+    if (k === 'snap') refreshGizmo();
+    ui();
+  });
+  $('#bMate').onclick = () => S.mate ? mateCancel() : openMate();
+  $('#bFix').onclick = () => { const it = cur(); if (it) setFixed(it, !it.fixed); };
+  $('#bDetach').onclick = () => detach(cur());
+  $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bDup').onclick = dup; $('#bDel').onclick = del; $('#bRot').onclick = () => rotZ(90);
+  $('#bPlay').onclick = play; $('#bReset').onclick = resetSim; $('#bStep').onclick = stepOnce;
+  $('#rate').onchange = e => { S.rate = +e.target.value || 1; };
+  $('#bFit').onclick = () => view('iso');
+  $('#bLib').onclick = () => { document.body.classList.toggle('libOpen'); document.body.classList.remove('sideOpen'); };
+  $('#bSide').onclick = () => { document.body.classList.toggle('sideOpen'); document.body.classList.remove('libOpen'); };
+  $('#bComp').onclick = () => openDesigner();
+  $('#bDsgClose').onclick = closeDesigner;
+  $('#bDsgSave').onclick = saveToLibrary;
+  $('#bNew').onclick = () => { if (inAsm()) return newAssembly(); if (S.mode === 'design') { if (locked()) resetSim(); if (S.mate) mateCancel(); newComponent(); toast('Started a new component'); return; } if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.isDemo = false; S.sel = null; loadDoc({ app: 'vsim3d', v: 2, title: 'New system', items: [], mates: [] }, { fit: false }); persist(); view('iso'); toast('Started an empty system · Ctrl+Z to undo'); };
+  $('#bDemo').onclick = () => { if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.sel = null; S.isDemo = true; loadDoc(demoDoc()); persist(); toast('Loaded the sample line · click Play to run it'); };
+  $('#bSave').onclick = () => {
+    if (inAsm()) return saveAssembly();
+    // part files that parts from the Part environment or STEP files refer to travel with the file
+    const withParts = (o, items) => { const p = srcsOf(items); return Object.keys(p).length ? { ...o, parts: p } : o; };
+    if (S.mode === 'design') { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; download(slug() + '.component.json', JSON.stringify(withParts({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, d.items), null, 1), 'application/json'); return; }
+    const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify(withParts({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, items), null, 1), 'application/json'); };
+  $('#bOpen').onclick = () => $(inAsm() ? '#fAsm' : S.mode === 'design' ? '#fComp' : '#fOpen').click();
+  $('#fOpen').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const o = JSON.parse(await f.text());
+      if (!o || !Array.isArray(o.items)) throw new Error('bad');
+      if (o.kind === 'assembly') return openAsmFile(f.name, JSON.stringify(o));
+      addSrcs(o.parts);
+      // a component file opens in the designer
+      if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && (i.type === 'part' || i.type === 'cad'))) return toast('The designer opens component files (.component.json)'); return openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); }
+      if (locked()) resetSim();
+      const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
+      if (S.mate) mateCancel();
+      pushUndo(); S.sel = null; S.isDemo = false;
+      loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates }); persist();
+      toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}`);
+    } catch (_) { toast('This file is not in this app\'s format'); }
+  };
+  $('#bPng').onclick = () => {
+    const keep = [selHelper.visible, tc.getHelper().visible]; selHelper.visible = false; tc.getHelper().visible = false;
+    renderer.render(scene, camera);
+    let url = ''; try { url = canvas.toDataURL('image/png'); } catch (_) { }
+    selHelper.visible = keep[0]; tc.getHelper().visible = keep[1];
+    if (!url || url.length < 100) return toast('This browser could not export the image');
+    download(slug() + '.png', url, 'image/png');
+  };
+}
+
+// The factory building shows around the production line only; the designer works in an open studio.
+let hallOn = null;
+// Shadows fall on the shop floor, which shows in Layout only; elsewhere the sun casts none, which saves a pass.
+function showHall() { backdrop(); sun.castShadow = !!S.set.shadow && S.mode === 'line'; const v = !!S.set.hall && S.mode === 'line'; if (v !== hallOn) { hallOn = v; factory.setVisible(v); } }

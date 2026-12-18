@@ -1,3 +1,303 @@
-# Overview
+# Simulation Industry
 
-This repo for simulating 3D camera and component in industry. 
+Phần mềm mô phỏng 3D dây chuyền công nghiệp chạy trong trình duyệt: băng tải, bàn xoay, trục linear, đế, trụ, tay đỡ, camera, đèn và sản phẩm. Các thành phần được lắp với nhau bằng ràng buộc kiểu SolidWorks (Coincident, Concentric, Distance, Limit, Coupler…) rồi mô phỏng chuyển động của cả hệ.
+
+Bản dùng ngay, không cần cài gì: mở file [`dist/mo-phong-he-thong-3d.html`](dist/mo-phong-he-thong-3d.html) bằng Chrome, Edge hoặc Firefox. File này tự chứa đủ mã và giao diện, chạy cả khi không có mạng.
+
+## Chạy và build
+
+Cần Node.js 20 trở lên.
+
+```bash
+npm install          # cài three.js, esbuild, jsdom
+npm run build        # tạo dist/mo-phong-he-thong-3d.html
+npm run watch        # build lại mỗi khi sửa file trong src/
+npm test             # build rồi chạy toàn bộ bài kiểm tra
+node scripts/test.mjs t3   # chỉ chạy các bài có tên bắt đầu bằng t3
+```
+
+Khi đang sửa mã, chạy `npm run watch` và mở file trong `dist/` trên trình duyệt, sửa xong chỉ cần tải lại trang.
+
+`dist/` được commit vào repo để ai cũng mở được bản mới nhất mà không phải build. Sau khi sửa `src/`, hãy chạy `npm test` rồi commit cả `src/` lẫn `dist/`.
+
+## Cấu trúc thư mục
+
+```
+src/
+  index.html            khung trang: thanh công cụ, các panel, canvas
+  main.js               điểm vào: nối các module, nạp bản thiết kế, chạy vòng render
+  styles/
+    base.css            bố cục và thành phần giao diện cơ bản
+    panels.css          panel thuộc tính, PropertyManager ràng buộc, menu chuột phải
+    theme.css           giao diện kiểu SolidWorks: nền trắng chữ đen, CommandManager icon lớn có tab, thanh xem nổi, Motion Study
+
+  core/                 dùng chung cho mọi tầng
+    util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
+    storage.js          lưu và đọc localStorage
+    state.js            trạng thái ứng dụng: tài liệu đang mở, đối tượng đang chọn, undo/redo
+
+  cad/                  lõi CAD OpenCascade, chạy trong Web Worker
+    client.js           phía trang: khởi động worker lần đầu cần, gửi lệnh cad(op, args) và nhận kết quả
+    worker.js           điểm vào của worker: giải nén lõi, chạy lệnh, trả kết quả
+    ops.js              các lệnh worker chạy trên lõi: đọc STEP, dựng Part, dựng các khối của một part, xuất STEP lắp ráp
+    mesh.js             lưới tam giác của khối B-rep, kèm bảng mặt (mặt phẳng, trục trụ) và cạnh (đoạn thẳng, đường tròn)
+    sketch.js           mô hình sketch 2D: đường, cung, tròn, điểm, ràng buộc, kích thước, Trim, tìm biên kín (profile)
+    gcs.js              gọi bộ giải PlaneGCS của FreeCAD: giải sketch, đếm bậc tự do, tìm ràng buộc xung đột
+    part-build.js       dựng cây feature của Part trên OpenCascade, tìm lại mặt và cạnh sau mỗi lần dựng
+    legacy.js           chuyển chi tiết kiểu cũ (phác thảo + Extrude, Revolve, Cut) sang feature của môi trường Part
+    registry.js         lưới của các part trong Assembly theo khóa nguồn (khóa băm từ nội dung part hoặc file STEP)
+
+  equipment/            mô hình thiết bị (không đụng tới DOM)
+    catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
+    parts.js            vật liệu, màu, khối hình cơ bản, chi tiết trang trí deco(), texture băng tải
+    sample-line.js      dây chuyền mẫu khi mở lần đầu
+    builders/           mỗi file dựng mô hình 3D cho một nhóm thiết bị
+      index.js          bảng BUILD: loại thiết bị -> hàm dựng
+      conveyor.js  rotary.js  linear.js  structure.js  vision.js  product.js
+      part.js           chi tiết vẽ trong Component Designer
+      cad.js            part từ môi trường Part hoặc file STEP: lưới của lõi CAD kèm bảng mặt B-rep để mate
+      custom.js         linh kiện tự tạo từ thư viện, dựng thành một World con
+    sketch.js           phác thảo 2D, Extrude, Revolve, Cut-Extrude (Blind, Through All), mẫu chi tiết
+
+  mates/                ràng buộc lắp ghép kiểu SolidWorks (không đụng tới DOM)
+    types.js            các loại ràng buộc và loại đặc trưng mỗi loại nhận
+    features.js         đặc trưng (mặt, cạnh, trục, điểm) chọn trên chi tiết
+    geometry.js         chi tiết nào di chuyển, phép xoay và tịnh tiến
+    advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
+    coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
+    solver.js           bộ giải: áp mọi ràng buộc, đo sai số, làm sạch ràng buộc đã lưu
+    dof.js              đếm bậc tự do còn lại của mỗi chi tiết, tìm chi tiết đi theo khi chi tiết khác di chuyển
+    dof-free.js         trong Component Designer: gọi tên từng bậc tự do còn trống (trục, điểm) để gán chuyển động
+
+  simulation/           mô phỏng (không đụng tới DOM)
+    kinematics.js       biên dạng chuyển động hình thang, vị trí trục linear, góc bàn xoay
+    world.js            lớp World: dựng cây scene từ tài liệu, chạy băng tải, trục, bàn xoay, sản phẩm
+    mechanism.js        chuyển động gán cho bậc tự do: giới hạn, tốc độ, gia tốc, kiểu chạy
+
+  viewport/             khung nhìn 3D
+    scene.js            renderer, camera, đèn, lưới, đối tượng World
+    look.js             ánh sáng môi trường, bóng đổ, sàn bê tông
+    factory.js          nhà xưởng: khung thép, vì kèo, tường và mái tôn, cửa cuốn, đèn, vạch sơn sàn
+    views.js            các hướng nhìn chuẩn và Zoom to Fit
+    selection.js        chọn đối tượng và gizmo di chuyển/xoay
+    camera-controls.js  xoay, zoom, kéo pan bằng chuột phải hoặc chuột giữa
+    pointer.js          thao tác chuột trên canvas: chọn, kéo chi tiết, nhấn giữ, chuột phải
+    render-loop.js      đổi kích thước và vòng animation
+    dof-overlay.js      mũi tên chỉ bậc tự do còn lại của chi tiết đang chọn
+    cad-view.js         vẽ môi trường Part: ba mặt phẳng gốc, sketch theo màu trạng thái, nhãn kích thước và ràng buộc
+    sketch-input.js     chuột trong sketch: các công cụ vẽ, Trim, Convert Entities, Smart Dimension, chọn và kéo
+    sketch-model.js     cạnh của khối trong sketch: điểm và cạnh để bắt, chiếu cạnh hay mặt vào sketch (Convert Entities)
+    sketch-infer.js     bắt điểm khi vẽ: đầu mút, tâm, trung điểm, góc phần tư, giao điểm, đường gióng, hướng line
+    body-view.js        vẽ khối của Part, tô sáng và chọn mặt, cạnh
+
+  document/             các lệnh trên bản thiết kế
+    query.js            tra cứu chỉ đọc: tìm item, item đang chọn, item có bị khóa không
+    lifecycle.js        nạp, lưu, undo/redo, giải lại ràng buộc sau mỗi thay đổi
+    edit.js             thêm từ thư viện, sao chép, xóa, xoay, dịch
+    assembly.js         gắn vào giá đỡ, tháo ra, Fix/Float
+    playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
+    designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
+    asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
+    lib-env.js          môi trường Library: mở .asm.json, STEP hoặc .component.json làm linh kiện; Add Motion từ Assembly
+    edit-part.js        Edit Part: sửa một part của assembly hoặc linh kiện trong môi trường Part rồi đặt lại; Convert chi tiết cũ sang B-rep
+    cad-src.js          nguồn của các part (feature của part hoặc nội dung STEP), giữ trong trình duyệt, dựng lưới khi cần
+    library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
+    part.js             tài liệu Part: các feature, sketch, undo/redo, lưu trong trình duyệt
+    part-features.js    PropertyManager của feature, xem trước, dựng lại, mở/lưu .part.json, xuất STEP
+    part-hooks.js       các lời gọi từ part.js ra giao diện, để part.js không phụ thuộc DOM
+
+  ui/                   các panel giao diện
+    ribbon.js           thanh công cụ
+    library.js          thư viện thiết bị, kéo thả vào canvas
+    icons.js            bộ biểu tượng CAD nhiều tông màu, cùng khung 24×24
+    properties.js       panel thuộc tính và cây lắp ghép
+    mate-manager.js     PropertyManager tạo và sửa ràng buộc
+    mate-pane.js        danh sách ràng buộc và dòng hướng dẫn khi chọn đặc trưng
+    part-editor.js      sửa phác thảo và tính năng của chi tiết, bậc tự do, chuyển động
+    context-menu.js     menu chuột phải
+    dialogs.js          thông báo, hộp thoại, tải file
+    keyboard.js         phím tắt
+    part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
+    part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
+    asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library
+
+library/
+  components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
+
+scripts/
+  build.mjs             gói src/ thành một file HTML duy nhất bằng esbuild
+  test.mjs              chạy mọi bài kiểm tra trong test/
+  convert-legacy-library.mjs  chuyển các chi tiết kiểu cũ trong một file thư viện sang part của môi trường Part
+
+test/
+  t1–t13.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
+  ui–ui23.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
+
+dist/
+  mo-phong-he-thong-3d.html   bản build, mở trực tiếp bằng trình duyệt
+```
+
+## Các tầng và quy tắc phụ thuộc
+
+Mã chia làm hai tầng.
+
+- **Lõi** gồm `equipment/`, `mates/`, `simulation/` và `cad/` (trừ `client.js`). Tầng này không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t7`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
+- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui9`).
+
+Lõi không được import từ tầng ứng dụng.
+
+Một số quy ước cần giữ:
+
+- Đơn vị là mm, giây và độ. Trục Z hướng lên, thứ tự góc Euler là `'ZYX'`.
+- Các module giao diện không chạy lệnh nào khi được import. Phần gắn sự kiện nằm trong hàm `init()` của từng module, và `main.js` gọi chúng theo đúng thứ tự.
+- Trạng thái dùng chung nằm trong `core/state.js` (đối tượng `S`). Không gán lại một biến được import từ module khác, vì JavaScript không cho phép. Nếu cần đổi giá trị, hãy viết một hàm trong module sở hữu biến đó, ví dụ `panEnd()` trong `camera-controls.js`.
+- Ràng buộc lưu chỉ số của các mesh chọn được trên chi tiết. Vì vậy thứ tự, loại hình và số phân đoạn của các mesh này là một phần của định dạng file. Chi tiết trang trí mới phải thêm bằng `deco()`, `dbox()`, `dcylZ()`… trong `parts.js`, để không làm lệch chỉ số. Bài `t4` sẽ báo lỗi nếu điều này bị phá vỡ.
+
+## Môi trường Library và thư viện linh kiện
+
+Nút **Library** (trước đây là Component Designer) mở một không gian thiết kế riêng, dây chuyền được cất lại và trở về nguyên vẹn khi đóng.
+
+1. Bấm **Open** để mở một assembly `.asm.json` hoặc một file STEP. File STEP có nhiều khối được mở thành mỗi khối một part, giữ đúng vị trí trong file, part đầu tiên được cố định. Trong môi trường Assembly, nút **Add Motion** đưa thẳng assembly đang mở sang đây. **Insert Part** chèn thêm part từ môi trường Part hoặc từ file. Cũng có thể thêm chi tiết đơn giản từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
+2. Chọn một part rồi nhấn **Edit Part** để sửa nó trong môi trường Part (sketch, feature, Hole...). Nhấn **Back** để đặt part đã sửa trở lại: mọi bản sao của part đổi theo, mate được chuyển sang mặt mới cùng hướng gần nhất, và có thể Undo. Part của môi trường Part trong trình duyệt không bị đụng tới. Part Templates vẫn là chi tiết kiểu cũ, sửa nhanh ngay trong panel thuộc tính (phác thảo trên XY, XZ, YZ, Extrude, Revolve, Cut-Extrude Blind hoặc Through All); nút **Convert** chuyển chúng sang part B-rep.
+3. Dùng Mate để lắp ghép. Panel thuộc tính và cây hiện số bậc tự do còn lại của từng chi tiết, mũi tên trên chi tiết đang chọn chỉ các bậc đó. Khi còn 0 bậc, chi tiết là fully defined.
+4. Với mỗi bậc tự do còn lại, nhấn **Add motion** để gán chuyển động: giới hạn A và B, tốc độ, gia tốc, thời gian dừng, kiểu chạy (qua lại, một lần, quay liên tục, chia độ).
+5. Nhấn Play để mô phỏng thử, Reset để về vị trí lắp.
+6. **Save to Library** lưu linh kiện vào My Components rồi trở về dây chuyền. Linh kiện chưa lưu được giữ làm bản nháp. Linh kiện làm từ part của môi trường Part hoặc file STEP mang theo các file part đó (trường `srcs` của mục thư viện), nên thư viện, file `.component.json` và file dây chuyền đều mở được một mình.
+
+Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặt vào dây chuyền chạy chuyển động của nó cùng mô phỏng, và các chi tiết của nó là điểm gắn cho thiết bị khác.
+
+### Chi tiết của Component Designer cũ
+
+Slide Unit và Rotary Table trong `library/components.json` đã được chuyển sang part của môi trường Part, mang theo file part của chúng. Linh kiện, file `.component.json` và file dây chuyền làm bằng Component Designer cũ vẫn mở và chạy như trước. Khi mở một linh kiện cũ trong môi trường Library, panel tổng quan có **Convert all**, và panel của từng chi tiết cũ có **Convert**: chi tiết được dựng lại bằng OpenCascade từ đúng các feature cũ (cung bo góc thành cung thật), giữ vị trí, mate và chuyển động. Mã chuyển ở `src/cad/legacy.js`; `node scripts/convert-legacy-library.mjs <file>` chuyển cả một file thư viện.
+
+`library/components.json` được gói vào bản build và nạp mỗi lần app mở. Thay đổi trong trình duyệt (lưu, sửa, xóa) được giữ trong localStorage chồng lên file này. Muốn đổi thư viện mặc định cho mọi người, nhấn **Export Library**, chép file tải về vào `library/components.json` rồi build lại. **Import** thêm linh kiện từ một file thư viện hoặc file `.component.json`.
+
+## Giao diện
+
+Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để nhìn lâu không mỏi mắt. Biểu tượng là một bộ vẽ riêng, cùng khung 24×24, đổ bóng nhiều tông (vàng cho chi tiết, thép xám, xanh dương cho thao tác, xanh lá cho OK, đỏ cho Cancel và xóa), nằm trong `src/ui/icons.js`. Nút chỉ cần `<svg class="i xi" data-ic="tên">`, `fillIcons()` lúc khởi động sẽ vẽ vào:
+
+- **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
+- **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Convert Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
+- **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ba mặt phẳng Top, Front, Right ẩn hiện được: bấm con mắt cạnh tên trong FeatureManager, chuột phải chọn Hide hay Show, hoặc nút Hide/Show Planes trên thanh xem nổi để ẩn hiện cả ba. Mặt phẳng đang ẩn vẫn hiện tạm khi được chọn trong cây, và trạng thái ẩn được lưu cùng part. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
+- **Chuột trong vùng xem:** như SolidWorks, mỗi nấc con lăn zoom khoảng 15% về phía con trỏ, ở độ sâu của chi tiết dưới con trỏ (chỗ trống thì lấy giữa mô hình, không lấy nền sàn). Kéo chuột phải hay chuột giữa thì điểm dưới con trỏ đi theo con trỏ. Xoay, pan hay kéo mà nhả chuột ngoài trang thì lần rê sau tự kết thúc, view không tự xoay. Mặt cắt gần và xa đi theo mức zoom. Bài `ui18` kiểm tra phần này.
+- **Kích thước góc:** như SolidWorks, góc hiện là góc của khoảng mà nhãn nằm trong (góc nhọn ở góc tam giác, góc bù ở khoảng bên cạnh), và gõ góc nào thì khoảng đó thành góc ấy. Pattern có tối đa 100 bản, Revolve cần góc trên 0°. Lưu vào Library một tên đã có thì tên mới được thêm số, như `Tên (2)`. Xóa một sketch mà feature khác đang dùng thì app hỏi có xóa luôn các feature đó không. Revolve báo khi biên dạng cắt qua trục. Mate hai mặt của cùng một chi tiết thì app báo lý do. Xóa chi tiết cố định duy nhất thì chi tiết còn lại đầu tiên thành cố định. Bài `ui19` kiểm tra phần này.
+- **Nhẹ GPU:** vùng vẽ chỉ vẽ lại khi có thay đổi (bấm hay kéo chuột, phím, con lăn, mô hình hay giao diện đổi, camera di chuyển, đang chạy mô phỏng). Chỉ rê chuột thì không vẽ, trừ khi thứ được tô sáng dưới con trỏ hay nét xem trước của sketch đổi và vẽ tiếp thêm nửa giây; khi đứng yên chỉ vẽ một khung mỗi 2 giây. Vẽ ở độ phân giải 1x, có khử răng cưa. Shadows tắt mặc định, khi bật chỉ có ở Layout. Nhà xưởng được giải phóng khỏi GPU khi ẩn và dựng lại khi hiện, hình khối Part được giải phóng khi đóng Part. Bài `ui20` kiểm tra phần này.
+- **Vùng vẽ:** ở Part, Assembly và Library là nền trắng trơn, không sàn, không lưới, không nhà xưởng như SolidWorks. Sàn, lưới, nhà xưởng và nền chuyển màu nhẹ chỉ có ở Layout, nơi mô phỏng dây chuyền. Phía trên có thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
+- **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
+- **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
+
+Màu và cỡ chữ nằm trong `src/styles/theme.css`. Nền tối vẫn còn: đặt `data-theme="dark"` trên thẻ `<html>`.
+
+## Thêm một loại thiết bị mới
+
+1. Trong `equipment/catalog.js`, thêm loại mới vào `TYPES` (nhãn, nhóm, màu, tham số mặc định, các trường hiện trong panel thuộc tính) và thêm một preset vào `PRESETS` để nó hiện trong thư viện.
+2. Tạo file dựng mô hình trong `equipment/builders/`, ví dụ `gripper.js`, với hàm `buildGripper(it)` trả về `{ g, mounts, mov }`:
+   - `g` là nhóm gốc, gốc tọa độ ở tâm đáy;
+   - `mounts` là các điểm gắn chi tiết khác lên;
+   - `mov` là các phần chuyển động mà `World` sẽ cập nhật.
+3. Đăng ký hàm đó trong `equipment/builders/index.js`.
+4. Nếu thiết bị chuyển động, thêm phần cập nhật theo thời gian trong `World` ở `simulation/world.js` và công thức chuyển động trong `simulation/kinematics.js`.
+5. Thêm bài kiểm tra vào `test/` rồi chạy `npm test`.
+
+## Trạng thái ràng buộc trong Assembly Tree
+
+Mỗi dòng trong tab Assembly Tree có một ký hiệu như SolidWorks:
+
+- **(f)** chi tiết được Fix, hoặc đã được ràng buộc đủ: các ràng buộc của nó khóa cả 6 bậc tự do (3 tịnh tiến, 3 xoay). Ký hiệu màu xanh là ràng buộc đủ, màu xám là Fix.
+- **(-)** chưa ràng buộc đủ. Rê chuột lên để xem còn mấy bậc tự do.
+- **(+)** có ràng buộc mâu thuẫn, không thỏa được.
+
+Cách đếm nằm ở `mates/dof.js`. Mỗi ràng buộc được viết thành một véc-tơ sai số (cùng sai số hướng và khoảng cách mà bộ giải dùng). Chi tiết được nhích thử theo 6 chuyển động trong khi các chi tiết khác đứng yên, và hạng của bảng đạo hàm thu được là số bậc tự do mà ràng buộc đã khóa.
+
+Một ràng buộc chỉ tính cho chi tiết bị nó di chuyển, tức lựa chọn đầu tiên, giống bộ giải và SolidWorks. Nếu lựa chọn đầu tiên đang Fix thì ràng buộc tính cho lựa chọn thứ hai. Vì vậy, khi đặt chi tiết A lên B, A có thể là (f) trong khi B vẫn là (-).
+
+### Chi tiết đi theo
+
+Nếu A được ràng buộc đủ 6 bậc tự do, và mọi ràng buộc đó đều gắn A với cùng một phần của B (thân B, bàn trượt hay mặt bàn xoay của B), thì A đi theo phần đó. Điều này áp dụng khi B được kéo bằng chuột, kéo bằng tay cầm Move/Rotate, nhích bằng phím mũi tên hoặc gõ tọa độ, và cả khi mô phỏng chạy.
+
+- Nếu A được ràng buộc với hai chi tiết độc lập, A đứng yên.
+- Tính năng Moves with (lồng chi tiết dưới chi tiết khác) vẫn giữ nguyên.
+
+## Hệ tọa độ của từng chi tiết
+
+Nút có biểu tượng trục ở cuối mỗi dòng Assembly Tree bật hoặc tắt hệ tọa độ của riêng chi tiết đó: trục X đỏ, Y xanh lá, Z xanh dương, đặt tại gốc của chi tiết. Nút này cũng có trong mục Position and Assembly của bảng thuộc tính và trong menu chuột phải.
+
+- Lựa chọn được lưu cùng bản thiết kế, và có thể Undo.
+- Hệ tọa độ global ở gốc mặt sàn dùng cùng kiểu trục và cùng màu. Nút **Origin** ở thanh trạng thái bật hoặc tắt nó.
+- Các trục luôn vẽ đè lên chi tiết, không chọn được bằng chuột và không dùng làm đặc trưng để ràng buộc.
+
+## Nhà xưởng
+
+Dây chuyền được đặt trong một nhà xưởng 30 × 20 m, tường cao 7 m, đỉnh mái 8,4 m (các kích thước nằm trong `HALL` ở `viewport/factory.js`). Nút **Building** ở thanh trạng thái bật hoặc tắt nhà xưởng.  Nhà xưởng, sàn và lưới chỉ hiện ở Layout.
+
+- Nhà xưởng được dựng hoàn toàn bằng code, không dùng file mô hình, rồi gộp lại thành khoảng 11 mesh, nên nhẹ và chạy mượt.
+- Đây chỉ là cảnh nền: không nằm trong bản thiết kế, không đổ bóng và không chọn được bằng chuột.
+- Tường và mái chỉ hiện mặt trong, nên khi xoay camera ra ngoài vẫn nhìn xuyên vào trong xưởng.
+
+## Lõi CAD (OpenCascade)
+
+Môi trường Part, Assembly và Library dựng khối bằng OpenCascade 8, bản WebAssembly của gói `occt-wasm`. Đây cũng là lõi FreeCAD dùng, nên khối là B-rep thật và xuất được STEP.
+
+- Lõi nặng khoảng 21 MB. Bản build nén gzip rồi nhúng vào trang dưới dạng văn bản (`#occt-wasm`), cùng mã worker (`#cad-worker`). Vì vậy file HTML khoảng 10 MB và vẫn mở offline.
+- Worker chỉ khởi động khi một màn hình CAD cần tới, nên màn hình dây chuyền mở nhanh như trước. Lần đầu khởi động mất khoảng một giây.
+- Gọi lệnh từ trang: `await cad('importStep', { text })`. Lệnh mới thêm vào `cad/ops.js`, nhận và trả dữ liệu thuần (mảng số đi kèm được chuyển chứ không sao chép).
+- Trình duyệt cần hỗ trợ WebAssembly SIMD, tail call và exception: Chrome hoặc Edge 112+, Firefox 121+, Safari 18.2+.
+- Bài `t7` chạy lõi thẳng trên Node. Bài `ui9` chạy đúng worker đã nhúng trong bản build, bằng một worker thread của Node (`test/lib/cad-worker.mjs`).
+
+## Môi trường Part và sketch 2D
+
+Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống file part của SolidWorks. Dây chuyền được ẩn đi và hiện lại khi bấm Back to Line.
+
+- Chọn Top Plane (XY), Front Plane (XZ) hoặc Right Plane (YZ) trong cây hoặc trong khung nhìn, rồi bấm Sketch (hoặc nhấp đúp vào mặt phẳng).
+- **Right-click nhanh:** right-click vào một mặt phẳng gốc (trong cây hay trong khung nhìn) hoặc một mặt phẳng của khối thì mặt đó được chọn và hiện thanh icon như SolidWorks: Sketch, Normal To, và Show/Hide với mặt phẳng gốc. Mặt cong không có Sketch.
+- Công cụ vẽ: Line (L), Rectangle (R), Circle (C), 3 Point Arc (A), Straight Slot, Point, Trim (T), Convert Entities, Smart Dimension (D) và Construction.
+- Khi vẽ, con trỏ tự bắt điểm như SolidWorks (`src/viewport/sketch-infer.js`): đầu mút, tâm, giao điểm, trung điểm, góc phần tư của đường tròn hay cung, rồi điểm trên nét và trục sketch. Điểm bắt được có dấu cam, cạnh con trỏ có biểu tượng nhỏ cho biết kiểu bắt. Bấm xong thì tự thêm ràng buộc tương ứng: Coincident, Midpoint, điểm trên đường tròn cùng Horizontal hay Vertical với tâm (góc phần tư), hay Coincident với cả hai nét (giao điểm).
+- Con trỏ cũng bắt vào khối đã dựng (`src/viewport/sketch-model.js`): các cạnh nằm trên mặt phẳng sketch, đầu mút, trung điểm và tâm của chúng. Cạnh được bắt sáng vàng. Điểm bắt trên khối không thêm ràng buộc. Cạnh không nằm trên mặt phẳng sketch thì không bắt, để cạnh bị che không kéo con trỏ.
+- **Convert Entities:** bấm một cạnh của khối, hoặc một mặt để lấy mọi cạnh của mặt đó, thì cạnh được chiếu vào sketch. Cạnh thẳng thành line, cạnh tròn song song mặt vẽ thành circle hay arc, cạnh khác thành chuỗi line, cạnh tròn nhìn nghiêng hẳn thành một line, cạnh vuông góc với mặt vẽ thì bỏ qua. Nét chiếu vào được Fix nên hiện đen. Chọn một mặt rồi bấm Convert Entities khi chưa có sketch thì app mở sketch trên mặt đó và chiếu sẵn các cạnh của nó. Bấm lại cạnh đã có thì không thêm.
+- Khi đang sửa sketch, khối vẫn đặc nhưng xám đậm hơn, nên nét và cạnh nằm sau khối bị che như khi nhìn hình chiếu. Sketch đang sửa luôn vẽ trên cùng, các sketch khác xám nhạt và cũng bị khối che. Mở sketch thì view tự quay Normal To.
+- Đường gióng nét đứt màu xanh hiện khi con trỏ thẳng hàng ngang hay dọc với một điểm có sẵn; con trỏ bắt theo đường đó nhưng không thêm ràng buộc. Giữ Shift để tắt đường gióng và lưới.
+- Line gần ngang hay dọc (dưới 3°) tự thành Horizontal hay Vertical. Line nối tiếp từ đầu một line khác mà gần vuông góc thì thành Perpendicular, nối tiếp từ đầu một cung mà gần tiếp tuyến thì thành Tangent. Ràng buộc nào làm sketch thừa ràng buộc thì bị bỏ.
+- Smart Dimension: rê chuột lên điểm thì điểm sáng lên với dấu bắt điểm. Chọn nét hay điểm xong, kích thước đi theo chuột (ngang, dọc hay thẳng tùy chỗ đặt) trước khi bấm để đặt.
+- **Hộp Modify:** đặt kích thước xong, hoặc nhấp đúp nhãn kích thước, thì hiện hộp Modify như SolidWorks: ✓ (Enter), ✕ (Esc, trả lại giá trị cũ), Rebuild (thử giá trị mà vẫn giữ hộp), Reverse (đổi phía cho Horizontal/Vertical Distance), tên kích thước kiểu `D1@Sketch1`, ô giá trị có đơn vị và mũi tên tăng giảm. Mũi tên, phím lên xuống và lăn chuột tăng giảm 1 (Shift: 0,1) và sketch đổi theo ngay. Ô nhận phép tính đơn giản như `10+2.5`, `(40-4)/2` và đơn vị `mm`, `cm`, `in`. Bấm ra ngoài hộp là nhận giá trị. Cả lần sửa trong một hộp chỉ là một bước Undo.
+- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal, Concentric, Coradial, Symmetric, Midpoint, Fix (với cung và đường tròn: giữ tâm, bán kính và hai đầu cung), cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
+- **Properties khi chọn nhiều nét:** chọn một hay nhiều nét (Ctrl+click) thì panel hiện như SolidWorks: Selected Entities, Existing Relations của các nét đó (bấm × để xóa), trạng thái Under/Fully/Over Defined của phần đang chọn, Add Relations có icon với mọi ràng buộc hợp lệ, và Options > For construction. Chọn nhiều line thì Horizontal, Vertical và Fix áp cho từng line.
+- **Danh sách Add Relations theo SolidWorks:** một line: Horizontal, Vertical, Fix · nhiều điểm (cả Origin): Horizontal, Vertical, Fix, và Coincident khi có 2 điểm · nhiều line: Horizontal, Vertical, Collinear, Parallel, Equal, Fix, và Perpendicular khi có 2 line · nhiều cung/đường tròn: Concentric, Coradial, Equal, Fix, và Tangent khi có 2 · điểm + line: Coincident, Midpoint, Fix · điểm + cung/tròn: Coincident, Concentric, Fix · line + cung/tròn: Tangent, Fix · 2 điểm, 2 line hoặc 2 đường tròn + một centerline: Symmetric. Chọn từ 3 nét trở lên thì ràng buộc được thêm theo từng cặp từ nét đầu (Origin luôn đứng đầu); cặp nào đã có thì bỏ qua, nếu tất cả đã có thì báo "already there". Fix bỏ qua Origin và trục. Ràng buộc làm sketch over-defined (xung đột, hoặc đã được các ràng buộc khác quy định) bị từ chối kèm lý do, sketch giữ nguyên và vẫn giữ phần đang chọn. Bài `t13` kiểm tra 179 kiểu chọn và từng ràng buộc được đề xuất, `ui23` kiểm tra Ctrl+click hai tâm đường tròn và Origin rồi Horizontal.
+- **Bộ giải:** nếu DogLeg không hội tụ thì thử tiếp Levenberg-Marquardt rồi BFGS; nếu lời giải làm co một line về một điểm hay đường tròn về bán kính 0 thì giải lại có giữ kích thước, và chỉ coi là over-defined khi buộc phải co. Fix trên một line đã Horizontal (cạnh hình chữ nhật) không còn bị báo thừa.
+- **Symmetric khi một phần đã có sẵn:** Symmetric (và Midpoint) gồm 2 điều kiện. Nếu một điều kiện đã được các ràng buộc khác quy định (ví dụ 2 tâm đã Horizontal với Origin rồi chọn Symmetric quanh Origin), bộ giải tách ra và chỉ bỏ phần trùng, phần còn lại vẫn được thêm. Chọn 3 điểm thì điểm nằm giữa (theo vị trí trên hình, không theo thứ tự click) là tâm đối xứng. Symmetric chỉ thoả được khi 2 điểm chập vào nhau thì bị từ chối. Ràng buộc mới không làm giảm bậc tự do nào thì bị coi là thừa, như SolidWorks báo. Bộ giải chỉ nhận lời giải "Success", còn "Converged" chỉ được dùng khi đang kéo chuột.
+- **Chọn và làm sáng:** điểm đang chọn được vẽ to hơn, Origin đổi màu cam khi chọn và vàng khi rê chuột qua. Ctrl/Shift+click chỉ thêm vào vùng chọn, không kéo điểm. Click một hàng trong Selected Entities hoặc Existing Relations thì làm sáng (màu vàng) đối tượng, hoặc ràng buộc cùng các nét nó nối tới, trên hình. Vùng chọn giữ nguyên, click lại thì tắt. Nhấn Delete thì xoá ràng buộc đang sáng. Các danh sách giữ vị trí cuộn khi bảng được vẽ lại.
+- Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
+- Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
+- Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.
+
+### Feature dựng khối
+
+Sau khi có sketch kín, các nút trên ribbon dựng khối bằng OpenCascade trong Web Worker. Mỗi lần sửa, cả cây feature được dựng lại từ đầu, giống FeatureManager của SolidWorks.
+
+- Features: Extruded Boss, Revolved Boss, Extruded Cut, Revolved Cut. End Condition có Blind, Through All (một hoặc hai phía), Up To Face, Mid Plane. Cut mặc định đi ngược pháp tuyến của sketch, tức là vào trong vật liệu; tick Reverse Direction để đổi chiều.
+- Modify: Fillet, Chamfer (một hoặc hai khoảng cách), Hole Wizard (Hole, Counterbore, Countersink; Blind với độ sâu tùy chỉnh và góc mũi khoan, 0 là đáy phẳng, hoặc Through All), Linear Pattern (một hoặc hai hướng), Circular Pattern, Mirror. Pattern và Mirror chép các feature được tick, hoặc cả khối nếu không tick gì.
+- PropertyManager bên phải có ✓ (Enter) và ✕ (Esc). Kết quả xem trước ngay khi đổi thông số. Ô chọn đang viền cam nhận mặt hoặc cạnh bấm trong khung nhìn; lúc đó khối trước feature được vẽ để chọn, còn kết quả hiện dạng bóng vàng.
+- Bấm một mặt phẳng của khối rồi bấm Sketch (hoặc nhấp đúp vào mặt) để vẽ sketch trên mặt đó. Sketch này đi theo mặt khi khối đổi kích thước.
+- Nhấp đúp một feature trong cây để sửa. Cây lùi về feature đó (các feature sau mờ đi) cho tới khi bấm ✓.
+- Mặt và cạnh được lưu bằng đặc trưng hình học (mặt phẳng, trục, đường thẳng, đường tròn) và tìm lại sau mỗi lần dựng. Nếu chỉ dời chỗ, feature vẫn dựng nhưng có dấu ⚠; nếu không còn, feature báo đỏ, rê chuột lên để xem lý do.
+- File: Save Part lưu `.part.json` để mở sửa tiếp; Export STEP xuất khối ra `.step`; Open mở `.part.json` hoặc `.step` (STEP thành một khối nhập vào, có thể thêm feature lên trên).
+- Mã: `src/cad/part-build.js` dựng cây feature (chạy cả trên Node), `src/document/part-features.js` quản lý PropertyManager và việc dựng lại, `src/viewport/body-view.js` vẽ và chọn mặt, cạnh, `src/ui/part-pm.js` là các bảng thuộc tính. Bài `t9` kiểm tra từng feature trên Node, bài `ui11` kiểm tra thao tác bằng chuột trong bản build với kernel thật.
+
+## Môi trường Assembly
+
+Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép. Viền khung nhìn đổi màu xanh lá.
+
+- **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
+- **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh. Mặt và cạnh đang chọn trong Part tô xanh như SolidWorks, còn cái dưới con trỏ tô vàng. Bài `ui22` kiểm tra right-click nhanh, hộp Modify, màu chọn, khối đặc khi vẽ sketch và panel Properties.
+- Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
+- **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
+- **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.
+- **Add Motion** mở assembly trong môi trường Library để gán chuyển động cho các bậc tự do còn trống.
+- Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật. Bài `ui13` lắp ray và con trượt, đưa sang Library, gán chuyển động, mô phỏng, lưu vào thư viện và chạy trong dây chuyền. Bài `t11` so mọi Part Template cũ với bản chuyển sang B-rep (thể tích, kích thước, mặt mate), bài `ui14` kiểm tra Slide Unit và Rotary Table đã chuyển, Convert, Edit Part và Back.
+
+## Ghi chú
+
+- Giao diện dùng tiếng Anh cho thống nhất với thuật ngữ SolidWorks. Chữ hiển thị hiện viết trực tiếp trong các module `ui/`; nếu sau này cần nhiều ngôn ngữ, nên gom chúng vào một module `i18n/` riêng.
+- Bản thiết kế tự lưu trong trình duyệt (localStorage) và có thể lưu ra file `.json` bằng nút Save.
+- three.js r187, giấy phép MIT.
+- OpenCascade 8 qua `occt-wasm` 5.28.0: phần WebAssembly theo giấy phép LGPL-2.1 kèm OCCT exception, mã nguồn ở https://github.com/Open-Cascade-SAS/OCCT và https://github.com/andymai/occt-wasm. Bộ giải sketch PlaneGCS của FreeCAD qua `@salusoft89/planegcs` 1.3.0, giấy phép LGPL-2.0 trở lên.

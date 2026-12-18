@@ -1,0 +1,197 @@
+// Equipment catalog: the item types with their parameter fields, the library presets, and
+// newItem/fixItem, which create items and upgrade items saved by older versions.
+import * as THREE from 'three';
+import { fixMates } from '../mates/solver.js';
+import { fixDrivers } from '../simulation/mechanism.js';
+import { defaultPart, fixPart } from './sketch.js';
+
+export const D2R = Math.PI / 180;
+export const V3 = THREE.Vector3;
+
+const F = (k, l, u, o = {}) => ({ k, l, u, ...o });
+const SEL = (k, l, opts, o = {}) => ({ k, l, opts, ...o });
+
+export const TYPES = {
+  conveyor: {
+    label: 'Conveyor', cat: 'Motion', color: '#b9c0c7', mount: 'belt', mountLabel: 'Belt surface',
+    sub: 'Carries products, with a built-in feeder',
+    p: { L: 1500, W: 300, H: 750, run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e' },
+    size: [F('L', 'Length', 'mm', { min: 200 }), F('W', 'Belt width', 'mm', { min: 50 }), F('H', 'Belt height', 'mm', { min: 50 })],
+    motion: [
+      SEL('run', 'State', [[1, 'Running'], [0, 'Stopped']], { num: 1 }),
+      F('v', 'Belt speed', 'mm/s', { min: 0 }),
+      SEL('dir', 'Direction', [[1, 'Forward (+X)'], [-1, 'Reverse (−X)']], { num: 1 }),
+      SEL('end', 'At the end of the belt', [['stop', 'Stop and accumulate'], ['loop', 'Return to the start'], ['remove', 'Remove from the system']]),
+    ],
+    feed: [
+      F('feed', 'Feed one product every', 's', { min: 0, hint: '0 = off' }),
+      SEL('fShape', 'Product shape', [['box', 'Box'], ['cyl', 'Cylinder']], { show: p => p.feed > 0 }),
+      F('fL', 'Length (or diameter)', 'mm', { min: 5, show: p => p.feed > 0 }),
+      F('fW', 'Width', 'mm', { min: 5, show: p => p.feed > 0 && p.fShape !== 'cyl' }),
+      F('fH', 'Cao', 'mm', { min: 5, show: p => p.feed > 0 }),
+      { k: 'fColor', l: 'Product color', color: 1, show: p => p.feed > 0 },
+    ],
+  },
+  rotary: {
+    label: 'Rotary Table', cat: 'Motion', color: '#bfc5cb', mount: 'plate', mountLabel: 'Table top',
+    sub: 'Continuous, indexing or oscillating',
+    p: { D: 500, H: 180, mode: 'index', w: 90, acc: 360, step: 90, dwell: 1, dir: 1, A: 0, B: 180, delay: 0, out: 0 },
+    size: [F('D', 'Table diameter', 'mm', { min: 50 }), F('H', 'Height', 'mm', { min: 40 })],
+    motion: [
+      SEL('mode', 'Motion type', [['index', 'Indexing'], ['cont', 'Continuous'], ['osc', 'Oscillate between 2 angles'], ['stop', 'Stationary']]),
+      F('A', 'Start angle', '°', { show: p => p.mode !== 'osc' }),
+      F('A', 'Angle A', '°', { show: p => p.mode === 'osc' }),
+      F('B', 'Angle B', '°', { show: p => p.mode === 'osc' }),
+      F('step', 'Index angle', '°', { min: 1, show: p => p.mode === 'index' }),
+      F('w', 'Rotation speed', '°/s', { min: 0, show: p => p.mode !== 'stop' }),
+      F('acc', 'Acceleration', '°/s²', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' }),
+      F('dwell', 'Dwell time', 's', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' }),
+      SEL('dir', 'Direction', [[1, 'Counterclockwise'], [-1, 'Clockwise']], { num: 1, show: p => p.mode === 'index' || p.mode === 'cont' }),
+      F('delay', 'Start delay', 's', { min: 0, show: p => p.mode !== 'stop' }),
+      F('out', 'Unload products after turning', '°', { min: 0, hint: '0 = keep on the table', show: p => p.mode !== 'stop' }),
+    ],
+  },
+  linear: {
+    label: 'Linear Axis', cat: 'Motion', color: '#cfd4d9', mount: 'car', mountLabel: 'Carriage',
+    sub: 'Ball screw or belt, horizontal or vertical',
+    p: { orient: 'h', L: 800, Lc: 160, W: 100, Hb: 70, mode: 'recip', A: -250, B: 250, v: 250, acc: 1000, dA: 0.5, dB: 0.5, delay: 0 },
+    size: [
+      SEL('orient', 'Orientation', [['h', 'Horizontal (travels along X)'], ['v', 'Vertical (travels along Z)']]),
+      F('L', 'Body length', 'mm', { min: 150 }), F('Lc', 'Carriage length', 'mm', { min: 30 }),
+      F('W', 'Body width', 'mm', { min: 20 }), F('Hb', 'Body height', 'mm', { min: 20 }),
+    ],
+    motion: [
+      SEL('mode', 'Motion type', [['recip', 'Back and forth A ↔ B'], ['once', 'Once from A → B'], ['stop', 'Stay at A']]),
+      F('A', 'Position A', 'mm'), F('B', 'Position B', 'mm', { show: p => p.mode !== 'stop' }),
+      F('v', 'Speed', 'mm/s', { min: 0, show: p => p.mode !== 'stop' }),
+      F('acc', 'Acceleration', 'mm/s²', { min: 0, show: p => p.mode !== 'stop' }),
+      F('dA', 'Dwell at A', 's', { min: 0, show: p => p.mode === 'recip' }),
+      F('dB', 'Dwell at B', 's', { min: 0, show: p => p.mode === 'recip' }),
+      F('delay', 'Start delay', 's', { min: 0, show: p => p.mode !== 'stop' }),
+    ],
+  },
+  base: {
+    label: 'Base', cat: 'Structure', color: '#b9c0c7', mount: 'top', mountLabel: 'Top',
+    sub: 'Table frame for axes and rotary tables',
+    p: { L: 600, W: 400, H: 700 },
+    size: [F('L', 'Length (X)', 'mm', { min: 20 }), F('W', 'Width (Y)', 'mm', { min: 20 }), F('H', 'Height', 'mm', { min: 20 })],
+    motion: [],
+  },
+  post: {
+    label: 'Post', cat: 'Structure', color: '#b9c0c7', mount: 'top', mountLabel: 'Post top',
+    sub: 'Aluminum extrusion column',
+    p: { S: 60, H: 1000 },
+    size: [F('S', 'Square section', 'mm', { min: 10 }), F('H', 'Height', 'mm', { min: 20 })],
+    motion: [],
+  },
+  arm: {
+    label: 'Bracket', cat: 'Structure', color: '#b9c0c7', mount: 'top', mountLabel: 'Top',
+    sub: 'Mounting plate or arm for a camera or light',
+    p: { L: 60, W: 300, H: 20 },
+    size: [F('L', 'Length (X)', 'mm', { min: 1 }), F('W', 'Width (Y)', 'mm', { min: 1 }), F('H', 'Thickness', 'mm', { min: 1 })],
+    motion: [],
+  },
+  camera: {
+    label: 'Camera', cat: 'Machine Vision', color: '#2b2e33', mount: null,
+    sub: 'Shows its field of view at the working distance',
+    p: { wd: 300, fw: 200, fh: 150, show: 1 },
+    size: [F('wd', 'Working distance', 'mm', { min: 10 }), F('fw', 'Field of view width', 'mm', { min: 1 }), F('fh', 'Field of view height', 'mm', { min: 1 }),
+      SEL('show', 'Show field of view', [[1, 'Yes'], [0, 'No']], { num: 1 })],
+    motion: [],
+  },
+  light: {
+    label: 'Ring Light', cat: 'Machine Vision', color: '#2b2e33', mount: null,
+    sub: 'Ring-shaped illumination',
+    p: { D: 120 },
+    size: [F('D', 'Outer diameter', 'mm', { min: 20 })],
+    motion: [],
+  },
+  product: {
+    label: 'Product', cat: 'Products', color: '#b98b5e', mount: null,
+    sub: 'Box or cylinder, carried by conveyors',
+    p: { shape: 'box', L: 120, W: 100, H: 80 },
+    size: [SEL('shape', 'Shape', [['box', 'Box'], ['cyl', 'Cylinder']]), F('L', 'Length (or diameter)', 'mm', { min: 1 }),
+      F('W', 'Width', 'mm', { min: 1, show: p => p.shape !== 'cyl' }), F('H', 'Height', 'mm', { min: 1 })],
+    motion: [],
+  },
+  // A part modeled in the Component Designer (sketches extruded, revolved and cut). Its shape is in it.part.
+  part: {
+    label: 'Part', cat: 'Parts', color: '#c3c9cf', mount: null,
+    sub: 'Modeled from sketches',
+    p: { fin: 'alu' },
+    size: [SEL('fin', 'Finish', [['alu', 'Machined metal'], ['paint', 'Painted']])],
+    motion: [],
+  },
+  // A component saved from the Component Designer: parts, mates and drivers, kept in it.def.
+  cad: {
+    label: 'Part', cat: 'Parts', color: '#c3c9cf', mount: null,
+    sub: 'From the Part environment or a STEP file',
+    p: { fin: 'alu' },
+    size: [SEL('fin', 'Finish', [['alu', 'Machined metal'], ['paint', 'Painted']])],
+    motion: [],
+  },
+  custom: {
+    label: 'Custom Component', cat: 'My Components', color: '#c3c9cf', mount: null,
+    sub: 'Assembled in the Component Designer',
+    p: {}, size: [], motion: [],
+  },
+};
+
+// Library presets (type + overrides)
+export const PRESETS = [
+  { id: 'conv', type: 'conveyor', name: 'Conveyor', sub: '1500 × 300 mm, 150 mm/s' },
+  { id: 'convFeed', type: 'conveyor', name: 'Conveyor with Feeder', sub: 'Feeds one product every 3 s', p: { feed: 3 } },
+  { id: 'rot', type: 'rotary', name: 'Indexing Rotary Table', sub: 'Ø500, 90° index' },
+  { id: 'rotC', type: 'rotary', name: 'Continuous Rotary Table', sub: 'Ø400, 30°/s', p: { D: 400, mode: 'cont', w: 30 } },
+  { id: 'linX', type: 'linear', name: 'Horizontal Linear Axis', sub: '640 mm stroke' },
+  { id: 'linZ', type: 'linear', name: 'Vertical Z Axis', sub: '240 mm stroke', p: { orient: 'v', L: 400, Lc: 160, W: 80, Hb: 60, A: 100, B: -100, v: 150, acc: 800 } },
+  { id: 'cyl', type: 'linear', name: 'Pneumatic Cylinder', sub: '100 mm stroke, fast', p: { L: 260, Lc: 60, W: 40, Hb: 40, A: -50, B: 50, v: 400, acc: 8000, dA: 1, dB: 1 }, color: '#9aa1a9' },
+  { id: 'base', type: 'base', name: 'Base', sub: '600 × 400 × 700 mm' },
+  { id: 'post', type: 'post', name: 'Post', sub: '60 × 60 × 1000 mm' },
+  { id: 'arm', type: 'arm', name: 'Bracket', sub: '60 × 300 × 20 mm' },
+  { id: 'cam', type: 'camera', name: 'Camera', sub: '200 × 150 mm field of view', brand: 'Basler', model: 'a2A1920-51gm' },
+  { id: 'ring', type: 'light', name: 'Ring Light', sub: 'Ø120 mm' },
+  { id: 'box', type: 'product', name: 'Box Product', sub: '120 × 100 × 80 mm' },
+  { id: 'can', type: 'product', name: 'Cylinder Product', sub: 'Ø80 × 120 mm', p: { shape: 'cyl', L: 80, H: 120 }, color: '#c0c6cc' },
+];
+
+export const uid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+export function newItem(type, over = {}) {
+  const T = TYPES[type];
+  return { id: uid(), type, name: over.name || T.label, brand: over.brand || '', model: over.model || '', color: over.color || T.color,
+    pos: [0, 0, 0], rot: [0, 0, 0], parent: null, p: { ...T.p, ...(over.p || {}) },
+    ...(type === 'part' ? { part: over.part ? fixPart(over.part) : defaultPart() } : {}),
+    ...(type === 'custom' ? { def: fixDef(over.def) } : {}),
+    ...(type === 'cad' ? { src: String(over.src || ''), body: Math.max(0, Math.round(+over.body || 0)) } : {}) };
+}
+
+// A designed component's definition: { items: parts, mates, drivers }, cleaned for files and the library.
+export function fixDef(def) {
+  const d = def && typeof def === 'object' ? def : {};
+  const items = (Array.isArray(d.items) ? d.items : []).filter(i => i && (i.type === 'part' || i.type === 'cad')).map(fixItem).filter(Boolean).map(i => ({ ...i, parent: null }));
+  const ids = new Set(items.map(i => i.id));
+  return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids) };
+}
+
+// Default colours of earlier versions, mapped to the current defaults so old files get the new look.
+const OLDCOL = {
+  conveyor: { '#9aa4ae': '#b9c0c7' }, rotary: { '#a9b8c9': '#bfc5cb' }, linear: { '#2f6fd1': '#cfd4d9', '#7b8794': '#9aa1a9' },
+  base: { '#8d969f': '#b9c0c7' }, post: { '#8d969f': '#b9c0c7' }, arm: { '#b7bfc8': '#b9c0c7' }, camera: { '#30363d': '#2b2e33' },
+  light: { '#d9dde2': '#2b2e33' }, product: { '#e8833a': '#b98b5e', '#3aa36b': '#c0c6cc' },
+};
+export function fixItem(i) {
+  const T = TYPES[i && i.type];
+  if (!T) return null;
+  const oc = c => (typeof c === 'string' && OLDCOL[i.type] && OLDCOL[i.type][c.toLowerCase()]) || c;
+  if (i.color) i = { ...i, color: oc(i.color) };
+  if (i.type === 'conveyor' && i.p && String(i.p.fColor).toLowerCase() === '#e8833a') i = { ...i, p: { ...i.p, fColor: '#b98b5e' } };
+  const num3 = a => Array.isArray(a) && a.length === 3 ? a.map(x => +x || 0) : [0, 0, 0];
+  return { id: String(i.id || uid()), type: i.type, name: String(i.name ?? T.label), brand: String(i.brand ?? ''), model: String(i.model ?? ''),
+    color: /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : T.color, pos: num3(i.pos), rot: num3(i.rot),
+    parent: i.parent && i.parent.id ? { id: String(i.parent.id), mount: T && i.parent.mount ? String(i.parent.mount) : '' } : null,
+    p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
+    ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
+    ...(i.type === 'custom' && i.lib ? { lib: String(i.lib) } : {}),
+    ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}) };
+}

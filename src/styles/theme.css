@@ -1,0 +1,213 @@
+/* ---------- SolidWorks-style theme: light grays, one soft blue for selection, large-icon CommandManager ----------
+   Layout, top to bottom: menu bar with the standard toolbar (#tb), CommandManager (#rib, #prib) with its tabs (.cmt),
+   then the manager pane on the left, the graphics area with the heads-up view toolbar (#hud), the task pane on the right,
+   the MotionManager (#mm) and the status bar (#sb). */
+:root{--acc:#2f6fc0;--hot:#d64545;--ok:#2f8f46;--ax:#d33b3b;--ay:#3c9a3c;--az:#2f6fc0;
+--bar:#ffffff;--bar2:#f4f5f6;--barink:#000000;--barmut:#4d5258;
+--bg:#ffffff;--panel:#ffffff;--head:#f3f4f6;--rule:#d5d8dc;--ink:#000000;--muted:#4d5258;--field:#ffffff;
+--accbg:#cce4f7;--accline:#7eb4ea;--hov:#e5f1fb;--paper:#f3f5f8;
+--gfx-top:#eef2f6;--gfx-bot:#ffffff}
+:root[data-theme=dark]{--bar:#2b2d31;--bar2:#33363b;--barink:#d6d8dc;--barmut:#8b8f97;--bg:#26282c;--panel:#2b2d31;--head:#33363b;--rule:#44474d;--ink:#d8dade;--muted:#959aa2;--field:#1f2124;--accbg:#2c3f58;--accline:#41618a;--hov:#33404f;--paper:#2a2d31;--gfx-top:#3a4049;--gfx-bot:#22252a}
+body{font:12px/1.4 "Segoe UI",Tahoma,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--panel);color:var(--ink)}
+svg.i{stroke-width:1.5}
+
+/* menu bar + standard toolbar */
+#tb{height:34px;background:var(--bar);color:var(--barink);border-bottom:1px solid var(--rule);gap:4px;padding:0 8px}
+#tb .brand{font-size:12.5px;font-weight:600;margin-right:6px}
+#tb .brand b{background:transparent;border:0;width:20px;height:20px}
+#tb .brand b svg{stroke:var(--acc);width:18px;height:18px}
+#title{background:var(--field);border:1px solid var(--rule);border-radius:2px;height:24px;color:var(--ink);width:240px}
+.tbb{height:26px;padding:0 7px;border-radius:2px;color:var(--barink);gap:5px}
+.tbb:hover{background:var(--hov);border-color:var(--accline)}
+.tbb svg.i{width:16px;height:16px;color:var(--acc)}
+.tbb.pri{background:transparent;border-color:transparent;color:var(--barink)}
+.tbb.pri:hover{background:var(--hov);border-color:var(--accline)}
+.tbb.pri span{font-weight:600}
+.dsgtag,.dsgtag.atag,.ptag{background:transparent;color:var(--muted);font-weight:600;font-size:11.5px;border:1px solid var(--rule);border-radius:2px;padding:1px 6px}
+
+/* CommandManager: large icon over its label, groups split by thin rules */
+.cm{background:var(--panel);border-bottom:0;padding:2px 4px 0;align-items:stretch;min-height:62px}
+.cm .rg{flex-direction:column;padding:2px 4px;border-right:1px solid var(--rule);margin:2px 0}
+.cm .rg:last-child{border-right:0}
+.cm .rg .bs{gap:1px;align-items:stretch}
+.cm .rg .cap{display:none}
+.rb{flex-direction:column;justify-content:flex-start;gap:3px;min-width:52px;max-width:84px;height:54px;padding:4px 4px 2px;border-radius:2px;font-size:11px;line-height:1.15;color:var(--ink);white-space:normal;text-align:center}
+.rb svg.i{width:24px;height:24px;color:var(--acc);flex:none}
+.rb:hover{background:var(--hov);border-color:var(--accline)}
+.rb.on{background:var(--accbg);border-color:var(--accline);color:var(--ink)}
+.rb:disabled svg.i{color:var(--muted)}
+/* CommandManager tabs, the tab row under the command buttons */
+.cmt{display:flex;align-items:flex-end;height:22px;padding:0 4px;background:var(--panel);border-bottom:1px solid var(--rule);flex:none}
+.cmt span,.cmt button{display:none;height:21px;padding:0 12px;border:1px solid transparent;border-bottom:0;background:transparent;font:inherit;font-size:11.5px;color:var(--muted);border-radius:2px 2px 0 0;margin-bottom:-1px}
+.cmt button{display:block;cursor:pointer}.cmt button:hover{color:var(--ink);background:var(--hov)}
+body:not(.design) .cmt .t-line,body.design.asm .cmt .t-asm,body.design:not(.asm) .cmt .t-lib{display:block;line-height:20px;background:var(--bg);border-color:var(--rule);color:var(--ink);font-weight:600}
+body.part:not(.sktab) #ptFeat,body.part.sktab #ptSketch{background:var(--bg);border-color:var(--rule);color:var(--ink);font-weight:600}
+body.part #ribTabs{display:none}
+
+/* manager pane (left) and task pane (right) */
+main{grid-template-columns:270px minmax(0,1fr) 250px}
+#side{order:1;border-left:0;border-right:1px solid var(--rule)}
+#mid{order:2}
+#lib{order:3;border-right:0;border-left:1px solid var(--rule)}
+aside{background:var(--panel)}
+.ph{background:var(--head);height:26px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);padding:0 10px}
+#q{height:24px;border-radius:2px;margin:6px 8px;width:calc(100% - 16px)}
+details.cat{border-bottom:0}
+details.cat summary{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);padding:5px 10px 3px}
+.ent{padding:3px 8px 3px 10px;border-left:0;border-radius:0}
+.ent:hover{background:var(--hov)}
+.ent .ic{width:40px;height:32px;background:var(--bg);border:1px solid var(--rule);border-radius:2px;color:#7b8794;padding:3px}
+.ent:hover .ic{color:var(--acc);border-color:var(--accline)}
+.ent .tx b{font-weight:400;font-size:12px}
+.ent .tx small{font-size:11px}
+.ent .tag{border-radius:2px}
+.tabs{background:var(--panel);border-bottom:1px solid var(--rule)}
+.tabs button{height:26px;font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button.on{background:var(--bg);color:var(--ink);font-weight:600;border-bottom-color:var(--acc)}
+#pane .hd{padding:8px 10px 6px}
+#pane .hd h2{font-size:13px}
+.sec{border-bottom:1px solid var(--rule);padding-bottom:6px}
+.sec h4{background:var(--head);padding:4px 10px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);margin:0 0 4px}
+.r{padding:2px 10px}
+.r label{color:var(--ink)}
+.r input:not([type=checkbox]):not([type=color]),.r select,.r textarea,.r3 input,.rsel select{height:22px;border-radius:2px;font-size:12px;background:var(--field);border-color:var(--rule);padding:2px 5px}
+.r3 > div:nth-child(1) label{color:var(--ax)}.r3 > div:nth-child(2) label{color:var(--ay)}.r3 > div:nth-child(3) label{color:var(--az)}
+.r3 label{font-weight:600}
+.btn{height:24px;border-radius:2px;background:var(--bg);border-color:#b9bec4;color:var(--ink);padding:0 9px}
+:root[data-theme=dark] .btn{border-color:var(--rule)}
+.btn:hover{background:var(--hov);border-color:var(--accline);color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#285fa6;color:#fff}
+.calc{background:var(--bg);border-radius:2px}
+.tr,.fi{border-left:0;padding-top:3px;padding-bottom:3px;font-size:12px}
+.tr:hover,.fi:hover,.tm:hover,.crow:hover{background:var(--hov)}
+.tr.on,.ent.on,.fi.on,.crow.on{background:var(--accbg);box-shadow:inset 0 0 0 1px var(--accline)}
+.tr i{border-color:var(--rule);border-radius:2px}
+.mts button,.seg button{background:var(--bg);border-radius:2px}
+.mts button.on,.seg button.on{background:var(--accbg);border-color:var(--accline);color:var(--ink)}
+.mtab button.on{color:var(--ink);border-bottom-color:var(--acc)}
+details.feat{border-radius:2px}
+.pmh{background:var(--head);padding:6px 10px}
+.pmh button{border-radius:2px;width:28px;height:24px}
+.drv{border-left-color:var(--acc)}
+#cmenu{background:var(--bg);border-radius:2px;box-shadow:2px 3px 10px rgba(0,0,0,.18)}
+#cmenu button:hover:not([disabled]),#cmenu button:focus{background:var(--hov)}
+#cmenu button.dan{color:var(--hot)}
+.tm.err b,.tm.err svg.i,.bad{color:var(--hot)}
+.okc{color:var(--ok)}
+.fsel{border-radius:2px}.fsel.a i{background:var(--acc)}
+.lock{border-radius:2px}
+
+/* graphics area: soft gradient as in SolidWorks, heads-up view toolbar on top */
+#stage{background:linear-gradient(var(--gfx-top),var(--gfx-bot))}
+#hud{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;gap:1px;padding:2px;background:color-mix(in srgb,var(--bg) 70%,transparent);border:1px solid color-mix(in srgb,var(--rule) 70%,transparent);border-radius:3px;z-index:3}
+.hb{display:grid;place-items:center;width:28px;height:26px;padding:0;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--ink)}
+.hb svg.i{width:18px;height:18px;color:var(--acc)}
+.hb:hover{background:var(--hov);border-color:var(--accline)}
+.hb .hl{display:none}
+body.part #hud .npart{display:none}
+#sample{left:8px;top:8px;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--muted);border:1px solid var(--rule);border-radius:2px}
+#prompt{bottom:8px;background:#fffbe6;color:#3a3a3a;border:1px solid #d9c77a;border-radius:2px}
+:root[data-theme=dark] #prompt,:root[data-theme=dark] #toast{background:#3b3826;color:#e8e3c8;border-color:#6b6236}
+#nogl{color:var(--muted)}
+#toast{background:#fffbe6;color:#3a3a3a;border:1px solid #d9c77a;border-radius:2px;box-shadow:1px 2px 6px rgba(0,0,0,.15)}
+#ghost{background:var(--bg);color:var(--ink);border-radius:2px}
+#modal{background:rgba(0,0,0,.25)}
+#modal .box{border-radius:2px;box-shadow:3px 4px 16px rgba(0,0,0,.25)}
+#modal .mh{background:var(--head)}
+
+/* MotionManager: Play, Step, Reset under the graphics area, as SolidWorks' Motion Study tab */
+#mm{display:flex;align-items:center;gap:6px;height:34px;padding:0 6px;background:var(--panel);border-top:1px solid var(--rule);flex:none;overflow-x:auto}
+#mm .mmt{display:flex;align-self:stretch;align-items:flex-start}
+#mm .mmt span{height:22px;margin-top:-1px;padding:2px 10px 0;background:var(--bg);border:1px solid var(--rule);border-top:0;border-radius:0 0 2px 2px;font-size:11.5px;font-weight:600;white-space:nowrap}
+#mm .bs{display:flex;align-items:center;gap:2px}
+#mm .rb{flex-direction:row;gap:5px;height:26px;min-width:0;max-width:none;padding:0 8px;font-size:12px;white-space:nowrap}
+#mm .rb svg.i{width:16px;height:16px}
+#mm .rb.play svg.i{color:var(--ok)}
+#mm .rb.play.on{background:#e3f3e7;border-color:#9fd2ac;color:var(--ink)}
+:root[data-theme=dark] #mm .rb.play.on{background:#24402c;border-color:#3c6b48}
+.simt{flex-direction:row;align-items:baseline;gap:8px;min-width:120px}
+.simt b{font:600 12.5px/1 Consolas,"SF Mono",ui-monospace,monospace}
+.rsel{flex-direction:row;align-items:center;gap:6px;color:var(--ink)}
+.rsel select{height:22px}
+body.part #mm{display:none}
+body.design.asm #mm{display:none}
+
+/* status bar */
+#sb{background:var(--bar);height:22px;font-size:11.5px;border-top:1px solid var(--rule);padding:0 6px}
+#sb .co{color:var(--muted)}
+.tg{height:18px;border-radius:2px;font-size:11.5px;padding:0 6px}
+.tg:hover{border-color:var(--rule);color:var(--ink)}
+.tg.on{color:var(--ink);background:var(--accbg);border-color:var(--accline)}
+#sb .mode{padding:0 8px;color:var(--ink);white-space:nowrap;border-left:1px solid var(--rule)}
+#sb .mode::after{content:"Editing Layout"}
+body.design.asm #sb .mode::after{content:"Editing Assembly"}
+body.design:not(.asm) #sb .mode::after{content:"Editing Library Component"}
+body.part #sb .mode::after{content:"Editing Part"}
+body.part.sketch #sb .mode::after{content:"Editing Sketch"}
+
+@media (max-width:900px){
+ #lib{left:auto;right:0}#side{right:auto;left:0}
+ .rb{min-width:44px;height:48px;font-size:10.5px}.rb svg.i{width:20px;height:20px}
+}
+#ptree{order:1}#pside{order:3}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+
+/* Standard toolbar: small icons only, as the row at the top of SolidWorks (New, Open, Save, Undo, Redo) */
+.stdb{display:flex;align-items:center;gap:1px;padding:0 6px;margin:0 2px;border-left:1px solid var(--rule);border-right:1px solid var(--rule)}
+.tbb.ic{width:28px;padding:0;justify-content:center}
+.tbb.ic span{display:none}
+.tbb.ic svg.i{width:17px;height:17px}
+
+/* Part CommandManager: the Features tab shows the feature commands, the Sketch tab the sketch tools */
+body.part:not(.sktab) #prib .skt,body.part.sktab #prib .ftt{display:none}
+body.sketch #pSketch{display:none}
+
+/* Part: FeatureManager and PropertyManager share the left pane, switched by the tabs on top */
+#mgrTabs{display:flex;gap:1px;align-items:flex-end;height:26px;padding:0 4px;background:var(--panel);border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+#mgrTabs button{display:grid;place-items:center;width:34px;height:23px;margin-bottom:-1px;padding:0;border:1px solid transparent;border-bottom:0;border-radius:2px 2px 0 0;background:transparent;color:var(--muted);cursor:pointer}
+#mgrTabs button:hover{background:var(--hov)}
+#mgrTabs svg.i{width:16px;height:16px}
+body.part:not(.pmv) #mtTree,body.part.pmv #mtPm{background:var(--bg);border-color:var(--rule);color:var(--acc)}
+@media (min-width:901px){
+ body.part main{grid-template-columns:280px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ body.part #mgrTabs{grid-column:1;grid-row:1}
+ body.part #ptree,body.part #pside{grid-column:1;grid-row:2;min-height:0;overflow:auto;border-left:0;border-right:1px solid var(--rule)}
+ body.part #mid{grid-column:2;grid-row:1/3}
+ body.part.pmv #ptree,body.part:not(.pmv) #pside{display:none}
+}
+@media (max-width:900px){#mgrTabs{display:none!important}}
+
+/* Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open */
+#cc{position:absolute;top:6px;right:8px;display:flex;gap:2px;z-index:4}
+#cc[hidden]{display:none}
+#cc button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--rule);border-radius:2px;background:color-mix(in srgb,var(--bg) 85%,transparent);cursor:pointer}
+#cc button:hover{background:var(--hov);border-color:var(--accline)}
+#cc svg.i{width:20px;height:20px;stroke-width:2.2}
+#ccOk svg.i{color:var(--ok)}#ccCancel svg.i{color:var(--hot)}
+
+/* the hint for the current command sits in the status bar, as in SolidWorks */
+#sb #prompt{position:static;transform:none;flex:1;min-width:120px;order:-1;padding:0 8px;background:none;border:0;border-radius:0;color:var(--ink);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;box-shadow:none;display:block!important}
+#sb .sp{display:none}
+
+/* Multi-tone icons (src/ui/icons.js): each shape carries its own colors, so the icon takes none from the text */
+svg.xi{fill:none;stroke:none;stroke-width:1;overflow:visible}
+.rb svg.i.xi{width:28px;height:28px}
+.rb{height:58px;color:#000}
+button:disabled svg.xi{filter:grayscale(1);opacity:.4}
+.tbb.ic svg.i.xi{width:19px;height:19px}
+.tbb svg.i.xi{width:18px;height:18px}
+.hb svg.i.xi{width:20px;height:20px}
+#mm .rb svg.i.xi{width:18px;height:18px}
+#cc svg.i.xi{width:22px;height:22px}
+#mgrTabs svg.i.xi{width:17px;height:17px}
+.fi svg.i.xi,.tm svg.i.xi{width:16px;height:16px}
+.mts button svg.i.xi{width:24px;height:24px}
+.ent .ub svg.i.xi{width:15px;height:15px}
+@media (max-width:900px){.rb svg.i.xi{width:22px;height:22px}.rb{height:50px}}
+/* Hide/Show of the origin planes in the FeatureManager */
+.fi .eye{display:none;margin-left:auto;align-items:center;justify-content:center;width:22px;height:20px;padding:0;border:1px solid transparent;border-radius:3px;background:transparent;cursor:pointer}
+.fi .eye svg.i.xi{width:16px;height:16px}
+.fi:hover .eye,.fi.hid .eye,.fi .eye:focus-visible{display:flex}
+.fi .eye:hover{border-color:var(--rule);background:var(--hov)}
+.fi.hid>svg.i,.fi.hid>span{opacity:.45}

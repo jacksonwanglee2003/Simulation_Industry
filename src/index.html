@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D Motion Simulator</title>
+<meta name="claude:search" content="Browser-based 3D motion simulator for automation lines: drag conveyors, rotary tables, linear axes, bases, cameras and products from the library into a 3D viewport, assemble them with SolidWorks-style mates (standard: Coincident, Parallel, Perpendicular, Concentric, Distance, Angle, Lock; advanced: Profile Center, Symmetric, Width, Linear/Linear Coupler, Limit Distance, Limit Angle), right-click to Fix or Float, set speeds, strokes and index angles, then press Play to watch the whole system move. Industrial-style interface with a ribbon, Properties panel, assembly tree, JSON open and save, and PNG export.">
+<style>
+/*STYLES*/
+</style>
+</head>
+<body>
+<div id="tb">
+ <div class="brand"><b><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></b>3D Motion Simulator</div>
+ <input id="title" type="text" aria-label="System name">
+ <div class="stdb">
+  <button class="tbb ic" id="bNew" title="New empty system"><svg class="i xi" viewBox="0 0 24 24" data-ic="new"></svg><span>New</span></button>
+  <button class="tbb ic part-only" id="bPartNew" title="Start a new empty part"><svg class="i xi" viewBox="0 0 24 24" data-ic="partNew"></svg><span>New Part</span></button>
+  <button class="tbb ic" id="bOpen" title="Open file (.json)"><svg class="i xi" viewBox="0 0 24 24" data-ic="open"></svg><span>Open</span></button>
+  <button class="tbb ic" id="bSave" title="Save file (Ctrl+S)"><svg class="i xi" viewBox="0 0 24 24" data-ic="save"></svg><span>Save</span></button>
+  <button class="tbb ic npart" id="bUndo" title="Undo (Ctrl+Z)"><svg class="i xi" viewBox="0 0 24 24" data-ic="undo"></svg><span>Undo</span></button>
+  <button class="tbb ic npart" id="bRedo" title="Redo (Ctrl+Y)"><svg class="i xi" viewBox="0 0 24 24" data-ic="redo"></svg><span>Redo</span></button>
+  <button class="tbb ic part-only" id="pOpen" title="Open a part file (.part.json) to keep editing it, or a STEP file (.step, .stp) as a solid"><svg class="i xi" viewBox="0 0 24 24" data-ic="open"></svg><span>Open</span></button>
+  <button class="tbb ic part-only" id="pSave" title="Save the part as a .part.json file you can open and edit again"><svg class="i xi" viewBox="0 0 24 24" data-ic="save"></svg><span>Save Part</span></button>
+  <button class="tbb ic part-only" id="pStep" title="Export the solid body as a STEP file (.step) for other CAD software"><svg class="i xi" viewBox="0 0 24 24" data-ic="step"></svg><span>Export STEP</span></button>
+  <button class="tbb ic part-only" id="pUndo" title="Undo (Ctrl+Z)"><svg class="i xi" viewBox="0 0 24 24" data-ic="undo"></svg><span>Undo</span></button>
+  <button class="tbb ic part-only" id="pRedo" title="Redo (Ctrl+Y)"><svg class="i xi" viewBox="0 0 24 24" data-ic="redo"></svg><span>Redo</span></button>
+  <button class="tbb ic part-only" id="pDel" title="Delete the selection (Delete)"><svg class="i xi" viewBox="0 0 24 24" data-ic="delete"></svg><span>Delete</span></button>
+  <button class="tbb ic" id="bPng" title="Export the viewport as an image"><svg class="i xi" viewBox="0 0 24 24" data-ic="png"></svg><span>Export PNG</span></button>
+ </div>
+ <button class="tbb mob" id="bLib"><svg class="i xi" viewBox="0 0 24 24" data-ic="library"></svg>Library</button>
+ <span class="dsgtag dsg-only comp-only">Library</span>
+ <span class="dsgtag atag asm-only">Assembly</span>
+ <span class="dsgtag ptag part-only">Part</span>
+ <div class="sp"></div>
+ <button class="tbb line-only" id="bDemo" title="Load the sample line"><svg class="i xi" viewBox="0 0 24 24" data-ic="sample"></svg><span>Sample</span></button>
+ <button class="tbb line-only" id="bPart" title="Model a part from 2D sketches and features, as in SolidWorks"><svg class="i xi" viewBox="0 0 24 24" data-ic="part"></svg><span>Part</span></button>
+ <button class="tbb part-only" id="bPartClose" title="Close the Part environment and go back to the line (the part is kept in this browser)"><svg class="i xi" viewBox="0 0 24 24" data-ic="back"></svg><span class="pl">Back to Line</span><span class="pd">Back</span></button>
+ <button class="tbb line-only" id="bAsm" title="Assemble parts from the Part environment or STEP files with mates, and save them as an .asm.json file"><svg class="i xi" viewBox="0 0 24 24" data-ic="assembly"></svg><span>Assembly</span></button>
+ <button class="tbb asm-only" id="bAsmStep" title="Export the whole assembly as one STEP file"><svg class="i xi" viewBox="0 0 24 24" data-ic="step"></svg><span>Export STEP</span></button>
+ <button class="tbb asm-only" id="bAsmLib" title="Open this assembly in the Library environment to give its free degrees of freedom motion, test it and save it to the library"><svg class="i xi" viewBox="0 0 24 24" data-ic="motion"></svg><span>Add Motion</span></button>
+ <button class="tbb line-only" id="bComp" title="Library environment: open an assembly or STEP file, mate it, give its free degrees of freedom motion, test it and save it to the component library"><svg class="i xi" viewBox="0 0 24 24" data-ic="library"></svg><span>Library</span></button>
+ <button class="tbb dsg-only" id="bDsgClose" title="Close the designer and go back to the line (the component stays as a draft)"><svg class="i xi" viewBox="0 0 24 24" data-ic="back"></svg><span>Back to Line</span></button>
+ <button class="tbb pri dsg-only comp-only" id="bDsgSave" title="Save this component to My Components in the library"><svg class="i xi" viewBox="0 0 24 24" data-ic="libSave"></svg><span>Save to Library</span></button>
+ <button class="tbb mob" id="bSide"><svg class="i xi" viewBox="0 0 24 24" data-ic="props"></svg>Properties</button>
+</div>
+<div id="rib" class="cm">
+ <div class="rg"><div class="bs">
+  <button class="rb" data-tool="select" title="Select and drag on the horizontal plane (V)"><svg class="i xi" viewBox="0 0 24 24" data-ic="select"></svg>Select</button>
+  <button class="rb" data-tool="move" title="Move with 3-axis arrows (W)"><svg class="i xi" viewBox="0 0 24 24" data-ic="move"></svg>Move</button>
+  <button class="rb" data-tool="rotate" title="Rotate with 3-axis rings (E)"><svg class="i xi" viewBox="0 0 24 24" data-ic="rotate"></svg>Rotate</button>
+ </div><div class="cap">Select</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb dsg-only" id="bAsmIns" title="Insert Components: insert a part from the Part environment, a .part.json file or a STEP file"><svg class="i xi" viewBox="0 0 24 24" data-ic="insert"></svg><span>Insert Components</span></button>
+  <button class="rb" id="bMate" title="SolidWorks-style mates: select faces or axes, then choose a standard or advanced mate (M)"><svg class="i xi" viewBox="0 0 24 24" data-ic="mate"></svg>Mate</button>
+  <button class="rb" id="bFix" title="Fix or float the selected component (also on the right-click menu)"><svg class="i xi" viewBox="0 0 24 24" data-ic="fix"></svg><span>Fix</span></button>
+  <button class="rb" id="bDetach" title="Detach from the assembly: unmount it and remove its mates (U)"><svg class="i xi" viewBox="0 0 24 24" data-ic="detach"></svg>Detach</button>
+ </div><div class="cap">Assembly</div></div>
+ <div class="rg"><div class="bs">
+  <button class="rb" id="bDup" title="Copy the subassembly (Ctrl+D)"><svg class="i xi" viewBox="0 0 24 24" data-ic="copy"></svg>Copy</button>
+  <button class="rb" id="bRot" title="Rotate 90° about the vertical axis (R rotates 15°)"><svg class="i xi" viewBox="0 0 24 24" data-ic="rot90"></svg>Rotate 90°</button>
+  <button class="rb" id="bDel" title="Delete the subassembly (Delete)"><svg class="i xi" viewBox="0 0 24 24" data-ic="delete"></svg>Delete</button>
+ </div><div class="cap">Edit</div></div>
+</div>
+<div class="cmt" id="ribTabs" role="tablist"><span class="t-line">Layout</span><span class="t-asm">Assembly</span><span class="t-lib">Library</span></div>
+<div id="prib" class="cm part-only">
+ <div class="rg ftt"><div class="bs">
+  <button class="rb" data-feat="extrude" title="Extruded Boss/Base: pull a closed sketch profile into a solid"><svg class="i xi" viewBox="0 0 24 24" data-ic="extrude"></svg>Extruded Boss/Base</button>
+  <button class="rb" data-feat="revolve" title="Revolved Boss/Base: spin a sketch profile about an axis"><svg class="i xi" viewBox="0 0 24 24" data-ic="revolve"></svg>Revolved Boss/Base</button>
+  <button class="rb" data-feat="cut" title="Extruded Cut: remove material along a sketch profile (Blind, Through All, Up To Face)"><svg class="i xi" viewBox="0 0 24 24" data-ic="cut"></svg>Extruded Cut</button>
+  <button class="rb" data-feat="rcut" title="Revolved Cut: remove material by spinning a sketch profile about an axis"><svg class="i xi" viewBox="0 0 24 24" data-ic="rcut"></svg>Revolved Cut</button>
+ </div></div>
+ <div class="rg ftt"><div class="bs">
+  <button class="rb" data-feat="fillet" title="Fillet: round the picked edges or faces"><svg class="i xi" viewBox="0 0 24 24" data-ic="fillet"></svg>Fillet</button>
+  <button class="rb" data-feat="chamfer" title="Chamfer: bevel the picked edges or faces"><svg class="i xi" viewBox="0 0 24 24" data-ic="chamfer"></svg>Chamfer</button>
+  <button class="rb" data-feat="hole" title="Hole Wizard: simple, counterbored or countersunk holes with a custom depth or through all"><svg class="i xi" viewBox="0 0 24 24" data-ic="hole"></svg>Hole Wizard</button>
+ </div></div>
+ <div class="rg ftt"><div class="bs">
+  <button class="rb" data-feat="lpattern" title="Linear Pattern: copy features (or the body) along one or two directions"><svg class="i xi" viewBox="0 0 24 24" data-ic="lpattern"></svg>Linear Pattern</button>
+  <button class="rb" data-feat="cpattern" title="Circular Pattern: copy features (or the body) around an axis"><svg class="i xi" viewBox="0 0 24 24" data-ic="cpattern"></svg>Circular Pattern</button>
+  <button class="rb" data-feat="mirror" title="Mirror: copy features (or the body) about a plane or a flat face"><svg class="i xi" viewBox="0 0 24 24" data-ic="mirror"></svg>Mirror</button>
+ </div></div>
+ <div class="rg skt"><div class="bs">
+  <button class="rb" id="pSketch" title="Start a sketch on the picked plane (pick XY, XZ or YZ first, or double-click a plane)"><svg class="i xi" viewBox="0 0 24 24" data-ic="sketch"></svg>Sketch</button>
+  <button class="rb" id="pExit" title="Close the sketch and keep its geometry"><svg class="i xi" viewBox="0 0 24 24" data-ic="exitSketch"></svg>Exit Sketch</button>
+  <button class="rb" data-sk="dim" title="Smart Dimension (D): click one or two items, then click where the dimension goes and type its value"><svg class="i xi" viewBox="0 0 24 24" data-ic="dim"></svg>Smart Dimension</button>
+ </div></div>
+ <div class="rg skt"><div class="bs">
+  <button class="rb" data-sk="select" title="Select and drag sketch geometry (Esc)"><svg class="i xi" viewBox="0 0 24 24" data-ic="select"></svg>Select</button>
+  <button class="rb" data-sk="line" title="Line (L): click the start and each next point; Esc, a double-click or a click on an existing point ends it"><svg class="i xi" viewBox="0 0 24 24" data-ic="line"></svg>Line</button>
+  <button class="rb" data-sk="rect" title="Corner rectangle (R): click two opposite corners"><svg class="i xi" viewBox="0 0 24 24" data-ic="rect"></svg>Corner Rectangle</button>
+  <button class="rb" data-sk="slot" title="Straight slot: click both arc centers, then a point on the side for the width"><svg class="i xi" viewBox="0 0 24 24" data-ic="slot"></svg>Straight Slot</button>
+  <button class="rb" data-sk="circle" title="Circle (C): click the center, then a point on the rim"><svg class="i xi" viewBox="0 0 24 24" data-ic="circle"></svg>Circle</button>
+  <button class="rb" data-sk="arc" title="3 point arc (A): click both ends, then a point on the arc"><svg class="i xi" viewBox="0 0 24 24" data-ic="arc"></svg>3 Point Arc</button>
+  <button class="rb" data-sk="point" title="Point: click to place a sketch point"><svg class="i xi" viewBox="0 0 24 24" data-ic="point"></svg>Point</button>
+ </div></div>
+ <div class="rg skt"><div class="bs">
+  <button class="rb" data-sk="trim" title="Trim to closest (T): click the piece to remove"><svg class="i xi" viewBox="0 0 24 24" data-ic="trim"></svg>Trim Entities</button>
+  <button class="rb" data-sk="convert" title="Convert Entities: project model edges, or a face's edges, into the sketch"><svg class="i xi" viewBox="0 0 24 24" data-ic="convert"></svg>Convert Entities</button>
+  <button class="rb" id="pCons" title="Turn the selected geometry into construction geometry (or back); with nothing selected, new geometry is drawn as construction"><svg class="i xi" viewBox="0 0 24 24" data-ic="construction"></svg>Construction Geometry</button>
+ </div></div>
+</div>
+<div class="cmt part-only" id="pribTabs" role="tablist"><button type="button" id="ptFeat" class="nsk-on">Features</button><button type="button" id="ptSketch" class="sk-on">Sketch</button></div>
+<main>
+ <aside id="lib">
+  <div class="ph">Component Library</div>
+  <input type="search" id="q" placeholder="Search by name or type" aria-label="Search components">
+  <div id="libList"></div>
+  <div class="libact" id="libHelp"><div class="libio"><button class="btn" id="lExport" title="Download the whole library as components.json">Export Library</button><button class="btn" id="lImport" title="Add the components of a library file or a component file">Import</button></div><div class="empty" style="padding:0">Drag components into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base to mount it there with a Coincident mate. Right-click a component to Fix or Float it. Click once to add it to the middle of the view, or onto the selected component.</div></div>
+  <div class="libact" id="dsgHelp" hidden><div class="empty" style="padding:0">Drag a part template into the viewport or click it. Select a part to edit its sketches and features in the Properties panel, then Mate the parts and add motion to the free degrees of freedom.</div><button class="btn" id="dClose">Back to Line</button></div>
+ </aside>
+ <div id="mgrTabs" class="part-only" role="tablist"><button type="button" id="mtTree" title="FeatureManager design tree"><svg class="i xi" viewBox="0 0 24 24" data-ic="tree"></svg></button><button type="button" id="mtPm" title="PropertyManager"><svg class="i xi" viewBox="0 0 24 24" data-ic="pm"></svg></button></div>
+ <aside id="ptree" class="part-only"></aside>
+ <section id="mid">
+  <div id="stage">
+   <div id="nogl">WebGL is not available in this browser, so the 3D viewport can't be drawn. Open the file in a current version of Chrome, Edge or Firefox.</div>
+   <div id="sample" hidden>Sample line · click New to start empty</div>
+   <div id="cc" hidden><button type="button" id="ccOk" title="OK (Enter)"><svg class="i xi" viewBox="0 0 24 24" data-ic="ok"></svg></button><button type="button" id="ccCancel" title="Cancel (Esc)"><svg class="i xi" viewBox="0 0 24 24" data-ic="cancel"></svg></button></div>
+   <div id="hud" role="toolbar" aria-label="View">
+    <button class="hb npart" id="bFit" title="Zoom to Fit (F)"><svg class="i xi" viewBox="0 0 24 24" data-ic="fit"></svg><span class="hl">Zoom to Fit</span></button>
+    <button class="hb npart" data-view="iso" title="Isometric (1)"><svg class="i xi" viewBox="0 0 24 24" data-ic="iso"></svg><span class="hl">Isometric</span></button>
+    <button class="hb npart" data-view="top" title="Top (2)"><svg class="i xi" viewBox="0 0 24 24" data-ic="top"></svg><span class="hl">Top</span></button>
+    <button class="hb npart" data-view="front" title="Front (3)"><svg class="i xi" viewBox="0 0 24 24" data-ic="front"></svg><span class="hl">Front</span></button>
+    <button class="hb npart" data-view="side" title="Right (4)"><svg class="i xi" viewBox="0 0 24 24" data-ic="right"></svg><span class="hl">Right</span></button>
+    <button class="hb part-only" id="pNormal" title="Look straight at the sketch plane (N)"><svg class="i xi" viewBox="0 0 24 24" data-ic="normal"></svg><span class="hl">Normal To</span></button>
+    <button class="hb part-only" id="pIso" title="Isometric (1)"><svg class="i xi" viewBox="0 0 24 24" data-ic="iso"></svg><span class="hl">Isometric</span></button>
+    <button class="hb part-only" id="pPlanes" title="Hide the Top, Front and Right planes"><svg class="i xi" viewBox="0 0 24 24" data-ic="planes"></svg><span class="hl">Hide/Show Planes</span></button>
+    <button class="hb part-only" id="pFit" title="Zoom to Fit (F)"><svg class="i xi" viewBox="0 0 24 24" data-ic="fit"></svg><span class="hl">Zoom to Fit</span></button>
+   </div>
+  </div>
+  <div id="mm" class="simg"><div class="mmt"><span>Motion Study</span></div><div class="bs">
+   <button class="rb play" id="bPlay" title="Play or pause (Space)"><svg class="i xi" viewBox="0 0 24 24" data-ic="play"></svg><span>Play</span></button>
+   <button class="rb" id="bStep" title="Advance 0.1 s (.)"><svg class="i xi" viewBox="0 0 24 24" data-ic="stepFwd"></svg>Step</button>
+   <button class="rb" id="bReset" title="Reset: return the system to where it was before the run (Home)"><svg class="i xi" viewBox="0 0 24 24" data-ic="reset"></svg>Reset</button>
+   <div class="rsel"><label for="rate">Speed</label><select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+   <div class="simt"><b id="simT">0.00 s</b><small id="simS">Ready</small></div>
+  </div></div>
+  <div id="sb">
+   <span class="co" id="co">X –  Y –</span>
+   <div id="prompt"></div>
+   <button class="tg line-only" data-set="grid" title="Show the 100 mm grid">Grid</button>
+   <button class="tg" data-set="snap" title="Snap to 10 mm and 15° (hold Shift to skip)">Snap</button>
+   <span class="sp"></span>
+   <button class="tg" data-set="fov" title="Show camera fields of view">Field of View</button>
+   <button class="tg line-only" data-set="hall" title="Show the factory building around the line">Building</button>
+   <button class="tg" data-set="shadow" title="Shadows">Shadows</button>
+   <button class="tg" data-set="axes" title="Origin axes">Origin</button>
+   <span class="co" id="cnt" style="min-width:90px;text-align:right"></span>
+   <span class="mode" aria-hidden="true"></span>
+  </div>
+ </section>
+ <aside id="side">
+  <div class="tabs"><button data-tab="prop" class="on">Properties</button><button data-tab="tree">Assembly Tree</button></div>
+  <div id="pane"></div>
+ </aside>
+ <aside id="pside" class="part-only"></aside>
+</main>
+<div id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
+<div id="cmenu" role="menu"></div>
+<div id="toast" role="status"></div>
+<div id="ghost"></div>
+<input type="file" id="fOpen" accept=".json,application/json" hidden>
+<input type="file" id="fLib" accept=".json,application/json" hidden>
+<input type="file" id="fAsm" accept=".json,.step,.stp,application/json" hidden>
+<input type="file" id="fAsmIns" accept=".json,.step,.stp,application/json" hidden>
+<input type="file" id="fComp" accept=".json,.step,.stp,application/json" hidden>
+<input type="file" id="fPart" accept=".json,.step,.stp,application/json" hidden>
+<datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>
+<script type="text/plain" id="cad-worker">/*CADWORKER*/</script>
+<script type="text/plain" id="occt-wasm">/*OCCTWASM*/</script>
+<script type="text/plain" id="planegcs-wasm">/*PLANEGCS*/</script>
+<script>/*APPJS*/</script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+// Property panel: shows and edits the selected item, the assembly tree and the shortcuts list.
+import { S } from '../core/state.js';
+import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
+import { attachTo, canHost, detach, grpLabel, inMate, setFixed } from '../document/assembly.js';
+import { del, dup, toggleCsys } from '../document/edit.js';
+import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
+import { T, cur, hostName, item, locked } from '../document/query.js';
+import { D2R, TYPES } from '../equipment/catalog.js';
+import { dofMap } from '../mates/dof.js';
+import { MATE } from '../mates/types.js';
+import { indexCycle, recipCycle } from '../simulation/kinematics.js';
+import { world } from '../viewport/scene.js';
+import { select } from '../viewport/selection.js';
+import { menuAt } from './context-menu.js';
+import { toast } from './dialogs.js';
+import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
+import { mateHTML, mateLine } from './mate-pane.js';
+import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, legacyHTML, partAction, partHTML } from './part-editor.js';
+
+export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
+function fieldHTML(it, f) {
+  const k = 'p.' + f.k, v = it.p[f.k], dis = locked() ? ' disabled' : '';
+  if (f.color) return `<div class="r"><label>${esc(f.l)}</label><input type="color" data-k="${k}" value="${esc(v)}"${dis}></div>`;
+  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${dis}>${f.opts.map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
+  return `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(numStr(v))}"${dis}><span>${esc(f.u || '')}</span></div>${f.hint ? `<small class="h">${esc(f.hint)}</small>` : ''}</div>`;
+}
+function calcHTML(it) {
+  const p = it.p, rows = [];
+  if (it.type === 'linear') {
+    const lim = Math.max(0, (p.L - p.Lc) / 2);
+    rows.push(['Maximum stroke', `${nf(2 * lim)} mm (±${nf(lim)})`]);
+    if (Math.abs(p.A) > lim || Math.abs(p.B) > lim) rows.push(['Note', 'A or B is past the travel limit and was clamped']);
+    if (p.mode !== 'stop') { const c = recipCycle(Math.max(-lim, Math.min(lim, p.A)), Math.max(-lim, Math.min(lim, p.B)), p.v, p.acc, p.dA, p.dB); rows.push(['Time A → B', nf(c.move, 2) + ' s']); if (p.mode === 'recip') rows.push(['Round-trip cycle', nf(c.cycle, 2) + ' s']); }
+  } else if (it.type === 'rotary') {
+    if (p.mode === 'index') { const c = indexCycle(p); rows.push(['Index move time', nf(c.move, 2) + ' s'], ['Index cycle', nf(c.cycle, 2) + ' s'], ['Indexes per minute', nf(60 / c.cycle, 1)]); }
+    else if (p.mode === 'cont') rows.push(['Time per revolution', p.w > 0 ? nf(360 / p.w, 2) + ' s' : '–']);
+    else if (p.mode === 'osc') { const c = recipCycle(p.A, p.B, p.w, p.acc, p.dwell, p.dwell); rows.push(['Time A → B', nf(c.move, 2) + ' s'], ['Round-trip cycle', nf(c.cycle, 2) + ' s']); }
+  } else if (it.type === 'conveyor') {
+    rows.push(['Time to travel the belt', p.v > 0 ? nf(p.L / p.v, 2) + ' s' : '–']);
+    if (p.feed > 0) rows.push(['Feed rate', nf(60 / p.feed, 1) + ' products/min'], ['Product spacing', nf(p.v * p.feed) + ' mm']);
+  }
+  if (!rows.length) return '';
+  return `<div class="calc">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`;
+}
+function liveText(it) {
+  const r = world.rt.get(it.id); if (!r) return '';
+  const g = r.g.getWorldPosition(new V3());
+  let s = `World position: X ${nf(g.x)} · Y ${nf(g.y)} · Z ${nf(g.z)} mm`;
+  if (it.type === 'linear') s += ` · Carriage ${nf(r.mov.axis === 'z' ? r.mov.car.position.z - r.mov.z0 : r.mov.car.position.x, 1)} mm`;
+  if (it.type === 'rotary') s += ` · Angle ${nf(((r.mov.rot.rotation.z / D2R) % 360 + 360) % 360, 1)}°`;
+  if (it.type === 'conveyor') s += ` · Carrying ${world.children(it.id).filter(c => c.type === 'product').length} products`;
+  return s;
+}
+export function livePos() { const el = $('#live'), it = cur(); if (el && it) el.textContent = liveText(it); const pf = $$('#pane [data-k^="pos."]'); if (it && pf.length && !pf.some(f => f === document.activeElement)) pf.forEach(f => f.value = numStr(it.pos[+f.dataset.k.slice(4)])); }
+function propHTML() {
+  if (S.mate) return mateHTML();
+  const it = cur(), lockNote = locked() ? `<div class="lock">Fields are locked while the simulation runs. Click <b>Reset</b> (Home) to edit. The system goes back to where it was before the run.</div>` : '';
+  if (!it && S.mode === 'design') return designerOverview() + lockNote;
+  if (!it) {
+    const cnt = {}; for (const i of S.doc.items) if (!i.spawned) cnt[i.type] = (cnt[i.type] || 0) + 1;
+    const prods = S.doc.items.filter(i => i.spawned).length;
+    const bad = S.doc.mates.filter(m => S.mres[m.id] && !S.mres[m.id].ok).length;
+    return `<div class="hd"><h2>${esc(S.doc.title || 'Untitled system')}</h2><div>${S.doc.items.length ? 'Click a component to see and edit its properties' : 'No components yet'}</div></div>${lockNote}
+    ${S.doc.items.length ? sec('Components', `<table><tbody>${Object.entries(cnt).map(([t, n]) => `<tr><td>${esc(TYPES[t].label)}</td><td class="n">${n}</td></tr>`).join('')}<tr><td>Mates</td><td class="n">${S.doc.mates.length}${bad && !locked() ? ` <b class="bad">(${bad} not satisfied)</b>` : ''}</td></tr><tr><td>Fixed</td><td class="n">${S.doc.items.filter(i => i.fixed).length}</td></tr>${locked() ? `<tr><td>Products fed</td><td class="n">${world.spawnN}</td></tr><tr><td>Products in the system</td><td class="n">${prods}</td></tr>` : ''}</tbody></table>`) : ''}
+    ${sec('Getting Started', `<ol class="steps"><li>Drag components from the library into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base and it is mounted there with a Coincident mate (SmartMate).</li><li>Drag a component to move it. Like SolidWorks, it moves in the plane that faces you: from above it slides on X and Y, from the front it moves on X and Z, from the side on Y and Z. Turn the view to reach the axis you need, or use the Move tool (W) for one axis at a time.</li><li>Right-click a component to <b>Fix</b> or <b>Float</b> it. A fixed product on a conveyor stays put and stops the products behind it.</li><li>Click <b>Mate</b> (M) and select faces or axes on two components. Under <b>Standard Mates</b> choose Coincident, Parallel, Perpendicular, Concentric, Distance, Angle or Lock. Under <b>Advanced Mates</b> choose Profile Center, Symmetric, Width, Linear/Linear Coupler, Limit Distance or Limit Angle. Click OK. The first selection moves to the second and moves with it in the simulation.</li><li>Set speeds, strokes and index angles in the Properties panel and press Enter after each value.</li><li>Click <b>Play</b> (Space) to simulate and <b>Reset</b> (Home) to go back.</li></ol>`)}
+    ${sec('Shortcuts', `<div class="keys"><span><kbd>V</kbd> <kbd>W</kbd> <kbd>E</kbd></span><span>Select · Move · Rotate</span><span>Right-click</span><span>Menu: Fix, Float, Mate, Delete</span><span><kbd>M</kbd> <kbd>U</kbd></span><span>Mate · Detach from assembly</span><span><kbd>Enter</kbd> <kbd>Esc</kbd></span><span>OK · Cancel while creating a mate</span><span><kbd>Space</kbd> <kbd>Home</kbd></span><span>Play or pause · Reset</span><span><kbd>R</kbd></span><span>Rotate 15° about the vertical axis (Shift+R the other way)</span><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></span><span>Move 10 mm (Shift: 1 mm)</span><span><kbd>PgUp</kbd> <kbd>PgDn</kbd></span><span>Raise or lower 10 mm</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>Undo (Ctrl+Y to redo)</span><span><kbd>Ctrl</kbd>+<kbd>D</kbd> <kbd>Del</kbd></span><span>Copy · Delete the subassembly</span><span><kbd>F</kbd> <kbd>1</kbd>–<kbd>4</kbd></span><span>Zoom to Fit · standard views</span><span>Mouse</span><span>Drag empty space to orbit. Right-drag or middle-drag to pan: the point you grab stays under the cursor. Scroll to zoom toward the cursor</span></div>`)}`;
+  }
+  const Ty = T(it), dis = locked() ? ' disabled' : '';
+  const hosts = S.doc.items.filter(h => canHost(h.id, it) && !h.spawned);
+  const txt = (k, l, v, extra = '') => `<div class="r"><label>${esc(l)}</label><input type="text" data-k="${k}" value="${esc(v)}"${dis}${extra}></div>`;
+  const n3 = (a, l, u) => `<div class="r3">${[0, 1, 2].map(i => `<div><label>${l[i]} (${u})</label><input type="text" inputmode="decimal" data-k="${a}.${i}" value="${numStr(it[a][i])}"${dis}></div>`).join('')}</div>`;
+  const grp = (title, fs) => { const v = fs.filter(f => !f.show || f.show(it.p)); return v.length ? sec(title, v.map(f => fieldHTML(it, f)).join('')) : ''; };
+  const myMates = S.doc.mates.filter(m => inMate(m, it.id));
+  const pl = h => `${esc(h.name)} · ${esc(grpLabel(h, it.parent && it.parent.id === h.id ? it.parent.mount : T(h).mount || 'body'))}`;
+  const dt = S.mode === 'design' && dofText(S.dof[it.id]);
+  const st = defState(it, dofMap(world, S.doc, S.mres)[it.id]);
+  return `<div class="hd"><h2>${mark(st)} ${esc(it.name)}</h2><div>${dt ? esc(dt) + ' · ' : ''}${esc(Ty.label)}${it.brand || it.model ? ' · ' + esc([it.brand, it.model].filter(Boolean).join(' ')) : ''} · moves with ${esc(hostName(it))} · <span id="defst">${esc(st.text)}</span></div></div>${lockNote}
+  ${sec('Information', txt('name', 'Name', it.name) + txt('brand', 'Manufacturer', it.brand, ' list="brands"') + txt('model', 'Model', it.model) + `<div class="r"><label>Color</label><input type="color" data-k="color" value="${esc(it.color)}"${dis}></div>`)}
+  ${sec('Position and Assembly', `${S.mode === 'design' ? '' : `<div class="r"><label>Moves with</label><select data-k="parent"${dis}><option value="">Ground (stationary)</option>${hosts.map(h => h.type === 'custom' ? h.def.items.map(p => `<option value="${h.id}|p:${p.id}"${it.parent && it.parent.id === h.id && it.parent.mount === 'p:' + p.id ? ' selected' : ''}>${esc(h.name)} · part ${esc(p.name)}</option>`).join('') : `<option value="${h.id}"${it.parent && it.parent.id === h.id ? ' selected' : ''}>${pl(h)}</option>`).join('')}</select></div>`}
+    <div class="r"><label>Fixed</label><label class="ck"><input type="checkbox" data-k="fixed"${it.fixed ? ' checked' : ''}${dis}> ${it.type === 'product' ? 'Held in place, conveyors don\'t carry it' : 'Can\'t be dragged'}</label></div>
+    <div class="r"><label>Coordinate system</label>${csysBtn(it, 'Show')}</div>
+    <div style="padding:2px 12px 2px;font-size:11.5px;color:var(--muted)">${it.parent ? 'Coordinates relative to the ' + esc(hostName(it).toLowerCase()) : 'Coordinates relative to the ground origin'}</div>${n3('pos', ['X', 'Y', 'Z'], 'mm')}${n3('rot', ['Rotate X', 'Rotate Y', 'Rotate Z'], '°')}
+    <div class="calc"><p id="live" style="margin:0">${esc(liveText(it))}</p></div>`)}
+  ${sec(`Mates (${myMates.length})`, (myMates.length ? myMates.map(m => mateLine(m, true)).join('') : '<div class="empty">None yet. Click Mate… to assemble it with another component.</div>'))}
+  ${(it.type === 'part' || it.type === 'cad') && S.mode === 'design' ? dofHTML(it) : ''}
+  ${it.type === 'part' ? partHTML(it) + legacyHTML(it) : ''}
+  ${it.type === 'cad' ? cadHTML(it) : ''}
+  ${it.type === 'custom' ? customHTML(it) : ''}
+  ${grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
+  ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
+  ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
+  <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
+}
+// SolidWorks-style constraint state of a component from its degrees of freedom (see mates/dof.js).
+function defState(it, d) {
+  if (it.fixed) return { m: 'f', k: 'fixed', text: 'fixed', tip: 'Fixed in place' };
+  if (d && d.over) return { m: '+', k: 'over', text: 'over defined', tip: 'Over defined: one of its mates can\'t be satisfied' };
+  if (d && d.dof === 0) return { m: 'f', k: 'full', text: 'fully defined', tip: 'Fully defined: its mates remove all 6 degrees of freedom' };
+  const n = d ? d.dof : 6;
+  return { m: '-', k: 'under', text: n === 6 ? 'floating, 6 degrees of freedom free' : `under defined, ${n} of 6 degrees of freedom free`, tip: n === 6 ? 'Floating: no mates hold it, all 6 degrees of freedom are free' : `Under defined: ${n} of 6 degrees of freedom are still free` };
+}
+const mark = st => `<span class="fx ${st.k}" data-def="${st.k}" title="${esc(st.tip)}">(${st.m})</span>`;
+const AXES_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13V3M3 13h10M3 13l6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const csysBtn = (it, label) => `<button class="axb${it.csys ? ' on' : ''}" data-csys="${it.id}" aria-pressed="${it.csys ? 'true' : 'false'}" title="${it.csys ? 'Hide' : 'Show'} the coordinate system of ${esc(it.name)} (X red, Y green, Z blue)">${AXES_ICON}${label ? `<span>${it.csys ? 'Shown' : 'Hidden'}</span>` : ''}</button>`;
+function treeHTML() {
+  if (!S.doc.items.length) return '<div class="empty">No components yet</div>';
+  const rows = [], D = dofMap(world, S.doc, S.mres);
+  const walk = (it, d) => {
+    const kids = world.children(it.id);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}</div>`);
+    for (const k of kids) walk(k, d + 1);
+  };
+  for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
+  const asm = !!S.design && S.design.env === 'asm', ms = S.doc.mates, dv = S.mode === 'design' && !asm ? S.doc.drivers || [] : [];
+  const motions = S.mode === 'design' && !asm ? `<div class="tf">Motions (${dv.length})</div>${dv.length ? dv.map(d => `<div class="tr" data-id="${d.part}" style="padding-left:12px"><span class="tw"></span><b>${esc((item(d.part) || {}).name || '')}</b><i>${d.k === 'lin' ? 'Linear' : 'Rotary'} · ${esc(d.mode)}</i></div>`).join('') : '<div class="empty">No motions yet. Select a part with free degrees of freedom and click Add motion.</div>'}` : '';
+  return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">(f) fixed, or fully defined: its mates remove all 6 degrees of freedom. (-) under defined, hover to see how many are free. (+) over defined: one of its mates can't be satisfied. A fully defined component moves with the part it is mated to, and a component nested under another moves with it. The axes button shows or hides a component's coordinate system. Right-click a row for the menu.</div>${rows.join('')}
+  <div class="tf">Mates (${ms.length})</div>${ms.length ? ms.map(m => mateLine(m, true)).join('') : '<div class="empty">No mates yet. Click Mate (M) on the toolbar.</div>'}${motions}`;
+}
+export function repane() {
+  const pane = $('#pane'), ae = document.activeElement, k = ae && pane.contains(ae) && ae.dataset ? (ae.dataset.k || ae.dataset.mk) : null;
+  pane.innerHTML = S.tab === 'tree' ? treeHTML() : propHTML();
+  $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  if (k) { const f = pane.querySelector(`[data-k="${CSS.escape(k)}"],[data-mk="${CSS.escape(k)}"]`); if (f && !f.disabled) { f.focus(); f.select && f.select(); } }
+  const b = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  b('#pMate', () => openMate()); b('#pFix', () => setFixed(cur(), !cur().fixed)); b('#pDetach', () => detach(cur())); b('#pDup', dup); b('#pDel', del);
+  b('#mOK', mateOK); b('#mCancel', mateCancel);
+}
+const isText = el => el && el.tagName === 'INPUT' && el.type === 'text';
+function fieldDef(it, key) { const Ty = T(it); return [...Ty.size, ...Ty.motion, ...(Ty.feed || [])].find(f => f.k === key); }
+export function applyField(el) {
+  const it = cur(), k = el.dataset.k; if (!k || locked()) return;
+  let v = el.value;
+  if (!it) return;
+  if (k === 'parent') { if (v) { const [hid, g] = v.split('|'); attachTo(it, hid, g); } else if (it.parent) { pushUndo(); world.reparent(it, null); changed(false); toast(`${it.name} now stands on the ground and stays where it is`); } return; }
+  if (k === 'fixed') { setFixed(it, el.checked); return; }
+  const num = s => { const x = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
+  if (k === 'name' || k === 'brand' || k === 'model') {
+    v = v.trim(); if (k === 'name' && !v) { el.value = it.name; return; }
+    if (it[k] === v) return; pushUndo(); it[k] = v; changed(false); return;
+  }
+  if (k === 'color') { pushUndo(); it.color = v; changed(); return; }
+  if (/^(pos|rot)\.\d$/.test(k)) {
+    const [a, i] = k.split('.'), x = num(v);
+    if (x === null) { el.value = numStr(it[a][+i]); toast('Invalid value'); return; }
+    if (it[a][+i] === x) return;
+    pushUndo(); carry(it.id, () => { it[a][+i] = x; world.place(it); }); changed(false); return;
+  }
+  if (applyPartField(it, el)) return;
+  if (k.startsWith('p.')) {
+    const key = k.slice(2), f = fieldDef(it, key); if (!f) return;
+    if (f.opts) v = f.num ? +v : v;
+    else if (!f.color) {
+      let x = num(v); if (x === null) { el.value = numStr(it.p[key]); toast('Invalid value'); return; }
+      if (f.min != null && x < f.min) { x = f.min; toast(`${f.l} minimum is ${nf(f.min)} ${f.u || ''}`); }
+      v = x;
+    }
+    if (it.p[key] === v) { if (isText(el)) el.value = numStr(v); return; }
+    pushUndo(); it.p[key] = v;
+    if (it.type === 'linear' && (key === 'L' || key === 'Lc') && it.p.Lc > it.p.L - 10) it.p.Lc = Math.max(10, it.p.L - 10);
+    changed();
+  }
+}
+
+// Event wiring. main.js calls init() once, in the order the original single file ran these lines.
+export function init() {
+  $('#pane').addEventListener('click', e => {
+    const pa = e.target.closest('[data-pa]'); if (pa) { e.preventDefault(); e.stopPropagation(); partAction(pa.dataset.pa); return; }
+    const fs = e.target.closest('details.feat > summary'); if (fs && S.design) { const fi = +fs.parentElement.dataset.fi; S.design.openFeat = fs.parentElement.open ? -1 : fi; }
+  });
+  $('#pane').addEventListener('click', e => {
+    const t = e.target.closest('[data-mt],[data-ms],[data-mx],[data-dm],[data-mate],[data-mtab]'); if (!t) return;
+    const M = S.mate;
+    if (t.dataset.dm) { e.stopPropagation(); if (M) return toast('A mate is being created. Click OK or Cancel first.'); return delMate(t.dataset.dm); }
+    if (t.dataset.mt && M) { M_setType(t.dataset.mt); return matePreview(); }
+    if (t.dataset.ms && M) { M.s = +t.dataset.ms; return matePreview(); }
+    if (t.dataset.mtab && M) { setMateTab(t.dataset.mtab); return matePreview(); }
+    if (t.dataset.mx && M) { clearSlot(t.dataset.mx); return matePreview(); }
+    if (t.dataset.mate && !M) { if (locked()) return lockMsg(); return openMate(null, t.dataset.mate); }
+  });
+  $('#pane').addEventListener('keydown', e => {
+    const el = e.target; if (!el.dataset || !el.dataset.mk || !S.mate) return;
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') { el.value = numStr(S.mate.v[el.dataset.mk]); el.blur(); return; }
+      const x = parseFloat(el.value.replace(/\s/g, '').replace(',', '.'));
+      if (!Number.isFinite(x)) { el.value = numStr(S.mate.v[el.dataset.mk]); return toast('Invalid value'); }
+      const fd = Object.values(MATE).flatMap(T => T.f || []).find(f => f.k === el.dataset.mk);
+      S.mate.v[el.dataset.mk] = fd && fd.max !== undefined ? Math.max(fd.min, Math.min(fd.max, x)) : x;
+      matePreview();
+    }
+  }, true);
+  $('#pane').addEventListener('contextmenu', e => { const r = e.target.closest('.tr'); if (!r) return; e.preventDefault(); menuAt(e.clientX, e.clientY, r.dataset.id); });
+  $('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; repane(); });
+  $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
+  $('#pane').addEventListener('change', e => { const el = e.target; if (el.dataset.mk) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; } if (isText(el) && el.dataset.done === el.value) return; applyField(el); });
+  $('#pane').addEventListener('keydown', e => {
+    const el = e.target; if (!isText(el)) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyField(el); el.dataset.done = el.value; const k = el.dataset.k; repane(); const f = $('#pane').querySelector(`[data-k="${CSS.escape(k)}"]`); if (f) { f.focus(); f.select && f.select(); } return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.value = el.defaultValue; el.dataset.done = el.value; el.blur(); }
+  });
+  $('#title').addEventListener('change', e => { if (S.doc.title === e.target.value) return; pushUndo(); S.doc.title = e.target.value.trim(); if (!cur()) repane(); persist(); });
+  $('#title').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = S.doc.title || ''; e.target.blur(); } });
+}
