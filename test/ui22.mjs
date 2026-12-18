@@ -98,7 +98,7 @@ ok(Math.abs(K.ent(fsk(), c1.id).r - K.ent(fsk(), c2.id).r) < 1e-6 && d.querySele
 d.querySelector('#psNear [data-del="' + k.id + '"]').click();
 ok(!fsk().cons.some(x => x.t === 'concentric') && S.pe.sel.length === 2, 'the × on a row deletes that relation and the selection stays');
 relBtn('coradial').click(); await sleep(20);
-ok(fsk().cons.some(x => x.t === 'coradial') ? true : toasts.some(t => /over-defines/.test(t)), 'Coradial is added or refused as over-defining (equal radius is already there)');
+ok(fsk().cons.some(x => x.t === 'coradial') ? true : toasts.some(t => /over-define/.test(t)), 'Coradial is added or refused as over-defining (equal radius is already there)');
 // a point and a circle: Concentric puts the point on the center
 const pt = P.skEdit(sk => K.addPoint(sk, [35, 5]));
 sel([pt.id + '.p', c1.id]);

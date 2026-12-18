@@ -160,58 +160,98 @@ export function measure(sk, t, r) {
   return Math.abs(cross(u, sub(pp, a))) / len(u);
 }
 
-// Which constraints fit a selection of references (SolidWorks' Add Relations list).
+// Which constraints fit a selection of references (SolidWorks' Add Relations list):
+//   one line: Horizontal, Vertical, Fix · one point, circle or arc: Fix
+//   points (the origin too): Horizontal, Vertical, Fix, and Coincident for two
+//   lines: Horizontal, Vertical, Collinear, Parallel, Equal, Fix, and Perpendicular for two
+//   circles and arcs: Concentric, Coradial, Equal, Fix, and Tangent for two
+//   a point and a line: Coincident, Midpoint, Fix · a point and a circle or arc: Coincident, Concentric, Fix
+//   a line and a circle or arc: Tangent, Fix · two points, two lines or two circles and a center line: Symmetric
+// Fix holds every selected item that is not the origin or an axis; anything else selected together offers Fix.
+export const isRef = x => x === 'O' || x === 'H' || x === 'V' || x.startsWith('H.') || x.startsWith('V.');
+// A sketch point picked as an entity ('P3') stands for its point ('P3.p').
+export const normRef = (sk, r) => { const e = !isPt(r) && ent(sk, r); return e && e.t === 'point' ? r + '.p' : r; };
 export function applicable(sk, r) {
-  const K = r.map(x => kind(sk, x)); if (K.some(k => !k)) return [];
+  r = r.map(x => normRef(sk, x));
+  const K = r.map(x => kind(sk, x)); if (!r.length || K.some(k => !k)) return [];
   const n = r.length, c = k => K.filter(x => x === k).length;
   const curve = k => k === 'circle' || k === 'arc', out = [];
-  const pts = c('pt'), lines = c('line'), curves = K.filter(curve).length;
+  const pts = c('pt'), lines = c('line'), curves = K.filter(curve).length, axis = r.includes('H') || r.includes('V');
   if (n === 1) {
-    if (K[0] === 'line' && r[0] !== 'H' && r[0] !== 'V') out.push('horizontal', 'vertical', 'distance', 'fix');
-    if (K[0] === 'pt' && r[0] !== 'O' && !r[0].startsWith('H.') && !r[0].startsWith('V.')) out.push('fix');
-    if (curve(K[0])) out.push(K[0] === 'circle' ? 'diameter' : 'radius', K[0] === 'circle' ? 'radius' : 'diameter', 'fix');
-  } else if (n === 2) {
-    if (pts === 2) out.push('coincident', 'horizontal', 'vertical', 'distance', 'dx', 'dy');
-    if (pts === 1 && (lines === 1 || curves === 1)) out.push('coincident');
-    if (pts === 1 && lines === 1) { out.push('distance'); if (!r.includes('H') && !r.includes('V')) out.push('midpoint'); }
-    if (lines === 2) {
-      out.push('parallel', 'perpendicular', 'equal', 'angle');
+    if (K[0] === 'line' && !axis) out.push('horizontal', 'vertical', 'distance');
+    if (curve(K[0])) out.push(K[0] === 'circle' ? 'diameter' : 'radius', K[0] === 'circle' ? 'radius' : 'diameter');
+  } else if (pts === n) {
+    out.push('horizontal', 'vertical');
+    if (n === 2) out.push('coincident', 'distance', 'dx', 'dy');
+    if (n === 3) out.push('symmetric');
+  } else if (lines === n) {
+    if (!axis) out.push('horizontal', 'vertical');
+    out.push('collinear', 'parallel', 'equal');
+    if (n === 2) {
+      out.push('perpendicular', 'angle');
       const [a1, b1] = lineEnds(sk, r[0]), [a2, b2] = lineEnds(sk, r[1]);
       const u = sub(b1, a1), v = sub(b2, a2);
       if (Math.abs(cross(u, v)) < 1e-6 * len(u) * len(v)) out.push('distance');
     }
-    if (lines === 2) out.push('collinear');
-    if (pts === 1 && curves === 1) out.push('concentric');
-    if (lines === 1 && curves === 1) out.push('tangent');
-    if (curves === 2) out.push('tangent', 'equal', 'concentric', 'coradial');
-  } else if (n === 3) {
-    if ((pts === 2 && lines === 1) || pts === 3) out.push('symmetric');
-  }
-  if (n > 2 && (lines === n || curves === n)) out.push('equal');
-  if (n > 2 && lines === n) out.push('parallel');
-  // several lines can each be made horizontal or vertical, and several items fixed, at once
-  const ref = x => x === 'O' || x === 'H' || x === 'V' || x.startsWith('H.') || x.startsWith('V.');
-  if (n > 1 && lines === n && !r.some(ref)) out.push('horizontal', 'vertical');
-  if (n > 1 && !r.some(ref)) out.push('fix');
+    if (n === 3 && symMirror(sk, r)) out.push('symmetric');
+  } else if (curves === n) {
+    out.push('concentric', 'coradial', 'equal');
+    if (n === 2) out.push('tangent');
+  } else if (n === 2 && pts === 1 && lines === 1) {
+    out.push('coincident', 'distance'); if (!axis) out.push('midpoint');
+  } else if (n === 2 && pts === 1 && curves === 1) out.push('coincident', 'concentric');
+  else if (n === 2 && lines === 1 && curves === 1) out.push('tangent');
+  else if (n === 3 && lines === 1 && (pts === 2 || (c('circle') === 2))) out.push('symmetric');
+  if (r.some(x => !isRef(x))) out.push('fix');
   return [...new Set(out)];
+}
+// The center line of a Symmetric on three lines: the one construction line among them.
+function symMirror(sk, r) {
+  const cl = r.filter(x => kind(sk, x) === 'line' && !isRef(x) && ent(sk, x).cons);
+  return cl.length === 1 ? cl[0] : null;
 }
 // Puts the refs of a new constraint in the order the solver mapping expects (point first, line before curve).
 export function orderRefs(sk, t, r) {
   const rank = { pt: 0, line: 1, circle: 2, arc: 3, point: 0 };
-  if (t === 'symmetric') { const m = r.find(x => kind(sk, x) === 'line') || r[2]; return [...r.filter(x => x !== m), m]; }
-  if (['coincident', 'tangent', 'distance', 'midpoint', 'concentric'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
+  if (t === 'symmetric') {
+    const ls = r.filter(x => kind(sk, x) === 'line');
+    const m = ls.length === 3 ? symMirror(sk, r) || ls[2] : ls[0] || r[2];
+    return [...r.filter(x => x !== m), m];
+  }
+  if (['coincident', 'tangent', 'distance', 'midpoint', 'concentric', 'coradial'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
+  // a chain of points keeps the origin first, so the relations read "... , Origin" from it
+  if ((t === 'horizontal' || t === 'vertical') && r.includes('O')) return ['O', ...r.filter(x => x !== 'O')];
   return [...r];
+}
+// The same relation on the same items is already there.
+function hasCon(sk, t, r) {
+  const key = [...r].sort().join('|');
+  return sk.cons.some(k => k.t === t && [...k.r].sort().join('|') === key);
 }
 // Adds a constraint of type t on refs r, with a dimension value taken from the geometry when none is given.
 export function constrain(sk, t, r, v, o) {
-  r = orderRefs(sk, t, r);
-  // Fix stores the held points, then each circle's or arc's radius, then each arc's [start, end] angles
-  if (t === 'fix' && r.length > 1) { let k; for (const x of r) k = constrain(sk, t, [x], undefined, o); return k; }
+  r = orderRefs(sk, t, r.map(x => normRef(sk, x)));
+  // Fix stores the held points, then each circle's or arc's radius, then each arc's [start, end] angles.
+  // The origin and the axes are fixed already, so a Fix that takes them in holds only the rest.
+  if (t === 'fix') r = r.filter(x => !isRef(x));
+  if (!r.length) return null;
+  if (t === 'fix' && r.length > 1) { let k = null; for (const x of r) k = constrain(sk, t, [x], undefined, o) || k; return k; }
   if (t === 'fix') v = [].concat(...r.map(x => fixPts(sk, x).map(p => copy(pt(sk, p)))), ...r.filter(x => ['circle', 'arc'].includes(kind(sk, x))).map(x => [ent(sk, x).r]), ...r.filter(x => kind(sk, x) === 'arc').map(x => [[ent(sk, x).a0, ent(sk, x).a1]]));
   else if (DIMS.has(t) && (v === undefined || v === null)) v = Math.round(measure(sk, t, r) * 1000) / 1000;
-  if (t === 'equal' && r.length > 2) { let k; for (let i = 1; i < r.length; i++) k = addCon(sk, t, [r[0], r[i]]); return k; }
-  if (t === 'parallel' && r.length > 2) { let k; for (let i = 1; i < r.length; i++) k = addCon(sk, t, [r[0], r[i]]); return k; }
-  if ((t === 'horizontal' || t === 'vertical') && r.length > 1 && r.every(x => kind(sk, x) === 'line')) { let k; for (const x of r) k = addCon(sk, t, [x]); return k; }
+  // Relations on more than two items go in as pairs from the first one (several lines horizontal each on
+  // their own). A pair that is already there is not added twice; null when nothing was new.
+  const pair = (a, b) => hasCon(sk, t, [a, b]) ? null : addCon(sk, t, [a, b]);
+  const chain = () => { let k = null; for (let i = 1; i < r.length; i++) k = pair(r[0], r[i]) || k; return k; };
+  if ((t === 'horizontal' || t === 'vertical') && r.every(x => kind(sk, x) === 'line')) { let k = null; for (const x of r) k = (hasCon(sk, t, [x]) ? null : addCon(sk, t, [x])) || k; return k; }
+  if (['equal', 'parallel', 'collinear', 'concentric', 'coradial', 'horizontal', 'vertical'].includes(t) && r.length > 2) return chain();
+  if (!DIMS.has(t) && hasCon(sk, t, r)) return null;
+  if (t === 'symmetric' && r.every(x => kind(sk, x) === 'line')) {
+    // which ends of the two lines face each other across the center line
+    const [a1, b1] = lineEnds(sk, r[0]), [a2, b2] = lineEnds(sk, r[1]), [m0, m1] = lineEnds(sk, r[2]);
+    const refl = p => { const u = sub(m1, m0), q = sub(p, m0), l2 = dot(u, u), f = add(m0, mul(u, dot(q, u) / l2)); return sub(mul(f, 2), p); };
+    const sw = dist(refl(a1), b2) + dist(refl(b1), a2) < dist(refl(a1), a2) + dist(refl(b1), b2);
+    const k = addCon(sk, t, r); if (sw) k.sw = 1; return k;
+  }
   return addCon(sk, t, r, v, o);
 }
 // Points a Fix holds, for a point, line, circle or arc reference.
@@ -230,7 +270,8 @@ export function remove(sk, ids) {
 
 // ---------- to and from the solver ----------
 // Builds PlaneGCS primitives. map takes each solver constraint id back to its sketch constraint.
-export function toPrims(sk, extra = []) {
+// omit: solver constraint ids to leave out (parts of a Fix that other relations already give).
+export function toPrims(sk, extra = [], omit) {
   const P = [], map = {};
   const point = (id, p, fixed = false) => P.push({ id, type: 'point', x: p[0], y: p[1], fixed });
   for (const [id, p] of Object.entries(REF_PTS)) point(id, p, true);
@@ -245,9 +286,10 @@ export function toPrims(sk, extra = []) {
       P.push({ id: e.id + '#rules', type: 'arc_rules', a_id: e.id });
     }
   }
-  for (const k of [...sk.cons, ...extra]) {
+  // Fix goes last, so where it repeats what other relations say, the solver names the Fix as the repeat
+  for (const k of [...sk.cons.filter(k => k.t !== 'fix'), ...sk.cons.filter(k => k.t === 'fix'), ...extra]) {
     const G = gcsOf(sk, k);
-    G.forEach((g, i) => { g.id = k.id + '#' + i; map[g.id] = k.id; P.push(g); });
+    G.forEach((g, i) => { g.id = k.id + '#' + i; if (omit && omit.has(g.id)) return; map[g.id] = k.id; P.push(g); });
   }
   return { prims: P, map };
 }
@@ -311,7 +353,14 @@ export function gcsOf(sk, k) {
       break;
     }
     case 'symmetric':
-      if (K[2] === 'line') T({ type: 'p2p_symmetric_ppl', p1_id: pid(r[0]), p2_id: pid(r[1]), l_id: r[2] });
+      if (K[0] === 'line' && K[1] === 'line') { // two lines about a center line: their ends in pairs
+        const [p, q] = k.sw ? ['b', 'a'] : ['a', 'b'];
+        T({ type: 'p2p_symmetric_ppl', p1_id: r[0] + '.a', p2_id: r[1] + '.' + p, l_id: r[2] });
+        T({ type: 'p2p_symmetric_ppl', p1_id: r[0] + '.b', p2_id: r[1] + '.' + q, l_id: r[2] });
+      } else if (K[0] === 'circle' && K[1] === 'circle') { // two circles: centers mirrored, same size
+        T({ type: 'p2p_symmetric_ppl', p1_id: r[0] + '.c', p2_id: r[1] + '.c', l_id: r[2] });
+        T({ type: 'equal_radius_cc', c1_id: r[0], c2_id: r[1] });
+      } else if (K[2] === 'line') T({ type: 'p2p_symmetric_ppl', p1_id: pid(r[0]), p2_id: pid(r[1]), l_id: r[2] });
       else T({ type: 'p2p_symmetric_ppp', p1_id: pid(r[0]), p2_id: pid(r[1]), p_id: pid(r[2]) });
       break;
     case 'midpoint': // the point halfway along the line: symmetric to its two ends about the point
@@ -389,7 +438,9 @@ export function readBack(sk, prims) {
     else if (e.t === 'circle') { e.c = P(e.id + '.c') || e.c; const g = byId.get(e.id); if (g) e.r = Math.abs(g.radius); }
     else if (e.t === 'arc') {
       e.c = P(e.id + '.c') || e.c; const g = byId.get(e.id);
-      if (g) { e.r = Math.abs(g.radius); const a0 = norm(g.start_angle), s = along(g.start_angle, g.end_angle); e.a0 = a0; e.a1 = a0 + (s > 1e-9 ? s : TAU); }
+      // the solver may flip an arc to a negative radius; the same arc then runs half a turn round
+      const f = g && g.radius < 0 ? Math.PI : 0;
+      if (g) { e.r = Math.abs(g.radius); const a0 = norm(g.start_angle + f), s = along(g.start_angle, g.end_angle); e.a0 = a0; e.a1 = a0 + (s > 1e-9 ? s : TAU); }
     }
   }
 }

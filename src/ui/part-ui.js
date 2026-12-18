@@ -247,8 +247,18 @@ export function renderSide() {
   h += `<div class="r3" style="grid-template-columns:1fr;padding:10px 12px"><button class="btn pri" id="psExit">Exit Sketch</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-rel]').forEach(b => b.onclick = () => {
-    const t = b.dataset.rel, k = addRelation(t, selGeo);
-    if (S.pe.st && S.pe.st.state === 'over' && k) { toast(`${K.CON_NAMES[t]} over-defines the sketch, so it was not added`); partUndo(); return; }
+    // A relation that over-defines the sketch is taken back, as one that is already there is not added twice.
+    // Only the new relations count, so a sketch that was over defined before can still take a good one.
+    const t = b.dataset.rel, was = S.pe.st ? S.pe.st.state : 'under', had = new Set(sk.cons.map(x => x.id)), snap = K.clone(sk);
+    const k = addRelation(t, selGeo), fresh = sk.cons.filter(x => !had.has(x.id)).map(x => x.id);
+    if (!k && !fresh.length) { S.pe.undo.pop(); toast(`${K.CON_NAMES[t]} is already there on this selection`); redraw(); return; }
+    const st = S.pe.st;
+    if (st && st.state === 'over' && (was !== 'over' || fresh.some(id => st.conflict.includes(id) || st.redundant.includes(id)))) {
+      const why = fresh.some(id => st.conflict.includes(id)) ? 'conflicts with the relations or dimensions already in the sketch' : 'is already set by the other relations and dimensions';
+      toast(`${K.CON_NAMES[t]} ${why} (it would over-define the sketch), so it was not added`);
+      // back to the sketch as it was, with the selection kept, as SolidWorks leaves it
+      S.pe.undo.pop(); skEdit(s => { s.ents = snap.ents; s.cons = snap.cons; s.n = snap.n; }, { undo: false }); return;
+    }
     if (K.DIMS.has(t) && k) { S.pe.sel = [k.id]; redraw(); }
   });
   const cb = $('#psCons'); if (cb) cb.onchange = () => skEdit(sk => { for (const r of selGeo) { const e = K.ent(sk, r); if (!e) continue; if (cb.checked) e.cons = 1; else delete e.cons; } });

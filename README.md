@@ -130,8 +130,8 @@ scripts/
   convert-legacy-library.mjs  chuyển các chi tiết kiểu cũ trong một file thư viện sang part của môi trường Part
 
 test/
-  t1–t12.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
-  ui–ui22.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  t1–t13.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
+  ui–ui23.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -262,6 +262,8 @@ Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống 
 - **Hộp Modify:** đặt kích thước xong, hoặc nhấp đúp nhãn kích thước, thì hiện hộp Modify như SolidWorks: ✓ (Enter), ✕ (Esc, trả lại giá trị cũ), Rebuild (thử giá trị mà vẫn giữ hộp), Reverse (đổi phía cho Horizontal/Vertical Distance), tên kích thước kiểu `D1@Sketch1`, ô giá trị có đơn vị và mũi tên tăng giảm. Mũi tên, phím lên xuống và lăn chuột tăng giảm 1 (Shift: 0,1) và sketch đổi theo ngay. Ô nhận phép tính đơn giản như `10+2.5`, `(40-4)/2` và đơn vị `mm`, `cm`, `in`. Bấm ra ngoài hộp là nhận giá trị. Cả lần sửa trong một hộp chỉ là một bước Undo.
 - Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal, Concentric, Coradial, Symmetric, Midpoint, Fix (với cung và đường tròn: giữ tâm, bán kính và hai đầu cung), cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
 - **Properties khi chọn nhiều nét:** chọn một hay nhiều nét (Ctrl+click) thì panel hiện như SolidWorks: Selected Entities, Existing Relations của các nét đó (bấm × để xóa), trạng thái Under/Fully/Over Defined của phần đang chọn, Add Relations có icon với mọi ràng buộc hợp lệ, và Options > For construction. Chọn nhiều line thì Horizontal, Vertical và Fix áp cho từng line.
+- **Danh sách Add Relations theo SolidWorks:** một line: Horizontal, Vertical, Fix · nhiều điểm (cả Origin): Horizontal, Vertical, Fix, và Coincident khi có 2 điểm · nhiều line: Horizontal, Vertical, Collinear, Parallel, Equal, Fix, và Perpendicular khi có 2 line · nhiều cung/đường tròn: Concentric, Coradial, Equal, Fix, và Tangent khi có 2 · điểm + line: Coincident, Midpoint, Fix · điểm + cung/tròn: Coincident, Concentric, Fix · line + cung/tròn: Tangent, Fix · 2 điểm, 2 line hoặc 2 đường tròn + một centerline: Symmetric. Chọn từ 3 nét trở lên thì ràng buộc được thêm theo từng cặp từ nét đầu (Origin luôn đứng đầu); cặp nào đã có thì bỏ qua, nếu tất cả đã có thì báo "already there". Fix bỏ qua Origin và trục. Ràng buộc làm sketch over-defined (xung đột, hoặc đã được các ràng buộc khác quy định) bị từ chối kèm lý do, sketch giữ nguyên và vẫn giữ phần đang chọn. Bài `t13` kiểm tra 179 kiểu chọn và từng ràng buộc được đề xuất, `ui23` kiểm tra Ctrl+click hai tâm đường tròn và Origin rồi Horizontal.
+- **Bộ giải:** nếu DogLeg không hội tụ thì thử tiếp Levenberg-Marquardt rồi BFGS; nếu lời giải làm co một line về một điểm hay đường tròn về bán kính 0 thì giải lại có giữ kích thước, và chỉ coi là over-defined khi buộc phải co. Fix trên một line đã Horizontal (cạnh hình chữ nhật) không còn bị báo thừa.
 - Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
 - Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
 - Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.

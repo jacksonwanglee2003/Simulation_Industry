@@ -70,7 +70,7 @@ function create(fn) {
   const f = editing(); if (!f) return;
   pushPartUndo();
   const autos = [];
-  const res = fn(f.sk, (t, r) => autos.push(K.constrain(f.sk, t, r)));
+  const res = fn(f.sk, (t, r) => { const k = K.constrain(f.sk, t, r); if (k) autos.push(k); });
   let st = resolve();
   for (let i = 0; i < 6 && st && st.state === 'over'; i++) {
     const bad = new Set([...st.conflict, ...st.redundant]), drop = autos.filter(k => bad.has(k.id));
@@ -430,7 +430,8 @@ function onDown(e) {
     e.stopImmediatePropagation(); controls.enabled = false;
     selClick(f, e, h);
     const ent = h.k === 'pt' ? null : K.ent(f.sk, h.ref);
-    if (h.ref === 'O') return;
+    // the origin cannot be dragged; leave the view's controls on for the next drag
+    if (h.ref === 'O') { controls.enabled = true; return; }
     drag = { f, ref: h.ref, k: h.k === 'pt' ? 'pt' : 'ent', p0: p, q0: h.k === 'pt' ? [...K.pt(f.sk, h.ref)] : null, a0: ent && ent.a ? [...ent.a] : null, b0: ent && ent.b ? [...ent.b] : null, moved: false, x: e.clientX, y: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
     return;
