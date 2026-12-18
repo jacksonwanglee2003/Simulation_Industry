@@ -87,7 +87,7 @@ function endDrag(e) {
   if (pan && (e.button === pan.btn || e.type === 'pointercancel')) { try { canvas.releasePointerCapture(e.pointerId) } catch (_) { } panEnd(); }
   if (e.button === 2 && rdown && e.type === 'pointerup') {
     const r = rdown; rdown = null;
-    if (Math.hypot(e.clientX - r.x, e.clientY - r.y) < 5) { if (S.mode === 'part') partHooks.rightClick(); else menuAt(e.clientX, e.clientY); }
+    if (Math.hypot(e.clientX - r.x, e.clientY - r.y) < 5) { if (S.mode === 'part') partHooks.rightClick(e); else menuAt(e.clientX, e.clientY); }
     return;
   }
   if (drag) {

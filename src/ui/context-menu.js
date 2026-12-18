@@ -36,10 +36,12 @@ export function menuAt(x, y, idOverride) {
   }
   showMenu(x, y, rows);
 }
-// Shows the right-click menu at x, y with rows: {h} heading, {note}, '-' divider, or {l, sub, k, fn, dis, dan}.
+// Shows the right-click menu at x, y with rows: {h} heading, {note}, '-' divider, {bar: [{ic, t, fn, dis}]} a row of
+// icon buttons (the context toolbar SolidWorks shows over the menu), or {l, sub, k, fn, dis, dan}.
 export function showMenu(x, y, rows) {
   const m = $('#cmenu');
   m.innerHTML = rows.map((r, i) => r === '-' ? '<hr>' : r.h ? `<div class="mh">${esc(r.h)}</div>` : r.note ? `<div class="mn">${esc(r.note)}</div>` :
+    r.bar ? `<div class="mbar" role="toolbar">${r.bar.map((b, j) => `<button data-i="${i}" data-j="${j}" title="${esc(b.t)}" aria-label="${esc(b.t)}"${b.dis ? ' disabled' : ''}${b.id ? ` id="${b.id}"` : ''}>${b.ic}</button>`).join('')}</div>` :
     `<button data-i="${i}"${r.dis ? ' disabled' : ''}${r.dan ? ' class="dan"' : ''}><span>${esc(r.l)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${r.k ? `<kbd>${esc(r.k)}</kbd>` : ''}</button>`).join('');
   m._rows = rows;
   m.classList.add('open');
@@ -58,10 +60,12 @@ function zoomTo(id) {
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
   document.addEventListener('pointerdown', e => { const m = $('#cmenu'); if (m && m.classList.contains('open') && !m.contains(e.target)) closeMenu(); }, true);
-  $('#cmenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const r = $('#cmenu')._rows[+b.dataset.i]; closeMenu(); r.fn(); });
+  $('#cmenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; let r = $('#cmenu')._rows[+b.dataset.i]; if (b.dataset.j != null) r = r.bar[+b.dataset.j]; closeMenu(); r.fn(); });
   $('#cmenu').addEventListener('keydown', e => {
     const bs = [...$('#cmenu').querySelectorAll('button:not([disabled])')], i = bs.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); canvas.focus(); }
+    else if (e.key === 'ArrowRight' && document.activeElement.closest('.mbar')) { e.preventDefault(); e.stopPropagation(); (bs[i + 1] || bs[0])?.focus(); }
+    else if (e.key === 'ArrowLeft' && document.activeElement.closest('.mbar')) { e.preventDefault(); e.stopPropagation(); (bs[i - 1] || bs.at(-1))?.focus(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (bs[i + 1] || bs[0])?.focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); (bs[i - 1] || bs.at(-1))?.focus(); }
     else e.stopPropagation();

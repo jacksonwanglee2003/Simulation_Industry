@@ -3,7 +3,7 @@
 // lights up; Convert Entities projects an edge or a whole face into the sketch as fixed (black) geometry,
 // straight from a face picked before Sketch, or with the tool; arcs and circles stay arcs and circles, an
 // edge seen end-on is left out and a circle seen edge-on becomes one line; a Fix on a circle or an arc
-// holds it fully; while a sketch is edited the body and the other sketches are faded; and in an
+// holds it fully; while a sketch is edited the body is darker and the other sketches faint; and in an
 // assembly a mate can pick a straight or circular edge of a part as an axis.
 import { JSDOM, VirtualConsole } from 'jsdom';
 import fs from 'fs';
@@ -68,11 +68,13 @@ toasts.length = 0;
 ok(A.convertPicks([{ kind: 'face', i: top }]) === 0 && f.sk.ents.length === 5, 'converting the same face again adds nothing');
 await sleep(20); ok(toasts.some(t => /already in the sketch/.test(t)), '...and says it is already there');
 
-// ---- faded while editing
+// ---- while editing the body stays solid but darker, so nothing behind it shows (ui22 checks more)
 let body = null, edges = null; A.scene.traverse(o => { if (o.userData.body) body = o; if (o.isLineSegments2 && o.parent && o.parent.name === 'part-body') edges = o; });
-ok(body && body.material.opacity < 0.25 && edges && edges.material.opacity < 0.5, 'while the sketch is edited the body and its edges are faded (' + (body && body.material.opacity) + ', ' + (edges && edges.material.opacity) + ')');
+const shade = () => { const a = body.geometry.getAttribute('color').array, n = new Map(); for (let i = 0; i < a.length; i += 3) n.set(a[i], (n.get(a[i]) || 0) + 1); return [...n].sort((x, y) => y[1] - x[1])[0][0]; }; // the most common gray
+const dark = body && shade();
+ok(body && body.material.opacity === 1 && body.material.depthWrite && edges && edges.material.depthTest, 'while the sketch is edited the body is solid and hides the edges behind it');
 P.exitSketch(); await sleep(50);
-ok(body.material.opacity === 1 && edges.material.opacity > 0.8, 'out of the sketch the body is drawn solid again');
+ok(body.material.opacity === 1 && edges.material.opacity > 0.8 && shade() > dark, 'out of the sketch the body is its normal lighter gray again');
 
 // ---- a new sketch on the Front plane (y = 0, where the block's front face lies): snapping to the body
 S.pe.plane = 'XZ'; d.getElementById('pSketch').click();

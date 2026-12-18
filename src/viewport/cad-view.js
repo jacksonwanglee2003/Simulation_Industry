@@ -35,21 +35,22 @@ export function toScreen(p3) {
 
 // ---------- fat lines ----------
 const mats = new Map();
-function mat(color, w, dashed) {
-  const k = color + w + (dashed ? 'd' : '');
+function mat(color, w, dashed, depth) {
+  const k = color + w + (dashed ? 'd' : '') + (depth ? 'z' : '');
   if (!mats.has(k)) {
-    const m = new LineMaterial({ color, linewidth: w, dashed: !!dashed, dashSize: 4, gapSize: 3, worldUnits: false, depthTest: false, transparent: true });
+    const m = new LineMaterial({ color, linewidth: w, dashed: !!dashed, dashSize: 4, gapSize: 3, worldUnits: false, depthTest: !!depth, transparent: true });
     mats.set(k, m);
   }
   const m = mats.get(k); m.resolution.set(stage.clientWidth || 800, stage.clientHeight || 600); return m;
 }
 // Adds polylines (arrays of 3D points) as one fat line object.
-function addLines(g, polys, color, w = 2, dashed = false, order = 10) {
+// depth: hidden by the body where it is behind it (sketches other than the one being edited).
+function addLines(g, polys, color, w = 2, dashed = false, order = 10, depth = false) {
   const pos = [];
   for (const P of polys) for (let i = 0; i + 1 < P.length; i++) pos.push(P[i].x, P[i].y, P[i].z, P[i + 1].x, P[i + 1].y, P[i + 1].z);
   if (!pos.length) return null;
   const geo = new LineSegmentsGeometry(); geo.setPositions(pos);
-  const o = new LineSegments2(geo, mat(color, w, dashed)); o.renderOrder = order; o.userData.nopick = 1;
+  const o = new LineSegments2(geo, mat(color, w, dashed, depth)); o.renderOrder = order; o.userData.nopick = 1;
   if (dashed) o.computeLineDistances();
   g.add(o); return o;
 }
@@ -106,7 +107,7 @@ function drawSketch(g, f, active) {
     if (!by.has(key)) by.set(key, []);
     by.get(key).push(curve2(e).map(p => w3(f.plane, p)));
   }
-  for (const [key, polys] of by) addLines(g, polys, key.split('|')[0], key.includes('|w') ? 3 : active ? 2 : 1.5, key.includes('|d'), active ? 20 : 10);
+  for (const [key, polys] of by) addLines(g, polys, key.split('|')[0], key.includes('|w') ? 3 : active ? 2 : 1.5, key.includes('|d'), active ? 20 : 10, !active);
   if (!active) return;
   // points: end points, centers and point entities, as small squares
   const P = S.pe, pts = [], cols = [];
@@ -215,7 +216,7 @@ export const SNAP_GLYPH = {
   perpendicular: [SN('<path d="M2.5 13.5h11M8 13.5V2.5"/><path d="M8 10.5h3v3"/>'), 'Perpendicular'],
   tangent: [SN('<circle cx="8" cy="10" r="4"/><path d="M1.5 6h13"/>'), 'Tangent'],
 };
-const GLYPH = { horizontal: 'H', vertical: 'V', parallel: '∥', perpendicular: '⊥', tangent: 'T', equal: '=', symmetric: '⇹', midpoint: 'M', fix: '⚓', coincident: '•' };
+const GLYPH = { horizontal: 'H', vertical: 'V', parallel: '∥', perpendicular: '⊥', tangent: 'T', equal: '=', symmetric: '⇹', midpoint: 'M', fix: '⚓', coincident: '•', concentric: '◎', coradial: '◉', collinear: '⋯' };
 let labels = [];
 export function dimText(k) {
   if (k.t === 'angle') return nf(angleShown(k), 2) + '°';

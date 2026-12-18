@@ -13,7 +13,10 @@ import { ray, setRay } from './pointer.js';
 import { camera, canvas, stage } from './scene.js';
 
 const bodyG = new THREE.Group(); bodyG.name = 'part-body'; cadRoot.add(bodyG);
-const COLS = { body: new THREE.Color('#b9c2cc'), hov: new THREE.Color('#fab005'), sel: new THREE.Color('#f08c00'), ghost: '#f5c400' };
+// Selected faces and edges are blue and the one under the mouse is amber, as in SolidWorks. While a sketch is edited
+// the body is a darker gray, still solid, so the sketch's blue and black stand out and nothing behind it shows.
+const COLS = { body: new THREE.Color('#b9c2cc'), dim: new THREE.Color('#8e979f'), hov: new THREE.Color('#fab005'), sel: new THREE.Color('#78b4ff'), ghost: '#f5c400' };
+export const EDGE_SEL = '#1f7cff', EDGE_HOV = '#fab005';
 
 // The body to pick on and to draw, and the ghost of a feature's preview over it.
 export function shown() {
@@ -96,9 +99,9 @@ export function dlgSigs(f) {
   return out;
 }
 
-function recolor(d, mesh, sel) {
+function recolor(d, mesh, sel, base) {
   const c = mesh.geometry.getAttribute('color'), a = c.array, P = S.pe, hov = P.bhov;
-  for (let i = 0; i < a.length; i += 3) { a[i] = COLS.body.r; a[i + 1] = COLS.body.g; a[i + 2] = COLS.body.b; }
+  for (let i = 0; i < a.length; i += 3) { a[i] = base.r; a[i + 1] = base.g; a[i + 2] = base.b; }
   const paint = (fi, col) => {
     const G = d.groups, idx = d.idx;
     for (let g = 0; g < G.length; g += 3) if (G[g + 2] === fi) for (let j = G[g]; j < G[g] + G[g + 1]; j++) { const v = idx[j] * 3; a[v] = col.r; a[v + 1] = col.g; a[v + 2] = col.b; }
@@ -127,17 +130,18 @@ export function drawBody() {
   }
   for (const o of [...hiG.children]) { hiG.remove(o); o.geometry.dispose(); }
   if (!built.mesh) return;
-  // while a sketch is edited the body is faded, faces and edges alike, so the sketch's own blue (under
-  // defined) and black (fully defined) geometry stands out, as in SolidWorks
+  // While a sketch is edited the body stays solid but turns a darker gray, as in SolidWorks: the sketch's own blue
+  // (under defined) and black (fully defined) geometry is drawn on top, and edges behind the body stay hidden, so a
+  // sketch on a face looks like a view of that face.
   const see = P && P.fi >= 0;
-  built.mesh.material.opacity = see ? 0.18 : 1; built.mesh.material.depthWrite = !see;
-  if (built.edges) built.edges.material = see ? lmat('#9aa3ad', 1, 0.45) : lmat('#1d2228', 1.2, 0.9);
+  built.mesh.material.opacity = 1; built.mesh.material.depthWrite = true;
+  if (built.edges) built.edges.material = see ? lmat('#2b3138', 1, 0.75) : lmat('#1d2228', 1.2, 0.9);
   const sel = picked(main.mesh);
-  recolor(main.mesh, built.mesh, sel);
+  recolor(main.mesh, built.mesh, sel, see ? COLS.dim : COLS.body);
   const hovE = P.bhov && P.bhov.kind === 'edge' ? [P.bhov.i] : [];
   const add = (ids, col, w) => { const pos = edgePolys(main.mesh, ids); if (!pos.length) return; const geo = new LineSegmentsGeometry(); geo.setPositions(pos); const o = new LineSegments2(geo, lmat(col, w)); o.renderOrder = 7; o.material.depthTest = false; hiG.add(o); };
-  add([...sel.edges], '#f08c00', 3.5);
-  add(hovE.filter(i => !sel.edges.has(i)), '#fab005', 3.5);
+  add([...sel.edges], EDGE_SEL, 3.5);
+  add(hovE.filter(i => !sel.edges.has(i)), EDGE_HOV, 3.5);
 }
 export const bodyMesh = () => built.mesh;
 

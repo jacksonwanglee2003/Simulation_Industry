@@ -131,7 +131,7 @@ scripts/
 
 test/
   t1–t12.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
-  ui–ui21.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  ui–ui22.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -250,15 +250,18 @@ Môi trường Part, Assembly và Library dựng khối bằng OpenCascade 8, b�
 Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống file part của SolidWorks. Dây chuyền được ẩn đi và hiện lại khi bấm Back to Line.
 
 - Chọn Top Plane (XY), Front Plane (XZ) hoặc Right Plane (YZ) trong cây hoặc trong khung nhìn, rồi bấm Sketch (hoặc nhấp đúp vào mặt phẳng).
+- **Right-click nhanh:** right-click vào một mặt phẳng gốc (trong cây hay trong khung nhìn) hoặc một mặt phẳng của khối thì mặt đó được chọn và hiện thanh icon như SolidWorks: Sketch, Normal To, và Show/Hide với mặt phẳng gốc. Mặt cong không có Sketch.
 - Công cụ vẽ: Line (L), Rectangle (R), Circle (C), 3 Point Arc (A), Straight Slot, Point, Trim (T), Convert Entities, Smart Dimension (D) và Construction.
 - Khi vẽ, con trỏ tự bắt điểm như SolidWorks (`src/viewport/sketch-infer.js`): đầu mút, tâm, giao điểm, trung điểm, góc phần tư của đường tròn hay cung, rồi điểm trên nét và trục sketch. Điểm bắt được có dấu cam, cạnh con trỏ có biểu tượng nhỏ cho biết kiểu bắt. Bấm xong thì tự thêm ràng buộc tương ứng: Coincident, Midpoint, điểm trên đường tròn cùng Horizontal hay Vertical với tâm (góc phần tư), hay Coincident với cả hai nét (giao điểm).
 - Con trỏ cũng bắt vào khối đã dựng (`src/viewport/sketch-model.js`): các cạnh nằm trên mặt phẳng sketch, đầu mút, trung điểm và tâm của chúng. Cạnh được bắt sáng vàng. Điểm bắt trên khối không thêm ràng buộc. Cạnh không nằm trên mặt phẳng sketch thì không bắt, để cạnh bị che không kéo con trỏ.
 - **Convert Entities:** bấm một cạnh của khối, hoặc một mặt để lấy mọi cạnh của mặt đó, thì cạnh được chiếu vào sketch. Cạnh thẳng thành line, cạnh tròn song song mặt vẽ thành circle hay arc, cạnh khác thành chuỗi line, cạnh tròn nhìn nghiêng hẳn thành một line, cạnh vuông góc với mặt vẽ thì bỏ qua. Nét chiếu vào được Fix nên hiện đen. Chọn một mặt rồi bấm Convert Entities khi chưa có sketch thì app mở sketch trên mặt đó và chiếu sẵn các cạnh của nó. Bấm lại cạnh đã có thì không thêm.
-- Khi đang sửa sketch, khối và các sketch khác mờ đi (khối còn 18% độ đậm, cạnh khối xám nhạt), chỉ sketch đang sửa đậm màu.
+- Khi đang sửa sketch, khối vẫn đặc nhưng xám đậm hơn, nên nét và cạnh nằm sau khối bị che như khi nhìn hình chiếu. Sketch đang sửa luôn vẽ trên cùng, các sketch khác xám nhạt và cũng bị khối che. Mở sketch thì view tự quay Normal To.
 - Đường gióng nét đứt màu xanh hiện khi con trỏ thẳng hàng ngang hay dọc với một điểm có sẵn; con trỏ bắt theo đường đó nhưng không thêm ràng buộc. Giữ Shift để tắt đường gióng và lưới.
 - Line gần ngang hay dọc (dưới 3°) tự thành Horizontal hay Vertical. Line nối tiếp từ đầu một line khác mà gần vuông góc thì thành Perpendicular, nối tiếp từ đầu một cung mà gần tiếp tuyến thì thành Tangent. Ràng buộc nào làm sketch thừa ràng buộc thì bị bỏ.
 - Smart Dimension: rê chuột lên điểm thì điểm sáng lên với dấu bắt điểm. Chọn nét hay điểm xong, kích thước đi theo chuột (ngang, dọc hay thẳng tùy chỗ đặt) trước khi bấm để đặt.
-- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Midpoint, Fix (với cung và đường tròn: giữ tâm, bán kính và hai đầu cung), cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
+- **Hộp Modify:** đặt kích thước xong, hoặc nhấp đúp nhãn kích thước, thì hiện hộp Modify như SolidWorks: ✓ (Enter), ✕ (Esc, trả lại giá trị cũ), Rebuild (thử giá trị mà vẫn giữ hộp), Reverse (đổi phía cho Horizontal/Vertical Distance), tên kích thước kiểu `D1@Sketch1`, ô giá trị có đơn vị và mũi tên tăng giảm. Mũi tên, phím lên xuống và lăn chuột tăng giảm 1 (Shift: 0,1) và sketch đổi theo ngay. Ô nhận phép tính đơn giản như `10+2.5`, `(40-4)/2` và đơn vị `mm`, `cm`, `in`. Bấm ra ngoài hộp là nhận giá trị. Cả lần sửa trong một hộp chỉ là một bước Undo.
+- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal, Concentric, Coradial, Symmetric, Midpoint, Fix (với cung và đường tròn: giữ tâm, bán kính và hai đầu cung), cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
+- **Properties khi chọn nhiều nét:** chọn một hay nhiều nét (Ctrl+click) thì panel hiện như SolidWorks: Selected Entities, Existing Relations của các nét đó (bấm × để xóa), trạng thái Under/Fully/Over Defined của phần đang chọn, Add Relations có icon với mọi ràng buộc hợp lệ, và Options > For construction. Chọn nhiều line thì Horizontal, Vertical và Fix áp cho từng line.
 - Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
 - Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
 - Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.
@@ -281,7 +284,7 @@ Sau khi có sketch kín, các nút trên ribbon dựng khối bằng OpenCascade
 Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép. Viền khung nhìn đổi màu xanh lá.
 
 - **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
-- **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh.
+- **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh. Mặt và cạnh đang chọn trong Part tô xanh như SolidWorks, còn cái dưới con trỏ tô vàng. Bài `ui22` kiểm tra right-click nhanh, hộp Modify, màu chọn, khối đặc khi vẽ sketch và panel Properties.
 - Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
 - **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.

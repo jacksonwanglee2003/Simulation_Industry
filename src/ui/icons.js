@@ -124,6 +124,10 @@ I.tree = `<path d="M6 4.5V18.5M6 6.5h4M6 12.5h4M6 18.5h4" stroke="#6b7785" strok
 I.pm = panel();
 I.ok = `<path d="M3.6 12.6l3-3 3.6 3.6 7.6-7.7 3 3-10.6 10.7z" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width=".9" stroke-linejoin="round"/>`;
 I.cancel = xmark(.9);
+// Rebuild: a traffic light, as on the Modify box in SolidWorks.
+I.rebuild = `<rect x="8" y="2.5" width="8" height="19" rx="2" fill="#3b4652" stroke="#1d232a" stroke-width=".8"/><circle cx="12" cy="7" r="2.1" fill="#e5483d"/><circle cx="12" cy="12" r="2.1" fill="#f2b632"/><circle cx="12" cy="17" r="2.1" fill="#3fae4f"/>`;
+// Reverse the sense of a dimension.
+I.reverse = `<path d="M5 9h11.5l-3-3M19 15H7.5l3 3" fill="none" stroke="${SK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
 I.fit = `<circle cx="10" cy="10" r="6.6" fill="url(#ig-lens)" stroke="#3b4652" stroke-width="1.5"/>` + box(10, 11, 3, 3, 3) + `<path d="M15 15l6 6" stroke="#3b4652" stroke-width="3" stroke-linecap="round"/>`;
 I.iso = box(12, 13, 8, 8, 7.5, 'steel');
 I.top = box(12, 13, 8, 8, 7.5, 'steel', { top: 'blue' });

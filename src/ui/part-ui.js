@@ -7,7 +7,8 @@ import { $, $$, V3, esc, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
 import { addRelation, childFeatures, closePart, deleteFeature, deleteSel, editSketch, editing, exitSketch, newPart, openPart, partUndo, persistPart, pushPartUndo, setDim, skEdit, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
-import { KINDS, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, savePartFile } from '../document/part-features.js';
+import { KINDS, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, savePartFile, selectOnBody, sketchOnFace } from '../document/part-features.js';
+import { faceFrame } from '../cad/part-build.js';
 import { bodyResize, drawBody, releaseBody } from '../viewport/body-view.js';
 import { renderFeatureSide, sigName } from './part-pm.js';
 import { D2R } from '../equipment/catalog.js';
@@ -107,17 +108,14 @@ export function renderTree() {
   <div class="ptn"><input id="pName" value="${esc(S.part.name)}" aria-label="Part name" title="Part name"></div>
   <div class="ftree">
    <div class="fi">${IC.origin}<span>Origin</span></div>
-   ${['XY', 'XZ', 'YZ'].map(p => { const h = plHidden(p); return `<div class="fi sub${P.plane === p && !f0 ? ' on' : ''}${h ? ' hid' : ''}" data-pl="${p}" title="Click to pick, double-click to sketch on it, right-click to ${h ? 'show' : 'hide'} it">${IC.plane}<span>${PL_NAME[p]}</span><button class="eye" data-eye="${p}" title="${h ? 'Show' : 'Hide'} ${esc(PL_NAME[p])}" aria-label="${h ? 'Show' : 'Hide'} ${esc(PL_NAME[p])}" aria-pressed="${h}">${h ? IC.eyeOff : IC.eye}</button></div>`; }).join('')}
+   ${['XY', 'XZ', 'YZ'].map(p => { const h = plHidden(p); return `<div class="fi sub${P.plane === p && !f0 ? ' on' : ''}${h ? ' hid' : ''}" data-pl="${p}" title="Click to pick, double-click to sketch on it, right-click for Sketch, Normal To and ${h ? 'Show' : 'Hide'}">${IC.plane}<span>${PL_NAME[p]}</span><button class="eye" data-eye="${p}" title="${h ? 'Show' : 'Hide'} ${esc(PL_NAME[p])}" aria-label="${h ? 'Show' : 'Hide'} ${esc(PL_NAME[p])}" aria-pressed="${h}">${h ? IC.eyeOff : IC.eye}</button></div>`; }).join('')}
    ${rows}
   </div>
   <div class="empty">${S.part.feats.length ? 'Double-click a sketch or feature to edit it. Features in red failed: hover for the reason.' : 'Pick a plane, then click Sketch on the ribbon. Draw the profile, add relations and dimensions until it turns black (fully defined), then click Extruded Boss or Revolved Boss.'}</div>`;
   $('#pName').onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = S.part.name; return; } pushPartUndo(); S.part.name = v; persistPart(); };
   el.querySelectorAll('[data-pl]').forEach(r => {
     r.oncontextmenu = e => {
-      e.preventDefault(); const k = r.dataset.pl, h = plHidden(k), anyOn = ['XY', 'XZ', 'YZ'].some(x => !plHidden(x));
-      showMenu(e.clientX, e.clientY, [{ h: PL_NAME[k] }, { l: h ? 'Show' : 'Hide', fn: () => setPlanesHidden([k], !h) },
-        { l: 'Sketch', sub: 'Start a sketch on this plane', fn: () => { if (!editing() && !P.dlg) startSketch(k); }, dis: !!(editing() || P.dlg) },
-        '-', { l: anyOn ? 'Hide All Planes' : 'Show All Planes', fn: togglePlanes }]);
+      e.preventDefault(); showMenu(e.clientX, e.clientY, planeMenu(r.dataset.pl));
     };
     r.onclick = e => { if (e.target.closest('.eye')) { e.stopPropagation(); setPlanesHidden([r.dataset.pl], !plHidden(r.dataset.pl)); return; } if (editing() || P.dlg) return; P.plane = P.plane === r.dataset.pl ? null : r.dataset.pl; P.planeFace = null; P.bsel = []; P.tsel = null; redraw(); };
     r.ondblclick = e => { if (e.target.closest('.eye')) return; if (!editing() && !P.dlg) startSketch(r.dataset.pl); };
@@ -129,6 +127,31 @@ export function renderTree() {
   });
   el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editAt(+b.dataset.ed));
   el.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const i = +b.dataset.dl; if (P.dlg) cancelFeature(); P.tsel = null; askDelete(i); });
+}
+
+// Right-click menu of an origin plane, in the tree or the graphics area: the context toolbar on top
+// (Sketch, Normal To, Show/Hide), as in SolidWorks, then the same commands as words.
+function planeMenu(k) {
+  const P = S.pe, h = plHidden(k), anyOn = ['XY', 'XZ', 'YZ'].some(x => !plHidden(x)), busy = !!(editing() || P.dlg);
+  const sk = () => { if (!editing() && !S.pe.dlg) startSketch(k); };
+  return [{ bar: [{ ic: ic('sketch'), t: 'Sketch', fn: sk, dis: busy, id: 'cbSketch' }, { ic: ic('normal'), t: 'Normal To', fn: () => normalTo(k), id: 'cbNormal' }, { ic: ic(h ? 'eye' : 'eyeOff'), t: h ? 'Show' : 'Hide', fn: () => setPlanesHidden([k], !h), id: 'cbHide' }] },
+    { h: PL_NAME[k] }, { l: 'Sketch', sub: 'Start a sketch on this plane', fn: sk, dis: busy }, { l: 'Normal To', sub: 'Look straight at this plane', fn: () => normalTo(k) },
+    { l: h ? 'Show' : 'Hide', fn: () => setPlanesHidden([k], !h) }, '-', { l: anyOn ? 'Hide All Planes' : 'Show All Planes', fn: togglePlanes }];
+}
+// Right-click in the graphics area (outside a sketch) on an origin plane or a face of the body: select it, then
+// show its context toolbar. Only a flat face can carry a sketch.
+function viewMenu(x, y, t) {
+  const P = S.pe; if (!P || editing() || P.dlg) return;
+  if (t.plane) {
+    if (P.plane !== t.plane) { P.plane = t.plane; P.planeFace = null; P.bsel = []; P.tsel = null; redraw(); }
+    showMenu(x, y, planeMenu(t.plane)); return;
+  }
+  const b = t.face, flat = b.kind === 'face' && b.info && b.info.k === 'plane';
+  if (!(P.bsel || []).some(s => s.kind === b.kind && s.i === b.i)) selectOnBody(b);
+  const sk = () => { if (!editing() && !S.pe.dlg) sketchOnFace(b); }, nt = () => normalTo(faceFrame(b.info));
+  showMenu(x, y, [{ bar: [{ ic: ic('sketch'), t: flat ? 'Sketch' : 'Sketch (needs a flat face)', fn: sk, dis: !flat, id: 'cbSketch' }, { ic: ic('normal'), t: 'Normal To', fn: nt, dis: !flat, id: 'cbNormal' }] },
+    { h: flat ? 'Face (flat)' : 'Face' }, { l: 'Sketch', sub: flat ? 'Start a sketch on this face' : 'Only a flat face can carry a sketch', fn: sk, dis: !flat },
+    { l: 'Normal To', sub: 'Look straight at this face', fn: nt, dis: !flat }, '-', { l: 'Clear Selection', k: 'Esc', fn: () => selectOnBody(null) }]);
 }
 
 // Edit a sketch or a feature from the tree.
@@ -145,7 +168,29 @@ const refName = (sk, r) => {
   const pn = { a: 'start', b: 'end', c: 'center', s: 'start', e: 'end', p: '' }[p];
   return p ? `${pn ? pn + ' of ' : ''}${n}${id.slice(1)}`.replace(/^./, c => c.toUpperCase()) : `${n}${id.slice(1)}${e && e.cons ? ' (construction)' : ''}`;
 };
-const GL = { coincident: '◎', horizontal: '—', vertical: '|', parallel: '∥', perpendicular: '⊥', tangent: '◠', equal: '=', symmetric: '⇹', midpoint: '◇', fix: '⚓' };
+const GL = { coincident: '◎', horizontal: '—', vertical: '|', parallel: '∥', perpendicular: '⊥', tangent: '◠', equal: '=', symmetric: '⇹', midpoint: '◇', fix: '⚓', concentric: '◎', coradial: '◉', collinear: '⋯' };
+// Small pictures of the relations, for the Add Relations and Existing Relations lists (16 × 16, sketch blue
+// for the geometry, dark for the mark the relation adds).
+const RS = (d) => `<svg class="ri" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const B = 'stroke="#1a5fd0"', DKS = 'stroke="#2b3138"';
+const REL_IC = {
+  coincident: RS(`<path ${B} d="M2 13L8 7l6 3"/><circle cx="8" cy="7" r="2" fill="#2b3138" stroke="none"/>`),
+  horizontal: RS(`<path ${B} d="M2 8h12" stroke-width="2"/><path ${DKS} d="M3 12h2M7 12h2M11 12h2"/>`),
+  vertical: RS(`<path ${B} d="M8 2v12" stroke-width="2"/><path ${DKS} d="M12 3v2M12 7v2M12 11v2"/>`),
+  parallel: RS(`<path ${B} d="M3 12L10 3M7 14l7-9"/>`),
+  perpendicular: RS(`<path ${B} d="M2.5 13.5h11M6 13.5V2.5"/><path ${DKS} d="M6 10.5h3v3"/>`),
+  tangent: RS(`<circle ${B} cx="8" cy="10" r="4"/><path ${B} d="M1.5 6h13"/>`),
+  equal: RS(`<path ${B} d="M2 4h5M9 12h5"/><path ${DKS} d="M6 7h4M6 9h4"/>`),
+  symmetric: RS(`<path ${DKS} d="M8 1.5v13" stroke-dasharray="2 1.6"/><circle cx="4" cy="8" r="1.6" fill="#1a5fd0" stroke="none"/><circle cx="12" cy="8" r="1.6" fill="#1a5fd0" stroke="none"/>`),
+  midpoint: RS(`<path ${B} d="M1.5 12.5L14.5 3.5"/><path d="M8 5l3 3-3 3-3-3z" fill="#2b3138" stroke="none"/>`),
+  fix: RS(`<path ${DKS} d="M8 2.5v8M5 5.5h6M3.5 9.5c0 3 9 3 9 0"/><circle ${DKS} cx="8" cy="2.5" r="1"/>`),
+  concentric: RS(`<circle ${B} cx="8" cy="8" r="6"/><circle ${B} cx="8" cy="8" r="3"/><circle cx="8" cy="8" r="1" fill="#2b3138" stroke="none"/>`),
+  coradial: RS(`<circle ${B} cx="8" cy="8" r="5.5"/><path ${DKS} d="M8 8l4-4" /><circle cx="8" cy="8" r="1" fill="#2b3138" stroke="none"/>`),
+  collinear: RS(`<path ${B} d="M1.5 12.5l4.5-3M10 6.5l4.5-3"/><path ${DKS} d="M6.5 9.2l3-2" stroke-dasharray="1.2 1.4"/>`),
+};
+const relIc = t => REL_IC[t] || `<b>${GL[t] || ''}</b>`;
+// SolidWorks names the item kinds in its lists Line1, Arc2, Point3; an end of a line is Point1 of Line1.
+const ENT_IC = { line: RS(`<path ${B} d="M2.5 13.5L13.5 2.5"/>`), circle: RS(`<circle ${B} cx="8" cy="8" r="5.5"/>`), arc: RS(`<path ${B} d="M2.5 12A6 6 0 0 1 13.5 12"/>`), point: RS(`<circle cx="8" cy="8" r="2" fill="#1a5fd0" stroke="none"/>`), pt: RS(`<circle cx="8" cy="8" r="2" fill="#1a5fd0" stroke="none"/>`) };
 
 export function renderSide() {
   const el = $('#pside'); if (!el || !S.part) return;
@@ -170,22 +215,35 @@ export function renderSide() {
   const selCons = P.sel.filter(r => /^K\d+$/.test(r)), selGeo = P.sel.filter(r => !/^K\d+$/.test(r));
   let h = `<div class="ph">${esc(f.name)} · ${planeName(f.plane)}</div>`;
   h += `<div class="skst ${st.state}">${STATE_TXT[st.state]}<small>${st.state === 'under' ? `${st.dof} degree${st.dof === 1 ? '' : 's'} of freedom left · blue items can still move` : st.state === 'over' ? 'Some relations or dimensions fight each other (red). Delete one of them.' : 'Every item is fixed in size and place'}</small></div>`;
+  // Ctrl-select (or one item): the Properties of the selection, as SolidWorks shows them: the items, the
+  // relations and dimensions already on them, whether they are defined, every relation that can be added,
+  // and For construction.
+  let near = [];
   if (selGeo.length) {
-    h += `<div class="ph">Selected Entities</div><div class="chips">${selGeo.map(r => `<span class="chip">${esc(refName(sk, r))}</span>`).join('')}</div>`;
-    const ap = K.applicable(sk, selGeo), rel = ap.filter(t => !K.DIMS.has(t)), dims = ap.filter(t => K.DIMS.has(t));
-    if (rel.length) h += `<div class="ph">Add Relations</div><div class="rels">${rel.map(t => `<button data-rel="${t}" title="${K.CON_NAMES[t]}"><b>${GL[t] || ''}</b>${K.CON_NAMES[t]}</button>`).join('')}</div>`;
-    if (dims.length) h += `<div class="ph">Add Dimension</div><div class="rels">${dims.map(t => `<button data-rel="${t}" title="${K.CON_NAMES[t]} from the current size">${K.CON_NAMES[t]}</button>`).join('')}</div>`;
+    const own = new Set(selGeo.map(K.owner));
+    near = sk.cons.filter(k => k.r.some(r => own.has(K.owner(r))));
     const ents = selGeo.filter(r => !r.includes('.') && K.ent(sk, r));
-    if (ents.length) h += `<label class="crow"><input type="checkbox" id="psCons" style="width:auto;height:auto"${ents.every(r => K.ent(sk, r).cons) ? ' checked' : ''}><span>For construction</span></label>`;
+    const es = selGeo.map(r => r === 'O' || r === 'H' || r === 'V' || /^[HV]\./.test(r) ? 'full' : P.es[K.owner(r)] || 'full');
+    const sst = near.some(k => bad.has(k.id)) ? 'over' : es.includes('under') ? 'under' : 'full';
+    const kindOfRef = r => { const k = K.kind(sk, r); return k === 'pt' ? 'pt' : k; };
+    h += `<div class="ph">Properties</div><div class="ph sm">Selected Entities</div><div class="lbox" id="psSelList">${selGeo.map(r => `<div class="lrow" data-sr="${esc(r)}">${ENT_IC[kindOfRef(r)] || ''}<span>${esc(refName(sk, r))}</span><button class="lnk" data-unsel="${esc(r)}" title="Remove from the selection">×</button></div>`).join('')}</div>`;
+    h += `<div class="ph sm">Existing Relations</div><div class="lbox" id="psNear">${near.map(k => `<div class="lrow${bad.has(k.id) ? ' bad' : ''}${P.sel.includes(k.id) ? ' on' : ''}" data-k="${k.id}">${relIc(k.t)}<span>${K.CON_NAMES[k.t]}${K.DIMS.has(k.t) ? ' ' + esc(dimText(k)) : ''}${k.r.length > 1 || !own.has(K.owner(k.r[0])) ? `<small>${esc(k.r.map(r => refName(sk, r)).join(', '))}</small>` : ''}</span><button class="lnk" data-del="${k.id}" title="Delete">×</button></div>`).join('') || '<div class="empty">None</div>'}</div>`;
+    h += `<div class="selst ${sst}" id="psSelSt">${sst === 'over' ? 'Over Defined' : sst === 'under' ? 'Under Defined' : 'Fully Defined'}</div>`;
+    const ap = K.applicable(sk, selGeo), rel = ap.filter(t => !K.DIMS.has(t)), dims = ap.filter(t => K.DIMS.has(t));
+    h += `<div class="ph sm">Add Relations</div>` + (rel.length ? `<div class="rels rl">${rel.map(t => `<button data-rel="${t}" title="${K.CON_NAMES[t]}">${relIc(t)}${K.CON_NAMES[t]}</button>`).join('')}</div>` : `<div class="empty">No relation fits this selection.</div>`);
+    if (dims.length) h += `<div class="ph sm">Add Dimension</div><div class="rels">${dims.map(t => `<button data-rel="${t}" title="${K.CON_NAMES[t]} from the current size">${K.CON_NAMES[t]}</button>`).join('')}</div>`;
+    if (ents.length) h += `<div class="ph sm">Options</div><label class="crow"><input type="checkbox" id="psCons" style="width:auto;height:auto"${ents.every(r => K.ent(sk, r).cons) ? ' checked' : ''}><span>For construction</span></label>`;
   }
   for (const id of selCons) {
     const k = sk.cons.find(x => x.id === id); if (!k || !K.DIMS.has(k.t)) continue;
     h += `<div class="ph">${K.CON_NAMES[k.t]}</div><div class="crow"><span>Value (${k.t === 'angle' ? '°' : 'mm'})</span><input type="number" step="any" data-dv="${k.id}" value="${+(k.t === 'angle' ? K.angleShown(k) : +k.v).toFixed(4)}"></div>`;
   }
   const rels = sk.cons.filter(k => !K.DIMS.has(k.t)), dims = sk.cons.filter(k => K.DIMS.has(k.t));
-  const row = k => `<div class="crow${bad.has(k.id) ? ' bad' : ''}${P.sel.includes(k.id) ? ' on' : ''}" data-k="${k.id}"><span>${GL[k.t] ? GL[k.t] + ' ' : ''}${K.CON_NAMES[k.t]}${K.DIMS.has(k.t) ? ' ' + esc(dimText(k)) : ''}</span><small>${esc(k.r.map(r => refName(sk, r)).join(', '))}</small><button class="lnk" data-del="${k.id}" title="Delete">×</button></div>`;
-  h += `<div class="ph">Existing Relations (${rels.length})</div>${rels.map(row).join('') || '<div class="empty">None yet. Select items and pick a relation above.</div>'}`;
-  h += `<div class="ph">Dimensions (${dims.length})</div>${dims.map(row).join('') || '<div class="empty">None yet. Use Smart Dimension (D).</div>'}`;
+  const row = k => `<div class="crow${bad.has(k.id) ? ' bad' : ''}${P.sel.includes(k.id) ? ' on' : ''}" data-k="${k.id}"><span class="rn">${relIc(k.t)}${K.CON_NAMES[k.t]}${K.DIMS.has(k.t) ? ' ' + esc(dimText(k)) : ''}</span><small>${esc(k.r.map(r => refName(sk, r)).join(', '))}</small><button class="lnk" data-del="${k.id}" title="Delete">×</button></div>`;
+  if (!selGeo.length) {
+    h += `<div class="ph">Existing Relations (${rels.length})</div>${rels.map(row).join('') || '<div class="empty">None yet. Select items and pick a relation above.</div>'}`;
+    h += `<div class="ph">Dimensions (${dims.length})</div>${dims.map(row).join('') || '<div class="empty">None yet. Use Smart Dimension (D).</div>'}`;
+  }
   h += `<div class="r3" style="grid-template-columns:1fr;padding:10px 12px"><button class="btn pri" id="psExit">Exit Sketch</button></div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-rel]').forEach(b => b.onclick = () => {
@@ -195,12 +253,15 @@ export function renderSide() {
   });
   const cb = $('#psCons'); if (cb) cb.onchange = () => skEdit(sk => { for (const r of selGeo) { const e = K.ent(sk, r); if (!e) continue; if (cb.checked) e.cons = 1; else delete e.cons; } });
   el.querySelectorAll('[data-dv]').forEach(i => i.onchange = () => { const k = sk.cons.find(x => x.id === i.dataset.dv); let v = parseFloat(i.value); if (!k) return; if (k.t === 'angle') { if (!(v > 0 && v < 180)) { toast('Type an angle between 0 and 180'); return redraw(); } v = K.angleFromShown(k, v); } if (!setDim(i.dataset.dv, v)) redraw(); });
-  el.querySelectorAll('.crow[data-k]').forEach(r => r.onclick = e => {
+  el.querySelectorAll('[data-unsel]').forEach(b => b.onclick = () => { const r = b.dataset.unsel; P.sel = P.sel.filter(x => x !== r); redraw(); });
+  el.querySelectorAll('.crow[data-k], .lrow[data-k]').forEach(r => r.onclick = e => {
     if (e.target.closest('[data-del]')) return;
     const id = r.dataset.k, add = e.ctrlKey || e.metaKey || e.shiftKey;
+    // a relation picked in the selection's own list is added to the selection, which stays
+    if (r.classList.contains('lrow')) { P.sel = P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]; redraw(); return; }
     P.sel = add ? (P.sel.includes(id) ? P.sel.filter(x => x !== id) : [...P.sel, id]) : [id]; redraw();
   });
-  el.querySelectorAll('.crow[data-k]').forEach(r => r.ondblclick = () => { const k = sk.cons.find(x => x.id === r.dataset.k); if (k && K.DIMS.has(k.t)) editDim(k.id); });
+  el.querySelectorAll('.crow[data-k], .lrow[data-k]').forEach(r => r.ondblclick = () => { const k = sk.cons.find(x => x.id === r.dataset.k); if (k && K.DIMS.has(k.t)) editDim(k.id); });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const id = b.dataset.del; skEdit(sk => K.remove(sk, [id])); P.sel = P.sel.filter(x => x !== id); redraw(); });
   $('#psExit').onclick = () => exitSketch();
 }
@@ -272,7 +333,7 @@ export function askDelete(i) {
   modal('Confirm Delete', `<p><b>${esc(f.name)}</b> is used by:</p><ul>${names}</ul><p>Delete them too? If you keep them, they will show an error until you give them another ${f.t === 'sketch' ? 'sketch' : 'feature'}.</p>`,
     [{ t: 'Cancel' }, { t: `Delete only ${f.name}`, fn: () => deleteFeature(i) }, { t: 'Delete all', pri: 1, fn: () => deleteFeature(i, { children: true }) }]);
 }
-Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk, sketchOn, fit: () => setTimeout(fitView, 0) });
+Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk, sketchOn, viewMenu, fit: () => setTimeout(fitView, 0) });
 
 // Pick a plane when Sketch is pressed with none picked.
 function askPlane(tool) {

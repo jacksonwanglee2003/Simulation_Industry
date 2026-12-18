@@ -36,7 +36,7 @@ import { init as initUiProperties } from './ui/properties.js';
 import { init as initUiRibbon } from './ui/ribbon.js';
 import { init as initUiKeyboard } from './ui/keyboard.js';
 import { init as initViewportRenderLoop } from './viewport/render-loop.js';
-import { convertPicks, init as initSketchInput, setTool } from './viewport/sketch-input.js';
+import { convertPicks, editDim, init as initSketchInput, parseValue, setTool } from './viewport/sketch-input.js';
 import * as sketchModel from './viewport/sketch-model.js';
 import { init as initPartUi } from './ui/part-ui.js';
 import { init as initAsmUi } from './ui/asm-ui.js';
@@ -77,4 +77,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { renderStats, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel };
+window.__app = { renderStats, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel, editDim, parseValue };

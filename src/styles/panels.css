@@ -35,6 +35,10 @@
 #cmenu.open{display:block}
 #cmenu .mh{padding:6px 12px 5px;font-weight:600;border-bottom:1px solid var(--rule);margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cmenu .mn{padding:4px 12px;color:var(--muted);font-size:11.5px}
+#cmenu .mbar{display:flex;gap:2px;padding:3px 6px 4px;border-bottom:1px solid var(--rule);margin-bottom:3px}
+#cmenu .mbar button{width:28px;height:28px;padding:3px;justify-content:center;border:1px solid transparent;border-radius:3px}
+#cmenu .mbar button:hover:not([disabled]),#cmenu .mbar button:focus{border-color:var(--acc)}
+#cmenu .mbar svg{width:20px;height:20px}
 #cmenu hr{border:0;border-top:1px solid var(--rule);margin:3px 0}
 #cmenu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;border:0;background:none;padding:6px 12px;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
 #cmenu button span{display:flex;flex-direction:column}#cmenu button small{color:var(--muted);font-size:11px}
@@ -173,6 +177,21 @@ body.sketch .nsk-only{display:none}
 #skov .bad{color:#fff;background:#e5484d}
 #skov .on{outline:2px solid #f08c00}
 #skov .dimed{position:absolute;left:0;top:0;width:90px;height:24px;pointer-events:auto;border:2px solid #9c5cf0;border-radius:3px;background:var(--field);font-size:13px;padding:1px 5px;transform-origin:0 0}
+.dimdlg{position:absolute;z-index:30;width:206px;background:var(--bg);border:1px solid var(--rule);border-radius:4px;box-shadow:0 6px 22px rgba(0,0,0,.22);font-size:12px;user-select:none}
+.dimdlg .ddh{padding:4px 8px;font-weight:600;border-bottom:1px solid var(--rule);background:var(--panel,var(--bg))}
+.dimdlg .ddb{display:flex;gap:2px;padding:4px 6px}
+.dimdlg .ddb button{width:28px;height:26px;padding:2px;border:1px solid transparent;border-radius:3px;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.dimdlg .ddb button:hover:not([disabled]){border-color:var(--acc);background:var(--accbg)}
+.dimdlg .ddb button[disabled]{opacity:.35;cursor:default}
+.dimdlg .ddb svg{width:20px;height:20px}
+.dimdlg .ddn{padding:0 8px 3px;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dimdlg .ddv{display:flex;align-items:stretch;margin:0 8px 8px;border:1px solid var(--rule);border-radius:3px;background:var(--field)}
+.dimdlg .dimed{flex:1;min-width:0;border:0;background:none;font-size:13px;padding:3px 5px;color:var(--ink);outline:none}
+.dimdlg .ddv:focus-within{border-color:#9c5cf0;box-shadow:0 0 0 1px #9c5cf0}
+.dimdlg .ddu{align-self:center;padding:0 4px;color:var(--muted)}
+.dimdlg .dds{display:flex;flex-direction:column;border-left:1px solid var(--rule)}
+.dimdlg .dds button{flex:1;width:18px;border:0;background:none;font-size:8px;line-height:1;padding:0;cursor:pointer;color:var(--ink)}
+.dimdlg .dds button:hover{background:var(--accbg)}
 @media (max-width:900px){
  #ptree,#pside{position:fixed;top:42px;bottom:0;width:min(320px,88vw);z-index:15;box-shadow:0 8px 30px rgba(0,0,0,.25)}
  #ptree{left:0}#pside{right:0}
@@ -182,3 +201,22 @@ body.sketch .nsk-only{display:none}
 #skov .snapg{position:absolute;left:0;top:0;display:flex;gap:1px;color:#e07800;background:color-mix(in srgb,var(--paper) 85%,transparent);border-radius:2px;padding:1px;pointer-events:none}
 #skov .snapg svg{display:block}
 #skov .dim.prev{opacity:.85;pointer-events:none;outline:1px dashed #9c5cf0}
+
+/* Properties of a sketch selection (Ctrl-select), as in SolidWorks */
+#pside .ph.sm{font-size:11.5px;padding-top:8px;padding-bottom:3px;border-top:0}
+#pside .lbox{margin:0 12px 4px;border:1px solid var(--rule);border-radius:3px;background:var(--field);max-height:132px;overflow:auto}
+#pside .lrow{display:flex;align-items:center;gap:6px;padding:3px 6px;font-size:12px;cursor:default}
+#pside .lrow span{flex:1;min-width:0;display:flex;flex-direction:column}
+#pside .lrow small{color:var(--muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pside .lrow.on{background:var(--accbg)}
+#pside .lrow.bad{color:#d6336c}
+#pside .lrow .lnk{visibility:hidden}#pside .lrow:hover .lnk{visibility:visible}
+#pside .lbox .empty{padding:4px 6px}
+#pside .selst{margin:4px 12px;padding:4px 8px;border-radius:3px;font-size:12px;font-weight:600}
+#pside .selst.under{color:#1a5fd0;background:rgba(26,95,208,.08)}
+#pside .selst.full{color:var(--ink);background:rgba(0,0,0,.05)}
+#pside .selst.over{color:#d6336c;background:rgba(214,51,108,.08)}
+#pside .rels button .ri,#pside .crow .ri{flex:none;margin-right:5px;vertical-align:-3px}
+#pside .rn{display:inline-flex;align-items:center}
+#pside .rels.rl{grid-template-columns:1fr 1fr}
+#pside .rels.rl button{justify-content:flex-start;padding:0 6px}

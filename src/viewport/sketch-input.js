@@ -11,6 +11,7 @@ import * as K from '../cad/sketch.js';
 import { editing, pushPartUndo, persistPart, resolve, setDim, deleteSel } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
+import { ic } from '../ui/icons.js';
 import { basis, dimText, ov, planeMeshes as allPlanes, pxAt, w3 } from './cad-view.js';
 import { pickBody } from './body-view.js';
 import { pickOnBody, pickWants, selectOnBody, sketchOnFace } from '../document/part-features.js';
@@ -271,27 +272,121 @@ function placeDim(f, t, r, o) {
   return k;
 }
 // Inline box to type a dimension's value.
+// Reads what was typed in the Modify box: a number, or simple arithmetic such as 10+2.5 or (40-4)/2, with an
+// optional unit (mm, cm, in for sizes, deg or ° for angles). Returns NaN for anything else. No eval.
+export function parseValue(str, angle) {
+  let t = String(str).trim().replace(/^=/, '').replace(/,/g, '.').toLowerCase(), mul = 1;
+  const u = t.match(/(mm|cm|in|"|deg|°)$/);
+  if (u) {
+    t = t.slice(0, -u[1].length);
+    if (!angle && u[1] === 'cm') mul = 10; else if (!angle && (u[1] === 'in' || u[1] === '"')) mul = 25.4;
+    else if (angle !== (u[1] === 'deg' || u[1] === '°')) return NaN;
+  }
+  const tk = t.match(/\d*\.?\d+(?:e[+-]?\d+)?|[-+*/()]|\S/g) || []; let i = 0;
+  const num = () => {
+    const c = tk[i++];
+    if (c === '-') return -num(); if (c === '+') return num();
+    if (c === '(') { const v = sum(); if (tk[i++] !== ')') return NaN; return v; }
+    return /^\d*\.?\d+(?:e[+-]?\d+)?$/.test(c || '') ? parseFloat(c) : NaN;
+  };
+  const prod = () => { let v = num(); while (tk[i] === '*' || tk[i] === '/') { const o = tk[i++], b = num(); v = o === '*' ? v * b : v / b; } return v; };
+  const sum = () => { let v = prod(); while (tk[i] === '+' || tk[i] === '-') { const o = tk[i++], b = prod(); v = o === '+' ? v + b : v - b; } return v; };
+  const v = sum();
+  return i === tk.length && Number.isFinite(v) ? v * mul : NaN;
+}
+// The Modify box of Smart Dimension, as in SolidWorks: OK, Cancel, Rebuild (try the value and keep the box open),
+// Reverse (flips a horizontal or vertical distance to the other side), the dimension's name (D1@Sketch1), and the
+// value with spin arrows. The arrows, the arrow keys and the mouse wheel step it by 1 (0.1 with Shift) and rebuild
+// at once. Enter is OK, Esc is Cancel; a click outside the box is OK. Cancel puts back the value from before.
+let modify = null;
+export function closeModify(ok) { if (modify) modify(ok); }
 export function editDim(cid) {
   const f = editing(); if (!f) return;
   const k = f.sk.cons.find(x => x.id === cid); if (!k) return;
-  const lab = ov.querySelector(`.dim[data-k="${cid}"]`);
-  const box = document.createElement('input');
-  box.className = 'dimed'; box.type = 'text'; box.inputMode = 'decimal';
-  box.value = String(Math.round((k.t === 'angle' ? K.angleShown(k) : Math.abs(k.v)) * 1000) / 1000);
-  box.style.transform = lab ? lab.style.transform : 'translate(50%,50%)';
-  ov.append(box); box.focus(); box.select();
-  let done = false;
-  const finish = ok => {
-    if (done) return; done = true;
-    const raw = box.value.trim().replace(',', '.'); box.remove();
-    if (!ok) return;
-    let v = parseFloat(raw); if (!Number.isFinite(v)) return toast('Type a number');
-    if (k.t === 'angle') { if (v <= 0 || v >= 180) return toast('Type an angle between 0 and 180'); v = K.angleFromShown(k, v); }
-    else if (k.t === 'dx' || k.t === 'dy') v = Math.sign(k.v || 1) * Math.abs(v);
-    setDim(cid, v);
+  closeModify(true);
+  const P = S.pe, ang = k.t === 'angle', signed = k.t === 'dx' || k.t === 'dy';
+  const shown = () => { const c = f.sk.cons.find(x => x.id === cid) || k; return ang ? K.angleShown(c) : signed ? c.v : Math.abs(c.v); };
+  const fmt = v => String(Math.round(v * 1000) / 1000);
+  const dims = f.sk.cons.filter(x => K.DIMS.has(x.t)), name = `D${dims.findIndex(x => x.id === cid) + 1}@${f.name}`;
+  const orig = k.v, undo0 = P.undo.length;
+  let applied = false;
+  const host = ov.parentNode || ov, dlg = document.createElement('div');
+  dlg.className = 'dimdlg'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-label', 'Modify ' + name);
+  const b = (a, icon, t, dis) => `<button type="button" data-a="${a}" title="${t}" aria-label="${t}"${dis ? ' disabled' : ''}>${icon}</button>`;
+  dlg.innerHTML = `<div class="ddh">Modify</div><div class="ddb">${b('ok', ic('ok', 'i'), 'OK (Enter)')}${b('cancel', ic('cancel', 'i'), 'Cancel (Esc)')}${b('rebuild', ic('rebuild', 'i'), 'Rebuild with this value')}${b('rev', ic('reverse', 'i'), signed ? 'Reverse the direction' : 'Only a horizontal or vertical distance has a direction', !signed)}</div>`
+    + `<div class="ddn">${name.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';')}</div>`
+    + `<div class="ddv"><input class="dimed" type="text" inputmode="decimal" spellcheck="false" aria-label="Value"><span class="ddu">${ang ? '°' : 'mm'}</span><span class="dds"><button type="button" data-a="up" title="Up" aria-label="Increase" tabindex="-1">▲</button><button type="button" data-a="dn" title="Down" aria-label="Decrease" tabindex="-1">▼</button></span></div>`;
+  const box = dlg.querySelector('input');
+  box.value = fmt(shown());
+  const lab = ov.querySelector(`.dim[data-k="${cid}"]`), hr = host.getBoundingClientRect(), lr = lab ? lab.getBoundingClientRect() : null;
+  const W = host.clientWidth || 800, H = host.clientHeight || 600;
+  const x = lr && lr.width ? lr.right - hr.left + 8 : W / 2, y = lr && lr.height ? lr.top - hr.top : H / 3;
+  dlg.style.left = Math.max(4, Math.min(x, W - 214)) + 'px'; dlg.style.top = Math.max(4, Math.min(y, H - 120)) + 'px';
+  host.append(dlg); box.focus(); box.select();
+  // value typed -> value stored in the constraint
+  const toV = v => {
+    if (ang) { if (!(v > 0 && v < 180)) { toast('Type an angle between 0 and 180'); return null; } return K.angleFromShown(f.sk.cons.find(x => x.id === cid) || k, v); }
+    if (signed) return v;
+    if (!(v > 0)) { toast('Enter a size above 0'); return null; }
+    return v;
   };
-  box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
-  box.addEventListener('blur', () => finish(true));
+  const read = () => { const v = parseValue(box.value, ang); if (!Number.isFinite(v)) { toast('Type a number, such as 25 or 10+2.5'); return null; } return toV(v); };
+  // One undo step for the whole box: later tries replace the first one.
+  const apply = v => {
+    const c = f.sk.cons.find(x => x.id === cid); if (!c || v == null) return false;
+    if (Math.abs(c.v - v) < 1e-12) return true;
+    const ok = setDim(cid, v);
+    if (ok) { if (applied && P.undo.length > undo0 + 1) P.undo.splice(undo0 + 1); applied = true; }
+    return ok;
+  };
+  let done = false;
+  const off = e => { if (!dlg.contains(e.target)) finish(true); };
+  function finish(ok) {
+    if (done) return; done = true; modify = null;
+    document.removeEventListener('pointerdown', off, true);
+    let v = null; if (ok && editing() === f) v = read();
+    dlg.remove();
+    if (editing() !== f) return;
+    if (ok) { if (v != null) apply(v); return; }
+    if (applied) { const c = f.sk.cons.find(x => x.id === cid); if (c && c.v !== orig) { partUndoTo(undo0); } }
+  }
+  // puts the part back as it was when the box opened, without leaving a redo step
+  function partUndoTo(n) {
+    if (P.undo.length <= n) return;
+    const keep = P.undo[n]; P.undo.length = n; S.part = JSON.parse(keep);
+    P.pend = null; resolve(); persistPart(); partHooks.rebuild();
+  }
+  modify = finish;
+  const step = (dir, e) => {
+    const cur = parseValue(box.value, ang), base = Number.isFinite(cur) ? cur : shown();
+    const d = (e && e.shiftKey ? 0.1 : 1) * dir; let v = Math.round((base + d) * 1000) / 1000;
+    if (!signed && v <= 0) v = ang ? Math.min(base, 0.1) : Math.max(base / 2, 0.001);
+    if (ang && v >= 180) v = 179.9;
+    box.value = fmt(v);
+    const sv = toV(v); if (sv != null && !apply(sv)) box.value = fmt(shown());
+    box.focus();
+  };
+  dlg.addEventListener('pointerdown', e => e.stopPropagation());
+  dlg.addEventListener('click', e => {
+    const a = e.target.closest('button'); if (!a || a.disabled) return;
+    switch (a.dataset.a) {
+      case 'ok': finish(true); break;
+      case 'cancel': finish(false); break;
+      case 'rebuild': { const v = read(); if (v != null && !apply(v)) box.value = fmt(shown()); box.focus(); box.select(); break; }
+      case 'rev': { const v = read(); if (v != null) { box.value = fmt(-v); if (!apply(-v)) box.value = fmt(shown()); } box.focus(); break; }
+      case 'up': step(1, e); break;
+      case 'dn': step(-1, e); break;
+    }
+  });
+  dlg.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); step(e.deltaY < 0 ? 1 : -1, e); }, { passive: false });
+  box.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(e.key === 'ArrowUp' ? 1 : -1, e); }
+  });
+  dlg.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') finish(false); });
+  setTimeout(() => { if (!done) document.addEventListener('pointerdown', off, true); }, 0);
 }
 
 // ---------- select and drag ----------
@@ -403,8 +498,20 @@ function onUp(e) {
   if (P.tool === 'select') { if (d.empty) selClick(f, { ctrlKey: d.add }, null); return; }
   clickTool(f, e);
 }
-// Right-click in a sketch ends the tool in progress (Esc does the same).
-export function sketchRightClick() { if (S.pe && S.pe.pend) { cancelPend(); return true; } return false; }
+// Right-click in a sketch ends the tool in progress (Esc does the same). Outside a sketch, a right-click on an
+// origin plane or a face of the body selects it and opens its context toolbar (Sketch, Normal To, ...).
+export function sketchRightClick(e) {
+  const P = S.pe; if (!P) return false;
+  if (P.pend) { cancelPend(); return true; }
+  if (!e || P.fi >= 0 || P.dlg) return false;
+  let t = null;
+  const b = pickBody(e, { face: true, edge: false });
+  if (b) t = { face: b };
+  else { setRay(e); const h = ray.intersectObjects(planeMeshes(), false)[0]; if (h) t = { plane: h.object.userData.plane }; }
+  if (!t) return false;
+  partHooks.viewMenu(e.clientX, e.clientY, t);
+  return true;
+}
 
 export function init() {
   partHooks.rightClick = sketchRightClick;

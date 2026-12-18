@@ -12,15 +12,17 @@
 //
 // Constraints are {id:'K5', t, r:[refs], v?, o?} where v is the value of a dimension (mm, or degrees
 // for an angle) and o the 2D place of its label. Types: coincident, horizontal, vertical, parallel,
-// perpendicular, tangent, equal, symmetric, midpoint, distance, dx, dy, radius, diameter, angle, fix.
+// perpendicular, tangent, equal, symmetric, midpoint, concentric, coradial, collinear, distance, dx, dy, radius,
+// diameter, angle, fix.
 
 export const TAU = Math.PI * 2;
-export const CON_TYPES = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'equal', 'symmetric', 'midpoint', 'fix', 'distance', 'dx', 'dy', 'radius', 'diameter', 'angle'];
+export const CON_TYPES = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'equal', 'symmetric', 'midpoint', 'concentric', 'coradial', 'collinear', 'fix', 'distance', 'dx', 'dy', 'radius', 'diameter', 'angle'];
 export const DIMS = new Set(['distance', 'dx', 'dy', 'radius', 'diameter', 'angle']);
 export const CON_NAMES = {
   coincident: 'Coincident', horizontal: 'Horizontal', vertical: 'Vertical', parallel: 'Parallel', perpendicular: 'Perpendicular',
   tangent: 'Tangent', equal: 'Equal', symmetric: 'Symmetric', midpoint: 'Midpoint', fix: 'Fix', distance: 'Distance', dx: 'Horizontal Distance',
   dy: 'Vertical Distance', radius: 'Radius', diameter: 'Diameter', angle: 'Angle',
+  concentric: 'Concentric', coradial: 'Coradial', collinear: 'Collinear',
 };
 
 export function newSketch() { return { ents: [], cons: [], n: 0 }; }
@@ -178,30 +180,38 @@ export function applicable(sk, r) {
       const u = sub(b1, a1), v = sub(b2, a2);
       if (Math.abs(cross(u, v)) < 1e-6 * len(u) * len(v)) out.push('distance');
     }
+    if (lines === 2) out.push('collinear');
+    if (pts === 1 && curves === 1) out.push('concentric');
     if (lines === 1 && curves === 1) out.push('tangent');
-    if (curves === 2) out.push('tangent', 'equal');
+    if (curves === 2) out.push('tangent', 'equal', 'concentric', 'coradial');
   } else if (n === 3) {
     if ((pts === 2 && lines === 1) || pts === 3) out.push('symmetric');
   }
   if (n > 2 && (lines === n || curves === n)) out.push('equal');
   if (n > 2 && lines === n) out.push('parallel');
+  // several lines can each be made horizontal or vertical, and several items fixed, at once
+  const ref = x => x === 'O' || x === 'H' || x === 'V' || x.startsWith('H.') || x.startsWith('V.');
+  if (n > 1 && lines === n && !r.some(ref)) out.push('horizontal', 'vertical');
+  if (n > 1 && !r.some(ref)) out.push('fix');
   return [...new Set(out)];
 }
 // Puts the refs of a new constraint in the order the solver mapping expects (point first, line before curve).
 export function orderRefs(sk, t, r) {
   const rank = { pt: 0, line: 1, circle: 2, arc: 3, point: 0 };
   if (t === 'symmetric') { const m = r.find(x => kind(sk, x) === 'line') || r[2]; return [...r.filter(x => x !== m), m]; }
-  if (['coincident', 'tangent', 'distance', 'midpoint'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
+  if (['coincident', 'tangent', 'distance', 'midpoint', 'concentric'].includes(t)) return [...r].sort((a, b) => rank[kind(sk, a)] - rank[kind(sk, b)]);
   return [...r];
 }
 // Adds a constraint of type t on refs r, with a dimension value taken from the geometry when none is given.
 export function constrain(sk, t, r, v, o) {
   r = orderRefs(sk, t, r);
   // Fix stores the held points, then each circle's or arc's radius, then each arc's [start, end] angles
+  if (t === 'fix' && r.length > 1) { let k; for (const x of r) k = constrain(sk, t, [x], undefined, o); return k; }
   if (t === 'fix') v = [].concat(...r.map(x => fixPts(sk, x).map(p => copy(pt(sk, p)))), ...r.filter(x => ['circle', 'arc'].includes(kind(sk, x))).map(x => [ent(sk, x).r]), ...r.filter(x => kind(sk, x) === 'arc').map(x => [[ent(sk, x).a0, ent(sk, x).a1]]));
   else if (DIMS.has(t) && (v === undefined || v === null)) v = Math.round(measure(sk, t, r) * 1000) / 1000;
   if (t === 'equal' && r.length > 2) { let k; for (let i = 1; i < r.length; i++) k = addCon(sk, t, [r[0], r[i]]); return k; }
   if (t === 'parallel' && r.length > 2) { let k; for (let i = 1; i < r.length; i++) k = addCon(sk, t, [r[0], r[i]]); return k; }
+  if ((t === 'horizontal' || t === 'vertical') && r.length > 1 && r.every(x => kind(sk, x) === 'line')) { let k; for (const x of r) k = addCon(sk, t, [x]); return k; }
   return addCon(sk, t, r, v, o);
 }
 // Points a Fix holds, for a point, line, circle or arc reference.
@@ -261,6 +271,21 @@ export function gcsOf(sk, k) {
       break;
     }
     case 'parallel': T({ type: 'parallel', l1_id: r[0], l2_id: r[1] }); break;
+    case 'collinear': // the second line's two ends lie on the first line
+      T({ type: 'point_on_line_pl', p_id: pid(r[1] + '.a'), l_id: r[0] }); T({ type: 'point_on_line_pl', p_id: pid(r[1] + '.b'), l_id: r[0] });
+      break;
+    case 'concentric': case 'coradial': { // same center; coradial also the same radius
+      const c = (x, kx) => kx === 'pt' ? pid(x) : x + '.c';
+      T({ type: 'p2p_coincident', p1_id: c(r[0], K[0]), p2_id: c(r[1], K[1]) });
+      if (k.t === 'coradial') {
+        const s = K.join('-');
+        if (s === 'circle-circle') T({ type: 'equal_radius_cc', c1_id: r[0], c2_id: r[1] });
+        else if (s === 'circle-arc') T({ type: 'equal_radius_ca', c1_id: r[0], a2_id: r[1] });
+        else if (s === 'arc-circle') T({ type: 'equal_radius_ca', c1_id: r[1], a2_id: r[0] });
+        else if (s === 'arc-arc') T({ type: 'equal_radius_aa', a1_id: r[0], a2_id: r[1] });
+      }
+      break;
+    }
     case 'perpendicular': T({ type: 'perpendicular_ll', l1_id: r[0], l2_id: r[1] }); break;
     case 'tangent': {
       const s = K.join('-');
