@@ -36,6 +36,12 @@ src/
     storage.js          lưu và đọc localStorage
     state.js            trạng thái ứng dụng: tài liệu đang mở, đối tượng đang chọn, undo/redo
 
+  cad/                  lõi CAD OpenCascade, chạy trong Web Worker
+    client.js           phía trang: khởi động worker lần đầu cần, gửi lệnh cad(op, args) và nhận kết quả
+    worker.js           điểm vào của worker: giải nén lõi, chạy lệnh, trả kết quả
+    ops.js              các lệnh worker chạy trên lõi (đọc STEP, khối hộp thử)
+    mesh.js             lưới tam giác của khối B-rep, kèm bảng mặt (mặt phẳng, trục trụ) và cạnh (đoạn thẳng, đường tròn)
+
   equipment/            mô hình thiết bị (không đụng tới DOM)
     catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
     parts.js            vật liệu, màu, khối hình cơ bản, chi tiết trang trí deco(), texture băng tải
@@ -113,8 +119,8 @@ dist/
 
 Mã chia làm hai tầng.
 
-- **Lõi** gồm `equipment/`, `mates/`, `simulation/`. Tầng này chỉ dùng three.js, không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t6`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
-- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui8`).
+- **Lõi** gồm `equipment/`, `mates/`, `simulation/` và `cad/` (trừ `client.js`). Tầng này không dùng DOM, nên chạy và kiểm tra được trực tiếp trên Node (`t1`–`t7`). Khi thêm logic mới về thiết bị, ràng buộc hay chuyển động, hãy đặt ở đây.
+- **Ứng dụng** gồm `core/`, `viewport/`, `document/`, `ui/` và `main.js`. Tầng này dùng lõi và trình duyệt, được kiểm tra qua bản build (`ui`–`ui9`).
 
 Lõi không được import từ tầng ứng dụng.
 
@@ -186,8 +192,19 @@ Dây chuyền được đặt trong một nhà xưởng 30 × 20 m, tường cao
 - Đây chỉ là cảnh nền: không nằm trong bản thiết kế, không đổ bóng và không chọn được bằng chuột.
 - Tường và mái chỉ hiện mặt trong, nên khi xoay camera ra ngoài vẫn nhìn xuyên vào trong xưởng.
 
+## Lõi CAD (OpenCascade)
+
+Môi trường Part, Assembly và Library dựng khối bằng OpenCascade 8, bản WebAssembly của gói `occt-wasm`. Đây cũng là lõi FreeCAD dùng, nên khối là B-rep thật và xuất được STEP.
+
+- Lõi nặng khoảng 21 MB. Bản build nén gzip rồi nhúng vào trang dưới dạng văn bản (`#occt-wasm`), cùng mã worker (`#cad-worker`). Vì vậy file HTML khoảng 10 MB và vẫn mở offline.
+- Worker chỉ khởi động khi một màn hình CAD cần tới, nên màn hình dây chuyền mở nhanh như trước. Lần đầu khởi động mất khoảng một giây.
+- Gọi lệnh từ trang: `await cad('importStep', { text })`. Lệnh mới thêm vào `cad/ops.js`, nhận và trả dữ liệu thuần (mảng số đi kèm được chuyển chứ không sao chép).
+- Trình duyệt cần hỗ trợ WebAssembly SIMD, tail call và exception: Chrome hoặc Edge 112+, Firefox 121+, Safari 18.2+.
+- Bài `t7` chạy lõi thẳng trên Node. Bài `ui9` chạy đúng worker đã nhúng trong bản build, bằng một worker thread của Node (`test/lib/cad-worker.mjs`).
+
 ## Ghi chú
 
 - Giao diện dùng tiếng Anh cho thống nhất với thuật ngữ SolidWorks. Chữ hiển thị hiện viết trực tiếp trong các module `ui/`; nếu sau này cần nhiều ngôn ngữ, nên gom chúng vào một module `i18n/` riêng.
 - Bản thiết kế tự lưu trong trình duyệt (localStorage) và có thể lưu ra file `.json` bằng nút Save.
 - three.js r187, giấy phép MIT.
+- OpenCascade 8 qua `occt-wasm` 5.28.0: phần WebAssembly theo giấy phép LGPL-2.1 kèm OCCT exception, mã nguồn ở https://github.com/Open-Cascade-SAS/OCCT và https://github.com/andymai/occt-wasm. Bộ giải sketch PlaneGCS của FreeCAD qua `@salusoft89/planegcs` 1.3.0, giấy phép LGPL-2.0 trở lên.
