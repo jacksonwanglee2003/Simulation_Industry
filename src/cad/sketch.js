@@ -197,7 +197,8 @@ export function orderRefs(sk, t, r) {
 // Adds a constraint of type t on refs r, with a dimension value taken from the geometry when none is given.
 export function constrain(sk, t, r, v, o) {
   r = orderRefs(sk, t, r);
-  if (t === 'fix') v = [].concat(...r.map(x => fixPts(sk, x).map(p => copy(pt(sk, p)))), ...r.filter(x => ['circle', 'arc'].includes(kind(sk, x))).map(x => [ent(sk, x).r]));
+  // Fix stores the held points, then each circle's or arc's radius, then each arc's [start, end] angles
+  if (t === 'fix') v = [].concat(...r.map(x => fixPts(sk, x).map(p => copy(pt(sk, p)))), ...r.filter(x => ['circle', 'arc'].includes(kind(sk, x))).map(x => [ent(sk, x).r]), ...r.filter(x => kind(sk, x) === 'arc').map(x => [[ent(sk, x).a0, ent(sk, x).a1]]));
   else if (DIMS.has(t) && (v === undefined || v === null)) v = Math.round(measure(sk, t, r) * 1000) / 1000;
   if (t === 'equal' && r.length > 2) { let k; for (let i = 1; i < r.length; i++) k = addCon(sk, t, [r[0], r[i]]); return k; }
   if (t === 'parallel' && r.length > 2) { let k; for (let i = 1; i < r.length; i++) k = addCon(sk, t, [r[0], r[i]]); return k; }
@@ -309,7 +310,21 @@ export function gcsOf(sk, k) {
       const ps = [].concat(...r.map(x => fixPts(sk, x))), v = k.v || [];
       ps.forEach((p, i) => { const q = v[i] || pt(sk, p); T({ type: 'coordinate_x', p_id: pid(p), x: q[0] }); T({ type: 'coordinate_y', p_id: pid(p), y: q[1] }); });
       const rad = r.filter(x => ['circle', 'arc'].includes(K[r.indexOf(x)]));
-      rad.forEach((x, i) => { const R = v[ps.length + i]; const e = ent(sk, x); T(e.t === 'circle' ? { type: 'circle_radius', c_id: x, radius: R ? R[0] : e.r } : { type: 'arc_radius', a_id: x, radius: R ? R[0] : e.r }); });
+      // the stored radius is a number (older files may hold it as [r])
+      let ai = 0;
+      rad.forEach((x, i) => {
+        const R = v[ps.length + i], e = ent(sk, x), rr = Array.isArray(R) ? R[0] : R != null ? +R : e.r;
+        T(e.t === 'circle' ? { type: 'circle_radius', c_id: x, radius: rr } : { type: 'arc_radius', a_id: x, radius: rr });
+        if (e.t !== 'arc') return;
+        // an arc's ends: with the center and radius held, one coordinate of each end pins its angle (the
+        // one that moves most along the arc there), so the arc is fully defined without redundancy
+        const ang = v[ps.length + rad.length + ai++], c = v[ps.indexOf(x + '.c')] || e.c;
+        [[x + '.s', Array.isArray(ang) ? ang[0] : e.a0], [x + '.e', Array.isArray(ang) ? ang[1] : e.a1]].forEach(([p, a]) => {
+          const q = polar(c, rr, a);
+          if (Math.abs(Math.sin(a)) >= Math.abs(Math.cos(a))) T({ type: 'coordinate_x', p_id: pid(p), x: q[0] });
+          else T({ type: 'coordinate_y', p_id: pid(p), y: q[1] });
+        });
+      });
       break;
     }
     // temporary pulls used while dragging

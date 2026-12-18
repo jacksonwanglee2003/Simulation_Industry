@@ -4,7 +4,7 @@ import { S } from '../core/state.js';
 import { $, V3, nf, r1 } from '../core/util.js';
 import { changed, followEnd, followStart, pushUndo, solveMoved } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
-import { featFromHit } from '../mates/features.js';
+import { featFromEdge, featFromHit } from '../mates/features.js';
 import { closeMenu, menuAt } from '../ui/context-menu.js';
 import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
@@ -37,13 +37,50 @@ export let rdown = null; // right button down, to tell a click (menu) from a pan
 let down = null, drag = null, lpT = 0;
 export function pickFeat(e) {
   setRay(e);
+  let hit = null;
   for (const h of ray.intersectObject(world.root, true)) {
     const o = h.object;
     if (!o.isMesh || o.userData.nopick || !o.userData.id || !o.visible) continue;
     if (o.userData.deco) continue;
-    return { h, f: featFromHit(world, h) };
+    hit = h; break;
   }
-  return null;
+  // a straight or circular edge of a CAD part within a few pixels wins over the face under it, as in SolidWorks
+  const eg = edgeAt(e, hit);
+  if (eg) { const f = featFromEdge(world, eg.m, eg.ei); if (f) return { h: { object: eg.m, point: eg.p, distance: eg.dist }, f }; }
+  return hit ? { h: hit, f: featFromHit(world, hit) } : null;
+}
+// The B-rep edge (line or circle) of a visible CAD part within 7 px of the mouse and not behind the
+// face under it: {m, ei, p, dist}, or null. Looks at the part under the mouse, or at every CAD part
+// when the mouse is off them (an edge on the outline).
+const EDGE_PX = 7;
+function edgeAt(e, hit) {
+  const meshes = [];
+  if (hit) { if (hit.object.userData.cad) meshes.push(hit.object); }
+  else world.root.traverseVisible(o => { if (o.isMesh && o.userData.cad && o.userData.cad.lines && o.userData.id) meshes.push(o); });
+  if (!meshes.length) return null;
+  const r = canvas.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, mx = e.clientX - r.left, my = e.clientY - r.top;
+  const limit = hit ? hit.distance : Infinity, v = new V3(), w = new V3(), a = new V3(), b = new V3();
+  let best = null;
+  for (const m of meshes) {
+    const c = m.userData.cad; if (!c.lines || !c.edges) continue;
+    m.updateWorldMatrix(true, false);
+    const L = c.lines, G = c.lineGroups, mw = m.matrixWorld;
+    for (let g = 0; g < G.length; g += 3) {
+      const ei = G[g + 2], k = c.edges[ei] && c.edges[ei].k; if (k !== 'line' && k !== 'circle') continue;
+      for (let j = G[g]; j + 5 < G[g] + G[g + 1]; j += 3) {
+        v.set(L[j], L[j + 1], L[j + 2]).applyMatrix4(mw); w.set(L[j + 3], L[j + 4], L[j + 5]).applyMatrix4(mw);
+        a.copy(v).project(camera); b.copy(w).project(camera); if (a.z > 1 || b.z > 1) continue;
+        const ax = (a.x + 1) / 2 * W, ay = (1 - a.y) / 2 * H, ux = (b.x + 1) / 2 * W - ax, uy = (1 - b.y) / 2 * H - ay, l2 = ux * ux + uy * uy || 1e-9;
+        const t = Math.max(0, Math.min(1, ((mx - ax) * ux + (my - ay) * uy) / l2)), dd = Math.hypot(ax + ux * t - mx, ay + uy * t - my);
+        if (dd > EDGE_PX || (best && dd >= best.dd)) continue;
+        const p = new V3(); ray.ray.distanceSqToSegment(v, w, null, p);
+        const dist = p.distanceTo(camera.position);
+        if (dist > limit * 1.002 + 0.5) continue; // behind the face under the mouse
+        best = { dd, m, ei, p, dist };
+      }
+    }
+  }
+  return best;
 }
 function endDrag(e) {
   clearTimeout(lpT);

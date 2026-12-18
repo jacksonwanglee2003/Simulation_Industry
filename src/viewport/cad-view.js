@@ -17,6 +17,8 @@ export const ov = document.createElement('div'); ov.id = 'skov'; stage.append(ov
 export const COL = { under: '#2f7cf6', over: '#e5484d', sel: '#f08c00', hov: '#fab005', other: '#8a929c', dim: '#9c5cf0', plane: '#4c9aff', snap: '#f08c00', infer: '#2f7cf6' };
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
 export const fullCol = () => isDark() ? '#eef0f2' : '#111418';
+// other sketches while one is being edited: faded, as SolidWorks shows what is not part of the open sketch
+const faintCol = () => isDark() ? '#4d555f' : '#c4cad1';
 
 // ---------- plane frames ----------
 export function basis(plane) { const f = frameOf(plane); return { o: new V3(...f.o), x: new V3(...f.x), y: new V3(...f.y), n: new V3(...f.n) }; }
@@ -82,7 +84,7 @@ export function curve2(e) {
   return out;
 }
 function entColor(f, e, active) {
-  if (!active) return COL.other;
+  if (!active) return S.pe && S.pe.fi >= 0 ? faintCol() : COL.other;
   const P = S.pe;
   if (P.sel.includes(e.id)) return COL.sel;
   if (P.hover === e.id) return COL.hov;

@@ -127,9 +127,11 @@ export function drawBody() {
   }
   for (const o of [...hiG.children]) { hiG.remove(o); o.geometry.dispose(); }
   if (!built.mesh) return;
-  // a body seen through while a sketch is edited on or near it
+  // while a sketch is edited the body is faded, faces and edges alike, so the sketch's own blue (under
+  // defined) and black (fully defined) geometry stands out, as in SolidWorks
   const see = P && P.fi >= 0;
-  built.mesh.material.opacity = see ? 0.35 : 1; built.mesh.material.depthWrite = !see;
+  built.mesh.material.opacity = see ? 0.18 : 1; built.mesh.material.depthWrite = !see;
+  if (built.edges) built.edges.material = see ? lmat('#9aa3ad', 1, 0.45) : lmat('#1d2228', 1.2, 0.9);
   const sel = picked(main.mesh);
   recolor(main.mesh, built.mesh, sel);
   const hovE = P.bhov && P.bhov.kind === 'edge' ? [P.bhov.i] : [];

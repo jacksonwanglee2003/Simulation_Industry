@@ -1,7 +1,7 @@
 // Features (faces, edges, axes, points) picked on a part, in local and world coordinates.
 import { V3 } from './geometry.js';
 import { partFeat } from '../equipment/sketch.js';
-import { cadFeat } from '../equipment/builders/cad.js';
+import { cadEdgeFeat, cadFeat } from '../equipment/builders/cad.js';
 
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 function bbox(m) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }
@@ -28,6 +28,13 @@ export function featFromHit(world, h) {
   const a = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)], i = a.indexOf(Math.max(...a));
   const v = [0, 0, 0]; v[i] = Math.sign([n.x, n.y, n.z][i]) || 1;
   return { id, mi, k: 'plane', n: v };
+}
+
+// Feature for edge ei of a CAD part's mesh m (see cadEdgeFeat), or null.
+export function featFromEdge(world, m, ei) {
+  const id = m.userData.id, r = world.rt.get(id); if (!r) return null;
+  const mi = r.own.indexOf(m); if (mi < 0) return null;
+  const ef = cadEdgeFeat(m, ei); return ef ? { id, mi, ...ef } : null;
 }
 
 // Resolve a feature to its mesh and local definition: { mesh, k, c (centre), s (size), n (local unit) }.

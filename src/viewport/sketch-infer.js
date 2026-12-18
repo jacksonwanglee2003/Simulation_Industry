@@ -46,9 +46,11 @@ export function snapPoints(sk, skip = new Set()) {
 // Where the pointer at p (sketch mm) lands. px: mm per screen pixel. Options: skip (entity ids being drawn),
 // from (points of the tool in progress, for inference lines), grid (step in mm, 0 for none), free (no
 // inference lines or grid, as with Shift held).
-// Returns {p, kind, ref, rels, lock, guides}: kind is end, cen, mid, quad, int, on, align or null; lock is
-// true when the point sits on existing geometry; guides are dotted inference lines [from, to].
-export function infer(sk, p, px, { skip = [], from = [], grid = 0, free = false } = {}) {
+// ext: the solid body's snap targets (modelSnaps in sketch-model.js), tried after the sketch's own points
+// and curves; a snap on them carries edge (the model edge's index) and adds no relation.
+// Returns {p, kind, ref, rels, lock, guides, edge}: kind is end, cen, mid, quad, int, on, align or null;
+// lock is true when the point sits on existing geometry; guides are dotted inference lines [from, to].
+export function infer(sk, p, px, { skip = [], from = [], grid = 0, free = false, ext = null } = {}) {
   const sk2 = new Set(skip);
   let best = null;
   for (const c of snapPoints(sk, sk2)) {
@@ -57,12 +59,23 @@ export function infer(sk, p, px, { skip = [], from = [], grid = 0, free = false 
     if (!best || sc < best.sc) best = { ...c, sc };
   }
   if (best) return { p: [...best.q], kind: best.kind, ref: best.ref || null, rels: best.ref ? [['coincident', ['$', best.ref]]] : best.rels, lock: true, guides: [] };
+  const model = (q, kind, edge) => ({ p: [...q], kind, ref: null, rels: [], lock: true, guides: [], edge });
+  if (ext) {
+    let bm = null;
+    for (const c of ext.pts) { const d = K.dist(p, c.q); if (d < SNAP_PX * px && (!bm || d + RANK[c.kind] * 1e-3 * px < bm.sc)) bm = { c, sc: d + RANK[c.kind] * 1e-3 * px }; }
+    if (bm) return model(bm.c.q, bm.c.kind, bm.c.edge);
+  }
   let bc = null;
   for (const e of sk.ents) {
     if (e.t === 'point' || sk2.has(e.id)) continue;
     const [d, q] = curveDist(e, p); if (d < CURVE_PX * px && (!bc || d < bc.d)) bc = { d, q, id: e.id };
   }
   if (bc) return { p: bc.q, kind: 'on', ref: bc.id, rels: [['coincident', ['$', bc.id]]], lock: true, guides: [] };
+  if (ext) {
+    let bs = null;
+    for (const g of ext.segs) { const [d, q] = segDist(p, g.a, g.b); if (d < CURVE_PX * px && (!bs || d < bs.d)) bs = { d, q, edge: g.edge }; }
+    if (bs) return model(bs.q, 'on', bs.edge);
+  }
   if (Math.abs(p[1]) < CURVE_PX * px && p[0] > -2 * px && p[0] < AX) return { p: [p[0], 0], kind: 'on', ref: 'H', rels: [['coincident', ['$', 'H']]], lock: true, guides: [] };
   if (Math.abs(p[0]) < CURVE_PX * px && p[1] > -2 * px && p[1] < AX) return { p: [0, p[1]], kind: 'on', ref: 'V', rels: [['coincident', ['$', 'V']]], lock: true, guides: [] };
   if (free) return { p: [...p], kind: null, ref: null, rels: [], lock: false, guides: [] };
@@ -71,6 +84,7 @@ export function infer(sk, p, px, { skip = [], from = [], grid = 0, free = false 
   const cands = [[0, 0]];
   for (const e of sk.ents) if (!sk2.has(e.id)) for (const r of K.ptsOf(e)) cands.push(K.pt(sk, r));
   for (const q of from) cands.push(q);
+  if (ext) for (const c of ext.pts) cands.push(c.q);
   for (const q of cands) {
     const dx = Math.abs(p[0] - q[0]), dy = Math.abs(p[1] - q[1]);
     if (dx < ALIGN_PX * px && dy > SNAP_PX * px && (!ax || dx < ax.d)) ax = { d: dx, q };

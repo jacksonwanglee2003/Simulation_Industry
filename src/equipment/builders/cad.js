@@ -1,6 +1,6 @@
 // 3D model of a part made in the Part environment or read from a STEP file: the kernel's mesh of one
-// of its source's bodies, with the B-rep face table kept on the mesh (userData.cad), so mates pick
-// real planar faces and the axes of round faces. Until the CAD worker has built the source, a grey
+// of its source's bodies, with the B-rep face and edge tables kept on the mesh (userData.cad), so mates
+// pick real planar faces, the axes of round faces, and straight or circular edges. Until the CAD worker has built the source, a grey
 // placeholder box stands in for it.
 import * as THREE from 'three';
 import { bodyOf, errorOf } from '../../cad/registry.js';
@@ -22,7 +22,7 @@ export function buildCad(it) {
   const m = new THREE.Mesh(geo, M(it.color, it.p && it.p.fin === 'paint' ? 'paint' : 'alu'));
   m.castShadow = m.receiveShadow = true;
   m.material = m.material.clone(); m.material.polygonOffset = true; m.material.polygonOffsetFactor = 1; m.material.polygonOffsetUnits = 1;
-  m.userData.cad = { groups: d.groups, faces: d.faces };
+  m.userData.cad = { groups: d.groups, faces: d.faces, edges: d.edges, lines: d.lines, lineGroups: d.lineGroups };
   g.add(m);
   const pos = [], L = d.lines, G = d.lineGroups;
   for (let k = 0; k < G.length; k += 3) for (let j = G[k]; j + 5 < G[k] + G[k + 1]; j += 3) pos.push(L[j], L[j + 1], L[j + 2], L[j + 3], L[j + 4], L[j + 5]);
@@ -42,5 +42,16 @@ export function cadFeat(m, h) {
     const f = c.faces[G[g + 2]]; if (!f || (f.k !== 'plane' && f.k !== 'axis')) return null;
     return { k: f.k, p: f.p.slice(), n: f.n.slice(), fi: G[g + 2] };
   }
+  return null;
+}
+// A B-rep edge as a mate feature in the part's coordinates: a straight edge is the axis along it, a
+// circular edge the axis through its center. Null for other edges.
+export function cadEdgeFeat(m, ei) {
+  const c = m.userData.cad, e = c && c.edges && c.edges[ei]; if (!e) return null;
+  if (e.k === 'line') {
+    const d = [e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]], l = Math.hypot(...d); if (l < 1e-9) return null;
+    return { k: 'axis', p: e.a.slice(), n: d.map(x => x / l), edge: ei, ek: 'line' };
+  }
+  if (e.k === 'circle') return { k: 'axis', p: e.c.slice(), n: e.n.slice(), edge: ei, ek: 'circle' };
   return null;
 }

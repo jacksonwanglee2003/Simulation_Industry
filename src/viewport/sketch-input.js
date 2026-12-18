@@ -1,8 +1,9 @@
 // Mouse input in the Part environment: picking an origin plane, and in a sketch the drawing tools
-// (Line, Rectangle, Circle, Arc, Slot, Point), Trim, Smart Dimension and Select (with drag).
+// (Line, Rectangle, Circle, Arc, Slot, Point), Trim, Convert Entities, Smart Dimension and Select (with drag).
 // Drawing infers relations the way SolidWorks does (see sketch-infer.js): the pointer snaps to end points,
-// centers, midpoints, quadrants, intersections, curves and dotted inference lines, shows what it snapped to
-// beside the cursor, and the click adds the matching relations.
+// centers, midpoints, quadrants, intersections, curves and dotted inference lines, then to the solid body's
+// vertices and the edges in the sketch plane, shows what it snapped to beside the cursor (a model edge it
+// snaps to lights up), and the click adds the matching relations.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { $, V3, nf } from '../core/util.js';
@@ -17,6 +18,7 @@ import { controls } from './camera-controls.js';
 import { ray, setRay } from './pointer.js';
 import { canvas } from './scene.js';
 import { AX, curveDist, infer, lineDir, startEnt } from './sketch-infer.js';
+import { addSpecs, bodyData, convertSpecs, faceEdges, modelSnaps } from './sketch-model.js';
 
 // origin planes that are drawn (they are hidden while a feature's PropertyManager is open)
 const planeMeshes = () => allPlanes().filter(m => m.parent && m.parent.visible);
@@ -54,7 +56,7 @@ export function hitAt(f, p, skip = []) {
 function snapAt(f, e, skip) {
   const p = at2(e, f.plane); if (!p) return null;
   const px = pxMM(f, p), P = S.pe, from = P && P.pend && P.pend.pts ? P.pend.pts.map(x => x.p) : [];
-  return infer(f.sk, p, px, { skip, from, grid: S.set.snap ? (px > 0.5 ? 1 : 0.1) : 0, free: !!e.shiftKey });
+  return infer(f.sk, p, px, { skip, from, grid: S.set.snap ? (px > 0.5 ? 1 : 0.1) : 0, free: !!e.shiftKey, ext: modelSnaps(f.plane) });
 }
 // Relations a new point (ref) takes from the snap s it was clicked at.
 function autoFor(sk, ref, s) {
@@ -79,10 +81,10 @@ function create(fn) {
 }
 
 // ---------- tools ----------
-export const TOOLS = ['select', 'line', 'rect', 'circle', 'arc', 'slot', 'point', 'trim', 'dim'];
+export const TOOLS = ['select', 'line', 'rect', 'circle', 'arc', 'slot', 'point', 'trim', 'convert', 'dim'];
 export function setTool(t) {
   const P = S.pe; if (!P) return;
-  P.tool = t; P.pend = null; P.preview = null; P.infer = null; P.dimPrev = null;
+  P.tool = t; P.pend = null; P.preview = null; P.infer = null; P.dimPrev = null; P.bhov = null;
   if (t !== 'select') P.sel = P.sel.filter(r => t === 'dim' ? false : r);
   canvas.classList.toggle('cross', t !== 'select');
   partHooks.redraw();
@@ -98,6 +100,11 @@ function clickTool(f, e) {
     pushPartUndo(); K.trim(f.sk, h.ref, h.q); resolve(); persistPart(); partHooks.redraw(); return;
   }
   if (t === 'dim') return dimClick(f, e);
+  if (t === 'convert') {
+    const b = pickBody(e);
+    if (!b) return toast('Click an edge or a face of the body to convert it into the sketch');
+    convertPicks([b]); return;
+  }
   const s = snapAt(f, e, P.pend ? P.pend.skip : []); if (!s) return;
   if (!P.pend) { P.pend = { pts: [s], skip: [] }; partHooks.redraw(); return; }
   const A = P.pend.pts;
@@ -151,12 +158,13 @@ export const DRAW_TOOLS = new Set(['line', 'rect', 'circle', 'arc', 'slot', 'poi
 let lastHover = '';
 function hover(f, e) {
   const P = S.pe;
-  P.infer = null; P.preview = null; P.dimPrev = null;
+  P.infer = null; P.preview = null; P.dimPrev = null; P.bhov = null;
   if (DRAW_TOOLS.has(P.tool)) {
     const s = snapAt(f, e, P.pend && P.pend.skip ? P.pend.skip : []);
-    if (s) { P.infer = { p: s.p, kind: s.kind, guides: s.guides, rel: null }; if (P.pend && P.pend.pts) preview(f, s); }
+    if (s) { P.infer = { p: s.p, kind: s.kind, guides: s.guides, rel: null }; if (P.pend && P.pend.pts) preview(f, s); if (s.edge != null) P.bhov = { kind: 'edge', i: s.edge }; }
   } else if (P.tool === 'dim') dimHover(f, e);
-  const key = JSON.stringify([P.infer, P.preview, P.dimPrev]);
+  else if (P.tool === 'convert') { const b = pickBody(e); if (b) P.bhov = { kind: b.kind, i: b.i }; }
+  const key = JSON.stringify([P.infer, P.preview, P.dimPrev, P.bhov]);
   if (key === lastHover) return false;
   lastHover = key; return true;
 }
@@ -173,6 +181,23 @@ function preview(f, s) {
   else if (t === 'arc') { if (A.length === 1) out.push([A[0].p, s.p]); else { const k = K.circle3(A[0].p, A[1].p, s.p); if (k) { const sk = K.newSketch(), a = K.arc3(sk, A[0].p, A[1].p, s.p); out.push(circ(a.c, a.r, a.a0, K.arcSpan(a))); } } }
   else if (t === 'slot') { if (A.length === 1) out.push([A[0].p, s.p]); else { const sk = K.newSketch(), G = K.addSlot(sk, A[0].p, A[1].p, s.p); if (G) for (const g of G.slice(0, 4)) out.push(g.t === 'line' ? [g.a, g.b] : circ(g.c, g.r, g.a0, K.arcSpan(g))); } }
   P.preview = out;
+}
+
+// ---------- convert entities ----------
+// Projects model edges, and the boundary edges of faces, into the open sketch as fixed lines, circles
+// and arcs (SolidWorks' Convert Entities). picks: [{kind: 'edge'|'face', i}] on the body drawn now.
+export function convertPicks(picks) {
+  const f = editing(), d = bodyData(); if (!f || !d || !picks || !picks.length) return 0;
+  const ids = [];
+  for (const b of picks) for (const i of b.kind === 'face' ? faceEdges(d, b.i) : [b.i]) if (!ids.includes(i)) ids.push(i);
+  const specs = convertSpecs(f.plane, ids, d);
+  const probe = JSON.parse(JSON.stringify(f.sk)), n = addSpecs(probe, specs, 0).length;
+  if (!n) { toast(specs.length ? 'That geometry is already in the sketch' : 'Nothing to convert: that edge is seen end-on from this sketch plane'); return 0; }
+  pushPartUndo();
+  addSpecs(f.sk, specs, S.pe.cons ? 1 : 0);
+  resolve(); persistPart(); partHooks.redraw();
+  toast(`Converted ${n} entit${n > 1 ? 'ies' : 'y'} into the sketch (fixed to the model)`);
+  return n;
 }
 
 // ---------- smart dimension ----------
@@ -386,7 +411,7 @@ export function init() {
   canvas.addEventListener('pointerdown', onDown, { capture: true });
   canvas.addEventListener('pointermove', onMove, { capture: true });
   canvas.addEventListener('pointerup', onUp, { capture: true });
-  canvas.addEventListener('pointerleave', () => { const P = S.pe; if (S.mode === 'part' && P && (P.infer || P.dimPrev)) { P.infer = null; P.dimPrev = null; lastHover = ''; partHooks.redraw(true); } });
+  canvas.addEventListener('pointerleave', () => { const P = S.pe; if (S.mode === 'part' && P && (P.infer || P.dimPrev || (P.fi >= 0 && P.bhov))) { P.infer = null; P.dimPrev = null; if (P.fi >= 0) P.bhov = null; lastHover = ''; partHooks.redraw(true); } });
   canvas.addEventListener('dblclick', e => {
     if (S.mode !== 'part' || !S.pe) return;
     if (S.pe.fi < 0) {

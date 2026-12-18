@@ -14,7 +14,7 @@ import { D2R } from '../equipment/catalog.js';
 import { cadResize, drawPart, dimText } from '../viewport/cad-view.js';
 import { controls } from '../viewport/camera-controls.js';
 import { axes, backdrop, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
-import { cancelPend, editDim, setTool } from '../viewport/sketch-input.js';
+import { cancelPend, convertPicks, editDim, setTool } from '../viewport/sketch-input.js';
 import { modal, toast } from './dialogs.js';
 import { setCorner, ui } from './ribbon.js';
 import { ic } from './icons.js';
@@ -31,6 +31,7 @@ const TOOL_HINT = {
   slot: 'Straight Slot: click both arc centers, then a point on the side for the width',
   point: 'Point: click to place a point',
   trim: 'Trim: click the piece of a line, circle or arc to remove, up to the nearest crossings',
+  convert: 'Convert Entities: click a model edge, or a face for all its edges, to project it into the sketch (fixed to the model)',
   dim: 'Smart Dimension: click one item (or two), then click where the dimension goes and type its value',
 };
 const STATE_TXT = { under: 'Under Defined', full: 'Fully Defined', over: 'Over Defined' };
@@ -38,7 +39,7 @@ const STATE_TXT = { under: 'Under Defined', full: 'Fully Defined', over: 'Over D
 // ---------- ribbon and status bar ----------
 // The CommandManager tab (Features or Sketch) and the left pane (FeatureManager or PropertyManager)
 // follow what is going on, as in SolidWorks; a click on a tab overrides that until the state changes.
-let tabPin = null, tabAuto = null, pmPin = null, pmAuto = null, pendTool = null;
+let tabPin = null, tabAuto = null, pmPin = null, pmAuto = null, pendTool = null, pendConvert = null;
 export function partUi() {
   const P = S.pe; if (!P) return;
   const f = editing();
@@ -253,7 +254,12 @@ function leave() {
   ui();
   if (typeof factory.setVisible === 'function' && S.set.hall && S.mode === 'line') factory.setVisible(true);
 }
-function enterSketch(f) { if (pendTool) { S.pe.tool = pendTool; pendTool = null; } normalTo(f.plane); setTool(S.pe.tool); redraw(); }
+function enterSketch(f) {
+  if (pendTool) { S.pe.tool = pendTool; pendTool = null; }
+  normalTo(f.plane); setTool(S.pe.tool); redraw();
+  // Convert Entities pressed with edges or a face picked: the sketch starts with them converted
+  if (pendConvert) { const p = pendConvert; pendConvert = null; convertPicks(p); }
+}
 function exitSk() { canvas.classList.remove('cross'); isoView(); redraw(); }
 function sketchOn(plane) { if (!editing()) startSketch(plane); }
 // Delete a feature. As SolidWorks does, when other features use it (an extrude of a sketch, a pattern of
@@ -277,6 +283,7 @@ function askPlane(tool) {
 function beginSketch(tool) {
   if (editing()) return;
   if (S.pe.dlg) cancelFeature();
+  pendConvert = tool === 'convert' && S.pe.bsel && S.pe.bsel.length ? S.pe.bsel.map(b => ({ kind: b.kind, i: b.i })) : null;
   if (S.pe.plane) { pendTool = tool || null; startSketch(S.pe.plane, S.pe.planeFace || undefined); } else askPlane(tool);
 }
 

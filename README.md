@@ -85,7 +85,8 @@ src/
     render-loop.js      đổi kích thước và vòng animation
     dof-overlay.js      mũi tên chỉ bậc tự do còn lại của chi tiết đang chọn
     cad-view.js         vẽ môi trường Part: ba mặt phẳng gốc, sketch theo màu trạng thái, nhãn kích thước và ràng buộc
-    sketch-input.js     chuột trong sketch: các công cụ vẽ, Trim, Smart Dimension, chọn và kéo
+    sketch-input.js     chuột trong sketch: các công cụ vẽ, Trim, Convert Entities, Smart Dimension, chọn và kéo
+    sketch-model.js     cạnh của khối trong sketch: điểm và cạnh để bắt, chiếu cạnh hay mặt vào sketch (Convert Entities)
     sketch-infer.js     bắt điểm khi vẽ: đầu mút, tâm, trung điểm, góc phần tư, giao điểm, đường gióng, hướng line
     body-view.js        vẽ khối của Part, tô sáng và chọn mặt, cạnh
 
@@ -130,7 +131,7 @@ scripts/
 
 test/
   t1–t12.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
-  ui–ui20.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  ui–ui21.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -177,7 +178,7 @@ Slide Unit và Rotary Table trong `library/components.json` đã được chuy�
 Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để nhìn lâu không mỏi mắt. Biểu tượng là một bộ vẽ riêng, cùng khung 24×24, đổ bóng nhiều tông (vàng cho chi tiết, thép xám, xanh dương cho thao tác, xanh lá cho OK, đỏ cho Cancel và xóa), nằm trong `src/ui/icons.js`. Nút chỉ cần `<svg class="i xi" data-ic="tên">`, `fillIcons()` lúc khởi động sẽ vẽ vào:
 
 - **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
-- **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
+- **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Convert Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
 - **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ba mặt phẳng Top, Front, Right ẩn hiện được: bấm con mắt cạnh tên trong FeatureManager, chuột phải chọn Hide hay Show, hoặc nút Hide/Show Planes trên thanh xem nổi để ẩn hiện cả ba. Mặt phẳng đang ẩn vẫn hiện tạm khi được chọn trong cây, và trạng thái ẩn được lưu cùng part. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
 - **Chuột trong vùng xem:** như SolidWorks, mỗi nấc con lăn zoom khoảng 15% về phía con trỏ, ở độ sâu của chi tiết dưới con trỏ (chỗ trống thì lấy giữa mô hình, không lấy nền sàn). Kéo chuột phải hay chuột giữa thì điểm dưới con trỏ đi theo con trỏ. Xoay, pan hay kéo mà nhả chuột ngoài trang thì lần rê sau tự kết thúc, view không tự xoay. Mặt cắt gần và xa đi theo mức zoom. Bài `ui18` kiểm tra phần này.
 - **Kích thước góc:** như SolidWorks, góc hiện là góc của khoảng mà nhãn nằm trong (góc nhọn ở góc tam giác, góc bù ở khoảng bên cạnh), và gõ góc nào thì khoảng đó thành góc ấy. Pattern có tối đa 100 bản, Revolve cần góc trên 0°. Lưu vào Library một tên đã có thì tên mới được thêm số, như `Tên (2)`. Xóa một sketch mà feature khác đang dùng thì app hỏi có xóa luôn các feature đó không. Revolve báo khi biên dạng cắt qua trục. Mate hai mặt của cùng một chi tiết thì app báo lý do. Xóa chi tiết cố định duy nhất thì chi tiết còn lại đầu tiên thành cố định. Bài `ui19` kiểm tra phần này.
@@ -249,12 +250,15 @@ Môi trường Part, Assembly và Library dựng khối bằng OpenCascade 8, b�
 Nút Part trên thanh công cụ mở môi trường dựng chi tiết, giống file part của SolidWorks. Dây chuyền được ẩn đi và hiện lại khi bấm Back to Line.
 
 - Chọn Top Plane (XY), Front Plane (XZ) hoặc Right Plane (YZ) trong cây hoặc trong khung nhìn, rồi bấm Sketch (hoặc nhấp đúp vào mặt phẳng).
-- Công cụ vẽ: Line (L), Rectangle (R), Circle (C), 3 Point Arc (A), Straight Slot, Point, Trim (T), Smart Dimension (D) và Construction.
+- Công cụ vẽ: Line (L), Rectangle (R), Circle (C), 3 Point Arc (A), Straight Slot, Point, Trim (T), Convert Entities, Smart Dimension (D) và Construction.
 - Khi vẽ, con trỏ tự bắt điểm như SolidWorks (`src/viewport/sketch-infer.js`): đầu mút, tâm, giao điểm, trung điểm, góc phần tư của đường tròn hay cung, rồi điểm trên nét và trục sketch. Điểm bắt được có dấu cam, cạnh con trỏ có biểu tượng nhỏ cho biết kiểu bắt. Bấm xong thì tự thêm ràng buộc tương ứng: Coincident, Midpoint, điểm trên đường tròn cùng Horizontal hay Vertical với tâm (góc phần tư), hay Coincident với cả hai nét (giao điểm).
+- Con trỏ cũng bắt vào khối đã dựng (`src/viewport/sketch-model.js`): các cạnh nằm trên mặt phẳng sketch, đầu mút, trung điểm và tâm của chúng. Cạnh được bắt sáng vàng. Điểm bắt trên khối không thêm ràng buộc. Cạnh không nằm trên mặt phẳng sketch thì không bắt, để cạnh bị che không kéo con trỏ.
+- **Convert Entities:** bấm một cạnh của khối, hoặc một mặt để lấy mọi cạnh của mặt đó, thì cạnh được chiếu vào sketch. Cạnh thẳng thành line, cạnh tròn song song mặt vẽ thành circle hay arc, cạnh khác thành chuỗi line, cạnh tròn nhìn nghiêng hẳn thành một line, cạnh vuông góc với mặt vẽ thì bỏ qua. Nét chiếu vào được Fix nên hiện đen. Chọn một mặt rồi bấm Convert Entities khi chưa có sketch thì app mở sketch trên mặt đó và chiếu sẵn các cạnh của nó. Bấm lại cạnh đã có thì không thêm.
+- Khi đang sửa sketch, khối và các sketch khác mờ đi (khối còn 18% độ đậm, cạnh khối xám nhạt), chỉ sketch đang sửa đậm màu.
 - Đường gióng nét đứt màu xanh hiện khi con trỏ thẳng hàng ngang hay dọc với một điểm có sẵn; con trỏ bắt theo đường đó nhưng không thêm ràng buộc. Giữ Shift để tắt đường gióng và lưới.
 - Line gần ngang hay dọc (dưới 3°) tự thành Horizontal hay Vertical. Line nối tiếp từ đầu một line khác mà gần vuông góc thì thành Perpendicular, nối tiếp từ đầu một cung mà gần tiếp tuyến thì thành Tangent. Ràng buộc nào làm sketch thừa ràng buộc thì bị bỏ.
 - Smart Dimension: rê chuột lên điểm thì điểm sáng lên với dấu bắt điểm. Chọn nét hay điểm xong, kích thước đi theo chuột (ngang, dọc hay thẳng tùy chỗ đặt) trước khi bấm để đặt.
-- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Midpoint, Fix, cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
+- Add Relations ở panel bên phải: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal, Symmetric, Midpoint, Fix (với cung và đường tròn: giữ tâm, bán kính và hai đầu cung), cùng kích thước Distance, Radius, Diameter, Angle. Nhấp đúp nhãn kích thước để sửa giá trị.
 - Màu theo trạng thái như SolidWorks: xanh là còn bậc tự do, đen (trắng khi giao diện tối) là fully defined, đỏ là ràng buộc xung đột. Panel và thanh trạng thái ghi số bậc tự do còn lại.
 - Bộ giải là PlaneGCS của FreeCAD (gói `@salusoft89/planegcs`), nhúng vào trang dưới dạng base64 (`#planegcs-wasm`, khoảng 650 KB). Tiếp tuyến tại điểm chung dùng ràng buộc góc tại điểm, như FreeCAD, để không bị báo thừa.
 - Part đang mở tự lưu trong trình duyệt. Bài `t8` kiểm tra mô hình sketch và bộ giải trên Node, bài `ui10` kiểm tra môi trường Part trong bản build.
@@ -277,7 +281,7 @@ Sau khi có sketch kín, các nút trên ribbon dựng khối bằng OpenCascade
 Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép. Viền khung nhìn đổi màu xanh lá.
 
 - **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
-- **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó.
+- **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh.
 - Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
 - **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.

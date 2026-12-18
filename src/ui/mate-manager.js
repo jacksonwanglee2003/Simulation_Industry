@@ -24,6 +24,7 @@ export function featShort(f) {
   if (!f) return '';
   if (f.auto) return f.auto === 'up' ? 'Top face' : 'Bottom face';
   const W = featWorld(world, f); if (!W) return 'Missing entity';
+  if (f.ek) return f.ek === 'circle' ? 'Circular edge' : 'Edge';
   if (W.k === 'axis') return 'Cylinder axis';
   let best = DIRN[0], bd = -2; for (const d of DIRN) { const x = W.n.x * d[0] + W.n.y * d[1] + W.n.z * d[2]; if (x > bd) { bd = x; best = d; } }
   return bd > 0.9 ? best[3] : 'Angled face';
@@ -91,7 +92,7 @@ export function clearSlot(k) {
 }
 export function mateClick(f) {
   const M = S.mate;
-  if (!f) { toast('That spot can\'t be selected. Click a planar face or a cylindrical face.'); return; }
+  if (!f) { toast('That spot can\'t be selected. Click a planar face, a cylindrical face or a straight or circular edge.'); return; }
   for (const k of SLOTK) if (sameF(M[k], f)) { clearSlot(k); return matePreview(); }
   const t = M.tab === 'adv' && M.t ? M.t : 'coin', free = slotList(M).find(x => !M[x[0]]);
   if (!free) { toast('All selections are filled. Click a selection again to clear it.'); return; }
@@ -195,7 +196,7 @@ export function setOverlays() {
       mat.depthTest = false; mat.opacity = 0.9;
       const len = Math.max(L.s.x, L.s.y, L.s.z) * 1.6 + 60, r = Math.max(1.5, Math.min(L.s.x, L.s.z) * 0.02);
       m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
-      m.position.copy(L.c); if (Math.abs(L.n.z) > 0.5) m.rotation.x = Math.PI / 2;
+      m.position.copy(L.c); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), L.n.clone().normalize());
     }
     m.userData.nopick = 1; m.renderOrder = 10; holder.add(m); ovl.add(holder);
   }
