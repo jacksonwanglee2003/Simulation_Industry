@@ -10,7 +10,7 @@
     "items": [
      {
       "id": "rail",
-      "type": "part",
+      "type": "cad",
       "name": "Rail",
       "brand": "",
       "model": "",
@@ -30,33 +30,12 @@
        "fin": "alu"
       },
       "fixed": 1,
-      "part": {
-       "feats": [
-        {
-         "t": "extrude",
-         "sk": {
-          "pl": "XY",
-          "off": 0,
-          "ents": [
-           {
-            "t": "rect",
-            "x": 0,
-            "y": 0,
-            "w": 600,
-            "h": 40,
-            "r": 0
-           }
-          ]
-         },
-         "d": 30,
-         "dir": "fwd"
-        }
-       ]
-      }
+      "src": "sefw79axluyd0ap",
+      "body": 0
      },
      {
       "id": "carriage",
-      "type": "part",
+      "type": "cad",
       "name": "Carriage",
       "brand": "",
       "model": "",
@@ -75,29 +54,8 @@
       "p": {
        "fin": "alu"
       },
-      "part": {
-       "feats": [
-        {
-         "t": "extrude",
-         "sk": {
-          "pl": "XY",
-          "off": 0,
-          "ents": [
-           {
-            "t": "rect",
-            "x": 0,
-            "y": 0,
-            "w": 100,
-            "h": 40,
-            "r": 6
-           }
-          ]
-         },
-         "d": 40,
-         "dir": "fwd"
-        }
-       ]
-      }
+      "src": "s7rh74lanh5qrjc",
+      "body": 0
      }
     ],
     "mates": [
@@ -197,6 +155,200 @@
       "delay": 0
      }
     ]
+   },
+   "srcs": {
+    "sefw79axluyd0ap": {
+     "kind": "part",
+     "name": "Rail",
+     "feats": [
+      {
+       "id": "F1",
+       "t": "sketch",
+       "name": "Sketch1",
+       "plane": "XY",
+       "sk": {
+        "ents": [
+         {
+          "id": "L1",
+          "t": "line",
+          "a": [
+           -300,
+           -20
+          ],
+          "b": [
+           300,
+           -20
+          ]
+         },
+         {
+          "id": "L2",
+          "t": "line",
+          "a": [
+           300,
+           -20
+          ],
+          "b": [
+           300,
+           20
+          ]
+         },
+         {
+          "id": "L3",
+          "t": "line",
+          "a": [
+           300,
+           20
+          ],
+          "b": [
+           -300,
+           20
+          ]
+         },
+         {
+          "id": "L4",
+          "t": "line",
+          "a": [
+           -300,
+           20
+          ],
+          "b": [
+           -300,
+           -20
+          ]
+         }
+        ],
+        "cons": [],
+        "n": 4
+       }
+      },
+      {
+       "id": "F2",
+       "t": "extrude",
+       "name": "Boss-Extrude2",
+       "sketch": "F1",
+       "end": "blind",
+       "d": 30
+      }
+     ]
+    },
+    "s7rh74lanh5qrjc": {
+     "kind": "part",
+     "name": "Carriage",
+     "feats": [
+      {
+       "id": "F1",
+       "t": "sketch",
+       "name": "Sketch1",
+       "plane": "XY",
+       "sk": {
+        "ents": [
+         {
+          "id": "L1",
+          "t": "line",
+          "a": [
+           -44,
+           -20
+          ],
+          "b": [
+           44,
+           -20
+          ]
+         },
+         {
+          "id": "A2",
+          "t": "arc",
+          "c": [
+           44,
+           -14
+          ],
+          "r": 6,
+          "a0": -1.5707963267948966,
+          "a1": 0
+         },
+         {
+          "id": "L3",
+          "t": "line",
+          "a": [
+           50,
+           -14
+          ],
+          "b": [
+           50,
+           14
+          ]
+         },
+         {
+          "id": "A4",
+          "t": "arc",
+          "c": [
+           44,
+           14
+          ],
+          "r": 6,
+          "a0": 0,
+          "a1": 1.5707963267948966
+         },
+         {
+          "id": "L5",
+          "t": "line",
+          "a": [
+           44,
+           20
+          ],
+          "b": [
+           -44,
+           20
+          ]
+         },
+         {
+          "id": "A6",
+          "t": "arc",
+          "c": [
+           -44,
+           14
+          ],
+          "r": 6,
+          "a0": 1.5707963267948966,
+          "a1": 3.141592653589793
+         },
+         {
+          "id": "L7",
+          "t": "line",
+          "a": [
+           -50,
+           14
+          ],
+          "b": [
+           -50,
+           -14
+          ]
+         },
+         {
+          "id": "A8",
+          "t": "arc",
+          "c": [
+           -44,
+           -14
+          ],
+          "r": 6,
+          "a0": 3.141592653589793,
+          "a1": 4.71238898038469
+         }
+        ],
+        "cons": [],
+        "n": 8
+       }
+      },
+      {
+       "id": "F2",
+       "t": "extrude",
+       "name": "Boss-Extrude2",
+       "sketch": "F1",
+       "end": "blind",
+       "d": 40
+      }
+     ]
+    }
    }
   },
   {
@@ -206,7 +358,7 @@
     "items": [
      {
       "id": "base",
-      "type": "part",
+      "type": "cad",
       "name": "Base",
       "brand": "",
       "model": "",
@@ -226,31 +378,12 @@
        "fin": "alu"
       },
       "fixed": 1,
-      "part": {
-       "feats": [
-        {
-         "t": "extrude",
-         "sk": {
-          "pl": "XY",
-          "off": 0,
-          "ents": [
-           {
-            "t": "circle",
-            "x": 0,
-            "y": 0,
-            "d": 160
-           }
-          ]
-         },
-         "d": 60,
-         "dir": "fwd"
-        }
-       ]
-      }
+      "src": "s4vzsngb4w6667",
+      "body": 0
      },
      {
       "id": "table",
-      "type": "part",
+      "type": "cad",
       "name": "Table",
       "brand": "",
       "model": "",
@@ -269,33 +402,8 @@
       "p": {
        "fin": "alu"
       },
-      "part": {
-       "feats": [
-        {
-         "t": "extrude",
-         "sk": {
-          "pl": "XY",
-          "off": 0,
-          "ents": [
-           {
-            "t": "circle",
-            "x": 0,
-            "y": 0,
-            "d": 200
-           },
-           {
-            "t": "circle",
-            "x": 0,
-            "y": 0,
-            "d": 30
-           }
-          ]
-         },
-         "d": 20,
-         "dir": "fwd"
-        }
-       ]
-      }
+      "src": "sdw4trz1n9k35d7e",
+      "body": 0
      }
     ],
     "mates": [
@@ -397,6 +505,87 @@
       "delay": 0
      }
     ]
+   },
+   "srcs": {
+    "s4vzsngb4w6667": {
+     "kind": "part",
+     "name": "Base",
+     "feats": [
+      {
+       "id": "F1",
+       "t": "sketch",
+       "name": "Sketch1",
+       "plane": "XY",
+       "sk": {
+        "ents": [
+         {
+          "id": "C1",
+          "t": "circle",
+          "c": [
+           0,
+           0
+          ],
+          "r": 80
+         }
+        ],
+        "cons": [],
+        "n": 1
+       }
+      },
+      {
+       "id": "F2",
+       "t": "extrude",
+       "name": "Boss-Extrude2",
+       "sketch": "F1",
+       "end": "blind",
+       "d": 60
+      }
+     ]
+    },
+    "sdw4trz1n9k35d7e": {
+     "kind": "part",
+     "name": "Table",
+     "feats": [
+      {
+       "id": "F1",
+       "t": "sketch",
+       "name": "Sketch1",
+       "plane": "XY",
+       "sk": {
+        "ents": [
+         {
+          "id": "C1",
+          "t": "circle",
+          "c": [
+           0,
+           0
+          ],
+          "r": 100
+         },
+         {
+          "id": "C2",
+          "t": "circle",
+          "c": [
+           0,
+           0
+          ],
+          "r": 15
+         }
+        ],
+        "cons": [],
+        "n": 2
+       }
+      },
+      {
+       "id": "F2",
+       "t": "extrude",
+       "name": "Boss-Extrude2",
+       "sketch": "F1",
+       "end": "blind",
+       "d": 20
+      }
+     ]
+    }
    }
   }
  ]

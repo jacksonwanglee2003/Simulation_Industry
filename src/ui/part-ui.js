@@ -230,7 +230,7 @@ function leave() {
   saved = null;
   drawPart();
   ui();
-  if (typeof factory.setVisible === 'function' && S.set.hall) factory.setVisible(true);
+  if (typeof factory.setVisible === 'function' && S.set.hall && S.mode !== 'design') factory.setVisible(true);
 }
 function enterSketch(f) { normalTo(f.plane); setTool(S.pe.tool); redraw(); }
 function exitSk() { canvas.classList.remove('cross'); isoView(); redraw(); }

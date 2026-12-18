@@ -3,6 +3,7 @@
 import { S } from '../core/state.js';
 import { bodiesOf, errorOf } from '../cad/registry.js';
 import { getSrc } from '../document/cad-src.js';
+import { canEdit, legacyParts } from '../document/edit-part.js';
 import { esc, nf, numStr } from '../core/util.js';
 import { changed, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
@@ -108,21 +109,29 @@ export function cadHTML(it) {
   const rows = [['Made in', s ? (s.kind === 'step' ? 'STEP file' : 'Part environment') : 'Unknown'], ['File', s ? s.file || s.name : 'Not in this browser']];
   if (bs && bs.length > 1) rows.push(['Body', `${(it.body || 0) + 1} of ${bs.length}`]);
   if (b) rows.push(['Volume', nf(b.volume, 0) + ' mm³'], ['Size', b.bbox ? [0, 1, 2].map(i => nf(b.bbox[1][i] - b.bbox[0][i], 1)).join(' × ') + ' mm' : '–']);
-  return sec('Part', `<div class="calc">${rows.map(([a, v]) => `<div><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('')}</div>${err ? `<div class="dofst bad">${esc(err)}</div>` : !b ? '<div class="empty">Building the part…</div>' : ''}`);
+  const ed = S.mode === 'design' && canEdit(it) ? `<div class="acts"><button class="btn" data-epart="${esc(it.id)}"${locked() ? ' disabled' : ''} title="Open this part in the Part environment; Back puts the changes in every copy">Edit Part</button></div>` : '';
+  return sec('Part', `<div class="calc">${rows.map(([a, v]) => `<div><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('')}</div>${err ? `<div class="dofst bad">${esc(err)}</div>` : !b ? '<div class="empty">Building the part…</div>' : ''}${ed}`);
 }
+// A part modeled in the old Component Designer: what converting it gives.
+const CONV = 'Convert it into a Part environment part: a real solid of the same shape, with faces to mate on, STEP export and the Part environment\'s features (Fillet, Chamfer, Hole, Pattern). Its mates and motions stay.';
+export function legacyHTML(it) {
+  return S.mode === 'design' ? sec('Old part', `<div class="dofst">Modeled in the old Component Designer. ${CONV}</div><div class="acts"><button class="btn" data-conv="${esc(it.id)}"${locked() ? ' disabled' : ''}>Convert</button></div>`) : '';
+}
+const legacyNote = () => { const n = legacyParts().length; return n ? sec('Old parts', `<div class="dofst">${n} part${n === 1 ? ' was' : 's were'} modeled in the old Component Designer. ${CONV}</div><div class="acts"><button class="btn" data-conv="all"${locked() ? ' disabled' : ''}>Convert all</button></div>`) : ''; };
 // Overview of the assembly when nothing is selected in the Assembly environment.
 function asmOverview() {
   const parts = S.doc.items, full = parts.filter(p => S.dof[p.id] && (S.dof[p.id].fixed || S.dof[p.id].n === 0)).length;
   return `<div class="hd"><h2>${esc(S.doc.title || 'Assembly1')}</h2><div>Assembly · ${parts.length} part${parts.length === 1 ? '' : 's'} · ${S.doc.mates.length} mate${S.doc.mates.length === 1 ? '' : 's'}${parts.length ? ` · ${full} of ${parts.length} fully defined` : ''}</div></div>
   ${parts.length ? sec('Parts', `<table><tbody>${parts.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${esc(dofText(S.dof[p.id]))}</td></tr>`).join('')}</tbody></table>`) : ''}
-  ${sec('How to build an assembly', `<ol class="steps"><li>Model a part in the <b>Part</b> environment and save it, or have a STEP file ready.</li><li>Click <b>Insert Part</b> and pick the part from the Part environment or a file. The first part is fixed, like the first part of a SolidWorks assembly. A STEP file with several bodies comes in as one part per body.</li><li>Click <b>Mate</b>, pick faces or round faces (their axes) on two parts and choose Coincident, Concentric, Distance and the other SolidWorks mates.</li><li>Each part shows how many degrees of freedom are still free. When the mates take all 6, it is fully defined.</li><li><b>Save</b> writes an .asm.json file with the part files it uses; <b>Export STEP</b> writes the whole assembly as one STEP file.</li></ol>`)}`;
+  ${sec('How to build an assembly', `<ol class="steps"><li>Model a part in the <b>Part</b> environment and save it, or have a STEP file ready.</li><li>Click <b>Insert Part</b> and pick the part from the Part environment or a file. The first part is fixed, like the first part of a SolidWorks assembly. A STEP file with several bodies comes in as one part per body.</li><li>Click <b>Mate</b>, pick faces or round faces (their axes) on two parts and choose Coincident, Concentric, Distance and the other SolidWorks mates.</li><li>Each part shows how many degrees of freedom are still free. When the mates take all 6, it is fully defined.</li><li><b>Edit Part</b> on a part's panel opens it in the Part environment; Back puts the changes in every copy of it.</li><li><b>Save</b> writes an .asm.json file with the part files it uses; <b>Export STEP</b> writes the whole assembly as one STEP file.</li></ol>`)}`;
 }
 export function designerOverview() {
   if (asmEnv()) return asmOverview();
   const parts = S.doc.items, dv = S.doc.drivers || [];
   return `<div class="hd"><h2>${esc(S.doc.title || 'New component')}</h2><div>Library · ${parts.length} part${parts.length === 1 ? '' : 's'} · ${dv.length} motion${dv.length === 1 ? '' : 's'}</div></div>
   ${parts.length ? sec('Parts', `<table><tbody>${parts.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${esc(dofText(S.dof[p.id]))}</td></tr>`).join('')}</tbody></table>`) : ''}
-  ${sec('How to make a library component', `<ol class="steps"><li>Click <b>Open</b> for an assembly (.asm.json) or a STEP file. A STEP file with several bodies comes in as one part per body, where the file placed them, and the first one is fixed. <b>Insert Part</b> adds parts from the Part environment or files, and <b>Part Templates</b> on the left are simple parts modeled right here.</li><li>Click <b>Mate</b> (M) and pick faces or round faces (axes) on two parts, as in SolidWorks.</li><li>Each part shows its degrees of freedom. With all 6 constrained it is <b>fully defined</b>. For a free one, click <b>Add motion</b> and set its limits, speed and acceleration.</li><li>Click <b>Play</b> to test the motion, then <b>Reset</b>.</li><li>Name the component in the box at the top and click <b>Save to Library</b>. It appears under My Components, with its part files, ready to drag into the line. Export Library writes the whole library as components.json.</li></ol>`)}`;
+  ${legacyNote()}
+  ${sec('How to make a library component', `<ol class="steps"><li>Click <b>Open</b> for an assembly (.asm.json) or a STEP file. A STEP file with several bodies comes in as one part per body, where the file placed them, and the first one is fixed. <b>Insert Part</b> adds parts from the Part environment or files, and <b>Part Templates</b> on the left are simple parts modeled right here.</li><li>Click <b>Mate</b> (M) and pick faces or round faces (axes) on two parts, as in SolidWorks. <b>Edit Part</b> on a part's panel opens it in the Part environment.</li><li>Each part shows its degrees of freedom. With all 6 constrained it is <b>fully defined</b>. For a free one, click <b>Add motion</b> and set its limits, speed and acceleration.</li><li>Click <b>Play</b> to test the motion, then <b>Reset</b>.</li><li>Name the component in the box at the top and click <b>Save to Library</b>. It appears under My Components, with its part files, ready to drag into the line. Export Library writes the whole library as components.json.</li></ol>`)}`;
 }
 // Motion settings of a designed component placed in the line (its own copy of the drivers).
 export function customHTML(it) {

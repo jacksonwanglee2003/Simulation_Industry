@@ -15,7 +15,7 @@ import { menuAt } from './context-menu.js';
 import { toast } from './dialogs.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
 import { mateHTML, mateLine } from './mate-pane.js';
-import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, partAction, partHTML } from './part-editor.js';
+import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, legacyHTML, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 function fieldHTML(it, f) {
@@ -83,7 +83,7 @@ function propHTML() {
     <div class="calc"><p id="live" style="margin:0">${esc(liveText(it))}</p></div>`)}
   ${sec(`Mates (${myMates.length})`, (myMates.length ? myMates.map(m => mateLine(m, true)).join('') : '<div class="empty">None yet. Click Mate… to assemble it with another component.</div>'))}
   ${(it.type === 'part' || it.type === 'cad') && S.mode === 'design' ? dofHTML(it) : ''}
-  ${it.type === 'part' ? partHTML(it) : ''}
+  ${it.type === 'part' ? partHTML(it) + legacyHTML(it) : ''}
   ${it.type === 'cad' ? cadHTML(it) : ''}
   ${it.type === 'custom' ? customHTML(it) : ''}
   ${grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}

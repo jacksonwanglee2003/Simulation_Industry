@@ -5,6 +5,7 @@ import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
 import { currentPart, exportAsmStep, insertCurrentPart, insertFile, openAssembly, openAsmFile } from '../document/asm.js';
 import { asmToLibrary, openLibFile } from '../document/lib-env.js';
+import { convertParts, editCadPart } from '../document/edit-part.js';
 import { modal } from './dialogs.js';
 
 // Insert Part: the part open in the Part environment, or a file.
@@ -24,5 +25,11 @@ export function init() {
   $('#fAsmIns').onchange = e => readFile(e, insertFile);
   $('#bAsmLib').onclick = () => asmToLibrary();
   $('#fComp').onchange = e => readFile(e, openLibFile);
+  // Edit Part and Convert on the Properties panel
+  $('#pane').addEventListener('click', e => {
+    const b = e.target.closest('button[data-epart],button[data-conv]'); if (!b || b.disabled) return;
+    if (b.dataset.epart) editCadPart(b.dataset.epart);
+    else convertParts(b.dataset.conv === 'all' ? null : [b.dataset.conv]);
+  });
 }
 export const asmOpen = () => S.mode === 'design' && S.design && S.design.env === 'asm';

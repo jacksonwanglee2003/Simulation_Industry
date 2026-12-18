@@ -44,6 +44,7 @@ src/
     sketch.js           mô hình sketch 2D: đường, cung, tròn, điểm, ràng buộc, kích thước, Trim, tìm biên kín (profile)
     gcs.js              gọi bộ giải PlaneGCS của FreeCAD: giải sketch, đếm bậc tự do, tìm ràng buộc xung đột
     part-build.js       dựng cây feature của Part trên OpenCascade, tìm lại mặt và cạnh sau mỗi lần dựng
+    legacy.js           chuyển chi tiết kiểu cũ (phác thảo + Extrude, Revolve, Cut) sang feature của môi trường Part
     registry.js         lưới của các part trong Assembly theo khóa nguồn (khóa băm từ nội dung part hoặc file STEP)
 
   equipment/            mô hình thiết bị (không đụng tới DOM)
@@ -96,6 +97,7 @@ src/
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
     asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
     lib-env.js          môi trường Library: mở .asm.json, STEP hoặc .component.json làm linh kiện; Add Motion từ Assembly
+    edit-part.js        Edit Part: sửa một part của assembly hoặc linh kiện trong môi trường Part rồi đặt lại; Convert chi tiết cũ sang B-rep
     cad-src.js          nguồn của các part (feature của part hoặc nội dung STEP), giữ trong trình duyệt, dựng lưới khi cần
     library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
     part.js             tài liệu Part: các feature, sketch, undo/redo, lưu trong trình duyệt
@@ -122,10 +124,11 @@ library/
 scripts/
   build.mjs             gói src/ thành một file HTML duy nhất bằng esbuild
   test.mjs              chạy mọi bài kiểm tra trong test/
+  convert-legacy-library.mjs  chuyển các chi tiết kiểu cũ trong một file thư viện sang part của môi trường Part
 
 test/
-  t1–t6.mjs             kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng) chạy thẳng trên Node
-  ui–ui8.mjs            kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  t1–t11.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
+  ui–ui14.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -153,13 +156,17 @@ Một số quy ước cần giữ:
 Nút **Library** (trước đây là Component Designer) mở một không gian thiết kế riêng, dây chuyền được cất lại và trở về nguyên vẹn khi đóng.
 
 1. Bấm **Open** để mở một assembly `.asm.json` hoặc một file STEP. File STEP có nhiều khối được mở thành mỗi khối một part, giữ đúng vị trí trong file, part đầu tiên được cố định. Trong môi trường Assembly, nút **Add Motion** đưa thẳng assembly đang mở sang đây. **Insert Part** chèn thêm part từ môi trường Part hoặc từ file. Cũng có thể thêm chi tiết đơn giản từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
-2. Chọn chi tiết để sửa các tính năng trong panel thuộc tính: phác thảo trên mặt XY, XZ, YZ (chữ nhật, tròn, rãnh, đa giác, đường gấp khúc), Extrude, Revolve và Cut-Extrude. Cut-Extrude có điều kiện kết thúc **Blind** với độ sâu tùy chỉnh, **Through All** và **Through All, both directions**.
+2. Chọn một part rồi nhấn **Edit Part** để sửa nó trong môi trường Part (sketch, feature, Hole...). Nhấn **Back** để đặt part đã sửa trở lại: mọi bản sao của part đổi theo, mate được chuyển sang mặt mới cùng hướng gần nhất, và có thể Undo. Part của môi trường Part trong trình duyệt không bị đụng tới. Part Templates vẫn là chi tiết kiểu cũ, sửa nhanh ngay trong panel thuộc tính (phác thảo trên XY, XZ, YZ, Extrude, Revolve, Cut-Extrude Blind hoặc Through All); nút **Convert** chuyển chúng sang part B-rep.
 3. Dùng Mate để lắp ghép. Panel thuộc tính và cây hiện số bậc tự do còn lại của từng chi tiết, mũi tên trên chi tiết đang chọn chỉ các bậc đó. Khi còn 0 bậc, chi tiết là fully defined.
 4. Với mỗi bậc tự do còn lại, nhấn **Add motion** để gán chuyển động: giới hạn A và B, tốc độ, gia tốc, thời gian dừng, kiểu chạy (qua lại, một lần, quay liên tục, chia độ).
 5. Nhấn Play để mô phỏng thử, Reset để về vị trí lắp.
 6. **Save to Library** lưu linh kiện vào My Components rồi trở về dây chuyền. Linh kiện chưa lưu được giữ làm bản nháp. Linh kiện làm từ part của môi trường Part hoặc file STEP mang theo các file part đó (trường `srcs` của mục thư viện), nên thư viện, file `.component.json` và file dây chuyền đều mở được một mình.
 
 Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặt vào dây chuyền chạy chuyển động của nó cùng mô phỏng, và các chi tiết của nó là điểm gắn cho thiết bị khác.
+
+### Chi tiết của Component Designer cũ
+
+Slide Unit và Rotary Table trong `library/components.json` đã được chuyển sang part của môi trường Part, mang theo file part của chúng. Linh kiện, file `.component.json` và file dây chuyền làm bằng Component Designer cũ vẫn mở và chạy như trước. Khi mở một linh kiện cũ trong môi trường Library, panel tổng quan có **Convert all**, và panel của từng chi tiết cũ có **Convert**: chi tiết được dựng lại bằng OpenCascade từ đúng các feature cũ (cung bo góc thành cung thật), giữ vị trí, mate và chuyển động. Mã chuyển ở `src/cad/legacy.js`; `node scripts/convert-legacy-library.mjs <file>` chuyển cả một file thư viện.
 
 `library/components.json` được gói vào bản build và nạp mỗi lần app mở. Thay đổi trong trình duyệt (lưu, sửa, xóa) được giữ trong localStorage chồng lên file này. Muốn đổi thư viện mặc định cho mọi người, nhấn **Export Library**, chép file tải về vào `library/components.json` rồi build lại. **Import** thêm linh kiện từ một file thư viện hoặc file `.component.json`.
 
@@ -254,7 +261,7 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.
 - **Add Motion** mở assembly trong môi trường Library để gán chuyển động cho các bậc tự do còn trống.
-- Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật. Bài `ui13` lắp ray và con trượt, đưa sang Library, gán chuyển động, mô phỏng, lưu vào thư viện và chạy trong dây chuyền.
+- Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật. Bài `ui13` lắp ray và con trượt, đưa sang Library, gán chuyển động, mô phỏng, lưu vào thư viện và chạy trong dây chuyền. Bài `t11` so mọi Part Template cũ với bản chuyển sang B-rep (thể tích, kích thước, mặt mate), bài `ui14` kiểm tra Slide Unit và Rotary Table đã chuyển, Convert, Edit Part và Back.
 
 ## Ghi chú
 

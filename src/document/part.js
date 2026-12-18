@@ -50,9 +50,22 @@ export function closePart() {
   if (S.pe.dlg) { S.pe.dlg = null; S.pe.prev = S.pe.base = null; }
   if (S.pe.fi >= 0) exitSketch();
   persistPart(true);
-  S.mode = 'line'; S.pe = null;
-  document.body.classList.remove('part');
+  const E = S.partEdit;
+  S.mode = E ? 'design' : 'line'; S.pe = null;
+  document.body.classList.remove('part', 'pedit');
   partHooks.leave();
+  // a part edited from an assembly or a library component goes back there; the Part environment's own
+  // part is left as it was
+  if (E) { const p = S.part; S.partEdit = null; S.part = E.prev; E.done(p); }
+}
+// Edit a part of the assembly or the library component open in the designer: the Part environment opens
+// on it, and done(part) gets the edited part when it closes (Back).
+export function editPart(doc, done) {
+  if (S.mode !== 'design' || S.partEdit) return false;
+  S.partEdit = { done, prev: S.part || null };
+  openPart(doc);
+  document.body.classList.add('pedit');
+  return true;
 }
 export function newPart() { pushPartUndo(); S.part = emptyPart(); S.pe = { ...pe0(), undo: S.pe.undo, redo: [] }; persistPart(); partHooks.redraw(); }
 export function fixPart(d) {
@@ -66,7 +79,7 @@ export function fixPart(d) {
 let saveT;
 export function persistPart(now) {
   clearTimeout(saveT);
-  const w = () => { if (S.part) store.set(KEYPART, S.part); };
+  const w = () => { if (S.part && !S.partEdit) store.set(KEYPART, S.part); }; // a part being edited from a design is not the Part environment's own
   if (now) w(); else saveT = setTimeout(w, 300);
 }
 // Undo and redo inside the Part environment keep snapshots of the whole part.

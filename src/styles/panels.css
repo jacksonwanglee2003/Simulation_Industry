@@ -114,6 +114,7 @@ details.feat .r{padding-left:8px;padding-right:8px}
 /* Part environment */
 body:not(.part) .part-only{display:none!important}
 body.part #rib,body.part #lib,body.part #side,body.part #title,body.part .line-only,body.part .dsg-only,body.part #tb .tbb:not(.part-only):not(.mob),body.part #sb [data-set=fov],body.part #sb [data-set=hall],body.part #sb [data-set=shadow],body.part #sample{display:none!important}
+#bPartClose .pd{display:none}body.pedit #bPartClose .pl{display:none}body.pedit #bPartClose .pd{display:inline}
 body.part #stage{box-shadow:inset 0 0 0 3px #2f7cf6}
 body:not(.sketch) .sk-only{display:none}
 body.sketch .nsk-only{display:none}

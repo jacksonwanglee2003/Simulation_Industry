@@ -1,0 +1,403 @@
+{
+ "app": "vsim3d",
+ "kind": "library",
+ "v": 1,
+ "components": [
+  {
+   "id": "slide-unit",
+   "name": "Slide Unit",
+   "def": {
+    "items": [
+     {
+      "id": "rail",
+      "type": "part",
+      "name": "Rail",
+      "brand": "",
+      "model": "",
+      "color": "#c3c9cf",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ],
+      "parent": null,
+      "p": {
+       "fin": "alu"
+      },
+      "fixed": 1,
+      "part": {
+       "feats": [
+        {
+         "t": "extrude",
+         "sk": {
+          "pl": "XY",
+          "off": 0,
+          "ents": [
+           {
+            "t": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 600,
+            "h": 40,
+            "r": 0
+           }
+          ]
+         },
+         "d": 30,
+         "dir": "fwd"
+        }
+       ]
+      }
+     },
+     {
+      "id": "carriage",
+      "type": "part",
+      "name": "Carriage",
+      "brand": "",
+      "model": "",
+      "color": "#c3c9cf",
+      "pos": [
+       0,
+       0,
+       30
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ],
+      "parent": null,
+      "p": {
+       "fin": "alu"
+      },
+      "part": {
+       "feats": [
+        {
+         "t": "extrude",
+         "sk": {
+          "pl": "XY",
+          "off": 0,
+          "ents": [
+           {
+            "t": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 100,
+            "h": 40,
+            "r": 6
+           }
+          ]
+         },
+         "d": 40,
+         "dir": "fwd"
+        }
+       ]
+      }
+     }
+    ],
+    "mates": [
+     {
+      "id": "m1",
+      "t": "coin",
+      "a": {
+       "id": "carriage",
+       "mi": 0,
+       "k": "plane",
+       "n": [
+        0,
+        0,
+        -1
+       ],
+       "p": [
+        0,
+        0,
+        0
+       ]
+      },
+      "b": {
+       "id": "rail",
+       "mi": 0,
+       "k": "plane",
+       "n": [
+        0,
+        0,
+        1
+       ],
+       "p": [
+        0,
+        0,
+        30
+       ]
+      },
+      "s": -1
+     },
+     {
+      "id": "m2",
+      "t": "coin",
+      "a": {
+       "id": "carriage",
+       "mi": 0,
+       "k": "plane",
+       "n": [
+        0,
+        -1,
+        0
+       ],
+       "p": [
+        0,
+        -20,
+        20
+       ]
+      },
+      "b": {
+       "id": "rail",
+       "mi": 0,
+       "k": "plane",
+       "n": [
+        0,
+        -1,
+        0
+       ],
+       "p": [
+        0,
+        -20,
+        15
+       ]
+      },
+      "s": 1
+     }
+    ],
+    "drivers": [
+     {
+      "id": "d6nmtt8",
+      "part": "carriage",
+      "k": "lin",
+      "ax": [
+       1,
+       0,
+       0
+      ],
+      "pt": [
+       0,
+       0,
+       50
+      ],
+      "mode": "recip",
+      "A": -200,
+      "B": 200,
+      "v": 150,
+      "acc": 600,
+      "dA": 0.5,
+      "dB": 0.5,
+      "delay": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "rotary-table",
+   "name": "Rotary Table",
+   "def": {
+    "items": [
+     {
+      "id": "base",
+      "type": "part",
+      "name": "Base",
+      "brand": "",
+      "model": "",
+      "color": "#c3c9cf",
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ],
+      "parent": null,
+      "p": {
+       "fin": "alu"
+      },
+      "fixed": 1,
+      "part": {
+       "feats": [
+        {
+         "t": "extrude",
+         "sk": {
+          "pl": "XY",
+          "off": 0,
+          "ents": [
+           {
+            "t": "circle",
+            "x": 0,
+            "y": 0,
+            "d": 160
+           }
+          ]
+         },
+         "d": 60,
+         "dir": "fwd"
+        }
+       ]
+      }
+     },
+     {
+      "id": "table",
+      "type": "part",
+      "name": "Table",
+      "brand": "",
+      "model": "",
+      "color": "#c3c9cf",
+      "pos": [
+       0,
+       0,
+       60
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ],
+      "parent": null,
+      "p": {
+       "fin": "alu"
+      },
+      "part": {
+       "feats": [
+        {
+         "t": "extrude",
+         "sk": {
+          "pl": "XY",
+          "off": 0,
+          "ents": [
+           {
+            "t": "circle",
+            "x": 0,
+            "y": 0,
+            "d": 200
+           },
+           {
+            "t": "circle",
+            "x": 0,
+            "y": 0,
+            "d": 30
+           }
+          ]
+         },
+         "d": 20,
+         "dir": "fwd"
+        }
+       ]
+      }
+     }
+    ],
+    "mates": [
+     {
+      "id": "m1",
+      "t": "conc",
+      "a": {
+       "id": "table",
+       "mi": 0,
+       "k": "axis",
+       "n": [
+        0,
+        0,
+        1
+       ],
+       "p": [
+        0,
+        0,
+        0
+       ]
+      },
+      "b": {
+       "id": "base",
+       "mi": 0,
+       "k": "axis",
+       "n": [
+        0,
+        0,
+        1
+       ],
+       "p": [
+        0,
+        0,
+        0
+       ]
+      },
+      "s": 1
+     },
+     {
+      "id": "m2",
+      "t": "coin",
+      "a": {
+       "id": "table",
+       "mi": 0,
+       "k": "plane",
+       "n": [
+        0,
+        0,
+        -1
+       ],
+       "p": [
+        0,
+        0,
+        0
+       ]
+      },
+      "b": {
+       "id": "base",
+       "mi": 0,
+       "k": "plane",
+       "n": [
+        0,
+        0,
+        1
+       ],
+       "p": [
+        0,
+        0,
+        60
+       ]
+      },
+      "s": -1
+     }
+    ],
+    "drivers": [
+     {
+      "id": "d72o05u",
+      "part": "table",
+      "k": "rot",
+      "ax": [
+       0,
+       0,
+       1
+      ],
+      "pt": [
+       0,
+       0,
+       60
+      ],
+      "mode": "index",
+      "A": 0,
+      "B": 90,
+      "step": 90,
+      "v": 90,
+      "acc": 360,
+      "dA": 0.5,
+      "dB": 1,
+      "dir": 1,
+      "delay": 0
+     }
+    ]
+   }
+  }
+ ]
+}
