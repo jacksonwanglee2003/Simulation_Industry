@@ -62,9 +62,11 @@ function endDrag(e) {
   controls.enabled = !tc.dragging;
 }
 
-let hovT = 0;
+let hovT = 0, hovX = -1e9, hovY = -1e9;
 function hover(e) {
-  const now = performance.now(); if (now - hovT < 40) return; hovT = now;
+  // at most every 40 ms, and only after the mouse has gone 3 px: the pick below casts a ray through the scene
+  const now = performance.now(); if (now - hovT < 40 || Math.hypot(e.clientX - hovX, e.clientY - hovY) < 3) return;
+  hovT = now; hovX = e.clientX; hovY = e.clientY;
   const p = groundAt(e, 0); showCo(p);
   if (S.mate) {
     const pf = pickFeat(e);

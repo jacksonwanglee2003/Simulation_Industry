@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { dofAll } from '../mates/dof-free.js';
 import { S, redoS, undoS } from '../core/state.js';
+import { invalidate } from '../core/redraw.js';
 import { r1 } from '../core/util.js';
 import { changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
@@ -174,6 +175,7 @@ export function delMate(id) {
 export const ovl = new THREE.Group();
 const OVC = { a: 0x3d8bfd, b: 0xd6338a, c: 0x2f9e44, d: 0x7048e8, hov: 0xf59f00 };
 export function setOverlays() {
+  invalidate();
   ovl.children.forEach(o => o.traverse(x => { if (x.geometry) x.geometry.dispose(); }));
   ovl.clear(); ovl.userData.bn = world.buildN;
   const M = S.mate; if (!M) return;

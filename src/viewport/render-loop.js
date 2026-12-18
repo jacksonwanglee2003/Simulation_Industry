@@ -10,7 +10,7 @@ import { ovl, syncOverlays } from '../ui/mate-manager.js';
 import { livePos, repane } from '../ui/properties.js';
 import { controls, fitClip } from './camera-controls.js';
 import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
-import { ownBox } from './selection.js';
+import { ownBox, tc } from './selection.js';
 import { cadResize, placeLabels } from './cad-view.js';
 import { bodyResize } from './body-view.js';
 
@@ -60,14 +60,22 @@ export function frame(now) {
 export function init() {
   try { new ResizeObserver(resize).observe(stage); } catch (_) { window.addEventListener('resize', resize); }
   const mark = () => invalidate();
-  // Input anywhere can change the model or the view. Moving the mouse only counts over the graphics area,
-  // where it highlights what is under the cursor.
-  for (const t of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'click', 'dblclick', 'contextmenu', 'drop', 'input', 'change', 'focusin', 'pointerover', 'pointerout'])
+  // Clicks, keys and the wheel can change the model or the view. Moving the mouse alone does not: a highlight
+  // under the cursor or a sketch preview marks the view itself when it changes (see invalidate's callers).
+  // A move with a button held is a drag, which moves the view or a part.
+  for (const t of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'click', 'dblclick', 'contextmenu', 'drop', 'input', 'change', 'focusin'])
     window.addEventListener(t, mark, { capture: true, passive: true });
-  stage.addEventListener('pointermove', mark, { capture: true, passive: true });
+  stage.addEventListener('pointermove', e => { if (e.buttons) invalidate(); }, { capture: true, passive: true });
   controls.addEventListener('change', mark);
+  tc.addEventListener('change', mark); // the move/rotate gizmo lights the axis under the cursor
   document.addEventListener('visibilitychange', mark);
-  // Anything that updates the page (tree, Property Manager, toasts) usually changes the model too.
-  try { mo = new MutationObserver(mark); mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); } catch (_) { mo = null; }
+  // Anything that updates the page (tree, Property Manager) usually changes the model too. The readouts that
+  // follow the mouse (coordinates, the cursor shape, a dragged library item) and toasts do not.
+  const quiet = new Set(['co', 'simT', 'toast', 'ghost']);
+  const counts = r => {
+    for (let n = r.target; n && n !== document.body; n = n.parentNode) if (n.id && quiet.has(n.id)) return false;
+    return !(r.type === 'attributes' && r.attributeName === 'class' && r.target === stage);
+  };
+  try { mo = new MutationObserver(rs => { if (rs.some(counts)) invalidate(); }); mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); } catch (_) { mo = null; }
   invalidate();
 }

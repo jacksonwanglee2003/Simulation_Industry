@@ -2,6 +2,7 @@
 // PropertyManager (sharing the left pane with the tree) (Add Relations, dimensions, status of the sketch), the views and the keys.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
+import { invalidate } from '../core/redraw.js';
 import { $, $$, V3, esc, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
 import { addRelation, childFeatures, closePart, deleteFeature, deleteSel, editSketch, editing, exitSketch, newPart, openPart, partUndo, persistPart, pushPartUndo, setDim, skEdit, startSketch } from '../document/part.js';
@@ -234,7 +235,7 @@ export function fitView() {
 
 // ---------- hooks ----------
 let saved = null;
-function redraw(light) { drawPart(); drawBody(); if (!light) { renderTree(); renderSide(); } partUi(); }
+function redraw(light) { invalidate(); drawPart(); drawBody(); if (!light) { renderTree(); renderSide(); } partUi(); }
 function enter() {
   saved = { root: world.root.visible, grid: grid.visible, axes: axes.visible, hall: factory.visible };
   world.root.visible = false; grid.visible = false; axes.visible = false; selHelper.visible = false;

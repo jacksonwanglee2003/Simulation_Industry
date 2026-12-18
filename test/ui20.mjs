@@ -41,7 +41,11 @@ await wakes('turning the mouse wheel over the view', () => cv.dispatchEvent(new 
 await wakes('a key press', () => w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Shift', bubbles: true })));
 await wakes('a change to the page', () => { const p = d.createElement('i'); d.body.appendChild(p); });
 await wakes('a camera change made by code', () => A.view('top'));
-await wakes('moving the mouse over the view', () => { const e = new w.MouseEvent('pointermove', { clientX: 400, clientY: 300, bubbles: true }); cv.dispatchEvent(e); });
+// moving the mouse alone draws nothing, even as the coordinate readout and the cursor follow it
+const mv = (x, y, buttons = 0) => { const e = new w.MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true, buttons }); Object.defineProperty(e, 'pointerId', { value: 1 }); Object.defineProperty(e, 'pointerType', { value: 'mouse' }); cv.dispatchEvent(e); };
+await wait(700); { const r = w.__renders, co0 = d.getElementById('co').textContent; for (let k = 0; k < 12; k++) { mv(300 + k * 30, 200 + k * 20); await wait(45); }
+  ok(w.__renders - r <= 1 && d.getElementById('co').textContent !== co0, 'moving the mouse over the view draws nothing (' + (w.__renders - r) + ' draws) while the coordinates follow it'); }
+await wakes('dragging with a button held', () => mv(420, 320, 1));
 const r1 = w.__renders; A.play(); await wait(1000);
 ok(w.__renders - r1 > 20 && S.play, 'the simulation draws every frame while it plays (' + (w.__renders - r1) + ' draws)');
 A.play(); await wait(900); const r2 = w.__renders; await wait(1000);
@@ -79,6 +83,15 @@ ok(hall.visible && geoms() === n0, 'and Layout builds it again');
 d.getElementById('bPart').click(); await wait(3200); // after the toast it shows has gone
 const r3 = w.__renders; await wait(1000);
 ok(S.mode === 'part' && w.__renders - r3 <= 1, 'Part draws nothing while idle (' + (w.__renders - r3) + ' draws)');
+// a plane lights up under the cursor: that change draws, the moves around it do not
+{ const P = S.pe; let at = null;
+  for (let y = 40; y < 700 && !at; y += 30) for (let x = 40; x < 1000 && !at; x += 30) { mv(x, y); await wait(35); if (P.hoverPlane) at = [x, y]; }
+  ok(!!at, 'a plane lights up under the cursor');
+  mv(5, 5); await wait(40); mv(8, 8); await wait(700);
+  const r = w.__renders; mv(9, 12); await wait(40); mv(12, 14); await wait(150);
+  ok(!P.hoverPlane && w.__renders - r <= 1, 'moving over empty space in Part draws nothing (' + (w.__renders - r) + ' draws)');
+  const r4 = w.__renders; mv(at[0], at[1]); await wait(150);
+  ok(P.hoverPlane && w.__renders - r4 >= 3, 'moving onto a plane draws its highlight (' + (w.__renders - r4) + ' draws)'); }
 ok(geoms() === 0, 'the hall stays freed in Part');
 d.getElementById('bPartClose').click(); await wait(60);
 ok(S.mode === 'line' && geoms() === n0, 'closing Part builds the hall again');

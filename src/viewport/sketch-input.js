@@ -320,7 +320,7 @@ function onDown(e) {
   // keep the release on the canvas even when it happens outside it, or the view stayed locked after the click
   try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
 }
-let hovT = 0;
+let hovT = 0, hovX = -1e9, hovY = -1e9;
 function onMove(e) {
   if (S.mode !== 'part') return;
   const f = editing(), P = S.pe;
@@ -333,8 +333,11 @@ function onMove(e) {
     return;
   }
   if (e.buttons) return;
-  const now = performance.now(); if (now - hovT < 30) return; hovT = now;
+  const now = performance.now(); if (now - hovT < 30) return;
   if (!f) {
+    // picking the body casts a ray through every face: skip it until the mouse has gone 2 px
+    if (Math.hypot(e.clientX - hovX, e.clientY - hovY) < 2) return;
+    hovT = now; hovX = e.clientX; hovY = e.clientY;
     if (!P.dlg || P.dlg.pick) {
       const b = pickBody(e, P.dlg ? pickWants(P.dlg.pick) : undefined), hv = b ? { kind: b.kind, i: b.i } : null;
       if (JSON.stringify(hv) !== JSON.stringify(P.bhov || null)) { P.bhov = hv; partHooks.redraw(true); }
@@ -344,6 +347,7 @@ function onMove(e) {
     if (k !== P.hoverPlane) { P.hoverPlane = k; partHooks.redraw(); }
     return;
   }
+  hovT = now;
   const p = at2(e, f.plane);
   if (p) $('#co').textContent = `X ${nf(p[0], 2)}  Y ${nf(p[1], 2)} mm`;
   let changed = hover(f, e);
