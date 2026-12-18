@@ -17,6 +17,7 @@ import { cancelPend, editDim, setTool } from '../viewport/sketch-input.js';
 import { modal, toast } from './dialogs.js';
 import { setCorner, ui } from './ribbon.js';
 import { ic } from './icons.js';
+import { showMenu } from './context-menu.js';
 
 const PL_NAME = { XY: 'Top Plane (XY)', XZ: 'Front Plane (XZ)', YZ: 'Right Plane (YZ)' };
 const planeName = p => typeof p === 'string' ? PL_NAME[p] || p : 'Face';
@@ -56,6 +57,7 @@ export function partUi() {
   $('#pUndo').disabled = !P.undo.length; $('#pRedo').disabled = !P.redo.length;
   $('#pDel').disabled = f ? !P.sel.length : P.tsel == null;
   $('#pNormal').disabled = !f && !P.plane;
+  { const allHid = ['XY', 'XZ', 'YZ'].every(plHidden), b = $('#pPlanes'); b.classList.toggle('on', !allHid); b.title = (allHid ? 'Show' : 'Hide') + ' the Top, Front and Right planes'; }
   $$('[data-feat]').forEach(b => b.classList.toggle('on', !!P.dlg && P.dlg.kind === b.dataset.feat));
   $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));
   const st = P.st;
@@ -74,6 +76,19 @@ export function partUi() {
 // ---------- FeatureManager tree ----------
 const IC = Object.fromEntries(['plane', 'origin', 'extrude', 'cut', 'rcut', 'revolve', 'fillet', 'chamfer', 'hole', 'lpattern', 'cpattern', 'mirror', 'import'].map(k => [k, ic(k)]));
 IC.sketch = ic('skItem');
+IC.eye = ic('eye'); IC.eyeOff = ic('eyeOff');
+// Show or hide the origin planes (Top, Front, Right), as SolidWorks' Hide/Show. Saved with the part.
+const plHidden = k => ((S.part && S.part.hidePl) || []).includes(k);
+export function setPlanesHidden(keys, hide) {
+  const h = new Set(S.part.hidePl || []);
+  for (const k of keys) if (hide) h.add(k); else h.delete(k);
+  S.part.hidePl = ['XY', 'XZ', 'YZ'].filter(k => h.has(k));
+  if (hide && keys.includes(S.pe.plane) && !editing()) { S.pe.plane = null; S.pe.planeFace = null; }
+  if (S.pe.hoverPlane && h.has(S.pe.hoverPlane)) S.pe.hoverPlane = null;
+  persistPart(); redraw();
+}
+// Hide/Show Planes on the heads-up toolbar: hides all three when any shows, else shows them all.
+export function togglePlanes() { const anyOn = ['XY', 'XZ', 'YZ'].some(k => !plHidden(k)); setPlanesHidden(['XY', 'XZ', 'YZ'], anyOn); }
 export function renderTree() {
   const el = $('#ptree'); if (!el || !S.part) return;
   const P = S.pe, f0 = editing();
@@ -90,14 +105,20 @@ export function renderTree() {
   <div class="ptn"><input id="pName" value="${esc(S.part.name)}" aria-label="Part name" title="Part name"></div>
   <div class="ftree">
    <div class="fi">${IC.origin}<span>Origin</span></div>
-   ${['XY', 'XZ', 'YZ'].map(p => `<div class="fi sub${P.plane === p && !f0 ? ' on' : ''}" data-pl="${p}" title="Click to pick, double-click to sketch on it">${IC.plane}<span>${PL_NAME[p]}</span></div>`).join('')}
+   ${['XY', 'XZ', 'YZ'].map(p => { const h = plHidden(p); return `<div class="fi sub${P.plane === p && !f0 ? ' on' : ''}${h ? ' hid' : ''}" data-pl="${p}" title="Click to pick, double-click to sketch on it, right-click to ${h ? 'show' : 'hide'} it">${IC.plane}<span>${PL_NAME[p]}</span><button class="eye" data-eye="${p}" title="${h ? 'Show' : 'Hide'} ${esc(PL_NAME[p])}" aria-label="${h ? 'Show' : 'Hide'} ${esc(PL_NAME[p])}" aria-pressed="${h}">${h ? IC.eyeOff : IC.eye}</button></div>`; }).join('')}
    ${rows}
   </div>
   <div class="empty">${S.part.feats.length ? 'Double-click a sketch or feature to edit it. Features in red failed: hover for the reason.' : 'Pick a plane, then click Sketch on the ribbon. Draw the profile, add relations and dimensions until it turns black (fully defined), then click Extruded Boss or Revolved Boss.'}</div>`;
   $('#pName').onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = S.part.name; return; } pushPartUndo(); S.part.name = v; persistPart(); };
   el.querySelectorAll('[data-pl]').forEach(r => {
-    r.onclick = () => { if (editing() || P.dlg) return; P.plane = P.plane === r.dataset.pl ? null : r.dataset.pl; P.planeFace = null; P.bsel = []; P.tsel = null; redraw(); };
-    r.ondblclick = () => { if (!editing() && !P.dlg) startSketch(r.dataset.pl); };
+    r.oncontextmenu = e => {
+      e.preventDefault(); const k = r.dataset.pl, h = plHidden(k), anyOn = ['XY', 'XZ', 'YZ'].some(x => !plHidden(x));
+      showMenu(e.clientX, e.clientY, [{ h: PL_NAME[k] }, { l: h ? 'Show' : 'Hide', fn: () => setPlanesHidden([k], !h) },
+        { l: 'Sketch', sub: 'Start a sketch on this plane', fn: () => { if (!editing() && !P.dlg) startSketch(k); }, dis: !!(editing() || P.dlg) },
+        '-', { l: anyOn ? 'Hide All Planes' : 'Show All Planes', fn: togglePlanes }]);
+    };
+    r.onclick = e => { if (e.target.closest('.eye')) { e.stopPropagation(); setPlanesHidden([r.dataset.pl], !plHidden(r.dataset.pl)); return; } if (editing() || P.dlg) return; P.plane = P.plane === r.dataset.pl ? null : r.dataset.pl; P.planeFace = null; P.bsel = []; P.tsel = null; redraw(); };
+    r.ondblclick = e => { if (e.target.closest('.eye')) return; if (!editing() && !P.dlg) startSketch(r.dataset.pl); };
   });
   el.querySelectorAll('[data-fi]').forEach(r => {
     const i = +r.dataset.fi;
@@ -310,5 +331,6 @@ export function init() {
   $('#pDel').onclick = () => { if (editing()) deleteSel(); else if (S.pe.tsel != null) { const i = S.pe.tsel; S.pe.tsel = null; deleteFeature(i); } };
   $('#pNormal').onclick = () => { const f = editing(); normalTo(f ? f.plane : S.pe.plane); };
   $('#pIso').onclick = () => isoView();
+  $('#pPlanes').onclick = togglePlanes;
   $('#pFit').onclick = () => fitView();
 }

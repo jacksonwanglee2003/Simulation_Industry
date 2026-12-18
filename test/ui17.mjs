@@ -1,6 +1,7 @@
 // SolidWorks-style sketch inference and backgrounds in the built page: a plain white graphics area in
 // Part, Assembly and Library (the floor, grid and factory only in Layout), the snap marker and glyph by
-// the cursor, Midpoint and dotted inference lines while drawing, and Smart Dimension's live preview.
+// the cursor, Midpoint and dotted inference lines while drawing, Smart Dimension's live preview, and
+// Hide/Show of the Top, Front and Right planes.
 import { JSDOM, VirtualConsole } from 'jsdom';
 import fs from 'fs';
 const html = fs.readFileSync('dist/mo-phong-he-thong-3d.html', 'utf8');
@@ -90,6 +91,30 @@ key('Escape'); key('Escape');
 d.getElementById('pExit').click();
 d.getElementById('bPartClose').click();
 ok(S.mode === 'line' && !plainWhite() && floor().visible && A.grid.visible === !!S.set.grid, 'back in Layout the floor, grid and gradient come back');
+
+// ---- Hide and show the origin planes
+d.getElementById('bPart').click(); await wait(30);
+const planeKeys = () => A.scene.getObjectByName('cad').children[0].children.filter(o => o.isMesh && o.userData.plane).map(o => o.userData.plane).sort().join();
+ok(planeKeys() === 'XY,XZ,YZ' && d.querySelectorAll('#ptree [data-eye]').length === 3, 'the three planes show, each with an eye button in the FeatureManager');
+d.querySelector('#ptree [data-eye="XY"]').click();
+ok(S.part.hidePl.join() === 'XY' && planeKeys() === 'XZ,YZ' && d.querySelector('#ptree [data-pl="XY"]').classList.contains('hid'), 'the eye hides Top Plane in the view and greys it in the tree');
+ok(d.querySelector('#ptree [data-eye="XY"]').getAttribute('aria-label').startsWith('Show Top Plane'), 'its eye now offers to show it again');
+d.querySelector('#ptree [data-pl="YZ"]').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 200 }));
+const hideBtn = [...d.querySelectorAll('#cmenu button')].find(b => b.textContent.startsWith('Hide') && !b.textContent.includes('All'));
+ok(d.getElementById('cmenu').classList.contains('open') && hideBtn, 'right-click on Right Plane opens a menu with Hide');
+hideBtn.click();
+ok(S.part.hidePl.join() === 'XY,YZ' && planeKeys() === 'XZ', 'Hide from the menu hides Right Plane');
+d.querySelector('#ptree [data-pl="XY"]').click();
+ok(S.pe.plane === 'XY' && planeKeys() === 'XY,XZ', 'picking a hidden plane in the tree still shows it while it is picked');
+d.querySelector('#ptree [data-pl="XY"]').click();
+d.getElementById('pPlanes').click();
+ok(S.part.hidePl.length === 3 && planeKeys() === '' && !d.getElementById('pPlanes').classList.contains('on'), 'Hide/Show Planes on the view toolbar hides all three');
+d.getElementById('pPlanes').click();
+ok(!S.part.hidePl.length && planeKeys() === 'XY,XZ,YZ', 'clicking it again shows them all');
+d.querySelector('#ptree [data-eye="XZ"]').click(); await wait(400);
+ok(JSON.parse(w.localStorage.getItem('vsim3d-part')).hidePl.join() === 'XZ', 'which planes are hidden is saved with the part');
+d.querySelector('#ptree [data-eye="XZ"]').click();
+d.getElementById('bPartClose').click();
 
 // ---- Assembly
 d.getElementById('bAsm').click(); await wait(50);

@@ -59,7 +59,9 @@ const PL_COL = { XY: 0x4c9aff, XZ: 0x4c9aff, YZ: 0x4c9aff };
 function drawPlanes() {
   clear(planeG);
   const s = 120;
+  const hid = new Set((S.part && S.part.hidePl) || []);
   for (const k of ['XY', 'XZ', 'YZ']) {
+    if (hid.has(k) && !(S.pe && S.pe.plane === k)) continue; // hidden (Hide in the FeatureManager); a picked plane still shows
     const b = basis(k), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => b.o.clone().addScaledVector(b.x, u * s).addScaledVector(b.y, v * s));
     const geo = new THREE.BufferGeometry().setFromPoints([c[0], c[1], c[2], c[0], c[2], c[3]]); geo.computeVertexNormals();
     const on = S.pe && (S.pe.plane === k || S.pe.hoverPlane === k);

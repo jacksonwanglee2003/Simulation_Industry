@@ -205,3 +205,9 @@ button:disabled svg.xi{filter:grayscale(1);opacity:.4}
 .mts button svg.i.xi{width:24px;height:24px}
 .ent .ub svg.i.xi{width:15px;height:15px}
 @media (max-width:900px){.rb svg.i.xi{width:22px;height:22px}.rb{height:50px}}
+/* Hide/Show of the origin planes in the FeatureManager */
+.fi .eye{display:none;margin-left:auto;align-items:center;justify-content:center;width:22px;height:20px;padding:0;border:1px solid transparent;border-radius:3px;background:transparent;cursor:pointer}
+.fi .eye svg.i.xi{width:16px;height:16px}
+.fi:hover .eye,.fi.hid .eye,.fi .eye:focus-visible{display:flex}
+.fi .eye:hover{border-color:var(--rule);background:var(--hov)}
+.fi.hid>svg.i,.fi.hid>span{opacity:.45}

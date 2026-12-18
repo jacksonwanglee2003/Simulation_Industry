@@ -134,6 +134,12 @@ I.stepFwd = tri([[4.5, 5], [15, 12], [4.5, 19]]) + bar(16, 5, 3.6, 14);
 I.reset = bar(4.5, 5, 3.6, 14) + tri([[20, 5], [9.5, 12], [20, 19]], 'blue');
 // ---- FeatureManager tree
 I.plane = plane(12, 12, 9.5, 5.5);
+const eye = (x, y, s = 1) => `<path d="M${x - 9 * s} ${y}C${x - 6 * s} ${y - 5 * s} ${x + 6 * s} ${y - 5 * s} ${x + 9 * s} ${y}C${x + 6 * s} ${y + 5 * s} ${x - 6 * s} ${y + 5 * s} ${x - 9 * s} ${y}z" fill="#fff" stroke="#3b4652" stroke-width="1.1" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="${3.3 * s}" fill="url(#ig-disk)"/><circle cx="${x}" cy="${y}" r="${1.4 * s}" fill="#0f2747"/><circle cx="${x - 1.1 * s}" cy="${y - 1.1 * s}" r="${.7 * s}" fill="#fff"/>`;
+I.eye = eye(12, 12);
+I.eyeOff = eye(12, 12) + `<path d="M4 20L20 4" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M4 20L20 4" stroke="#c0392b" stroke-width="1.8" stroke-linecap="round"/>`;
+// Hide/Show Planes for the heads-up toolbar: two origin planes with an eye in front
+I.planes = plane(10, 9, 8, 4.2, .9) + plane(13, 13.5, 8, 4.2) + eye(16.5, 18.5, .62);
+
 I.origin = arrow(8, 16, 8, 3.5, 1.5, 'url(#ig-green)', '#1f6b2a') + arrow(8, 16, 20.5, 16, 1.5, 'url(#ig-red)', '#8e1b1b') + `<circle cx="8" cy="16" r="2.2" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".8"/>`;
 I.skItem = paper() + skl('M5.5 17.5h10v-8h-10z');
 I.import = box(10, 14, 6.5, 6.5, 6.5, 'steel') + arrow(22, 4, 15, 9.5, 2);

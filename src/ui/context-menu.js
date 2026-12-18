@@ -34,6 +34,10 @@ export function menuAt(x, y, idOverride) {
     rows.push({ l: 'New Mate', k: 'M', fn: () => openMate(), dis: lk }, { l: 'Zoom to Fit', k: 'F', fn: () => view('iso') }, { l: 'Top View', k: '2', fn: () => view('top') });
     if (S.sel) rows.push({ l: 'Clear Selection', k: 'Esc', fn: () => select(null) });
   }
+  showMenu(x, y, rows);
+}
+// Shows the right-click menu at x, y with rows: {h} heading, {note}, '-' divider, or {l, sub, k, fn, dis, dan}.
+export function showMenu(x, y, rows) {
   const m = $('#cmenu');
   m.innerHTML = rows.map((r, i) => r === '-' ? '<hr>' : r.h ? `<div class="mh">${esc(r.h)}</div>` : r.note ? `<div class="mn">${esc(r.note)}</div>` :
     `<button data-i="${i}"${r.dis ? ' disabled' : ''}${r.dan ? ' class="dan"' : ''}><span>${esc(r.l)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${r.k ? `<kbd>${esc(r.k)}</kbd>` : ''}</button>`).join('');
