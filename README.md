@@ -130,7 +130,7 @@ scripts/
 
 test/
   t1–t12.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
-  ui–ui19.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  ui–ui20.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -181,6 +181,7 @@ Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để
 - **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ba mặt phẳng Top, Front, Right ẩn hiện được: bấm con mắt cạnh tên trong FeatureManager, chuột phải chọn Hide hay Show, hoặc nút Hide/Show Planes trên thanh xem nổi để ẩn hiện cả ba. Mặt phẳng đang ẩn vẫn hiện tạm khi được chọn trong cây, và trạng thái ẩn được lưu cùng part. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
 - **Chuột trong vùng xem:** như SolidWorks, mỗi nấc con lăn zoom khoảng 15% về phía con trỏ, ở độ sâu của chi tiết dưới con trỏ (chỗ trống thì lấy giữa mô hình, không lấy nền sàn). Kéo chuột phải hay chuột giữa thì điểm dưới con trỏ đi theo con trỏ. Xoay, pan hay kéo mà nhả chuột ngoài trang thì lần rê sau tự kết thúc, view không tự xoay. Mặt cắt gần và xa đi theo mức zoom. Bài `ui18` kiểm tra phần này.
 - **Kích thước góc:** như SolidWorks, góc hiện là góc của khoảng mà nhãn nằm trong (góc nhọn ở góc tam giác, góc bù ở khoảng bên cạnh), và gõ góc nào thì khoảng đó thành góc ấy. Pattern có tối đa 100 bản, Revolve cần góc trên 0°. Lưu vào Library một tên đã có thì tên mới được thêm số, như `Tên (2)`. Xóa một sketch mà feature khác đang dùng thì app hỏi có xóa luôn các feature đó không. Revolve báo khi biên dạng cắt qua trục. Mate hai mặt của cùng một chi tiết thì app báo lý do. Xóa chi tiết cố định duy nhất thì chi tiết còn lại đầu tiên thành cố định. Bài `ui19` kiểm tra phần này.
+- **Nhẹ GPU:** vùng vẽ chỉ vẽ lại khi có thay đổi (chuột, phím, mô hình hay giao diện đổi, camera di chuyển, đang chạy mô phỏng) và vẽ tiếp thêm nửa giây; khi đứng yên chỉ vẽ một khung mỗi 2 giây. Vẽ ở độ phân giải 1x, không khử răng cưa. Shadows tắt mặc định, khi bật chỉ có ở Layout. Nhà xưởng được giải phóng khỏi GPU khi ẩn và dựng lại khi hiện, hình khối Part được giải phóng khi đóng Part. Bài `ui20` kiểm tra phần này.
 - **Vùng vẽ:** ở Part, Assembly và Library là nền trắng trơn, không sàn, không lưới, không nhà xưởng như SolidWorks. Sàn, lưới, nhà xưởng và nền chuyển màu nhẹ chỉ có ở Layout, nơi mô phỏng dây chuyền. Phía trên có thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
 - **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).

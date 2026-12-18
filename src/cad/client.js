@@ -2,6 +2,8 @@
 // first time a CAD screen needs it, so the production line opens as fast as before.
 // The worker's script and the gzipped kernel binary sit in the page as text (#cad-worker, #occt-wasm);
 // window.__cadWorker can supply another worker, which the jsdom tests use.
+import { invalidate } from '../core/redraw.js';
+
 let w = null, seq = 0, readyP = null;
 const wait = new Map();
 
@@ -18,6 +20,7 @@ export function cadStart() {
   readyP = new Promise((res, rej) => {
     try { w = spawn(); } catch (e) { readyP = null; rej(e); return; }
     w.onmessage = ({ data }) => {
+      invalidate();
       if (data && 'ready' in data) { if (data.ready) res(); else { readyP = null; rej(new Error(data.error || 'CAD kernel failed to start')); } return; }
       const p = wait.get(data.id); if (!p) return;
       wait.delete(data.id); data.ok ? p.res(data.value) : p.rej(new Error(data.error));

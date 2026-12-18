@@ -9,7 +9,8 @@ import { makeLook } from './look.js';
 export const stage = $('#stage');
 export let renderer;
 try {
-  renderer = window.__testRenderer || new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  // Light on the GPU: no multisampling and no kept drawing buffer (Save as PNG draws just before it reads).
+  renderer = window.__testRenderer || new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: false, powerPreference: 'default' });
 } catch (e) { renderer = null; }
 if (!renderer) {
   $('#nogl').style.display = 'grid';
@@ -18,9 +19,10 @@ if (!renderer) {
 export const canvas = renderer.domElement;
 canvas.tabIndex = 0;
 stage.prepend(canvas);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// One pixel per CSS pixel: on a high-DPI screen this draws a quarter of the pixels of the full resolution.
+renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(38, 1, 5, 100000);

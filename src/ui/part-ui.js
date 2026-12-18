@@ -7,7 +7,7 @@ import * as K from '../cad/sketch.js';
 import { addRelation, childFeatures, closePart, deleteFeature, deleteSel, editSketch, editing, exitSketch, newPart, openPart, partUndo, persistPart, pushPartUndo, setDim, skEdit, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { KINDS, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, savePartFile } from '../document/part-features.js';
-import { bodyResize, drawBody } from '../viewport/body-view.js';
+import { bodyResize, drawBody, releaseBody } from '../viewport/body-view.js';
 import { renderFeatureSide, sigName } from './part-pm.js';
 import { D2R } from '../equipment/catalog.js';
 import { cadResize, drawPart, dimText } from '../viewport/cad-view.js';
@@ -248,7 +248,7 @@ function leave() {
   if (saved) { world.root.visible = saved.root; axes.visible = !!S.set.axes; }
   backdrop();
   saved = null;
-  drawPart();
+  drawPart(); releaseBody();
   ui();
   if (typeof factory.setVisible === 'function' && S.set.hall && S.mode === 'line') factory.setVisible(true);
 }

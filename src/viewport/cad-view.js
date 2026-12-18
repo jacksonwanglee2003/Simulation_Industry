@@ -267,7 +267,7 @@ export function drawPart() {
   const on = S.mode === 'part';
   cadRoot.visible = on;
   ov.hidden = !on;
-  if (!on) { ov.innerHTML = ''; labels = []; return; }
+  if (!on) { ov.innerHTML = ''; labels = []; clear(sketchG); clear(activeG); return; } // free the sketch geometry while Part is closed
   drawPlanes();
   clear(sketchG); clear(activeG);
   const fi = S.pe.fi;

@@ -87,8 +87,13 @@ function collector() {
 
 export function makeFactory(scene, look) {
   const { L, W, eave, ridge, bay } = HALL;
-  const M = materials(), C = collector();
   const group = new THREE.Group(); group.name = 'factory'; group.userData.nopick = 1;
+  scene.add(group);
+
+  // Builds the hall into group. setVisible builds it when the hall is shown and frees it when hidden, so a
+  // hidden hall holds no GPU memory.
+  function build() {
+  const M = materials(), C = collector();
 
   // Axis-aligned box: size and centre.
   const box = (mat, sx, sy, sz, x, y, z) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); C.add(mat, g); };
@@ -237,9 +242,18 @@ export function makeFactory(scene, look) {
 
   C.build(group);
   group.updateMatrixWorld(true);
-  scene.add(group);
+  }
+  function release() {
+    for (const m of [...group.children]) {
+      group.remove(m); m.geometry.dispose();
+      for (const k of ['map', 'alphaMap']) if (m.material[k]) m.material[k].dispose();
+      m.material.dispose();
+    }
+  }
 
   function setVisible(v) {
+    if (v && !group.children.length) build();
+    if (!v && group.children.length) release();
     group.visible = v;
     if (look && look.setFloorEdge) look.setFloorEdge(!v); // a closed hall has a solid floor to the walls
   }

@@ -46,7 +46,7 @@ export function makeLook(renderer, scene) {
   const hemi = new THREE.HemisphereLight(0xf4f6f8, 0x4a4f55, 0.9); hemi.position.set(0, 0, 1); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff6ea, 2.4);
   sun.position.set(1800, -2600, 5000); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 1.2; 
   Object.assign(sun.shadow.camera, { left: -3500, right: 3500, top: 3500, bottom: -3500, near: 10, far: 15000 });
   scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight(0xdfe8f2, 0.5); fill.position.set(-3000, 2500, 1800); scene.add(fill);
@@ -54,7 +54,7 @@ export function makeLook(renderer, scene) {
   // Shop floor: 1 m concrete slabs that fade out at the edge of a 40 m hall.
   const S = 256, tex = new THREE.DataTexture(concrete(S), S, S, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(40, 40);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
   const A = 128, ad = new Uint8Array(A * A * 4);
   for (let y = 0; y < A; y++) for (let x = 0; x < A; x++) {
     const r = Math.hypot(x / (A - 1) - 0.5, y / (A - 1) - 0.5) * 2, a = Math.max(0, Math.min(1, (1 - r) / 0.45));

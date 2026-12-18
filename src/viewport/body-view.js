@@ -109,6 +109,12 @@ function recolor(d, mesh, sel) {
 }
 
 const hiG = new THREE.Group(); bodyG.add(hiG);
+// Frees the body's GPU buffers when Part closes; drawBody builds them again from the part's data.
+export function releaseBody() {
+  free(built.mesh); free(built.edges); free(built.ghost);
+  for (const o of [...hiG.children]) { hiG.remove(o); o.geometry.dispose(); }
+  built = { data: null, mesh: null, edges: null, ghostData: null, ghost: null };
+}
 export function drawBody() {
   const P = S.pe, { main, ghost } = shown();
   if (built.data !== main) {

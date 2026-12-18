@@ -87,7 +87,7 @@ export function init() {
     if (k === 'grid') backdrop();
     if (k === 'fov') world.setFov(!!S.set.fov);
     if (k === 'axes') axes.visible = !!S.set.axes;
-    if (k === 'shadow') { sun.castShadow = !!S.set.shadow; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
+    if (k === 'shadow') { sun.castShadow = !!S.set.shadow && S.mode === 'line'; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
     if (k === 'snap') refreshGizmo();
     ui();
   });
@@ -141,4 +141,5 @@ export function init() {
 
 // The factory building shows around the production line only; the designer works in an open studio.
 let hallOn = null;
-function showHall() { backdrop(); const v = !!S.set.hall && S.mode === 'line'; if (v !== hallOn) { hallOn = v; factory.setVisible(v); } }
+// Shadows fall on the shop floor, which shows in Layout only; elsewhere the sun casts none, which saves a pass.
+function showHall() { backdrop(); sun.castShadow = !!S.set.shadow && S.mode === 'line'; const v = !!S.set.hall && S.mode === 'line'; if (v !== hallOn) { hallOn = v; factory.setVisible(v); } }
