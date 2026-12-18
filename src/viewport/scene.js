@@ -9,8 +9,8 @@ import { makeLook } from './look.js';
 export const stage = $('#stage');
 export let renderer;
 try {
-  // Light on the GPU: no multisampling and no kept drawing buffer (Save as PNG draws just before it reads).
-  renderer = window.__testRenderer || new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: false, powerPreference: 'default' });
+  // Multisampled edges, but no kept drawing buffer (Save as PNG draws just before it reads).
+  renderer = window.__testRenderer || new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false, powerPreference: 'default' });
 } catch (e) { renderer = null; }
 if (!renderer) {
   $('#nogl').style.display = 'grid';
