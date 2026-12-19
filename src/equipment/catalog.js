@@ -13,10 +13,10 @@ const SEL = (k, l, opts, o = {}) => ({ k, l, opts, ...o });
 
 export const TYPES = {
   conveyor: {
-    label: 'Conveyor', cat: 'Motion', color: '#b9c0c7', mount: 'belt', mountLabel: 'Belt surface',
+    label: 'Conveyor', cat: 'Motion', color: '#56a7c8', mount: 'belt', mountLabel: 'Belt surface',
     sub: 'Carries products, with a built-in feeder',
-    p: { L: 1500, W: 300, H: 750, run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e' },
-    size: [F('L', 'Length', 'mm', { min: 200 }), F('W', 'Belt width', 'mm', { min: 50 }), F('H', 'Belt height', 'mm', { min: 50 })],
+    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e' },
+    size: [SEL('style', 'Style', [['belt', 'Belt conveyor'], ['roller', 'Roller conveyor']]), F('L', 'Length', 'mm', { min: 200 }), F('W', 'Belt width', 'mm', { min: 50 }), F('H', 'Belt height', 'mm', { min: 50 })],
     motion: [
       SEL('run', 'State', [[1, 'Running'], [0, 'Stopped']], { num: 1 }),
       F('v', 'Belt speed', 'mm/s', { min: 0 }),
@@ -28,7 +28,7 @@ export const TYPES = {
       SEL('fShape', 'Product shape', [['box', 'Box'], ['cyl', 'Cylinder']], { show: p => p.feed > 0 }),
       F('fL', 'Length (or diameter)', 'mm', { min: 5, show: p => p.feed > 0 }),
       F('fW', 'Width', 'mm', { min: 5, show: p => p.feed > 0 && p.fShape !== 'cyl' }),
-      F('fH', 'Cao', 'mm', { min: 5, show: p => p.feed > 0 }),
+      F('fH', 'Height', 'mm', { min: 5, show: p => p.feed > 0 }),
       { k: 'fColor', l: 'Product color', color: 1, show: p => p.feed > 0 },
     ],
   },
@@ -141,6 +141,7 @@ export const TYPES = {
 export const PRESETS = [
   { id: 'conv', type: 'conveyor', name: 'Conveyor', sub: '1500 × 300 mm, 150 mm/s' },
   { id: 'convFeed', type: 'conveyor', name: 'Conveyor with Feeder', sub: 'Feeds one product every 3 s', p: { feed: 3 } },
+  { id: 'convRoll', type: 'conveyor', name: 'Roller Conveyor', sub: '1500 × 400 mm, rollers every 75 mm', p: { style: 'roller', W: 400 } },
   { id: 'rot', type: 'rotary', name: 'Indexing Rotary Table', sub: 'Ø500, 90° index' },
   { id: 'rotC', type: 'rotary', name: 'Continuous Rotary Table', sub: 'Ø400, 30°/s', p: { D: 400, mode: 'cont', w: 30 } },
   { id: 'linX', type: 'linear', name: 'Horizontal Linear Axis', sub: '640 mm stroke' },
@@ -186,7 +187,7 @@ export function fixMeta(m) {
 
 // Default colours of earlier versions, mapped to the current defaults so old files get the new look.
 const OLDCOL = {
-  conveyor: { '#9aa4ae': '#b9c0c7' }, rotary: { '#a9b8c9': '#bfc5cb' }, linear: { '#2f6fd1': '#cfd4d9', '#7b8794': '#9aa1a9' },
+  conveyor: { '#9aa4ae': '#56a7c8', '#b9c0c7': '#56a7c8' }, rotary: { '#a9b8c9': '#bfc5cb' }, linear: { '#2f6fd1': '#cfd4d9', '#7b8794': '#9aa1a9' },
   base: { '#8d969f': '#b9c0c7' }, post: { '#8d969f': '#b9c0c7' }, arm: { '#b7bfc8': '#b9c0c7' }, camera: { '#30363d': '#2b2e33' },
   light: { '#d9dde2': '#2b2e33' }, product: { '#e8833a': '#b98b5e', '#3aa36b': '#c0c6cc' },
 };

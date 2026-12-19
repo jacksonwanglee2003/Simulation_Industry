@@ -10,6 +10,7 @@ const vc = new VirtualConsole(); vc.on('jsdomError', e => { const m = e.detail?.
 const dom = new JSDOM(html, {
   runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/', virtualConsole: vc,
   beforeParse(w) {
+    w.localStorage.setItem('sim3d.theme', 'light'); // the colours checked below are the light theme's
     const c = w.document.createElement('canvas');
     c.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 700, width: 1000, height: 700 });
     c.setPointerCapture = () => { }; c.releasePointerCapture = () => { }; c.hasPointerCapture = () => false;

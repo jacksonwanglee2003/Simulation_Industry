@@ -129,6 +129,12 @@ export function init() {
       toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}`);
     } catch (_) { toast('This file is not in this app\'s format'); }
   };
+  // dark or light theme, kept in this browser (the page reads it before it draws, see index.html)
+  $('#bTheme').onclick = () => {
+    const d = document.documentElement, t = d.dataset.theme === 'dark' ? 'light' : 'dark';
+    d.dataset.theme = t; try { localStorage.setItem('sim3d.theme', t); } catch (_) { }
+    toast(t === 'dark' ? 'Dark theme' : 'Light theme');
+  };
   $('#bPng').onclick = () => {
     const keep = [selHelper.visible, tc.getHelper().visible]; selHelper.visible = false; tc.getHelper().visible = false;
     renderer.render(scene, camera);

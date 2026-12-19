@@ -10,9 +10,16 @@ export function buildProduct(it) {
     dcylZ(g, L / 2 * 0.86, 1, 0, 0, H + 0.5, M(C.zinc, 'steel'), 40);
   } else {
     box(g, L, W, H, 0, 0, H / 2, M(it.color, 'card')).userData.own = 1;
-    const tw = Math.min(48, W * 0.36), tape = M('#d4c095', { roughness: 0.45, metalness: 0 });
+    // packing tape over the top flaps and down both ends, the flap seam, and a shipping label on the side
+    const tw = Math.min(48, W * 0.36), tape = M(C.tape, { roughness: 0.38, metalness: 0 });
     dbox(g, L + 0.6, tw, 0.8, 0, 0, H + 0.4, tape);
     for (const s of [-1, 1]) dbox(g, 0.8, tw, H * 0.3, s * (L / 2 + 0.4), 0, H * 0.85, tape);
+    dbox(g, L * 0.98, 0.6, 0.6, 0, 0, H + 0.85, M('#7a5a37', 'card'));
+    if (L > 60 && H > 40) {
+      const lw = L * 0.34, lh = H * 0.3;
+      dbox(g, lw, 0.6, lh, -L * 0.22, -(W / 2 + 0.3), H * 0.45, M('#f4f2ec', 'card'));
+      for (let k = 0; k < 3; k++) dbox(g, lw * (k ? 0.55 : 0.8), 0.7, Math.max(0.6, lh * 0.07), -L * 0.22 - lw * (k ? 0.12 : 0.05), -(W / 2 + 0.35), H * 0.45 + lh * (0.28 - k * 0.2), M('#3a3a3a', 'black'));
+    }
   }
   return { g, mounts: {}, mov: {} };
 }

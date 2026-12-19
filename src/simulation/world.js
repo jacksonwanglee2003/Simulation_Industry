@@ -2,6 +2,7 @@
 // document and steps conveyors, axes, tables and products through time. No DOM, so it runs in Node tests.
 import * as THREE from 'three';
 import { BUILD } from '../equipment/builders/index.js';
+import { setRollers } from '../equipment/builders/conveyor.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
 import { linearPos, rotaryAngle } from './kinematics.js';
 import { Mechanism } from './mechanism.js';
@@ -121,6 +122,7 @@ export class World {
       if (it.type === 'linear') { const x = linearPos(p, t); if (r.mov.axis === 'z') r.mov.car.position.z = r.mov.z0 + x; else r.mov.car.position.x = x; }
       else if (it.type === 'rotary') r.mov.rot.rotation.z = rotaryAngle(p, t) * D2R;
       else if (it.type === 'conveyor' && r.mov.tex) r.mov.tex.offset.x = -(this.belt.get(it.id) || 0) / 100;
+      else if (it.type === 'conveyor' && r.mov.rollers) { const u = r.mov.rollers.userData; setRollers(r.mov.rollers, u.dir * (this.belt.get(it.id) || 0) / u.R); }
       else if (it.type === 'custom' && r.mov.sub) { r.mov.sub.t = t; r.mov.sub.pose(); }
       else if (it.type === 'camera' && r.mov.fov) r.mov.fov.visible = this.showFov && !!+p.show;
     }

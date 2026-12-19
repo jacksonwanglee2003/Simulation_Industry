@@ -142,7 +142,7 @@ export function toggleHidden(id) {
   world.setHidden(id, !!it.hidden);
   if (it.hidden && S.sel === id) S.sel = null;
   changed(false);
-  toast(it.hidden ? `${it.name} is hidden. Right-click it in the FeatureManager tree and choose Show to see it again.` : `${it.name} is shown`);
+  toast(it.hidden ? `${it.name} is hidden. Click its eye in the tree to show it again.` : `${it.name} is shown`);
 }
 // Show or hide a component's own coordinate system. Saved with the design, and undoable when editing.
 export function toggleCsys(id) {

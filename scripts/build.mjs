@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = p => path.join(root, 'src', p);
 const OUT = path.join(root, 'dist', 'mo-phong-he-thong-3d.html');
 // Order matters: later sheets override earlier ones.
-const STYLES = ['styles/base.css', 'styles/panels.css', 'styles/theme.css'];
+const STYLES = ['styles/base.css', 'styles/panels.css', 'styles/theme.css', 'styles/pro.css'];
 const LICENSE = '/* three.js r187, MIT License, Copyright 2010-2026 three.js authors */\n';
 // The CAD kernel: OpenCascade compiled to WebAssembly by occt-wasm (LGPL-2.1 with the OCCT exception;
 // source at https://github.com/Open-Cascade-SAS/OCCT and https://github.com/andymai/occt-wasm).

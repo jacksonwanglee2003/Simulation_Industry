@@ -2,7 +2,7 @@
 import { S, undoS } from '../core/state.js';
 import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
 import { attachTo, canHost, detach, grpLabel, inMate, setFixed } from '../document/assembly.js';
-import { del, dup, toggleCsys } from '../document/edit.js';
+import { del, dup, toggleCsys, toggleHidden } from '../document/edit.js';
 import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
 import { D2R, TYPES, fixMeta } from '../equipment/catalog.js';
@@ -69,7 +69,8 @@ function propHTML() {
   const Ty = T(it), dis = locked() ? ' disabled' : '';
   const hosts = S.doc.items.filter(h => canHost(h.id, it) && !h.spawned);
   const txt = (k, l, v, extra = '') => `<div class="r"><label>${esc(l)}</label><input type="text" data-k="${k}" value="${esc(v)}"${dis}${extra}></div>`;
-  const n3 = (a, l, u) => `<div class="r3">${[0, 1, 2].map(i => `<div><label>${l[i]} (${u})</label><input type="text" inputmode="decimal" data-k="${a}.${i}" value="${numStr(it[a][i])}"${dis}></div>`).join('')}</div>`;
+  // X, Y and Z fields with a colored axis tag in front (red, green, blue), under a small caption
+  const n3 = (a, cap, u) => `<div class="r3h">${cap} (${u})</div><div class="r3 xyz">${[0, 1, 2].map(i => `<div><label class="xt" title="${cap} ${'XYZ'[i]} (${u})">${'XYZ'[i]}</label><input type="text" inputmode="decimal" data-k="${a}.${i}" value="${numStr(it[a][i])}" aria-label="${cap} ${'XYZ'[i]} (${u})"${dis}></div>`).join('')}</div>`;
   const grp = (title, fs) => { const v = fs.filter(f => !f.show || f.show(it.p)); return v.length ? sec(title, v.map(f => fieldHTML(it, f)).join('')) : ''; };
   const myMates = S.doc.mates.filter(m => inMate(m, it.id));
   const pl = h => `${esc(h.name)} · ${esc(grpLabel(h, it.parent && it.parent.id === h.id ? it.parent.mount : T(h).mount || 'body'))}`;
@@ -80,7 +81,7 @@ function propHTML() {
   ${sec('Position and Assembly', `${S.mode === 'design' ? '' : `<div class="r"><label>Moves with</label><select data-k="parent"${dis}><option value="">Ground (stationary)</option>${hosts.map(h => h.type === 'custom' ? h.def.items.map(p => `<option value="${h.id}|p:${p.id}"${it.parent && it.parent.id === h.id && it.parent.mount === 'p:' + p.id ? ' selected' : ''}>${esc(h.name)} · part ${esc(p.name)}</option>`).join('') : `<option value="${h.id}"${it.parent && it.parent.id === h.id ? ' selected' : ''}>${pl(h)}</option>`).join('')}</select></div>`}
     <div class="r"><label>Fixed</label><label class="ck"><input type="checkbox" data-k="fixed"${it.fixed ? ' checked' : ''}${dis}> ${it.type === 'product' ? 'Held in place, conveyors don\'t carry it' : 'Can\'t be dragged'}</label></div>
     <div class="r"><label>Coordinate system</label>${csysBtn(it, 'Show')}</div>
-    <div style="padding:2px 12px 2px;font-size:11.5px;color:var(--muted)">${it.parent ? 'Coordinates relative to the ' + esc(hostName(it).toLowerCase()) : 'Coordinates relative to the ground origin'}</div>${n3('pos', ['X', 'Y', 'Z'], 'mm')}${n3('rot', ['Rotate X', 'Rotate Y', 'Rotate Z'], '°')}
+    <div style="padding:2px 12px 2px;font-size:11.5px;color:var(--muted)">${it.parent ? 'Coordinates relative to the ' + esc(hostName(it).toLowerCase()) : 'Coordinates relative to the ground origin'}</div>${n3('pos', 'Position', 'mm')}${n3('rot', 'Rotation', '°')}
     <div class="calc"><p id="live" style="margin:0">${esc(liveText(it))}</p></div>`)}
   ${sec(`Mates (${myMates.length})`, (myMates.length ? myMates.map(m => mateLine(m, true)).join('') : '<div class="empty">None yet. Click Mate… to assemble it with another component.</div>'))}
   ${(it.type === 'part' || it.type === 'cad') && S.mode === 'design' ? dofHTML(it) : ''}
@@ -115,12 +116,18 @@ function defState(it, d) {
 const mark = st => `<span class="fx ${st.k}" data-def="${st.k}" title="${esc(st.tip)}">(${st.m})</span>`;
 const AXES_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13V3M3 13h10M3 13l6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const csysBtn = (it, label) => `<button class="axb${it.csys ? ' on' : ''}" data-csys="${it.id}" aria-pressed="${it.csys ? 'true' : 'false'}" title="${it.csys ? 'Hide' : 'Show'} the coordinate system of ${esc(it.name)} (X red, Y green, Z blue)">${AXES_ICON}${label ? `<span>${it.csys ? 'Shown' : 'Hidden'}</span>` : ''}</button>`;
+// Eye (Hide/Show) and lock (Fix/Float) buttons at the end of a tree row, as in the scene trees of industrial simulators.
+const EYE = '<svg class="i" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg class="i" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" opacity=".45"/><path d="M4 20L20 4"/></svg>';
+const LOCK = '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg>';
+const UNLOCK = '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 017.6-1.7"/></svg>';
+const rowBtns = it => `<button class="rv eyeb${it.hidden ? ' on' : ''}" data-hide="${it.id}" aria-pressed="${it.hidden ? 'true' : 'false'}" title="${it.hidden ? 'Show' : 'Hide'} ${esc(it.name)}">${it.hidden ? EYE_OFF : EYE}</button><button class="rv lockb${it.fixed ? ' on' : ''}" data-lock="${it.id}" aria-pressed="${it.fixed ? 'true' : 'false'}" title="${it.fixed ? 'Fixed. Click to float' : 'Floating. Click to fix'} ${esc(it.name)}">${it.fixed ? LOCK : UNLOCK}</button>`;
 function treeHTML() {
   if (!S.doc.items.length) return '<div class="empty">No components yet</div>';
   const rows = [], D = defMap();
   const walk = (it, d) => {
     const kids = world.children(it.id);
-    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.hidden ? ' title="Hidden. Right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}</div>`);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.hidden ? ' title="Hidden. Click the eye or right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}${rowBtns(it)}</div>`);
     for (const k of kids) walk(k, d + 1);
   };
   for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
@@ -210,7 +217,9 @@ export function init() {
   $('#pane').addEventListener('contextmenu', e => { const r = e.target.closest('.tr'); if (!r) return; e.preventDefault(); menuAt(e.clientX, e.clientY, r.dataset.id); });
   $('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; repane(); });
   $('#pane').addEventListener('click', e => { const u = e.target.closest('[data-libupd]'); if (u) { e.stopPropagation(); return libUpdate(cur(), u.dataset.libupd === 'all'); } });
-  $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
+  $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); }
+    const hb = e.target.closest('[data-hide]'); if (hb) { e.stopPropagation(); return toggleHidden(hb.dataset.hide); }
+    const lb = e.target.closest('[data-lock]'); if (lb) { e.stopPropagation(); const it = item(lb.dataset.lock); return setFixed(it, !it.fixed); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
   $('#pane').addEventListener('change', e => { const el = e.target; if (el.dataset.mk) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; } if (isText(el) && el.dataset.done === el.value) return; applyField(el); });
   $('#pane').addEventListener('keydown', e => {
     const el = e.target; if (!isText(el)) return;

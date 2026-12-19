@@ -23,6 +23,6 @@ export function view(k) {
   controls.update();
   const s = size * 0.75;
   Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, far: size * 6 + 6000 });
-  sun.target.position.copy(c); sun.position.copy(c).add(new V3(0.35, -0.5, 1).normalize().multiplyScalar(size * 2 + 2500));
+  sun.target.position.copy(c); sun.position.copy(c).add(new V3(0.28, -0.25, 1).normalize().multiplyScalar(size * 2 + 2500));
   sun.shadow.camera.updateProjectionMatrix();
 }

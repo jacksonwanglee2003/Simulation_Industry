@@ -30,6 +30,7 @@ src/
     base.css            bố cục và thành phần giao diện cơ bản
     panels.css          panel thuộc tính, PropertyManager ràng buộc, menu chuột phải
     theme.css           giao diện kiểu SolidWorks: nền trắng chữ đen, CommandManager icon lớn có tab, thanh xem nổi, Motion Study
+    pro.css             bảng màu sáng/tối theo Open Industry Project, ô X/Y/Z có nhãn màu, nút mắt và khóa trên cây (nạp sau cùng)
 
   core/                 dùng chung cho mọi tầng
     util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
@@ -192,7 +193,14 @@ Slide Unit và Rotary Table trong `library/components.json` đã được chuy�
 
 ## Giao diện
 
-Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để nhìn lâu không mỏi mắt. Biểu tượng là một bộ vẽ riêng, cùng khung 24×24, đổ bóng nhiều tông (vàng cho chi tiết, thép xám, xanh dương cho thao tác, xanh lá cho OK, đỏ cho Cancel và xóa), nằm trong `src/ui/icons.js`. Nút chỉ cần `<svg class="i xi" data-ic="tên">`, `fillIcons()` lúc khởi động sẽ vẽ vào:
+Giao diện bố trí theo SolidWorks, còn màu sắc và cách vẽ thiết bị học theo [Open Industry Project](https://github.com/Open-Industry-Project/Open-Industry-Project) (giấy phép MIT, Copyright Automation Standard LLC). Chỉ học ý tưởng và các giá trị màu, vật liệu, ánh sáng; không chép mã hay ảnh, texture, mô hình nào của dự án đó.
+
+- **Giao diện tối mặc định**, nút mặt trăng/mặt trời trên thanh trên cùng đổi sang giao diện sáng; lựa chọn được giữ trong trình duyệt (`localStorage` khóa `sim3d.theme`). Tiêu đề nhóm viết hoa nhỏ, ô X/Y/Z có nhãn màu đỏ, xanh lá, xanh dương phía trước. Mỗi dòng trong Assembly Tree có nút con mắt (ẩn/hiện) và ổ khóa (Fix/Float).
+- **Ánh sáng và vật liệu:** bầu trời xanh xám, đèn bán cầu trời mát trên nền đất ấm, đèn chính ấm đặt cao khoảng 70° có bóng mềm, đèn phụ mát. Kim loại có vân xước nhẹ (texture tạo bằng code), các lớp hoàn thiện: sơn tĩnh điện (khung), mạ kẽm (chân), thép tấm (che chắn), bu lông sáng, con lăn bóng.
+- **Băng tải:** khung sơn tĩnh điện xanh `#56a7c8`, chân mạ kẽm, băng vải xám, tấm che trắng trên hai khung và bu lông dọc khung. Trường **Style** chọn băng tải dây đai hay **băng tải con lăn**: con lăn cách nhau 75 mm, quay theo tốc độ dây chuyền, sản phẩm vẫn chạy trên mặt con lăn. Hai kiểu có cùng các mặt chọn được nên mate không bị lệch. File cũ có màu xám mặc định cũ được đổi sang màu xanh khi mở.
+- **Sản phẩm:** thùng carton có băng keo, đường ghép nắp và nhãn vận chuyển.
+
+Nền trắng, chữ đen như SolidWorks vẫn có ở giao diện sáng. Biểu tượng là một bộ vẽ riêng, cùng khung 24×24, đổ bóng nhiều tông (vàng cho chi tiết, thép xám, xanh dương cho thao tác, xanh lá cho OK, đỏ cho Cancel và xóa), nằm trong `src/ui/icons.js`. Nút chỉ cần `<svg class="i xi" data-ic="tên">`, `fillIcons()` lúc khởi động sẽ vẽ vào:
 
 - **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
 - **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Convert Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
@@ -200,11 +208,11 @@ Giao diện bố trí theo SolidWorks: nền trắng, chữ đen, ít màu để
 - **Chuột trong vùng xem:** như SolidWorks, mỗi nấc con lăn zoom khoảng 15% về phía con trỏ, ở độ sâu của chi tiết dưới con trỏ (chỗ trống thì lấy giữa mô hình, không lấy nền sàn). Kéo chuột phải hay chuột giữa thì điểm dưới con trỏ đi theo con trỏ. Xoay, pan hay kéo mà nhả chuột ngoài trang thì lần rê sau tự kết thúc, view không tự xoay. Mặt cắt gần và xa đi theo mức zoom. Bài `ui18` kiểm tra phần này.
 - **Kích thước góc:** như SolidWorks, góc hiện là góc của khoảng mà nhãn nằm trong (góc nhọn ở góc tam giác, góc bù ở khoảng bên cạnh), và gõ góc nào thì khoảng đó thành góc ấy. Pattern có tối đa 100 bản, Revolve cần góc trên 0°. Lưu vào Library một tên đã có thì tên mới được thêm số, như `Tên (2)`. Xóa một sketch mà feature khác đang dùng thì app hỏi có xóa luôn các feature đó không. Revolve báo khi biên dạng cắt qua trục. Mate hai mặt của cùng một chi tiết thì app báo lý do. Xóa chi tiết cố định duy nhất thì chi tiết còn lại đầu tiên thành cố định. Bài `ui19` kiểm tra phần này.
 - **Nhẹ GPU:** vùng vẽ chỉ vẽ lại khi có thay đổi (bấm hay kéo chuột, phím, con lăn, mô hình hay giao diện đổi, camera di chuyển, đang chạy mô phỏng). Chỉ rê chuột thì không vẽ, trừ khi thứ được tô sáng dưới con trỏ hay nét xem trước của sketch đổi và vẽ tiếp thêm nửa giây; khi đứng yên chỉ vẽ một khung mỗi 2 giây. Vẽ ở độ phân giải 1x, có khử răng cưa. Shadows tắt mặc định, khi bật chỉ có ở Layout. Nhà xưởng được giải phóng khỏi GPU khi ẩn và dựng lại khi hiện, hình khối Part được giải phóng khi đóng Part. Bài `ui20` kiểm tra phần này.
-- **Vùng vẽ:** ở Part, Assembly và Library là nền trắng trơn, không sàn, không lưới, không nhà xưởng như SolidWorks. Sàn, lưới, nhà xưởng và nền chuyển màu nhẹ chỉ có ở Layout, nơi mô phỏng dây chuyền. Phía trên có thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
+- **Vùng vẽ:** ở Part, Assembly và Library là nền trơn (trắng ở giao diện sáng, xám đậm ở giao diện tối), không sàn, không lưới, không nhà xưởng như SolidWorks. Sàn, lưới, nhà xưởng và nền chuyển màu nhẹ chỉ có ở Layout, nơi mô phỏng dây chuyền. Phía trên có thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
 - **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 
-Màu và cỡ chữ nằm trong `src/styles/theme.css`. Nền tối vẫn còn: đặt `data-theme="dark"` trên thẻ `<html>`.
+Màu và cỡ chữ nằm trong `src/styles/theme.css` (bố cục kiểu SolidWorks) và `src/styles/pro.css` (bảng màu sáng/tối, ô X/Y/Z, nút trên cây; nạp sau cùng). Bài `ui28` kiểm tra đổi giao diện, băng tải con lăn và các nút trên cây.
 
 ## Thêm một loại thiết bị mới
 

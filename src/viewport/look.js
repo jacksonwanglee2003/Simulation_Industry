@@ -1,4 +1,6 @@
 // Studio look: environment lighting, shadows, the concrete floor (Layout only) and the graphics-area background.
+// Light rig and sky colours after Open Industry Project (MIT): a cool sky hemisphere over a warm ground, a high warm
+// key light with soft shadows and a cool fill, over a blue-gray sky.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -41,15 +43,15 @@ export function makeLook(renderer, scene) {
       pm.dispose();
     } catch (_) { /* no float textures: plain lighting still works */ }
   }
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.45;
 
-  const hemi = new THREE.HemisphereLight(0xf4f6f8, 0x4a4f55, 0.9); hemi.position.set(0, 0, 1); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff6ea, 2.4);
-  sun.position.set(1800, -2600, 5000); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 1.2; 
+  const hemi = new THREE.HemisphereLight(0xc4cfdc, 0x9a948a, 1.15); hemi.position.set(0, 0, 1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff3e0, 2.1);
+  sun.position.set(1500, -1300, 5500); sun.castShadow = true; // about 70° above the floor
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 3; // 1024 keeps the GPU light sun.shadow.bias = -0.0003; sun.shadow.normalBias = 1.2; 
   Object.assign(sun.shadow.camera, { left: -3500, right: 3500, top: 3500, bottom: -3500, near: 10, far: 15000 });
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xdfe8f2, 0.5); fill.position.set(-3000, 2500, 1800); scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xdde6f2, 1.0); fill.position.set(-3000, 2500, 1800); scene.add(fill);
 
   // Shop floor: 1 m concrete slabs that fade out at the edge of a 40 m hall.
   const S = 256, tex = new THREE.DataTexture(concrete(S), S, S, THREE.RGBAFormat);
@@ -61,12 +63,12 @@ export function makeLook(renderer, scene) {
     const i = (y * A + x) * 4, v = Math.round(255 * a * a * (3 - 2 * a)); ad[i] = ad[i + 1] = ad[i + 2] = v; ad[i + 3] = 255;
   }
   const alpha = new THREE.DataTexture(ad, A, A, THREE.RGBAFormat); alpha.magFilter = THREE.LinearFilter; alpha.needsUpdate = true;
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x8b8f93, map: tex, alphaMap: alpha, transparent: true, roughness: 0.82, metalness: 0, depthWrite: true });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xb4b1ac, map: tex, alphaMap: alpha, transparent: true, roughness: 0.82, metalness: 0, depthWrite: true });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), floorMat);
   floor.receiveShadow = true; floor.renderOrder = -1; floor.userData.nopick = 1;
   scene.add(floor);
 
-  // Graphics-area background: a soft top-to-bottom gradient, as in SolidWorks (light blue-gray above, near white below).
+  // Graphics-area background: a soft blue-gray sky, darker above and hazy toward the horizon.
   function gradient(top, bot) {
     const a = new THREE.Color(top), b = new THREE.Color(bot), H = 256, d = new Uint8Array(2 * H * 4);
     for (let y = 0; y < H; y++) {
@@ -80,14 +82,14 @@ export function makeLook(renderer, scene) {
   let bgTex = null;
   // plain: Part, Assembly and Library, which show a flat background with no floor, as SolidWorks does.
   function setTheme(dark, plain) {
-    const top = dark ? '#3a4049' : '#eef2f6', bot = dark ? '#22252a' : '#ffffff';
+    const top = dark ? '#5f6f80' : '#9fb1c4', bot = dark ? '#98a8b8' : '#dbe2e9';
     if (bgTex) bgTex.dispose();
     floor.visible = !plain;
-    if (plain) { bgTex = null; const c = dark ? '#2b2f35' : '#ffffff'; scene.background = new THREE.Color(c); floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2); hemi.intensity = dark ? 0.85 : 1.0; return c; }
+    if (plain) { bgTex = null; const c = dark ? '#33373d' : '#ffffff'; scene.background = new THREE.Color(c); hemi.intensity = dark ? 1.0 : 1.15; return c; }
     const bg = `linear-gradient(${top},${bot})`;
     scene.background = bgTex = gradient(top, bot);
-    floorMat.color.set(dark ? 0x7d8186 : 0x9a9ea2);
-    hemi.intensity = dark ? 0.85 : 1.0;
+    floorMat.color.set(dark ? 0x9a9792 : 0xb4b1ac);
+    hemi.intensity = dark ? 1.0 : 1.15;
     return bg;
   }
   // fade = true: the floor fades out towards its edge (open studio). false: solid floor (inside the hall).
