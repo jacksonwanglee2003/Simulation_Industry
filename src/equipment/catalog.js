@@ -171,7 +171,17 @@ export function fixDef(def) {
   const d = def && typeof def === 'object' ? def : {};
   const items = (Array.isArray(d.items) ? d.items : []).filter(i => i && (i.type === 'part' || i.type === 'cad')).map(fixItem).filter(Boolean).map(i => ({ ...i, parent: null }));
   const ids = new Set(items.map(i => i.id));
-  return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids) };
+  const mount = d.mount && ids.has(String(d.mount.part)) && d.mount.f && typeof d.mount.f === 'object' && String(d.mount.f.id) === String(d.mount.part) ? { mount: { part: String(d.mount.part), f: d.mount.f } } : {};
+  return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids), ...mount };
+}
+// What a library component says about itself (as a catalogue entry does): category, description,
+// manufacturer, part number and search tags. Short plain strings.
+export function fixMeta(m) {
+  const o = {}, s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  if (!m || typeof m !== 'object') return o;
+  for (const [k, n] of [['cat', 40], ['maker', 60], ['pn', 60], ['tags', 160]]) { const v = s(m[k], n); if (v) o[k] = v; }
+  const d = String(m.desc ?? '').trim().slice(0, 600); if (d) o.desc = d;
+  return o;
 }
 
 // Default colours of earlier versions, mapped to the current defaults so old files get the new look.
@@ -192,6 +202,6 @@ export function fixItem(i) {
     parent: i.parent && i.parent.id ? { id: String(i.parent.id), mount: T && i.parent.mount ? String(i.parent.mount) : '' } : null,
     p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(i.hidden ? { hidden: 1 } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
     ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
-    ...(i.type === 'custom' && i.lib ? { lib: String(i.lib) } : {}),
+    ...(i.type === 'custom' && i.lib ? { lib: String(i.lib), ...(Number.isFinite(+i.libv) && +i.libv > 0 ? { libv: +i.libv } : {}) } : {}),
     ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}) };
 }

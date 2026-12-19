@@ -19,7 +19,7 @@ export function addPreset(pr, at) {
   if (S.mode === 'design' && pr.type !== 'part' && pr.type !== 'cad') return toast('The designer takes parts only. Close the designer to add equipment to the line.');
   if (S.mode !== 'design' && (pr.type === 'part' || pr.type === 'cad')) return toast('Open the Component Designer to model parts');
   const it = newItem(pr.type, { name: pr.name, brand: pr.brand, model: pr.model, color: pr.color, p: pr.p, part: pr.part, def: pr.def, src: pr.src, body: pr.body });
-  if (pr.lib) it.lib = pr.lib;
+  if (pr.lib) { it.lib = pr.lib; if (pr.libv) it.libv = pr.libv; }
   const names = new Set(S.doc.items.map(i => i.name));
   if (names.has(it.name)) { let n = 2; while (names.has(`${pr.name} ${n}`)) n++; it.name = `${pr.name} ${n}`; }
   const hang = it.type === 'camera' || it.type === 'light';
@@ -75,7 +75,9 @@ export function addPreset(pr, at) {
     const L = featLocal(world, smart);
     const grp = L && L.mesh.userData.grp;
     if (grp && !hostMount && grp !== T(host).mount && smart.id === host.id) it.parent.mount = grp === 'body' ? 'body' : T(host).mount;
-    S.doc.mates.push({ id: 'm' + uid().slice(1), t: 'coin', s: -1, a: { id: it.id, auto: 'down' }, b: smart });
+    // a library component with a mounting face goes on by that face (the face of that part that looks down)
+    const mnt = it.type === 'custom' && it.def && it.def.mount;
+    S.doc.mates.push({ id: 'm' + uid().slice(1), t: 'coin', s: -1, a: { id: it.id, auto: 'down', ...(mnt ? { grp: 'p:' + mnt.part } : {}) }, b: smart });
   }
   changed();
   toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}` : `Added ${it.name}`);
@@ -124,6 +126,12 @@ export function dup() {
   if (S.doc.drivers) S.doc.drivers.push(...S.doc.drivers.filter(d => map.has(d.part)).map(d => ({ ...JSON.parse(JSON.stringify(d)), id: 'd' + uid().slice(1), part: map.get(d.part) })));
   S.doc.items.push(...copies); S.doc.mates.push(...cm); S.sel = top.id; changed();
   toast(copies.length > 1 ? `Copied the subassembly: ${copies.length} components` : 'Copied');
+}
+// The face a library component stands on in the line: kept with the component, used when it is saved.
+export function setMount(it, f) {
+  if (locked()) return lockMsg();
+  pushUndo(); S.doc.mount = { part: it.id, f: JSON.parse(JSON.stringify(f)) }; changed(false);
+  toast(`Mounting face set on ${it.name}. Saved to the library, the component stands on it in the line.`);
 }
 // Hide or show a component in the part designer (Assembly and Library), like SolidWorks' Hide/Show Components.
 export function toggleHidden(id) {

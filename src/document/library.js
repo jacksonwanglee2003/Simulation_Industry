@@ -7,7 +7,7 @@
 // the library file is complete on its own.
 import BUNDLED from '../../library/components.json';
 import { KEYLIB, store } from '../core/storage.js';
-import { fixDef } from '../equipment/catalog.js';
+import { fixDef, fixMeta } from '../equipment/catalog.js';
 import { addSrcs, cleanSrc, getSrc } from './cad-src.js';
 
 // The part files a component's parts refer to: from the entry itself, or from this browser.
@@ -19,8 +19,10 @@ function srcsFor(def, given) {
 const clean = e => {
   if (!e || !e.def || !e.name) return null;
   const def = fixDef(e.def), srcs = srcsFor(def, e.srcs);
+  const meta = fixMeta(e.meta || e.def.meta), thumb = typeof e.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.thumb) && e.thumb.length < 80000 ? e.thumb : '';
   return { id: String(e.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))), name: String(e.name).slice(0, 80),
-    sub: String(e.sub || ''), def, ...(Object.keys(srcs).length ? { srcs } : {}), ...(e.at ? { at: +e.at || 0 } : {}) };
+    sub: String(e.sub || ''), def, ...(Object.keys(meta).length ? { meta } : {}), ...(thumb ? { thumb } : {}), ...(Number.isFinite(+e.v) && +e.v > 0 ? { v: Math.round(+e.v) } : {}),
+    ...(Object.keys(srcs).length ? { srcs } : {}), ...(e.at ? { at: +e.at || 0 } : {}) };
 };
 // Make the part files of a component (or of every component) known to this browser, so its parts can be built.
 export function libUseSrcs(e) { for (const c of e ? [e] : libList()) if (c && c.srcs) addSrcs(c.srcs); }
@@ -29,6 +31,8 @@ const bundled = () => (Array.isArray(BUNDLED && BUNDLED.components) ? BUNDLED.co
 const local = () => { const o = store.get(KEYLIB) || {}; return { components: (Array.isArray(o.components) ? o.components : []).map(clean).filter(Boolean), deleted: Array.isArray(o.deleted) ? o.deleted.map(String) : [] }; };
 const put = o => store.set(KEYLIB, o);
 
+// The text a search looks through: name, summary, category, description, maker, part number and tags.
+export const libText = c => [c.name, c.sub, ...(c.meta ? [c.meta.cat, c.meta.desc, c.meta.maker, c.meta.pn, c.meta.tags] : [])].filter(Boolean).join(' ');
 export const libSummary = def => {
   const n = def.items.length, d = def.drivers.length;
   return `${n} part${n === 1 ? '' : 's'} · ${d ? `${d} motion${d === 1 ? '' : 's'}` : 'no motion'}`;
@@ -41,9 +45,11 @@ export function libList() {
   return out.map(c => ({ ...c, sub: c.sub || libSummary(c.def) }));
 }
 export const libGet = id => libList().find(c => c.id === id) || null;
-export function libSave(entry) {
+export function libSave(entry, { keepVersion = false } = {}) {
   const e = clean(entry); if (!e) return null;
   e.sub = libSummary(e.def); e.at = Date.now();
+  // every save is a new version, so copies placed in a line can tell that the library has a newer one
+  const prev = libGet(e.id); e.v = keepVersion && e.v ? e.v : Math.max(prev && prev.v || 0, e.v || 0) + 1;
   const L = local();
   L.components = L.components.filter(c => c.id !== e.id).concat(e);
   L.deleted = L.deleted.filter(id => id !== e.id);
@@ -62,6 +68,6 @@ export function libImport(o) {
   const list = o && o.kind === 'library' && Array.isArray(o.components) ? o.components
     : o && o.kind === 'component' ? [{ id: o.id, name: o.title || 'Component', def: o, srcs: o.parts }] : null;
   if (!list) return -1;
-  let n = 0; for (const c of list) { const e = libSave(c); if (e) { libUseSrcs(e); n++; } }
+  let n = 0; for (const c of list) { const e = libSave(c, { keepVersion: true }); if (e) { libUseSrcs(e); n++; } }
   return n;
 }

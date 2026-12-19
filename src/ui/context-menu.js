@@ -2,7 +2,7 @@
 import { S } from '../core/state.js';
 import { $, V3, esc } from '../core/util.js';
 import { detach, mateCount, setFixed } from '../document/assembly.js';
-import { del, dup, rotZ, toggleCsys, toggleHidden } from '../document/edit.js';
+import { del, dup, rotZ, setMount, toggleCsys, toggleHidden } from '../document/edit.js';
 import { item, locked } from '../document/query.js';
 import { D2R } from '../equipment/catalog.js';
 import { controls } from '../viewport/camera-controls.js';
@@ -30,6 +30,8 @@ export function menuAt(x, y, idOverride) {
       : { l: 'Fix', sub: it.type === 'product' ? 'Hold it where it sits' : 'Hold it in place', fn: () => setFixed(it, true), dis: lk });
     rows.push({ l: 'Mate…', k: 'M', sub: f ? 'Start from this ' + featShort(f).toLowerCase() : '', fn: () => openMate(f || null), dis: lk });
     if (it.parent || mateCount(it.id)) rows.push({ l: 'Detach from Assembly', k: 'U', fn: () => detach(it), dis: lk });
+    // the face a library component goes on by in the line (its mate reference)
+    if (dsg && S.design && S.design.env !== 'asm' && f && f.k === 'plane' && !f.auto) rows.push({ l: 'Set as Mounting Face', sub: 'The component stands on this face in the line', fn: () => setMount(it, f), dis: lk });
     if (dsg) rows.push({ l: it.hidden ? 'Show Component' : 'Hide Component', sub: it.hidden ? '' : 'Mates still hold while it is hidden', fn: () => toggleHidden(it.id), dis: lk });
     rows.push('-', { l: 'Copy', k: 'Ctrl+D', fn: dup, dis: lk }, { l: 'Rotate 90°', fn: () => rotZ(90), dis: lk || !!it.fixed }, { l: it.csys ? 'Hide Coordinate System' : 'Show Coordinate System', sub: 'X, Y and Z axes at its origin', fn: () => toggleCsys(it.id) }, { l: 'Zoom to Selection', fn: () => zoomTo(it.id) }, { l: 'Properties', fn: () => { S.tab = 'prop'; repane(); document.body.classList.add('sideOpen'); } }, '-', { l: 'Delete', k: 'Del', fn: del, dis: lk, dan: 1 });
   } else {

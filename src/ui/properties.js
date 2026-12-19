@@ -5,7 +5,8 @@ import { attachTo, canHost, detach, grpLabel, inMate, setFixed } from '../docume
 import { del, dup, toggleCsys } from '../document/edit.js';
 import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
-import { D2R, TYPES } from '../equipment/catalog.js';
+import { D2R, TYPES, fixMeta } from '../equipment/catalog.js';
+import { libGet, libUseSrcs } from '../document/library.js';
 import { dofMap } from '../mates/dof.js';
 import { MATE } from '../mates/types.js';
 import { indexCycle, recipCycle } from '../simulation/kinematics.js';
@@ -141,6 +142,11 @@ const isText = el => el && el.tagName === 'INPUT' && el.type === 'text';
 function fieldDef(it, key) { const Ty = T(it); return [...Ty.size, ...Ty.motion, ...(Ty.feed || [])].find(f => f.k === key); }
 export function applyField(el) {
   const it = cur(), k = el.dataset.k; if (!k || locked()) return;
+  if (k.startsWith('meta.') && S.mode === 'design') { // the component's own properties (Library environment overview)
+    const key = k.slice(5), m = S.doc.meta || {}, v = String(el.value || '').trim();
+    if ((m[key] || '') === v) return;
+    pushUndo(); S.doc.meta = fixMeta({ ...m, [key]: v }); persist(); return;
+  }
   let v = el.value;
   if (!it) return;
   if (k === 'parent') { if (v) { const [hid, g] = v.split('|'); attachTo(it, hid, g); } else if (it.parent) { pushUndo(); world.reparent(it, null); changed(false); toast(`${it.name} now stands on the ground and stays where it is`); } return; }
@@ -203,6 +209,7 @@ export function init() {
   }, true);
   $('#pane').addEventListener('contextmenu', e => { const r = e.target.closest('.tr'); if (!r) return; e.preventDefault(); menuAt(e.clientX, e.clientY, r.dataset.id); });
   $('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; repane(); });
+  $('#pane').addEventListener('click', e => { const u = e.target.closest('[data-libupd]'); if (u) { e.stopPropagation(); return libUpdate(cur(), u.dataset.libupd === 'all'); } });
   $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
   $('#pane').addEventListener('change', e => { const el = e.target; if (el.dataset.mk) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; } if (isText(el) && el.dataset.done === el.value) return; applyField(el); });
   $('#pane').addEventListener('keydown', e => {
@@ -212,4 +219,15 @@ export function init() {
   });
   $('#title').addEventListener('change', e => { if (S.doc.title === e.target.value) return; pushUndo(); S.doc.title = e.target.value.trim(); if (!cur()) repane(); persist(); });
   $('#title').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = S.doc.title || ''; e.target.blur(); } });
+}
+
+// Bring a placed library component (or every copy of it) up to the library's newest version.
+function libUpdate(it, all) {
+  const e = it && it.lib && libGet(it.lib); if (!e || locked()) return;
+  libUseSrcs(e);
+  const list = all ? S.doc.items.filter(i => i.type === 'custom' && i.lib === it.lib && (i.libv || 0) < e.v) : [it];
+  pushUndo();
+  for (const i of list) { i.def = JSON.parse(JSON.stringify(e.def)); i.libv = e.v; }
+  changed();
+  toast(`Updated ${list.length === 1 ? it.name : list.length + ' copies'} to version ${e.v} of ${e.name} · Ctrl+Z to undo`);
 }

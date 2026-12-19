@@ -8,7 +8,7 @@ import { closeDesigner, newComponent, openDesigner } from '../document/designer.
 import { addPreset } from '../document/edit.js';
 import { currentPart, insertAgain, insertCurrentPart } from '../document/asm.js';
 import { getSrc } from '../document/cad-src.js';
-import { libDelete, libFile, libGet, libImport, libList, libUseSrcs } from '../document/library.js';
+import { libDelete, libFile, libGet, libImport, libList, libText, libUseSrcs } from '../document/library.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
 import { PART_PRESETS } from '../equipment/sketch.js';
 import { groundAt, overCanvas, pick } from '../viewport/pointer.js';
@@ -29,7 +29,7 @@ const ICON = {
 };
 const iconSVG = (t) => `<svg viewBox="0 0 64 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICON[t] || ICON.part}</svg>`;
 const PEN = ic('pen'), BIN = ic('bin');
-const entHTML = (key, id, type, name, sub, extra = '') => `<div class="ent" data-${key}="${esc(id)}" title="Drag into the viewport, or click to add"><div class="ic">${iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
+const entHTML = (key, id, type, name, sub, extra = '', thumb = '', tip = '') => `<div class="ent${thumb ? ' th' : ''}" data-${key}="${esc(id)}" title="${esc(tip || 'Drag into the viewport, or click to add')}"><div class="ic">${thumb ? `<img src="${esc(thumb)}" alt="">` : iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
 const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.join('')}${extra}</details>`;
 
 export function renderLib() {
@@ -57,10 +57,14 @@ export function renderLib() {
       const ents = PRESETS.filter(p => TYPES[p.type].cat === cat && has(p.name + ' ' + p.sub + ' ' + (p.brand || '') + ' ' + TYPES[p.type].label));
       return ents.length ? catHTML(cat, ents.map(p => entHTML('pre', p.id, p.type, p.name, p.sub))) : '';
     }).join('');
-    const mine = libList().filter(c => has(c.name + ' ' + c.sub + ' my components'));
-    html = catHTML('My Components', mine.map(c => entHTML('lib', c.id, 'custom', c.name, c.sub,
-      `<div class="ub"><button data-ledit="${esc(c.id)}" title="Edit in the Component Designer">${PEN}</button><button data-ldel="${esc(c.id)}" title="Delete from the library">${BIN}</button></div>`)),
-    `<div class="libact"><button class="btn" id="lNew">+ New Component</button>${!mine.length ? '<div class="empty" style="padding:0">No components yet. Click New Component to model parts, mate them and give them motion.</div>' : ''}</div>`) + html;
+    // My Components, one group per category (the category typed in the component's properties)
+    const mine = libList().filter(c => has(libText(c) + ' my components'));
+    const ent = c => entHTML('lib', c.id, 'custom', c.name, [c.meta && c.meta.maker, c.meta && c.meta.pn].filter(Boolean).join(' · ') || c.sub,
+      `<div class="ub"><button data-ledit="${esc(c.id)}" title="Edit in the Library environment">${PEN}</button><button data-ldel="${esc(c.id)}" title="Delete from the library">${BIN}</button></div>`,
+      c.thumb, [c.name, c.meta && c.meta.desc, c.sub + (c.v ? ` · version ${c.v}` : ''), 'Drag into the viewport, or click to add'].filter(Boolean).join('\n'));
+    const groups = [...new Set(mine.map(c => c.meta && c.meta.cat || ''))].sort((a, b) => !a ? -1 : !b ? 1 : a.localeCompare(b));
+    const act = `<div class="libact"><button class="btn" id="lNew">+ New Component</button>${!mine.length ? '<div class="empty" style="padding:0">No components yet. Click New Component to model parts, mate them and give them motion.</div>' : ''}</div>`;
+    html = (groups.length ? groups.map((k, i) => catHTML(k ? `My Components · ${k}` : 'My Components', mine.filter(c => (c.meta && c.meta.cat || '') === k).map(ent), i === groups.length - 1 ? act : '')).join('') : catHTML('My Components', [], act)) + html;
   }
   $('#libList').innerHTML = html || '<div class="empty">No matching components</div>';
   $('#libHelp').hidden = design; $('#dsgHelp').hidden = !design || asm;
@@ -74,7 +78,7 @@ let libDrag = null;
 const entPreset = en => {
   if (en.dataset.pre) return PRESETS.find(p => p.id === en.dataset.pre);
   if (en.dataset.part) { const p = PART_PRESETS.find(x => x.id === en.dataset.part); return p && { type: 'part', name: p.name, part: p.part }; }
-  if (en.dataset.lib) { const c = libGet(en.dataset.lib); if (c) libUseSrcs(c); return c && { type: 'custom', name: c.name, def: c.def, lib: c.id }; }
+  if (en.dataset.lib) { const c = libGet(en.dataset.lib); if (c) libUseSrcs(c); return c && { type: 'custom', name: c.name, def: c.def, lib: c.id, libv: c.v, brand: c.meta && c.meta.maker, model: c.meta && c.meta.pn }; }
   return null;
 };
 

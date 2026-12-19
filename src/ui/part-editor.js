@@ -12,6 +12,8 @@ import { dofLabel, motionFree } from '../mates/dof-free.js';
 import { recipCycle } from '../simulation/kinematics.js';
 import { DRV, newDriver } from '../simulation/mechanism.js';
 import { toast } from './dialogs.js';
+import { libGet, libList } from '../document/library.js';
+import { featShort } from './mate-manager.js';
 
 const sec = (t, h, extra = '') => `<div class="sec"${extra}><h4>${t}</h4>${h}</div>`;
 const FEAT = { extrude: 'Extrude', cut: 'Cut-Extrude', revolve: 'Revolve' };
@@ -135,18 +137,39 @@ export function designerOverview() {
   return `<div class="hd"><h2>${esc(S.doc.title || 'New component')}</h2><div>Library · ${parts.length} part${parts.length === 1 ? '' : 's'} · ${dv.length} motion${dv.length === 1 ? '' : 's'}</div></div>
   ${parts.length ? sec('Parts', `<table><tbody>${parts.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${esc(dofText(S.dof[p.id]))}</td></tr>`).join('')}</tbody></table>`) : ''}
   ${legacyNote()}
+  ${metaHTML()}
   ${sec('How to make a library component', `<ol class="steps"><li>Click <b>Open</b> for an assembly (.asm.json) or a STEP file. A STEP file with several bodies comes in as one part per body, where the file placed them, and the first one is fixed. <b>Insert Components</b> adds parts from the Part environment or files, and <b>Part Templates</b> on the left are simple parts modeled right here.</li><li>Click <b>Mate</b> (M) and pick faces or round faces (axes) on two parts, as in SolidWorks. <b>Edit Part</b> on a part's panel opens it in the Part environment.</li><li>Each part shows its degrees of freedom. With all 6 constrained it is <b>fully defined</b>. For a free one, click <b>Add motion</b> and set its limits, speed and acceleration.</li><li>Click <b>Play</b> to test the motion, then <b>Reset</b>.</li><li>Name the component in the box at the top and click <b>Save to Library</b>. It appears under My Components, with its part files, ready to drag into the line. Export Library writes the whole library as components.json.</li></ol>`)}`;
+}
+// What the component says about itself in the library, and the face it is mounted by.
+function metaHTML() {
+  const m = S.doc.meta || {}, dis = locked() ? ' disabled' : '';
+  const cats = [...new Set(libList().map(c => c.meta && c.meta.cat).filter(Boolean))].sort();
+  const row = (k, l, ph, extra = '') => `<div class="r"><label>${esc(l)}</label><input type="text" data-k="meta.${k}" value="${esc(m[k] || '')}" placeholder="${esc(ph)}"${dis}${extra}></div>`;
+  const mp = S.doc.mount, mpart = mp && item(mp.part);
+  const mount = mpart ? `<div class="dofst ok">Mounting face: ${esc(featShort(mp.f))} of ${esc(mpart.name)}. In the line the component stands on this face.</div><div class="acts"><button class="btn sm" data-pa="mountclear"${dis}>Clear</button></div>`
+    : '<div class="dofst">No mounting face: the component stands on its lowest face. Right-click a flat face and choose Set as Mounting Face to choose the face it goes on by.</div>';
+  return sec('Component Properties', `${row('cat', 'Category', 'e.g. Grippers', ' list="libcats"')}<datalist id="libcats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${row('maker', 'Manufacturer', 'e.g. SMC')}${row('pn', 'Part number', 'e.g. MXQ12-50')}${row('tags', 'Search tags', 'e.g. slide, pneumatic')}
+    <div class="r meta"><label>Description</label><textarea data-k="meta.desc"${dis} placeholder="What it is and what it does">${esc(m.desc || '')}</textarea></div>${mount}`);
+}
+// A newer version of a placed component in the library: offer to bring this copy (or every copy) up to it.
+function libUpdateHTML(it) {
+  const e = it.lib && libGet(it.lib); if (!e || !e.v || (it.libv || 0) >= e.v) return '';
+  const n = S.doc.items.filter(i => i.type === 'custom' && i.lib === it.lib && (i.libv || 0) < e.v).length;
+  return sec('Library', `<div class="dofst">The library has a newer version of ${esc(e.name)} (version ${e.v}${it.libv ? `, this copy is version ${it.libv}` : ''}). Updating replaces its parts, mates and motions with the library's; its place in the line stays.</div>
+    <div class="acts"><button class="btn" data-libupd="one"${locked() ? ' disabled' : ''}>Update this copy</button>${n > 1 ? `<button class="btn" data-libupd="all"${locked() ? ' disabled' : ''}>Update all ${n} copies</button>` : ''}</div>`);
 }
 // Motion settings of a designed component placed in the line (its own copy of the drivers).
 export function customHTML(it) {
   const dis = locked() ? ' disabled' : '', dv = it.def.drivers;
   const pn = id => (it.def.items.find(p => p.id === id) || {}).name || 'part';
-  return sec(`Motion (${dv.length})`, dv.length ? dv.map((d, i) => drvHTML(d, `cd.${i}`, dis, `${pn(d.part)} · ${dofLabel({ k: d.k, axis: d.ax, pt: d.pt })}`)).join('') + '<small class="h" style="display:block;padding:4px 12px">These settings belong to this copy. The library component stays as it is.</small>'
+  return libUpdateHTML(it) + sec(`Motion (${dv.length})`, dv.length ? dv.map((d, i) => drvHTML(d, `cd.${i}`, dis, `${pn(d.part)} · ${dofLabel({ k: d.k, axis: d.ax, pt: d.pt })}`)).join('') + '<small class="h" style="display:block;padding:4px 12px">These settings belong to this copy. The library component stays as it is.</small>'
     : '<div class="empty">This component has no motion.</div>');
 }
 
 // A click on a part editor button. Returns true when it was one.
 export function partAction(a) {
+  if (a === 'mountclear') { if (locked()) return true; pushUndo(); delete S.doc.mount; changed(false); toast('Mounting face cleared'); return true; }
   const it = item(S.sel); if (!it || !a) return false;
   if (locked()) { toast('Simulation in progress. Click Reset (Home) to edit.'); return true; }
   const [cmd, x, y] = a.split(':');

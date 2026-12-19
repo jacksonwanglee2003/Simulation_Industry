@@ -167,6 +167,23 @@ Nút **Library** (trước đây là Component Designer) mở một không gian 
 
 Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặt vào dây chuyền chạy chuyển động của nó cùng mô phỏng, và các chi tiết của nó là điểm gắn cho thiết bị khác.
 
+### Linh kiện như một mục catalogue
+
+Ý tưởng học từ các dự án mã nguồn mở về thư viện CAD (chỉ học cách làm, không chép mã): build123d (Apache 2.0) cho mỗi part các khớp nối có tên để lắp vào nhau; PartCAD (Apache 2.0) cho mỗi part mô tả, tham số và giao diện lắp; URDF của ROS ghi giới hạn của từng khớp; thư viện part của FreeCAD xếp part theo thư mục loại.
+
+- **Component Properties** (panel tổng quan của môi trường Library khi không chọn gì): loại (Category), hãng (Manufacturer), mã (Part number), từ khóa tìm kiếm và mô tả. My Components chia nhóm theo loại, ô tìm kiếm tìm cả mã, hãng, từ khóa và mô tả. Bản đặt vào dây chuyền mang theo hãng và mã.
+- **Mounting Face** (mặt lắp, như Mate Reference của SolidWorks): chuột phải một mặt phẳng của một part, chọn **Set as Mounting Face**. Khi Save to Library, linh kiện được xoay và dời để mặt này nằm ở đáy, quay xuống, tâm ở gốc tọa độ. Đặt vào dây chuyền, linh kiện đứng trên mặt này; thả lên mặt của thiết bị khác thì mate Coincident (SmartMate) dùng đúng mặt này.
+- **Ảnh xem trước**: Save to Library chụp một ảnh nhỏ góc Isometric, hiện trong My Components.
+- **Phiên bản**: mỗi lần Save to Library tăng số phiên bản. Bản đã đặt trong dây chuyền nhớ phiên bản của nó; khi thư viện có bản mới hơn, panel của nó có **Update this copy** và **Update all copies** (Undo được). Export và Import giữ số phiên bản.
+- Bài `ui27` kiểm tra các phần này.
+
+### Bậc tự do và chuyển động trong Library
+
+- Bậc tự do được đếm trên cả assembly (`dofAll` trong `mates/dof-free.js`): các chi tiết mate với nhau cùng di chuyển. Bàn trượt có tấm gắn cứng trên nó vẫn trượt được và nhận chuyển động, tấm đi theo. Số bậc của một chi tiết là các chuyển động của nó so với chi tiết nó treo vào (chi tiết kế tiếp về phía chi tiết cố định), khi chuỗi đó đứng yên và các chi tiết khác tự do đi theo. Cây Assembly dùng số cách chi tiết di chuyển được trong cả assembly, nên tấm gắn cứng trên bàn trượt là (-) như SolidWorks.
+- Trục của chuyển động được giữ theo khung của chính chi tiết, nên mate thêm sau làm chi tiết dời chỗ thì chuyển động vẫn ở đúng chỗ.
+- Chuyển động mà một mate mới đã khóa được đánh dấu đỏ, Play bỏ qua nó và báo, Save to Library cũng nhắc.
+- Khi mô phỏng, chi tiết không có chuyển động bắt đầu từ vị trí ở khung hình trước, nên cơ cấu 4 khâu chạy trọn vòng mà không nhảy sang nhánh đối xứng. Bài `ui26` kiểm tra các phần này.
+
 ### Chi tiết của Component Designer cũ
 
 Slide Unit và Rotary Table trong `library/components.json` đã được chuyển sang part của môi trường Part, mang theo file part của chúng. Linh kiện, file `.component.json` và file dây chuyền làm bằng Component Designer cũ vẫn mở và chạy như trước. Khi mở một linh kiện cũ trong môi trường Library, panel tổng quan có **Convert all**, và panel của từng chi tiết cũ có **Convert**: chi tiết được dựng lại bằng OpenCascade từ đúng các feature cũ (cung bo góc thành cung thật), giữ vị trí, mate và chuyển động. Mã chuyển ở `src/cad/legacy.js`; `node scripts/convert-legacy-library.mjs <file>` chuyển cả một file thư viện.
@@ -208,7 +225,7 @@ Mỗi dòng trong tab Assembly Tree có một ký hiệu như SolidWorks:
 - **(-)** chưa ràng buộc đủ. Rê chuột lên để xem còn mấy bậc tự do.
 - **(+)** có ràng buộc mâu thuẫn, không thỏa được.
 
-Cách đếm nằm ở `mates/dof.js`. Mỗi ràng buộc được viết thành một véc-tơ sai số (cùng sai số hướng và khoảng cách mà bộ giải dùng). Chi tiết được nhích thử theo 6 chuyển động trong khi các chi tiết khác đứng yên, và hạng của bảng đạo hàm thu được là số bậc tự do mà ràng buộc đã khóa.
+Trong Assembly và Library, ký hiệu theo số cách chi tiết di chuyển được trong cả assembly (xem "Bậc tự do và chuyển động trong Library"). Ở dây chuyền, cách đếm nằm ở `mates/dof.js`. Mỗi ràng buộc được viết thành một véc-tơ sai số (cùng sai số hướng và khoảng cách mà bộ giải dùng). Chi tiết được nhích thử theo 6 chuyển động trong khi các chi tiết khác đứng yên, và hạng của bảng đạo hàm thu được là số bậc tự do mà ràng buộc đã khóa.
 
 Một ràng buộc chỉ tính cho chi tiết bị nó di chuyển, tức lựa chọn đầu tiên, giống bộ giải và SolidWorks. Nếu lựa chọn đầu tiên đang Fix thì ràng buộc tính cho lựa chọn thứ hai. Vì vậy, khi đặt chi tiết A lên B, A có thể là (f) trong khi B vẫn là (-).
 
@@ -290,6 +307,9 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
 - **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh. Mặt và cạnh đang chọn trong Part tô xanh như SolidWorks, còn cái dưới con trỏ tô vàng. Bài `ui22` kiểm tra right-click nhanh, hộp Modify, màu chọn, khối đặc khi vẽ sketch và panel Properties.
 - **Bộ giải mate** giải mọi mate cùng lúc như SolidWorks: chi tiết nào chưa cố định cũng có thể di chuyển, không chỉ chi tiết chọn trước. Mate mới gắn một chi tiết vào cụm đã lắp thì chi tiết mới đi tới cụm, cụm đứng yên. Khi các mate không thể cùng đúng, mate cũ được giữ và mate gây thừa ràng buộc bị đánh đỏ, dấu (+) trên cây, kèm thông báo. Coincident và Distance giữa hai mặt cùng hướng mặc định là Aligned (hai mặt phẳng hàng), hai mặt ngược hướng là Anti-Aligned. Kéo một chi tiết thì các chi tiết mate với nó đi theo. Fix trong Assembly chỉ giữ chi tiết tại chỗ, không gắn nó vào chi tiết bên dưới. Bài `ui24` kiểm tra các trường hợp này.
+- Hai cạnh tròn mate **Coincident** thì vành này đặt lên vành kia (chốt ngồi vào lỗ), hai cạnh thẳng mặc định là Coincident (cùng một đường). Kiểu mate không hợp với lựa chọn (như Concentric giữa hai mặt phẳng) bị từ chối.
+- **Hide Component / Show Component** trong menu chuột phải: chi tiết ẩn không chọn được, mate vẫn giữ, dòng trên cây mờ đi, lưu trong `.asm.json`.
+- Kéo, nhích hay gõ tọa độ mà mate không cho thì chi tiết đứng yên, app báo, và Undo không ghi bước đó. Mate đỏ không làm chậm hay xê dịch khi kéo. Undo rồi Redo, hay lưu rồi mở lại, cho đúng vị trí cũ. Bài `ui25` kiểm tra các phần này, kèm các chuỗi thao tác ngẫu nhiên.
 - Mỗi part cho biết còn bao nhiêu bậc tự do. Khi các mate lấy hết 6 bậc, part là fully defined. Bậc tự do còn lại sẽ được gán chuyển động trong môi trường Library.
 - **Save** ghi file `.asm.json`: các part, vị trí, mate và các file part mà chúng tham chiếu (tên file gốc cùng nội dung part, nên file mở được một mình). **Open** mở lại file `.asm.json`, hoặc chèn một file part.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.
