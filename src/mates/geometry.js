@@ -69,6 +69,8 @@ export function targetShift(m, F, Mv, swapped) {
     if (swapped && (m.s || 1) > 0) d = -d;
     return F.n.clone().multiplyScalar(d - Mv.p.clone().sub(F.p).dot(F.n));
   }
+  // Coincident between two circular edges: the rims meet, centre on centre (a pin seated in its hole)
+  if (m.t === 'coin' && F.ek === 'circle' && Mv.ek === 'circle') return F.p.clone().sub(Mv.p);
   if (m.t === 'conc' || (m.t === 'coin' && same && F.k === 'axis')) {
     const foot = F.p.clone().add(F.n.clone().multiplyScalar(Mv.p.clone().sub(F.p).dot(F.n)));
     return foot.sub(Mv.p);

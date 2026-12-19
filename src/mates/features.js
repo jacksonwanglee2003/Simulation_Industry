@@ -70,6 +70,6 @@ export function featWorld(world, f) {
   L.mesh.updateWorldMatrix(true, false);
   const mw = L.mesh.matrixWorld, p = L.c.clone();
   if (L.k === 'plane') p.add(L.n.clone().multiply(L.s).multiplyScalar(0.5));
-  return { k: L.k, p: p.applyMatrix4(mw), n: L.n.clone().transformDirection(mw), mesh: L.mesh };
+  return { k: L.k, p: p.applyMatrix4(mw), n: L.n.clone().transformDirection(mw), mesh: L.mesh, ek: f.ek };
 }
 export function featKind(world, f) { const L = featLocal(world, f); return L ? L.k : null; }

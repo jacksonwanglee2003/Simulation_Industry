@@ -63,6 +63,26 @@ export function driverMatrix(d, x) {
   return new M4().makeTranslation(p.x, p.y, p.z).multiply(new M4().makeRotationAxis(a, x * D2R)).multiply(new M4().makeTranslation(-p.x, -p.y, -p.z));
 }
 
+// A driver keeps its axis in its part's own frame too (la, lp), so it stays on the part when mates added later
+// move the part: driverAt gives the axis in the assembly for the part's pose M (its matrix in the assembly).
+export function driverAt(d, M) {
+  if (!d.la || !d.lp || !M) return { ax: d.ax, pt: d.pt };
+  return { ax: new V3(...d.la).transformDirection(M).toArray(), pt: new V3(...d.lp).applyMatrix4(M).toArray() };
+}
+// Give a driver its axis in the part's frame from the part's current pose M (when it has none yet), and bring
+// its axis in the assembly up to date. Returns true when anything changed.
+export function anchorDriver(d, M) {
+  if (!M) return false;
+  let ch = false;
+  if (!d.la || !d.lp) {
+    const inv = M.clone().invert();
+    d.la = new V3(...d.ax).transformDirection(inv).toArray().map(r6); d.lp = new V3(...d.pt).applyMatrix4(inv).toArray().map(r6); ch = true;
+  }
+  const w = driverAt(d, M), ax = w.ax.map(r6), pt = w.pt.map(r6);
+  if (ax.some((v, i) => v !== d.ax[i]) || pt.some((v, i) => v !== d.pt[i])) { d.ax = ax; d.pt = pt; ch = true; }
+  return ch;
+}
+const r6 = x => Math.abs(x) < 1e-9 ? 0 : Math.round(x * 1e6) / 1e6;
 // Keep only well-formed drivers on parts that exist.
 export function fixDrivers(list, ids) {
   if (!Array.isArray(list)) return [];
@@ -70,6 +90,7 @@ export function fixDrivers(list, ids) {
   return list.filter(d => d && ids.has(String(d.part)) && DRV[d.k] && n3(d.ax) && n3(d.pt) && new V3(...n3(d.ax)).length() > 1e-6).map(d => {
     const o = { id: String(d.id || 'd' + Math.random().toString(36).slice(2, 8)), part: String(d.part), k: d.k, ax: n3(d.ax), pt: n3(d.pt) };
     if (d.name) o.name = String(d.name);
+    if (n3(d.la) && n3(d.lp) && new V3(...n3(d.la)).length() > 1e-6) { o.la = n3(d.la); o.lp = n3(d.lp); }
     for (const f of DRV[d.k]) {
       if (f.opts) o[f.k] = f.opts.some(([v]) => String(v) === String(d[f.k])) ? (f.num ? +d[f.k] : String(d[f.k])) : DEF[d.k][f.k];
       else o[f.k] = Number.isFinite(+d[f.k]) ? (f.min != null ? Math.max(f.min, +d[f.k]) : +d[f.k]) : DEF[d.k][f.k];
@@ -90,11 +111,10 @@ export function refParts(doc) {
   const q = items.filter(i => i.fixed).map(i => i.id);
   if (!q.length && items.length) q.push(items[0].id);
   for (const id of q) { seen.add(id); ref.set(id, null); }
-  while (q.length) {
-    const id = q.shift(); order.push(id);
-    for (const nb of adj.get(id) || []) if (!seen.has(nb)) { seen.add(nb); ref.set(nb, id); q.push(nb); }
-  }
-  for (const i of items) if (!seen.has(i.id)) { ref.set(i.id, null); order.push(i.id); }
+  const walk = () => { while (q.length) { const id = q.shift(); order.push(id); for (const nb of adj.get(id) || []) if (!seen.has(nb)) { seen.add(nb); ref.set(nb, id); q.push(nb); } } };
+  walk();
+  // a group of parts mated together but to no fixed part hangs from its first part
+  for (const i of items) if (!seen.has(i.id)) { seen.add(i.id); ref.set(i.id, null); q.push(i.id); walk(); }
   return { order, ref };
 }
 
@@ -106,7 +126,8 @@ export class Mechanism {
     for (const it of doc.items || []) { const r = world.rt.get(it.id); if (r) this.home.set(it.id, r.g.matrix.clone()); }
     const { order, ref } = refParts(doc);
     this.order = order; this.ref = ref;
-    this.drivers = fixDrivers(doc.drivers, new Set(this.home.keys())).filter(d => !(world.item(d.part) || {}).fixed);
+    this.drivers = fixDrivers(doc.drivers, new Set(this.home.keys())).filter(d => !(world.item(d.part) || {}).fixed && !(world.skipDrivers && world.skipDrivers.has(d.id)))
+      .map(d => ({ ...d, ...driverAt(d, this.home.get(d.part)) }));
     this.moved = false;
   }
   setPose(id, M) { const g = this.world.rt.get(id).g; M.decompose(g.position, g.quaternion, g.scale); g.updateMatrix(); }
@@ -114,7 +135,7 @@ export class Mechanism {
   reset() {
     if (!this.moved) return;
     for (const [id, M] of this.home) this.setPose(id, M);
-    this.world.root.updateMatrixWorld(true); this.moved = false;
+    this.world.root.updateMatrixWorld(true); this.moved = false; this.last = null;
   }
   apply(t) {
     const W = this.world, cur = new Map(), driven = new Set(this.drivers.map(d => d.part));
@@ -123,9 +144,18 @@ export class Mechanism {
       const it = W.item(id);
       if (!it || it.fixed) { cur.set(id, H.clone()); continue; }
       const r = this.ref.get(id), RH = r && this.home.get(r), RC = r && cur.get(r);
-      const P = RH && RC ? RC.clone().multiply(RH.clone().invert()) : new M4();
-      for (const d of this.drivers) if (d.part === id) P.multiply(driverMatrix(d, driverValue(d, t)));
-      const M = P.multiply(H); cur.set(id, M); this.setPose(id, M);
+      let M;
+      if (!driven.has(id) && this.last && this.last.has(id) && (!r || this.last.has(r))) {
+        // an undriven part starts from where the last frame left it, carried by how its reference part moved
+        // since: the linkage stays on the branch it is on instead of jumping to its mirror image
+        const RL = r && this.last.get(r);
+        M = (RL && RC ? RC.clone().multiply(RL.clone().invert()) : new M4()).multiply(this.last.get(id));
+      } else {
+        const P = RH && RC ? RC.clone().multiply(RH.clone().invert()) : new M4();
+        for (const d of this.drivers) if (d.part === id) P.multiply(driverMatrix(d, driverValue(d, t)));
+        M = P.multiply(H);
+      }
+      cur.set(id, M); this.setPose(id, M);
     }
     W.root.updateMatrixWorld(true);
     this.moved = true;
@@ -134,5 +164,6 @@ export class Mechanism {
       for (const id of driven) { const it = W.item(id); if (it && !it.fixed) { it.fixed = 1; held.push(it); } }
       try { this.res = solveMates(W, this.doc, 8, { quick: true }); } finally { for (const it of held) delete it.fixed; }
     }
+    this.last = new Map([...this.home.keys()].map(id => [id, W.rt.get(id).g.matrix.clone()]));
   }
 }

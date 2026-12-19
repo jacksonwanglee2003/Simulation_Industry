@@ -141,7 +141,7 @@ A.undo();
 // ---- dragging a part brings the parts mated to it (the part picked first in their mate included)
 const Pa = await ins(part('P', rect(0, 0, 40, 30), 20)), Q = await ins(part('Q', rect(0, 0, 40, 30), 20));
 mate(PL(Pa.id, 0, 0, 1), PL(Q.id, 0, 0, -1)); mate(PL(Pa.id, -1, 0, 0), PL(Q.id, -1, 0, 0)); mate(PL(Pa.id, 0, -1, 0), PL(Q.id, 0, -1, 0));
-ok(allOk() && S.dof[Pa.id].n === 0 && S.dof[Q.id].n === 0, 'P and Q are mated face to face on all three sides');
+ok(allOk() && S.dof[Q.id].n === 0 && S.dof[Q.id].moves === 6 && S.dof[Pa.id].n === 6, 'P and Q are mated face to face on all three sides: Q is held to P, and the pair still floats');
 A.view('top'); A.select(null);
 const p0 = wpos(Pa.id), q0 = wpos(Q.id);
 await dragFrom([p0[0] + 20, p0[1] + 15, p0[2] + 20], 80, 0);

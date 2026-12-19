@@ -9,6 +9,7 @@ import { $ } from '../core/util.js';
 import { fixDef } from '../equipment/catalog.js';
 import { toast } from '../ui/dialogs.js';
 import { renderLib } from '../ui/library.js';
+import { blockedMotions } from '../ui/part-editor.js';
 import { mateCancel } from '../ui/mate-manager.js';
 import { libGet, libList, libSave, libUseSrcs } from './library.js';
 import { loadDoc, persist } from './lifecycle.js';
@@ -68,11 +69,12 @@ export function saveToLibrary() {
   // a new component whose name another one already has gets a number, so the two can be told apart
   const taken = new Set(libList().filter(c => c.id !== d.lib).map(c => c.name));
   if (taken.has(name)) { let i = 2; while (taken.has(`${name} (${i})`)) i++; name = `${name} (${i})`; }
+  const bl = blockedMotions().length;
   const e = libSave({ id: d.lib || undefined, name, def: d });
   if (!e) return toast('Could not save the component');
   store.set(KEYDRAFT, null);
   closeDesigner({ keep: false });
   $('#q').value = ''; renderLib();
-  toast(`Saved ${e.name} to My Components · drag it into the line`);
+  toast(`Saved ${e.name} to My Components · drag it into the line${bl ? `. ${bl === 1 ? 'One motion is' : bl + ' motions are'} held by a mate and won't run: edit the component to fix ${bl === 1 ? 'it' : 'them'}` : ''}`);
   return e;
 }

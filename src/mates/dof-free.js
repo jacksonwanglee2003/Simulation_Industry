@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { couplerState } from './advanced.js';
 import { featWorld } from './features.js';
 import { D2R, M4, V3, rotateAbout, slotKeys, translate } from './geometry.js';
+import { refParts } from '../simulation/mechanism.js';
 
 const cross = (a, b) => a.clone().cross(b);
 // Constraint equations of one mate: list of [value, kind]; kind 'dir' is unitless, 'pos' is in mm.
@@ -20,7 +21,7 @@ function eqs(world, m) {
   const coinAA = () => { vD(cross(A.n, B.n)); vP(cross(A.p.clone().sub(B.p), B.n)); };
   const coinPA = () => { const Pl = plane(A) ? A : B, Ax = plane(A) ? B : A; D(Ax.n.dot(Pl.n)); P(Ax.p.clone().sub(Pl.p).dot(Pl.n)); };
   switch (m.t) {
-    case 'coin': case 'dist': if (same) { if (plane(A)) coinPP(); else coinAA(); } else coinPA(); break;
+    case 'coin': case 'dist': if (same) { if (plane(A)) coinPP(); else { coinAA(); if (m.t === 'coin' && A.ek === 'circle' && B.ek === 'circle') P(A.p.clone().sub(B.p).dot(B.n)); } } else coinPA(); break;
     case 'conc': coinAA(); break;
     case 'para': if (same) vD(cross(A.n, B.n)); else D(A.n.dot(B.n)); break;
     case 'perp': if (same) D(A.n.dot(B.n)); else vD(cross(A.n, B.n)); break;
@@ -91,8 +92,10 @@ export function dofLabel(f) {
   return `Rotate about ${dir} through (${f.pt.map(x => R1(x)).join(', ')}) mm`;
 }
 
-// Free motions of one part with every other part held still. Returns { n, free: [{ k, axis, pt, label }] }.
-export function partDof(world, doc, id) {
+// Free motions of one part, as dofAll counts them. Returns { n, free: [{ k, axis, pt, label }] }.
+export function partDof(world, doc, id) { return dofAll(world, doc)[id] || (world.item(id) ? { n: 6, free: [] } : null); }
+// Free motions of one part with every other part held still (the count before dofAll worked on the whole assembly).
+export function partDofHeld(world, doc, id) {
   const it = world.item(id), r = world.rt.get(id);
   if (!it || !r) return null;
   if (it.fixed) return { n: 0, fixed: true, free: [] };
@@ -159,17 +162,93 @@ function nameFree(world, ms, id, nullB, c0, L) {
   return acc.map(c => { const f = { k: c.k, axis: c.axis.toArray().map(R4), pt: c.pt.toArray().map(R4) }; f.label = dofLabel(f); return f; });
 }
 
-// DOF of every part in the document: { [id]: { n, fixed, free } }.
+// DOF of every part in the document: { [id]: { n, fixed, free, moves } }, counted on the whole assembly as
+// SolidWorks does. The parts that are mated together move together: a carriage with a bracket mated rigidly
+// on it can still slide, the bracket comes along. n and free are the part's motions relative to the part it
+// hangs from (its reference: the next part toward the fixed ones, see refParts), with that chain held and every
+// other part free to follow; these are the motions a driver can be put on. moves is how many ways the part
+// can move in the assembly at all, with only the fixed parts held: 0 means fully defined.
 export function dofAll(world, doc) {
-  const out = {};
-  for (const it of doc.items || []) if (it.type === 'part' || it.type === 'cad') { const d = partDof(world, doc, it.id); if (d) out[it.id] = d; }
+  const out = {}, items = (doc.items || []).filter(it => (it.type === 'part' || it.type === 'cad') && world.rt.get(it.id));
+  world.root.updateMatrixWorld(true);
+  for (const it of items) if (it.fixed) out[it.id] = { n: 0, fixed: true, free: [], moves: 0 };
+  const movers = items.filter(it => !it.fixed), mates = doc.mates || [];
+  if (!movers.length) return out;
+  // clusters: parts joined by mates, not counting the fixed parts (they split the assembly)
+  const idx = new Map(movers.map((it, i) => [it.id, i])), up = movers.map((_, i) => i);
+  const find = i => up[i] === i ? i : (up[i] = find(up[i]));
+  for (const m of mates) { const ids = slotKeys(m).map(k => m[k] && idx.get(m[k].id)).filter(i => i !== undefined); for (const i of ids.slice(1)) up[find(i)] = find(ids[0]); }
+  const clusters = new Map(); movers.forEach((it, i) => { const r = find(i); (clusters.get(r) || clusters.set(r, []).get(r)).push(it); });
+  const { ref } = refParts(doc);
+  for (const parts of clusters.values()) {
+    const ids = parts.map(p => p.id), pos = new Map(ids.map((id, i) => [id, i]));
+    const ms = mates.filter(m => slotKeys(m).some(k => m[k] && pos.has(m[k].id)));
+    const box = ids.map(id => partBox(world, id)), C = box.map(b => b.getCenter(new V3())), Ls = box.map(b => Math.max(b.getSize(new V3()).length() / 2, 10));
+    const L = Math.max(...Ls);
+    const touch = ids.map(id => ms.map((m, k) => slotKeys(m).some(x => m[x] && m[x].id === id) ? k : -1).filter(k => k >= 0));
+    const evalM = k => eqs(world, ms[k]).map(([x, kind]) => kind === 'dir' ? x * L : x);
+    const base = ms.map((_, k) => evalM(k)), off = []; let rows = 0; for (const b of base) { off.push(rows); rows += b.length; }
+    const n = 6 * ids.length, cols = [];
+    const ht = 0.01, hr = 1e-4;
+    for (let i = 0; i < ids.length; i++) {
+      const g = world.rt.get(ids[i]).g, p0 = g.position.clone(), q0 = g.quaternion.clone();
+      const restore = () => { g.position.copy(p0); g.quaternion.copy(q0); g.updateMatrixWorld(true); };
+      for (let j = 0; j < 6; j++) {
+        const go = sg => { if (j < 3) { const d = new V3(); d.setComponent(j, sg * ht); translate(g, d); } else rotateAbout(g, new THREE.Quaternion().setFromAxisAngle(AX[j - 3][1], sg * hr), C[i]); const v = touch[i].map(evalM); restore(); return v; };
+        const P = go(1), M = go(-1), h = j < 3 ? ht : hr * Ls[i], col = new Array(rows).fill(0);
+        touch[i].forEach((k, q) => { if (P[q].length !== base[k].length || M[q].length !== base[k].length) return; for (let e = 0; e < base[k].length; e++) col[off[k] + e] = (P[q][e] - M[q][e]) / (2 * h); });
+        cols.push(col);
+      }
+    }
+    // null space of the cluster's equations (the motions that keep every mate): N0, n × m, orthonormal columns
+    const N0 = rows ? nullCols(cols.map(a => cols.map(b => dot(a, b))), n) : Array.from({ length: n }, (_, r) => Array.from({ length: n }, (__, c) => +(r === c)));
+    const m0 = N0.length ? N0[0].length : 0;
+    const blockOf = (i, basis) => [0, 1, 2, 3, 4, 5].map(r => basis[6 * i + r]); // 6 × m rows of part i
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i], own = ms.filter(m => slotKeys(m).some(k => m[k] && m[k].id === id));
+      const moves = m0 ? rankOf(blockOf(i, N0)) : 0;
+      // hold the chain of parts this one hangs from, inside the cluster
+      const held = []; for (let r = ref.get(id), k = 0; r && k < 64; r = ref.get(r), k++) if (pos.has(r)) held.push(pos.get(r));
+      let B = N0;
+      if (held.length && m0) {
+        const Mh = held.flatMap(h => blockOf(h, N0)); // rows: held coordinates, cols: m0
+        const Cn = nullCols(transposeMul(Mh), m0); // m0 × m1
+        const m1 = Cn.length ? Cn[0].length : 0;
+        B = N0.map(row => Array.from({ length: m1 }, (_, c) => row.reduce((s, v, k) => s + v * Cn[k][c], 0)));
+      }
+      const Bi = blockOf(i, B), nullB = colBasis(Bi);
+      const free = nameFree(world, own, id, nullB, C[i], Ls[i]);
+      out[id] = { n: nullB.length, free, L: Ls[i], moves, basis: nullB, c: C[i].toArray() };
+    }
+  }
   return out;
 }
-// Whether a motion (driver) is still one of the part's free motions.
-export function motionFree(world, doc, id, k, axis, pt) {
-  const d = partDof(world, doc, id); if (!d || !d.n) return false;
-  const a = new V3(...axis).normalize();
-  if (k === 'lin') return d.free.some(f => f.k === 'lin' && Math.abs(Math.abs(new V3(...f.axis).dot(a)) - 1) < 1e-3) || d.n >= 3 && d.free.filter(f => f.k === 'lin').length >= 3;
-  return d.free.some(f => f.k === 'rot' && Math.abs(Math.abs(new V3(...f.axis).dot(a)) - 1) < 1e-3 && new V3(...f.pt).sub(new V3(...pt)).cross(a).length() < 0.5);
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+// AᵀA of a matrix given by rows.
+function transposeMul(rowsA) { const m = rowsA.length ? rowsA[0].length : 0; return Array.from({ length: m }, (_, i) => Array.from({ length: m }, (__, j) => rowsA.reduce((s, r) => s + r[i] * r[j], 0))); }
+// Orthonormal basis of the null space of a Gram matrix G (n × n, symmetric): n × m, as rows.
+function nullCols(G, n) {
+  if (!n) return [];
+  const { val, vec } = eigSym(G), big = Math.max(...val.map(Math.abs), 1e-12);
+  const keep = vec.filter((_, i) => val[i] < 1e-7 * Math.max(1, big));
+  return Array.from({ length: n }, (_, r) => keep.map(v => v[r]));
+}
+// Rank of a 6 × m block.
+function rankOf(rows) { return colBasis(rows).length; }
+// Orthonormal basis (as 6-vectors) of the column space of a 6 × m block.
+function colBasis(rows) {
+  if (!rows.length || !rows[0].length) return [];
+  const G = rows.map(a => rows.map(b => dot(a, b))), { val, vec } = eigSym(G);
+  return vec.filter((_, i) => val[i] > 1e-6);
+}
+// Whether a motion (driver: k, ax, pt) is still one of the free motions in a part's dofAll entry D.
+export function motionFree(D, d) {
+  if (!D || D.fixed || !D.n || !D.basis) return false;
+  const a = new V3(...d.ax).normalize(), c = new V3(...D.c), L = D.L;
+  const tw = d.k === 'lin' ? [a.x, a.y, a.z, 0, 0, 0] : (() => { const t = cross(a, c.clone().sub(new V3(...d.pt))); return [t.x, t.y, t.z, a.x * L, a.y * L, a.z * L]; })();
+  const n0 = norm6(tw); if (n0 < 1e-9) return false;
+  const u = tw.map(x => x / n0), p = [0, 0, 0, 0, 0, 0];
+  for (const b of D.basis) { const s = dot6(u, b); for (let i = 0; i < 6; i++) p[i] += s * b[i]; }
+  return norm6(u.map((x, i) => x - p[i])) < 0.02;
 }
 export { D2R };

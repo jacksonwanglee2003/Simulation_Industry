@@ -11,7 +11,7 @@ import { couplerRef } from '../mates/advanced.js';
 import { featKind, featLocal, featWorld } from '../mates/features.js';
 import { moverInfo, slotKeys } from '../mates/geometry.js';
 import { lockRel, measure, solveMates } from '../mates/solver.js';
-import { MATE, defType, isAdv, slotProblem, slotsOf } from '../mates/types.js';
+import { MATE, allowed, defType, isAdv, slotProblem, slotsOf } from '../mates/types.js';
 import { scene, world } from '../viewport/scene.js';
 import { tc } from '../viewport/selection.js';
 import { closeMenu } from './context-menu.js';
@@ -104,7 +104,7 @@ export function mateClick(f) {
   matePreview();
 }
 export function mateKinds() { const M = S.mate; return [M.a ? featKind(world, M.a) : null, M.b ? featKind(world, M.b) : null]; }
-function mateTypeDefault() { const [ka, kb] = mateKinds(); M_setType(defType(ka, kb)); }
+function mateTypeDefault() { const [ka, kb] = mateKinds(), M = S.mate; M_setType(defType(ka, kb, M.a && M.b && M.a.ek === 'line' && M.b.ek === 'line')); }
 function baseWorld() { const d0 = JSON.parse(S.mate.base); world.doc = d0; S.doc = d0; world.rebuild(); }
 // Starting range for Limit mates: wide enough that nothing jumps when the mate is added.
 function limDefaults() {
@@ -120,6 +120,10 @@ export function M_setType(t) {
   const M = S.mate;
   if (!MATE[t]) return;
   if (MATE[t].na) return toast(MATE[t].d);
+  if (!isAdv(t) && M.a && M.b) { // a standard mate the two selections can't take (Concentric on two flat faces...)
+    const [ka, kb] = mateKinds();
+    if (ka && kb && !allowed(ka, kb, !!(M.a.ek && M.b.ek)).includes(t)) return toast(`${MATE[t].l} doesn't fit these selections`);
+  }
   if (isAdv(t)) M.tab = 'adv';
   const prev = M.t; M.t = t;
   if (isAdv(t)) { // keep only the selections that fit this type

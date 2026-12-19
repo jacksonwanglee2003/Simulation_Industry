@@ -101,6 +101,7 @@ export class World {
     }
     for (const it of this.doc.items) this.build(it);
     for (const it of this.doc.items) { this.parentGroup(it).add(this.rt.get(it.id).g); this.place(it); }
+    for (const it of this.doc.items) if (it.hidden) this.setHidden(it.id, true);
     this.pose();
     this.root.updateMatrixWorld(true);
     this.buildN = (this.buildN || 0) + 1;
@@ -125,6 +126,12 @@ export class World {
     }
   }
 
+  // Hide or show a component (SolidWorks' Hide Components): its own meshes and edges, not the components nested
+  // under it. A hidden component can't be picked, and its mates still hold.
+  setHidden(id, on) {
+    const r = this.rt.get(id); if (!r) return;
+    r.g.traverse(o => { if (o !== r.g && o.userData.id === id && o !== r.csys) o.visible = !on; });
+  }
   // Show or hide a component's own coordinate system: X red, Y green, Z blue arrows at its origin.
   setCsys(id, on) {
     const r = this.rt.get(id); if (!r) return;

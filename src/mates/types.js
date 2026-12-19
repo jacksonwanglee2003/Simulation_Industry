@@ -42,11 +42,14 @@ export function slotProblem(t, slot, f, M, kindOf) {
 }
 
 // Which mate types make sense for two feature kinds.
-export function allowed(ka, kb) {
+// edges: both selections are edges, which can also be made Coincident (straight edges on one line,
+// circular edges centre on centre).
+export function allowed(ka, kb, edges) {
   if (ka === 'plane' && kb === 'plane') return ['coin', 'para', 'perp', 'dist', 'angle', 'lock'];
-  if (ka === 'axis' && kb === 'axis') return ['conc', 'para', 'perp', 'angle', 'lock'];
+  if (ka === 'axis' && kb === 'axis') return edges ? ['coin', 'conc', 'para', 'perp', 'angle', 'lock'] : ['conc', 'para', 'perp', 'angle', 'lock'];
   return ['coin', 'para', 'perp', 'lock'];
 }
-export const defType = (ka, kb) => ka === 'axis' && kb === 'axis' ? 'conc' : 'coin';
+// two straight edges default to Coincident (on one line), as in SolidWorks; other axis pairs to Concentric
+export const defType = (ka, kb, lines) => ka === 'axis' && kb === 'axis' && !lines ? 'conc' : 'coin';
 // Types whose result depends on the alignment sign s.
 export const usesSign = (t, ka, kb) => ['coin', 'dist'].includes(t) ? ka === kb : ['para', 'conc', 'angle', 'profile', 'limdist', 'limang', 'coupler'].includes(t) || (t === 'perp' && ka !== kb);

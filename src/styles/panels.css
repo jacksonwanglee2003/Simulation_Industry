@@ -13,6 +13,7 @@
 .r .u{display:flex;align-items:center;gap:4px}.r .u span{color:var(--muted);font-size:11.5px;min-width:30px}
 .tr{display:flex;align-items:center;gap:6px;padding:5px 12px;cursor:pointer;border-left:3px solid transparent;font-size:12.5px;white-space:nowrap}
 .tr:hover{background:var(--head)}.tr.on{background:var(--accbg);border-left-color:var(--acc)}
+.tr.hid b,.tr.hid i{opacity:.45;font-style:italic}
 .tr i{font-style:normal;color:var(--muted);font-size:11px;border:1px solid var(--rule);border-radius:3px;padding:0 4px}
 .tr small{color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 .tr .tw{color:var(--muted);width:10px;flex:none}

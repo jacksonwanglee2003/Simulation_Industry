@@ -87,6 +87,7 @@ export function measure(world, m) {
 // older mates win: mates are taken one by one in the order they were made, and one that can't hold with
 // the ones before it is left out and reported as over defining, so it moves nothing.
 // opt.hold: a component held where it is (the one being dragged). opt.quick: skip the one-by-one pass.
+// opt.skip: ids of mates left out (already over defining), still measured and reported.
 
 const L_DIR = 100; // a direction error of 1 counts as 100 mm in the least-squares pass
 // a mate whose feature can't be found right now (an automatic face that points elsewhere until another mate turns it) still takes part
@@ -136,7 +137,7 @@ export function mateErr(world, m) {
   const onAxis = (X, Y) => vP(out, X.p.clone().sub(Y.p).cross(Y.n));
   switch (m.t) {
     case 'coin': case 'dist':
-      if (same) { dirEq(); if (A.k === 'plane') out.push(A.p.clone().sub(B.p).dot(B.n) - (m.t === 'dist' ? +m.v || 0 : 0)); else onAxis(A, B); }
+      if (same) { dirEq(); if (A.k === 'plane') out.push(A.p.clone().sub(B.p).dot(B.n) - (m.t === 'dist' ? +m.v || 0 : 0)); else { onAxis(A, B); if (m.t === 'coin' && A.ek === 'circle' && B.ek === 'circle') out.push(A.p.clone().sub(B.p).dot(B.n)); } }
       else { const Pl = A.k === 'plane' ? A : B, Ax = Pl === A ? B : A; dot0(); if (m.t === 'coin') out.push(Ax.p.clone().sub(Pl.p).dot(Pl.n)); }
       break;
     case 'conc': dirEq(); onAxis(A, B); break;
@@ -195,16 +196,20 @@ function linSolve(A, b) {
 const depthOf = (world, id) => { let k = 0; for (let c = world.item(id); c && c.parent && k < 64; c = world.item(c.parent.id)) k++; return k; };
 // Damped least squares over the poses of the free components: each moves by a small translation and a
 // rotation about its own centre per step, until every mate error is closed or no step makes it smaller.
-function lmPass(world, list, free, iters = 40, kick = true) {
+function lmPass(world, list, free, iters = 25, kick = true) {
   const ids = [...new Set(list.flatMap(m => slotKeys(m).map(k => m[k].id)))].filter(free).sort((a, b) => depthOf(world, a) - depthOf(world, b));
   if (!ids.length) return;
   world.root.updateMatrixWorld(true);
   const G = ids.map(id => world.rt.get(id).g);
   const C = ids.map(id => { const r = world.rt.get(id), b = new THREE.Box3(); for (const o of r.own) b.expandByObject(o); return b.isEmpty() ? r.g.getWorldPosition(new V3()) : b.getCenter(new V3()); });
+  // the mates each component moves (its own and those of the components nested under it): a column of the
+  // Jacobian only needs those mates measured again
+  const touch = ids.map(id => list.map((m, k) => slotKeys(m).some(s => isAncestorOrSelf(world, id, m[s].id)) ? k : -1).filter(k => k >= 0));
   let M0 = G.map(g => g.matrixWorld.clone());
   const n = 6 * ids.length, T = new M4(), Q = new THREE.Quaternion(), w = new V3();
-  const setX = x => {
+  const setX = (x, only = -1) => {
     for (let i = 0; i < ids.length; i++) {
+      if (only >= 0 && i !== only) continue;
       const o = 6 * i, c = C[i];
       w.set(x[o + 3], x[o + 4], x[o + 5]).divideScalar(L_DIR);
       const a = w.length(); Q.set(0, 0, 0, 1); if (a > 1e-12) Q.setFromAxisAngle(w.clone().divideScalar(a), a);
@@ -212,21 +217,29 @@ function lmPass(world, list, free, iters = 40, kick = true) {
       setWorld(G[i], T.clone().multiply(M0[i]));
     }
   };
-  const R = () => list.flatMap(m => mateErr(world, m)), ss = r => r.reduce((s, v) => s + v * v, 0);
-  let x = new Array(n).fill(0), r = R(), cost = ss(r), lam = 1e-3;
+  const blocks = () => list.map(m => mateErr(world, m));
+  const flat = B => B.flat(), ss = r => r.reduce((s, v) => s + v * v, 0);
+  let x = new Array(n).fill(0), B = blocks(), r = flat(B), cost = ss(r), lam = 1e-3;
   for (let it = 0; it < iters && r.length; it++) {
     if (Math.max(...r.map(Math.abs)) < 1e-7) break;
+    const off = []; let o = 0; for (const b of B) { off.push(o); o += b.length; }
     const h = 1e-4, J = [];
-    for (let j = 0; j < n; j++) { x[j] += h; setX(x); const rp = R(); x[j] -= 2 * h; setX(x); const rm = R(); x[j] += h; J.push(rp.map((v, i) => (v - rm[i]) / (2 * h))); }
-    setX(x);
+    for (let j = 0; j < n; j++) {
+      const i = Math.floor(j / 6), col = new Array(r.length).fill(0);
+      x[j] += h; setX(x, i); const rp = touch[i].map(k => mateErr(world, list[k]));
+      x[j] -= 2 * h; setX(x, i); const rm = touch[i].map(k => mateErr(world, list[k]));
+      x[j] += h; setX(x, i);
+      touch[i].forEach((k, q) => { if (rp[q].length !== B[k].length || rm[q].length !== B[k].length) return; for (let e = 0; e < B[k].length; e++) col[off[k] + e] = (rp[q][e] - rm[q][e]) / (2 * h); });
+      J.push(col);
+    }
     const JtJ = J.map(a => J.map(b => a.reduce((s, v, i) => s + v * b[i], 0))), g = J.map(a => a.reduce((s, v, i) => s + v * r[i], 0));
     let better = false;
-    for (let tries = 0; tries < 12 && !better; tries++) {
+    for (let tries = 0; tries < 8 && !better; tries++) {
       const Am = JtJ.map((row, i) => row.map((v, k) => i === k ? v + lam * (v + 1e-6) : v));
-      const d = linSolve(Am, g.map(v => -v)); if (!d) { lam *= 10; continue; }
+      const d = linSolve(Am, g.map(v => -v)); if (!d || !d.every(Number.isFinite)) { lam *= 10; continue; }
       const xn = x.map((v, i) => v + d[i]); setX(xn);
-      const rn = R(), cn = ss(rn);
-      if (cn < cost) { x = xn; r = rn; better = cost - cn > 1e-14 * Math.max(1, cost); cost = cn; lam = Math.max(lam / 3, 1e-9); if (!better) break; }
+      const Bn = blocks(), rn = flat(Bn), cn = ss(rn);
+      if (rn.length === r.length && cn < cost) { x = xn; B = Bn; r = rn; better = cost - cn > 1e-6 * cost + 1e-12; cost = cn; lam = Math.max(lam / 3, 1e-9); if (!better) break; }
       else { setX(x); lam *= 4; }
     }
     if (!better) break;
@@ -238,7 +251,7 @@ function lmPass(world, list, free, iters = 40, kick = true) {
     const keep = G.map(g => g.matrix.clone());
     for (let i = 0; i < ids.length; i++) rotateAbout(G[i], new THREE.Quaternion().setFromAxisAngle(new V3(1 + i, 2, 3 - i).normalize(), 0.05), C[i]);
     lmPass(world, list, free, iters, false);
-    if (ss(R()) >= cost) { G.forEach((g, i) => { keep[i].decompose(g.position, g.quaternion, g.scale); g.updateMatrix(); }); world.root.updateMatrixWorld(true); }
+    if (ss(flat(blocks())) >= cost) { G.forEach((g, i) => { keep[i].decompose(g.position, g.quaternion, g.scale); g.updateMatrix(); }); world.root.updateMatrixWorld(true); }
   }
 }
 function snapPoses(world) { const s = new Map(); for (const [id, r] of world.rt) s.set(id, r.g.matrix.clone()); return s; }
@@ -251,18 +264,21 @@ export function solveMates(world, doc, passes = 12, opt = {}) {
   const out = {};
   if (!ms.length) return out;
   world.root.updateMatrixWorld(true);
-  const list = ms.filter(m => live(world, m));
+  const skip = opt.skip || new Set(), list = ms.filter(m => live(world, m) && !skip.has(m.id));
   const still = id => { const it = world.item(id); return !it || !!it.fixed || id === opt.hold; };
   const { rk } = ranks(world, doc, list, still);
   const free = id => (rk.get(id) || 0) > 0 && !still(id);
   const start = snapPoses(world);
-  const run = L => { gsPass(world, L, rk, passes); if (!L.every(m => holds(world, m))) { lmPass(world, L, free); gsPass(world, L, rk, 2); } return L.every(m => holds(world, m)); };
+  const run = L => { if (L.every(m => holds(world, m))) return true; gsPass(world, L, rk, passes); if (!L.every(m => holds(world, m))) { lmPass(world, L, free); gsPass(world, L, rk, 2); } return L.every(m => holds(world, m)); };
   const over = new Set();
+  // mates that already hold are left alone, so solving again never nudges anything (undo, redo and opening a file give back the same poses)
   if (!run(list) && !opt.quick && list.length > 1) {
     // older mates first: one that can't hold with those before it is left out
     putPoses(world, start);
-    const act = [];
-    for (const m of list) {
+    // the mates that hold now go first, so nothing that holds is broken to make room for another;
+    // then the others, oldest first
+    const now = list.filter(m => holds(world, m)), act = [];
+    for (const m of now.concat(list.filter(m => !now.includes(m)))) {
       const before = snapPoses(world); act.push(m);
       if (!run(act)) { act.pop(); putPoses(world, before); over.add(m.id); }
     }
@@ -275,7 +291,7 @@ export function solveMates(world, doc, passes = 12, opt = {}) {
   for (const m of ms) {
     const r = residual(world, m);
     const ok = r.mm <= TOL.mm && r.deg <= TOL.deg;
-    out[m.id] = { ok, mm: r.mm, deg: r.deg, why: r.missing ? 'missing' : ok ? '' : mover(world, m) ? 'conflict' : 'fixed', ...(over.has(m.id) && !ok ? { over: true } : {}) };
+    out[m.id] = { ok, mm: r.mm, deg: r.deg, why: r.missing ? 'missing' : ok ? '' : mover(world, m) ? 'conflict' : 'fixed', ...((over.has(m.id) || skip.has(m.id)) && !ok ? { over: true } : {}) };
   }
   return out;
 }

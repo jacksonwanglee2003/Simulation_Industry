@@ -8,7 +8,7 @@ import { esc, nf, numStr } from '../core/util.js';
 import { changed, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
 import { CUT_END, ENT, PLANES, entLoop, fixPart } from '../equipment/sketch.js';
-import { dofLabel } from '../mates/dof-free.js';
+import { dofLabel, motionFree } from '../mates/dof-free.js';
 import { recipCycle } from '../simulation/kinematics.js';
 import { DRV, newDriver } from '../simulation/mechanism.js';
 import { toast } from './dialogs.js';
@@ -84,8 +84,10 @@ function drvHTML(d, key, dis, title) {
     ${fs.map(f => f.opts ? `<div class="r"><label>${esc(f.l)}</label><select data-k="${key}.${f.k}"${dis}>${f.opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(d[f.k]) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`
     : nfield(`${key}.${f.k}`, f.l, d[f.k], f.u, dis)).join('')}${drvCalc(d)}</div>`;
 }
+// Motions whose part can no longer make them (a mate added since holds it): they are shown in red and skipped by Play.
+export const blockedMotions = () => S.mode === 'design' ? (S.doc.drivers || []).filter(d => S.dof[d.part] && !motionFree(S.dof[d.part], d)) : [];
 const sameMotion = (d, f) => d.k === f.k && Math.abs(Math.abs(d.ax[0] * f.axis[0] + d.ax[1] * f.axis[1] + d.ax[2] * f.axis[2]) - 1) < 1e-3;
-export const dofText = (D) => !D ? '' : D.fixed ? 'Fixed' : D.n === 0 ? 'Fully defined' : `Under defined · ${D.n} DOF free`;
+export const dofText = (D) => !D ? '' : D.fixed ? 'Fixed' : D.n === 0 && D.moves ? 'Moves with the parts it is mated to' : D.n === 0 ? 'Fully defined' : `Under defined · ${D.n} DOF free`;
 // Degrees of freedom of a part in the designer, and the motions (drivers) on them.
 export function dofHTML(it) {
   const D = S.dof[it.id], dis = locked() ? ' disabled' : '';
@@ -93,12 +95,14 @@ export function dofHTML(it) {
   let h;
   if (!D) h = '<div class="empty">Click Reset to see the degrees of freedom.</div>';
   else if (D.fixed) h = '<div class="dofst ok">Fixed: this part doesn\'t move. Other parts are mated to it.</div>';
+  else if (D.n === 0 && D.moves) h = '<div class="dofst ok">Held by its mates to the parts it is mated to: it has no motion of its own, and moves when they move.</div>';
   else if (D.n === 0) h = '<div class="dofst ok">Fully defined: the mates constrain all 6 degrees of freedom, so this part can\'t move.</div>';
   else if (asmEnv()) h = `<div class="dofst">${D.n} of 6 degrees of freedom are still free. Add mates to fully define it, or leave them free and give them motion in the Library environment.</div>
     ${D.free.map(f => `<div class="dofr"><span>${esc(f.label || dofLabel(f))}</span></div>`).join('')}`;
   else h = `<div class="dofst">${D.n} of 6 degrees of freedom are still free. Mate them, or give a free motion a speed and limits with Add motion.</div>
     ${D.free.map((f, i) => { const has = mine.some(d => sameMotion(d, f)); return `<div class="dofr"><span>${esc(f.label || dofLabel(f))}</span>${has ? '<small>has a motion</small>' : `<button class="btn sm" data-pa="adddrv:${i}"${dis}>Add motion</button>`}</div>`; }).join('')}`;
-  const drv = mine.map(d => drvHTML(d, 'drv.' + d.id, dis, (d.k === 'lin' ? 'Linear motion · ' : 'Rotary motion · ') + dofLabel({ k: d.k, axis: d.ax, pt: d.pt }))).join('');
+  const blocked = new Set(blockedMotions().map(d => d.id));
+  const drv = mine.map(d => (blocked.has(d.id) ? '<div class="dofst bad">This motion is no longer free: a mate holds the part in that direction, so Play leaves it out. Delete the mate, or Remove this motion.</div>' : '') + drvHTML(d, 'drv.' + d.id, dis, (d.k === 'lin' ? 'Linear motion · ' : 'Rotary motion · ') + dofLabel({ k: d.k, axis: d.ax, pt: d.pt }))).join('');
   return sec(`Degrees of Freedom${D && !D.fixed ? ` (${D.n})` : ''}`, h + drv);
 }
 // Overview of the component when nothing is selected in the designer.

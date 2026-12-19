@@ -50,7 +50,7 @@ export function mateHTML() {
   else if (M.res.why === 'fixed') st = '<b class="bad">Nothing can move:</b> the parts are fixed, or one is mounted on the other. Float one of them first.';
   else if (M.res.over) st = `<b class="bad">Over defining:</b> this mate can't hold together with the mates already there (off by ${nf(M.res.mm, 1)} mm and ${nf(M.res.deg, 1)}°), so they are kept and this one would be marked red. Change the type, the value or the flip, or Cancel.`;
   else st = `<b class="bad">Not satisfied:</b> off by ${nf(M.res.mm, 1)} mm and ${nf(M.res.deg, 1)}°. It may conflict with another mate.`;
-  const al = both && !adv ? allowed(ka, kb) : [];
+  const al = both && !adv ? allowed(ka, kb, !!(M.a && M.b && M.a.ek && M.b.ek)) : [];
   const types = Object.keys(MATE).filter(x => MATE[x].g === (adv ? 'adv' : 'std'));
   const grid = `<div class="mts">${types.map(x => `<button data-mt="${x}" class="${M.t === x ? 'on' : ''}" title="${esc(MATE[x].d)}"${(adv ? !MATE[x].na : al.includes(x)) ? '' : ' disabled'}>${micon(x)}<span>${esc(MATE[x].l)}</span></button>`).join('')}</div>`;
   const vals = t ? (MATE[t].f || []).map(f => `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-mk="${f.k}" value="${esc(numStr(M.v[f.k]))}"><span>${esc(f.u)}</span></div></div>`).join('') : '';

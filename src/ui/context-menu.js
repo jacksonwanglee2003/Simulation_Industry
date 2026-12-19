@@ -2,7 +2,7 @@
 import { S } from '../core/state.js';
 import { $, V3, esc } from '../core/util.js';
 import { detach, mateCount, setFixed } from '../document/assembly.js';
-import { del, dup, rotZ, toggleCsys } from '../document/edit.js';
+import { del, dup, rotZ, toggleCsys, toggleHidden } from '../document/edit.js';
 import { item, locked } from '../document/query.js';
 import { D2R } from '../equipment/catalog.js';
 import { controls } from '../viewport/camera-controls.js';
@@ -25,10 +25,12 @@ export function menuAt(x, y, idOverride) {
     if (id !== S.sel) select(id);
     rows.push({ h: it.name + (it.fixed ? ' (fixed)' : '') });
     if (lk) rows.push({ note: 'Simulation in progress. Click Reset (Home) to edit.' });
-    rows.push(it.fixed ? { l: 'Float', sub: 'Free to drag, and conveyors can carry it', fn: () => setFixed(it, false), dis: lk }
+    const dsg = S.mode === 'design';
+    rows.push(it.fixed ? { l: 'Float', sub: dsg ? 'Free to move as its mates allow' : 'Free to drag, and conveyors can carry it', fn: () => setFixed(it, false), dis: lk }
       : { l: 'Fix', sub: it.type === 'product' ? 'Hold it where it sits' : 'Hold it in place', fn: () => setFixed(it, true), dis: lk });
     rows.push({ l: 'Mate…', k: 'M', sub: f ? 'Start from this ' + featShort(f).toLowerCase() : '', fn: () => openMate(f || null), dis: lk });
     if (it.parent || mateCount(it.id)) rows.push({ l: 'Detach from Assembly', k: 'U', fn: () => detach(it), dis: lk });
+    if (dsg) rows.push({ l: it.hidden ? 'Show Component' : 'Hide Component', sub: it.hidden ? '' : 'Mates still hold while it is hidden', fn: () => toggleHidden(it.id), dis: lk });
     rows.push('-', { l: 'Copy', k: 'Ctrl+D', fn: dup, dis: lk }, { l: 'Rotate 90°', fn: () => rotZ(90), dis: lk || !!it.fixed }, { l: it.csys ? 'Hide Coordinate System' : 'Show Coordinate System', sub: 'X, Y and Z axes at its origin', fn: () => toggleCsys(it.id) }, { l: 'Zoom to Selection', fn: () => zoomTo(it.id) }, { l: 'Properties', fn: () => { S.tab = 'prop'; repane(); document.body.classList.add('sideOpen'); } }, '-', { l: 'Delete', k: 'Del', fn: del, dis: lk, dan: 1 });
   } else {
     rows.push({ l: 'New Mate', k: 'M', fn: () => openMate(), dis: lk }, { l: 'Zoom to Fit', k: 'F', fn: () => view('iso') }, { l: 'Top View', k: '2', fn: () => view('top') });

@@ -1,5 +1,5 @@
 // Property panel: shows and edits the selected item, the assembly tree and the shortcuts list.
-import { S } from '../core/state.js';
+import { S, undoS } from '../core/state.js';
 import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
 import { attachTo, canHost, detach, grpLabel, inMate, setFixed } from '../document/assembly.js';
 import { del, dup, toggleCsys } from '../document/edit.js';
@@ -98,7 +98,7 @@ function defMap() {
   if (S.mode !== 'design') return D;
   for (const it of S.doc.items) {
     const d = D[it.id] || (D[it.id] = {}), f = S.dof && S.dof[it.id];
-    if (f && Number.isFinite(f.n)) d.dof = f.n;
+    if (f && Number.isFinite(f.moves ?? f.n)) d.dof = f.moves ?? f.n; // the tree marks count how the part can move in the assembly
     d.over = S.doc.mates.some(m => inMate(m, it.id) && S.mres[m.id] && !S.mres[m.id].ok && S.mres[m.id].why === 'conflict');
   }
   return D;
@@ -119,7 +119,7 @@ function treeHTML() {
   const rows = [], D = defMap();
   const walk = (it, d) => {
     const kids = world.children(it.id);
-    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}</div>`);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.hidden ? ' title="Hidden. Right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}</div>`);
     for (const k of kids) walk(k, d + 1);
   };
   for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
@@ -155,7 +155,7 @@ export function applyField(el) {
     const [a, i] = k.split('.'), x = num(v);
     if (x === null) { el.value = numStr(it[a][+i]); toast('Invalid value'); return; }
     if (it[a][+i] === x) return;
-    pushUndo(); carry(it.id, () => { it[a][+i] = x; world.place(it); }); changed(false); return;
+    pushUndo(); if (!carry(it.id, () => { it[a][+i] = x; world.place(it); })) undoS.pop(); changed(false); return;
   }
   if (applyPartField(it, el)) return;
   if (k.startsWith('p.')) {

@@ -1,6 +1,6 @@
 // Editing commands on items: add from the library, copy, delete, rotate, nudge.
 import * as THREE from 'three';
-import { S, run } from '../core/state.js';
+import { S, run, undoS } from '../core/state.js';
 import { V3, r1 } from '../core/util.js';
 import { D2R, newItem, uid } from '../equipment/catalog.js';
 import { featFromHit, featLocal, featWorld } from '../mates/features.js';
@@ -125,6 +125,17 @@ export function dup() {
   S.doc.items.push(...copies); S.doc.mates.push(...cm); S.sel = top.id; changed();
   toast(copies.length > 1 ? `Copied the subassembly: ${copies.length} components` : 'Copied');
 }
+// Hide or show a component in the part designer (Assembly and Library), like SolidWorks' Hide/Show Components.
+export function toggleHidden(id) {
+  if (locked()) return lockMsg();
+  const it = item(id); if (!it) return;
+  pushUndo();
+  if (it.hidden) delete it.hidden; else it.hidden = 1;
+  world.setHidden(id, !!it.hidden);
+  if (it.hidden && S.sel === id) S.sel = null;
+  changed(false);
+  toast(it.hidden ? `${it.name} is hidden. Right-click it in the FeatureManager tree and choose Show to see it again.` : `${it.name} is shown`);
+}
 // Show or hide a component's own coordinate system. Saved with the design, and undoable when editing.
 export function toggleCsys(id) {
   const it = item(id); if (!it) return;
@@ -139,7 +150,7 @@ export function rotZ(deg) {
   if (locked()) return lockMsg();
   const it = cur(); if (!it) return;
   if (it.fixed) return toast(`${it.name} is fixed. Float it before rotating.`);
-  pushUndo(); carry(it.id, () => { it.rot[2] = r1(((it.rot[2] + deg) % 360 + 540) % 360 - 180); world.place(it); }); changed(false);
+  pushUndo(); if (!carry(it.id, () => { it.rot[2] = r1(((it.rot[2] + deg) % 360 + 540) % 360 - 180); world.place(it); })) undoS.pop(); changed(false);
 }
 export function nudge(dx, dy, dz) {
   if (locked()) return lockMsg();
@@ -147,5 +158,5 @@ export function nudge(dx, dy, dz) {
   if (it.fixed) return toast(`${it.name} is fixed. Float it before moving.`);
   pushUndo();
   const g = world.rt.get(it.id).g, w = g.getWorldPosition(new V3()).add(new V3(dx, dy, dz));
-  carry(it.id, () => { g.parent.worldToLocal(w); it.pos = [r1(w.x), r1(w.y), r1(w.z)]; world.place(it); }); changed(false);
+  if (!carry(it.id, () => { g.parent.worldToLocal(w); it.pos = [r1(w.x), r1(w.y), r1(w.z)]; world.place(it); })) undoS.pop(); changed(false);
 }
