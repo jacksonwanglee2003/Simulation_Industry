@@ -3,7 +3,7 @@
 // almost nothing. Anything that can change the picture marks it to draw (see core/redraw.js).
 import { S } from '../core/state.js';
 import { $, nf } from '../core/util.js';
-import { drawing, invalidate } from '../core/redraw.js';
+import { drawing, invalidate, live } from '../core/redraw.js';
 import { cur } from '../document/query.js';
 import { advance } from '../document/playback.js';
 import { ovl, syncOverlays } from '../ui/mate-manager.js';
@@ -16,7 +16,9 @@ import { bodyResize } from './body-view.js';
 
 export { invalidate };
 export function resize() {
-  const w = stage.clientWidth || 800, h = stage.clientHeight || 600;
+  let w = stage.clientWidth || 800, h = stage.clientHeight || 600;
+  // While a video records, keep both sides even: H.264 encoders want an even frame size.
+  if (live.on) { w -= w % 2; h -= h % 2; }
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   cadResize(); bodyResize(); invalidate();
 }

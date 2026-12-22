@@ -8,4 +8,6 @@ export function invalidate(ms = KEEP) {
   const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + ms;
   if (t > until) until = t;
 }
-export const drawing = now => now < until;
+// live.on: draw every frame, whatever changed (a video recording needs a steady stream of frames).
+export const live = { on: false };
+export const drawing = now => live.on || now < until;

@@ -129,3 +129,13 @@ details.cat summary{font-size:10.5px;letter-spacing:.08em;text-transform:upperca
 
 /* scrollbars */
 aside,#pane,#libl{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+
+/* Record Video: the button turns red and shows the time; a REC badge on the graphics area (not filmed). */
+#bRec .r1,#bRec.on .r0{display:none}
+#bRec.on .r1{display:inline}
+#bRec.on{background:#e5483d;border-color:#b3261e;color:#fff;font-variant-numeric:tabular-nums}
+#bRec .rl{min-width:0}
+#recBadge{position:absolute;top:8px;left:8px;z-index:4;display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:12px;border:1px solid #b3261e;background:rgba(20,20,20,.72);color:#fff;font:600 11.5px/1.2 Consolas,"SF Mono",ui-monospace,monospace;cursor:pointer}
+#recBadge[hidden]{display:none}
+#recBadge i{width:9px;height:9px;border-radius:50%;background:#e5483d;animation:recblink 1s steps(2,start) infinite}
+@keyframes recblink{to{visibility:hidden}}

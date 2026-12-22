@@ -116,6 +116,7 @@
  <section id="mid">
   <div id="stage">
    <div id="nogl">WebGL is not available in this browser, so the 3D viewport can't be drawn. Open the file in a current version of Chrome, Edge or Firefox.</div>
+   <button type="button" id="recBadge" hidden title="Recording the 3D view. Click to stop and save the video."><i></i>REC <b>0:00</b></button>
    <div id="sample" hidden>Sample line · click New to start empty</div>
    <div id="cc" hidden><button type="button" id="ccOk" title="OK (Enter)"><svg class="i xi" viewBox="0 0 24 24" data-ic="ok"></svg></button><button type="button" id="ccCancel" title="Cancel (Esc)"><svg class="i xi" viewBox="0 0 24 24" data-ic="cancel"></svg></button></div>
    <div id="hud" role="toolbar" aria-label="View">
@@ -134,6 +135,7 @@
    <button class="rb play" id="bPlay" title="Play or pause (Space)"><svg class="i xi" viewBox="0 0 24 24" data-ic="play"></svg><span>Play</span></button>
    <button class="rb" id="bStep" title="Advance 0.1 s (.)"><svg class="i xi" viewBox="0 0 24 24" data-ic="stepFwd"></svg>Step</button>
    <button class="rb" id="bReset" title="Reset: return the system to where it was before the run (Home)"><svg class="i xi" viewBox="0 0 24 24" data-ic="reset"></svg>Reset</button>
+   <button class="rb rec" id="bRec" title="Record a video of the 3D view"><svg class="i xi r0" viewBox="0 0 24 24" data-ic="rec"></svg><svg class="i xi r1" viewBox="0 0 24 24" data-ic="recStop"></svg><span class="rl">Record</span></button>
    <div class="rsel"><label for="rate">Speed</label><select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
    <div class="simt"><b id="simT">0.00 s</b><small id="simS">Ready</small></div>
   </div></div>

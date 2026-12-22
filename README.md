@@ -117,6 +117,7 @@ src/
     part-editor.js      sửa phác thảo và tính năng của chi tiết, bậc tự do, chuyển động
     context-menu.js     menu chuột phải
     dialogs.js          thông báo, hộp thoại, tải file
+    recorder.js         quay video vùng 3D (Record trong Motion Study): MP4 hoặc WebM, lưu khi bấm Stop
     keyboard.js         phím tắt
     part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
     part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
@@ -210,6 +211,7 @@ Nền trắng, chữ đen như SolidWorks vẫn có ở giao diện sáng. Biể
 - **Nhẹ GPU:** vùng vẽ chỉ vẽ lại khi có thay đổi (bấm hay kéo chuột, phím, con lăn, mô hình hay giao diện đổi, camera di chuyển, đang chạy mô phỏng). Chỉ rê chuột thì không vẽ, trừ khi thứ được tô sáng dưới con trỏ hay nét xem trước của sketch đổi và vẽ tiếp thêm nửa giây; khi đứng yên chỉ vẽ một khung mỗi 2 giây. Vẽ ở độ phân giải 1x, có khử răng cưa. Shadows tắt mặc định, khi bật chỉ có ở Layout. Nhà xưởng được giải phóng khỏi GPU khi ẩn và dựng lại khi hiện, hình khối Part được giải phóng khi đóng Part. Bài `ui20` kiểm tra phần này.
 - **Vùng vẽ:** ở Part, Assembly và Library là nền trơn (trắng ở giao diện sáng, xám đậm ở giao diện tối), không sàn, không lưới, không nhà xưởng như SolidWorks. Sàn, lưới, nhà xưởng và nền chuyển màu nhẹ chỉ có ở Layout, nơi mô phỏng dây chuyền. Phía trên có thanh xem nổi ở giữa phía trên (Zoom to Fit, Isometric, Top, Front, Right, Normal To). Góc trên bên phải là **góc xác nhận**: ✓ OK và ✕ Cancel khi đang mở feature hoặc Mate, ✓ Exit Sketch khi đang phác thảo.
 - **Motion Study:** Play, Step, Reset, tốc độ và thời gian nằm ngay dưới vùng vẽ. Thanh này ẩn trong Assembly và Part vì ở đó chưa có chuyển động.
+- **Quay video (Record):** nút Record trong Motion Study quay lại đúng những gì vùng 3D đang hiện, nên xoay, zoom, pan, đổi hướng nhìn hay Zoom to Fit trong lúc quay đều có trong video. Khi quay, nút thành màu đỏ ghi `Stop 0:12` và góc trên bên trái vùng vẽ có nhãn REC (nhãn này không vào video, bấm vào nó cũng dừng). Bấm Stop thì video được lưu thành `<tên-hệ-thống>-<ngày>-<giờ>.mp4`. Trình duyệt tự mã hóa (`canvas.captureStream` + `MediaRecorder`) ở 30 hình/giây, kích thước bằng vùng vẽ: MP4 (H.264) khi trình duyệt quay được MP4 (Chrome, Edge bản mới, Safari), không thì WebM (VP9 hoặc VP8, ví dụ Firefox). Trong lúc quay vùng vẽ vẽ liên tục mọi khung để video không bị đứng hình, và kích thước khung được làm tròn về số chẵn cho bộ mã hóa H.264. Chỉ canvas WebGL được quay: thanh xem nổi, nhãn kích thước trong Part và thông báo không có trong video. Bài `ui29` kiểm tra phần này.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 
 Màu và cỡ chữ nằm trong `src/styles/theme.css` (bố cục kiểu SolidWorks) và `src/styles/pro.css` (bảng màu sáng/tối, ô X/Y/Z, nút trên cây; nạp sau cùng). Bài `ui28` kiểm tra đổi giao diện, băng tải con lăn và các nút trên cây.

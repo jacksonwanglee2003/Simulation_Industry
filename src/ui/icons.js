@@ -137,6 +137,9 @@ I.normal = box(12, 15, 7.5, 7.5, 6, 'steel', { top: 'blue' }) + arrow(12, 11.3, 
 I.play = tri([[6.5, 4], [19.5, 12], [6.5, 20]]);
 I.pause = bar(6, 4.5, 4.2, 15) + bar(13.8, 4.5, 4.2, 15);
 I.stepFwd = tri([[4.5, 5], [15, 12], [4.5, 19]]) + bar(16, 5, 3.6, 14);
+// Record Video: a red record dot; Stop: a red square.
+I.rec = `<circle cx="12" cy="12" r="8.6" fill="#fff" stroke="#6b7785" stroke-width="1"/><circle cx="12" cy="12" r="5.2" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8"/>`;
+I.recStop = `<rect x="5.5" y="5.5" width="13" height="13" rx="2" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8"/>`;
 I.reset = bar(4.5, 5, 3.6, 14) + tri([[20, 5], [9.5, 12], [20, 19]], 'blue');
 // ---- FeatureManager tree
 I.plane = plane(12, 12, 9.5, 5.5);

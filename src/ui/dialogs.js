@@ -27,6 +27,23 @@ export function download(name, data, mime) {
   try { const url = data.startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type: mime })); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove() } catch (_) { }
   if (!inFrame) { toast('Downloaded ' + name); return } showFallback(name, data);
 }
+// A binary file such as a video. Same routes as download(); the fallback shows the video with a link to save it.
+export async function downloadBlob(name, blob) {
+  if (!dlNs && dlP) { const p = dlP; dlP = null; await Promise.race([p, new Promise(r => setTimeout(r, 3000))]); }
+  const url = (() => { try { return URL.createObjectURL(blob) } catch (_) { return '' } })();
+  const fallback = () => {
+    if (!url) return toast('This browser could not save ' + name);
+    const vid = /^video\//.test(blob.type) ? `<video src="${url}" controls playsinline style="width:100%;max-height:50vh;background:#000"></video>` : '';
+    modal(name, `<p>If the file did not download, use the link below, or right-click (or press and hold) the video and choose Save video.</p>${vid}<p><a href="${url}" download="${esc(name)}">Save ${esc(name)}</a></p>`);
+  };
+  if (dlNs) {
+    try { await dlNs.save({ filename: name, data: new Uint8Array(await blob.arrayBuffer()) }); toast('Saved ' + name); }
+    catch (err) { if (err?.code === 'declined') toast('Save cancelled'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else fallback(); }
+    return;
+  }
+  try { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove() } catch (_) { }
+  if (!inFrame && url) { toast('Downloaded ' + name); return } fallback();
+}
 export const slug = () => (S.doc.title || 'system').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'system';
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
