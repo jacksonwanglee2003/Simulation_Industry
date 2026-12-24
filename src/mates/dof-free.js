@@ -183,47 +183,78 @@ export function dofAll(world, doc) {
   const clusters = new Map(); movers.forEach((it, i) => { const r = find(i); (clusters.get(r) || clusters.set(r, []).get(r)).push(it); });
   const { ref } = refParts(doc);
   for (const parts of clusters.values()) {
-    const ids = parts.map(p => p.id), pos = new Map(ids.map((id, i) => [id, i]));
-    const ms = mates.filter(m => slotKeys(m).some(k => m[k] && pos.has(m[k].id)));
-    const box = ids.map(id => partBox(world, id)), C = box.map(b => b.getCenter(new V3())), Ls = box.map(b => Math.max(b.getSize(new V3()).length() / 2, 10));
-    const L = Math.max(...Ls);
-    const touch = ids.map(id => ms.map((m, k) => slotKeys(m).some(x => m[x] && m[x].id === id) ? k : -1).filter(k => k >= 0));
-    const evalM = k => eqs(world, ms[k]).map(([x, kind]) => kind === 'dir' ? x * L : x);
-    const base = ms.map((_, k) => evalM(k)), off = []; let rows = 0; for (const b of base) { off.push(rows); rows += b.length; }
-    const n = 6 * ids.length, cols = [];
-    const ht = 0.01, hr = 1e-4;
-    for (let i = 0; i < ids.length; i++) {
-      const g = world.rt.get(ids[i]).g, p0 = g.position.clone(), q0 = g.quaternion.clone();
-      const restore = () => { g.position.copy(p0); g.quaternion.copy(q0); g.updateMatrixWorld(true); };
-      for (let j = 0; j < 6; j++) {
-        const go = sg => { if (j < 3) { const d = new V3(); d.setComponent(j, sg * ht); translate(g, d); } else rotateAbout(g, new THREE.Quaternion().setFromAxisAngle(AX[j - 3][1], sg * hr), C[i]); const v = touch[i].map(evalM); restore(); return v; };
-        const P = go(1), M = go(-1), h = j < 3 ? ht : hr * Ls[i], col = new Array(rows).fill(0);
-        touch[i].forEach((k, q) => { if (P[q].length !== base[k].length || M[q].length !== base[k].length) return; for (let e = 0; e < base[k].length; e++) col[off[k] + e] = (P[q][e] - M[q][e]) / (2 * h); });
-        cols.push(col);
+    const res = clusterDof(world, parts, mates, ref);
+    // A singular pose (a slider-crank at dead centre, a toggle in line) makes the first-order count miss a
+    // motion: the part can't move to first order there, but it moves as soon as the mechanism does. Probe a
+    // little way along each free motion of the cluster and count again; a part that moves there is not
+    // fully defined.
+    if (res.N0 && res.N0.length && res.N0[0].length && Object.values(res.out).some(o => !o.moves)) {
+      const ids = parts.map(p => p.id), still = ids.filter(id => !res.out[id].moves);
+      // one probe along a mix of every free motion (distinct weights, so no motion cancels another)
+      const m0 = res.N0[0].length, col = res.N0.map(r => r.reduce((s, v, c) => s + v * (1 - 0.29 * c / m0), 0));
+      const big = Math.max(...col.map(Math.abs));
+      if (big > 1e-9) {
+        const keep = ids.map(id => { const g = world.rt.get(id).g; return [g.position.clone(), g.quaternion.clone()]; }), k = 0.02 * res.L / big;
+        ids.forEach((id, i) => {
+          const g = world.rt.get(id).g, o = 6 * i;
+          translate(g, new V3(col[o], col[o + 1], col[o + 2]).multiplyScalar(k));
+          const w = new V3(col[o + 3], col[o + 4], col[o + 5]).multiplyScalar(k / res.Ls[i]), a = w.length();
+          if (a > 1e-12) rotateAbout(g, new THREE.Quaternion().setFromAxisAngle(w.clone().divideScalar(a), a), res.C[i]);
+        });
+        world.root.updateMatrixWorld(true);
+        const pr = clusterDof(world, parts, mates, ref);
+        ids.forEach((id, i) => { const g = world.rt.get(id).g; g.position.copy(keep[i][0]); g.quaternion.copy(keep[i][1]); g.updateMatrixWorld(true); });
+        world.root.updateMatrixWorld(true);
+        for (const id of still) if (pr.out[id] && pr.out[id].moves) res.out[id] = { ...pr.out[id], singular: true };
       }
     }
-    // null space of the cluster's equations (the motions that keep every mate): N0, n × m, orthonormal columns
-    const N0 = rows ? nullCols(cols.map(a => cols.map(b => dot(a, b))), n) : Array.from({ length: n }, (_, r) => Array.from({ length: n }, (__, c) => +(r === c)));
-    const m0 = N0.length ? N0[0].length : 0;
-    const blockOf = (i, basis) => [0, 1, 2, 3, 4, 5].map(r => basis[6 * i + r]); // 6 × m rows of part i
-    for (let i = 0; i < ids.length; i++) {
-      const id = ids[i], own = ms.filter(m => slotKeys(m).some(k => m[k] && m[k].id === id));
-      const moves = m0 ? rankOf(blockOf(i, N0)) : 0;
-      // hold the chain of parts this one hangs from, inside the cluster
-      const held = []; for (let r = ref.get(id), k = 0; r && k < 64; r = ref.get(r), k++) if (pos.has(r)) held.push(pos.get(r));
-      let B = N0;
-      if (held.length && m0) {
-        const Mh = held.flatMap(h => blockOf(h, N0)); // rows: held coordinates, cols: m0
-        const Cn = nullCols(transposeMul(Mh), m0); // m0 × m1
-        const m1 = Cn.length ? Cn[0].length : 0;
-        B = N0.map(row => Array.from({ length: m1 }, (_, c) => row.reduce((s, v, k) => s + v * Cn[k][c], 0)));
-      }
-      const Bi = blockOf(i, B), nullB = colBasis(Bi);
-      const free = nameFree(world, own, id, nullB, C[i], Ls[i]);
-      out[id] = { n: nullB.length, free, L: Ls[i], moves, basis: nullB, c: C[i].toArray() };
-    }
+    Object.assign(out, res.out);
   }
   return out;
+}
+// DOF of one cluster of parts mated together at the current poses: { out: { [id]: entry }, N0 (its motions), C, Ls, L }.
+function clusterDof(world, parts, mates, ref) {
+  const out = {};
+  const ids = parts.map(p => p.id), pos = new Map(ids.map((id, i) => [id, i]));
+  const ms = mates.filter(m => slotKeys(m).some(k => m[k] && pos.has(m[k].id)));
+  const box = ids.map(id => partBox(world, id)), C = box.map(b => b.getCenter(new V3())), Ls = box.map(b => Math.max(b.getSize(new V3()).length() / 2, 10));
+  const L = Math.max(...Ls);
+  const touch = ids.map(id => ms.map((m, k) => slotKeys(m).some(x => m[x] && m[x].id === id) ? k : -1).filter(k => k >= 0));
+  const evalM = k => eqs(world, ms[k]).map(([x, kind]) => kind === 'dir' ? x * L : x);
+  const base = ms.map((_, k) => evalM(k)), off = []; let rows = 0; for (const b of base) { off.push(rows); rows += b.length; }
+  const n = 6 * ids.length, cols = [];
+  const ht = 0.01, hr = 1e-4;
+  for (let i = 0; i < ids.length; i++) {
+    const g = world.rt.get(ids[i]).g, p0 = g.position.clone(), q0 = g.quaternion.clone();
+    const restore = () => { g.position.copy(p0); g.quaternion.copy(q0); g.updateMatrixWorld(true); };
+    for (let j = 0; j < 6; j++) {
+      const go = sg => { if (j < 3) { const d = new V3(); d.setComponent(j, sg * ht); translate(g, d); } else rotateAbout(g, new THREE.Quaternion().setFromAxisAngle(AX[j - 3][1], sg * hr), C[i]); const v = touch[i].map(evalM); restore(); return v; };
+      const P = go(1), M = go(-1), h = j < 3 ? ht : hr * Ls[i], col = new Array(rows).fill(0);
+      touch[i].forEach((k, q) => { if (P[q].length !== base[k].length || M[q].length !== base[k].length) return; for (let e = 0; e < base[k].length; e++) col[off[k] + e] = (P[q][e] - M[q][e]) / (2 * h); });
+      cols.push(col);
+    }
+  }
+  // null space of the cluster's equations (the motions that keep every mate): N0, n × m, orthonormal columns
+  const N0 = rows ? nullCols(cols.map(a => cols.map(b => dot(a, b))), n) : Array.from({ length: n }, (_, r) => Array.from({ length: n }, (__, c) => +(r === c)));
+  const m0 = N0.length ? N0[0].length : 0;
+  const blockOf = (i, basis) => [0, 1, 2, 3, 4, 5].map(r => basis[6 * i + r]); // 6 × m rows of part i
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i], own = ms.filter(m => slotKeys(m).some(k => m[k] && m[k].id === id));
+    const moves = m0 ? rankOf(blockOf(i, N0)) : 0;
+    // hold the chain of parts this one hangs from, inside the cluster
+    const held = []; for (let r = ref.get(id), k = 0; r && k < 64; r = ref.get(r), k++) if (pos.has(r)) held.push(pos.get(r));
+    let B = N0;
+    if (held.length && m0) {
+      const Mh = held.flatMap(h => blockOf(h, N0)); // rows: held coordinates, cols: m0
+      const Cn = nullCols(transposeMul(Mh), m0); // m0 × m1
+      const m1 = Cn.length ? Cn[0].length : 0;
+      B = N0.map(row => Array.from({ length: m1 }, (_, c) => row.reduce((s, v, k) => s + v * Cn[k][c], 0)));
+    }
+    const Bi = blockOf(i, B), nullB = colBasis(Bi);
+    const free = nameFree(world, own, id, nullB, C[i], Ls[i]);
+    out[id] = { n: nullB.length, free, L: Ls[i], moves, basis: nullB, c: C[i].toArray() };
+  }
+  return { out, N0, C, Ls, L };
 }
 const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 // AᵀA of a matrix given by rows.

@@ -69,22 +69,40 @@ function movable() {
   if (locked()) { lockMsg(); return null; }
   return it;
 }
-// a rigid motion T (world) of the component, solved with its mates; big turns go in steps so couplings follow.
-// As in SolidWorks, a typed move the mates don't allow as asked is not made at all.
-function moveWorld(it, T, steps = 1) {
-  const g = world.rt.get(it.id).g, before = JSON.stringify(S.doc);
+// A rigid motion of the component, solved with its mates, in steps (big turns go in steps so couplings follow
+// the whole way). steps: list of f => Matrix4, the world motion of that step taken f (0..1) of the way.
+// As in SolidWorks, a move stops where a limit (Limit Distance, Limit Angle, a hinge's angle limits) stops
+// it; a typed move the mates don't allow at all is not made. Returns true, false, or 'limit' when it stopped short.
+function posesNow() { return new Map(S.doc.items.map(i => [i.id, world.rt.get(i.id)?.g.matrix.clone()]).filter(x => x[1])); }
+function posesPut(P) { for (const i of S.doc.items) { const m = P.get(i.id), r = world.rt.get(i.id); if (m && r) { m.decompose(r.g.position, r.g.quaternion, r.g.scale); r.g.updateMatrix(); world.readBack(i, true); } } world.root.updateMatrixWorld(true); }
+function moveWorld(it, steps) {
+  const g = world.rt.get(it.id).g, before = JSON.stringify(S.doc), mres0 = S.mres;
   pushUndo();
-  let okAll = true;
-  for (let k = 0; k < steps && okAll; k++) {
-    let want = null;
-    okAll = carry(it.id, () => { g.updateMatrixWorld(true); setWorld(g, T.clone().multiply(g.matrixWorld)); want = g.matrixWorld.clone(); world.readBack(it, true); });
+  // one try of f of a step: true when the component ends where it was asked to go
+  // strict: every mate that held still holds exactly (not only within the display tolerance), so the
+  // search for a limit doesn't creep past a mate by the tolerance
+  const tryStep = (Tf, f, strict) => {
+    let want = null; const R0 = S.mres;
+    const ok = carry(it.id, () => { g.updateMatrixWorld(true); setWorld(g, Tf(f).multiply(g.matrixWorld)); want = g.matrixWorld.clone(); world.readBack(it, true); }, true);
     g.updateMatrixWorld(true);
-    if (okAll && want && !want.elements.every((v, i) => Math.abs(v - g.matrixWorld.elements[i]) < 1e-4)) { okAll = false; toast(`${it.name} can't move that way: its mates hold it there`); }
+    return ok && want && want.elements.every((v, i) => Math.abs(v - g.matrixWorld.elements[i]) < 1e-4)
+      && (!strict || Object.entries(S.mres || {}).every(([id, r]) => !(R0 && R0[id] && R0[id].ok) || (r.mm < 2e-3 && r.deg < 2e-3)));
+  };
+  let res = true;
+  for (const Tf of steps) {
+    const P = posesNow(), R = S.mres;
+    if (tryStep(Tf, 1)) continue;
+    // stopped: the farthest part of this step the mates allow (a limit), found by halving
+    posesPut(P); S.mres = R;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 14; k++) { const f = (lo + hi) / 2; const Q = posesNow(); if (tryStep(Tf, f, true)) lo = f; else hi = f; posesPut(Q); S.mres = R; }
+    if (lo > 1e-3) { tryStep(Tf, lo); res = 'limit'; } else res = res === true && steps.indexOf(Tf) > 0 ? 'limit' : false;
+    break;
   }
-  if (!okAll) { undoS.pop(); S.doc = JSON.parse(before); world.doc = S.doc; changed(); }
-  else changed(false);
+  if (!res) { undoS.pop(); S.doc = JSON.parse(before); world.doc = S.doc; S.mres = mres0; changed(); toast(`${it.name} can't move that way: its mates hold it there`); }
+  else { changed(false); if (res === 'limit') toast(`${it.name} stopped where its mates allow (a limit or another mate holds it)`); }
   syncXYZ(); repane();
-  return okAll;
+  return res;
 }
 export function mcApply() {
   const M = S.mc; if (!M) return false;
@@ -97,26 +115,31 @@ export function mcApply() {
     else if (M.mode === 'axis' || M.mode === 'entity') { const u = lineDir(); if (!u) { toast('Select an edge, axis or face in the viewport for the direction'); return false; } d = u.multiplyScalar(+M.d[0] || 0); }
     else { toast('Drag the component in the viewport, or choose By Delta XYZ or To XYZ Position to type a move'); return false; }
     if (d.length() < 1e-9) return false;
-    const ok = moveWorld(it, new THREE.Matrix4().makeTranslation(d.x, d.y, d.z));
-    if (ok) toast(`Moved ${it.name} by ${[d.x, d.y, d.z].map(v => nf(v, 2)).join(', ')} mm`);
-    return ok;
+    const ok = moveWorld(it, [f => new THREE.Matrix4().makeTranslation(d.x * f, d.y * f, d.z * f)]);
+    if (ok === true) toast(`Moved ${it.name} by ${[d.x, d.y, d.z].map(v => nf(v, 2)).join(', ')} mm`);
+    return !!ok;
   }
-  // rotate
-  let axis, piv, ang;
+  // rotate: turns about axes through a pivot, each in steps of at most 45° so gears, racks and screws mated
+  // to it follow the whole way (a full 360° turn too: it drives its couplings round once)
+  const turns = []; let piv;
   if (M.mode === 'entity') {
     if (!M.ent) { toast('Select an edge, axis or face in the viewport to rotate about'); return false; }
-    const W = featWorld(world, M.ent); axis = W.n.clone().normalize(); piv = W.p.clone(); ang = (+M.ang || 0) * D2R;
+    const W = featWorld(world, M.ent); piv = W.p.clone(); turns.push([W.n.clone().normalize(), (+M.ang || 0) * D2R]);
   } else if (M.mode === 'delta') {
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(M.a[0] * D2R, M.a[1] * D2R, M.a[2] * D2R, 'ZYX'));
-    if (Math.abs(q.w) > 1 - 1e-12) return false;
-    const s = Math.sqrt(1 - q.w * q.w); axis = new V(q.x / s, q.y / s, q.z / s); ang = 2 * Math.acos(Math.min(1, q.w)); piv = center(it.id);
+    // ΔX, ΔY, ΔZ about the assembly axes, X first, then Y, then Z (the Euler order the angle fields use)
+    piv = center(it.id);
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach((a, i) => { const x = (+M.a[i] || 0) * D2R; if (Math.abs(x) > 1e-9) turns.push([new V(...a), x]); });
   } else { toast('Drag in the viewport to turn the component, or choose About Entity or By Delta XYZ to type an angle'); return false; }
-  if (Math.abs(ang) < 1e-9) return false;
-  // in steps of at most 45°, so gears, racks and screws mated to it follow the whole way
-  const n = Math.max(1, Math.ceil(Math.abs(ang) / (45 * D2R))), T = new THREE.Matrix4().makeTranslation(piv.x, piv.y, piv.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, ang / n)).multiply(new THREE.Matrix4().makeTranslation(-piv.x, -piv.y, -piv.z));
-  const ok = moveWorld(it, T, n);
-  if (ok) toast(`Rotated ${it.name} by ${nf(ang / D2R, 2)}°`);
-  return ok;
+  const tot = turns.reduce((s, t) => s + Math.abs(t[1]), 0);
+  if (tot < 1e-9) return false;
+  const steps = [];
+  for (const [axis, ang] of turns) {
+    const n = Math.max(1, Math.ceil(Math.abs(ang) / (45 * D2R)));
+    for (let k = 0; k < n; k++) steps.push(f => new THREE.Matrix4().makeTranslation(piv.x, piv.y, piv.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, ang / n * f)).multiply(new THREE.Matrix4().makeTranslation(-piv.x, -piv.y, -piv.z)));
+  }
+  const ok = moveWorld(it, steps);
+  if (ok === true) toast(`Rotated ${it.name} by ${turns.map(t => nf(t[1] / D2R, 2) + '°').join(', ')}`);
+  return !!ok;
 }
 
 // ---- dragging in the viewport (pointer.js calls these while the PropertyManager is open)
@@ -164,21 +187,29 @@ function stepMM(id) { const r = world.rt.get(id), b = new THREE.Box3(); for (con
 export function mcStep(drag, fn, n = 1) {
   const M = S.mc, coll = M && M.coll;
   if (!coll) { const x = fn(1); world.root.updateMatrixWorld(true); solveMoved(); if (x) drag.v = x; syncXYZ(); invalidate(); return; }
-  const others = S.doc.items.filter(i => !i.hidden).map(i => i.id);
+  const others = S.doc.items.filter(i => !i.hidden).map(i => i.id), ign = drag.ign || (drag.ign = new Set());
   n = Math.max(1, Math.min(200, n | 0));
-  let hit = null;
-  for (let k = 1; k <= n; k++) {
+  let hit = null, who = drag.id;
+  const restore = poses => { for (const i of S.doc.items) { const m = poses.get(i.id), r = world.rt.get(i.id); if (m && r) { m.decompose(r.g.position, r.g.quaternion, r.g.scale); r.g.updateMatrix(); world.readBack(i, true); } } world.root.updateMatrixWorld(true); };
+  for (let k = 1, tries = 0; k <= n; k++) {
     const poses = new Map(S.doc.items.map(i => [i.id, world.rt.get(i.id)?.g.matrix.clone()]).filter(x => x[1]));
     const x = fn(k / n); world.root.updateMatrixWorld(true); solveMoved();
-    hit = collisionOf(world, drag.id, others);
+    // every part that moved in this step (the dragged one and the parts its mates carried along) is checked
+    // against every part that stayed, as SolidWorks checks the whole moving set
+    const moved = [...poses.keys()].filter(id => { const r = world.rt.get(id); return r && !r.g.matrix.elements.every((v, j) => Math.abs(v - poses.get(id).elements[j]) < 1e-9); });
+    if (!moved.includes(drag.id)) moved.unshift(drag.id);
+    const still = others.filter(o => !moved.includes(o));
+    hit = null;
+    for (const mv of moved) { const h = collisionOf(world, mv, still.filter(o => !ign.has(mv + '|' + o))); if (h) { hit = h; who = mv; break; } }
     if (hit) {
-      for (const i of S.doc.items) { const m = poses.get(i.id), r = world.rt.get(i.id); if (m && r) { m.decompose(r.g.position, r.g.quaternion, r.g.scale); r.g.updateMatrix(); world.readBack(i, true); } }
-      world.root.updateMatrixWorld(true);
+      restore(poses);
+      // a pair that already cut into each other before this step is let go, so a part can be dragged clear
+      if (tries < 8 && collisionOf(world, who, [hit])) { ign.add(who + '|' + hit); tries++; k--; hit = null; continue; }
       break;
     }
     if (x) drag.v = x;
   }
-  if (hit) { const msg = `Collision: ${item(drag.id).name} would cut into ${item(hit).name}`; if (M.hit !== msg) { M.hit = msg; toast(msg); repane(); } drag.hit = hit; }
+  if (hit) { const msg = `Collision: ${item(who).name} would cut into ${item(hit).name}`; if (M.hit !== msg) { M.hit = msg; toast(msg); repane(); } drag.hit = hit; }
   else if (M.hit) { M.hit = ''; repane(); }
   syncXYZ(); invalidate();
 }

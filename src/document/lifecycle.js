@@ -5,8 +5,9 @@ import { kickMeshes } from './cad-src.js';
 import { $ } from '../core/util.js';
 import { dofAll } from '../mates/dof-free.js';
 import { applyFollow, captureFollow } from '../mates/dof.js';
+import { setWorld } from '../mates/geometry.js';
 import { solveMates } from '../mates/solver.js';
-import { anchorDriver } from '../simulation/mechanism.js';
+import { anchorDriver, refParts } from '../simulation/mechanism.js';
 import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
 import { ui } from '../ui/ribbon.js';
@@ -43,13 +44,44 @@ export function solveNow(opt) {
 // followStart(id) before the move, followApply() after each step of it, followEnd() when it ends.
 let fol = null, lead = null, good = null;
 const poses = () => new Map(S.doc.items.map(i => [i.id, world.rt.get(i.id)?.g.matrix.clone()]).filter(e => e[1]));
-export function followStart(id) { lead = id || null; good = S.doc ? poses() : null; fol = locked() || !S.doc ? null : captureFollow(world, S.doc, id, S.mres); }
+export function followStart(id) { lead = id || null; good = S.doc ? poses() : null; fol = locked() || !S.doc ? null : captureFollow(world, S.doc, id, S.mres); grp = locked() || !S.doc ? null : floatGroup(id); }
 export function followApply() { if (!fol || !fol.length) return; world.root.updateMatrixWorld(true); applyFollow(world, fol); }
-export function followEnd() { fol = null; lead = null; good = null; }
+export function followEnd() { fol = null; lead = null; good = null; grp = null; }
+// A floating group (components mated together, none of them fixed) moved by its base goes along as one body
+// before its mates are solved, as a floating sub-assembly does in SolidWorks: turning a gearbox whose
+// housing floats turns its gears with it instead of leaving them where they were (they keep their angle in
+// the housing). Returns [{ id, rel }] (pose relative to the lead), or null when the group holds on to a
+// fixed part (then the mates alone decide where the others go).
+let grp = null;
+function floatGroup(id) {
+  if (S.mode !== 'design' || !id || !item(id)) return null;
+  const adj = new Map(), link = (a, b) => { if (a === b) return; (adj.get(a) || adj.set(a, new Set()).get(a)).add(b); (adj.get(b) || adj.set(b, new Set()).get(b)).add(a); };
+  for (const m of S.doc.mates || []) { if (m.sup) continue; const ids = ['a', 'b', 'c', 'd'].map(k => m[k] && m[k].id).filter(Boolean); for (const x of ids) for (const y of ids) link(x, y); }
+  const seen = new Set([id]), q = [id];
+  while (q.length) for (const nb of adj.get(q.shift()) || []) if (!seen.has(nb)) { seen.add(nb); q.push(nb); }
+  if (seen.size < 2 || [...seen].some(x => { const it = item(x); return !it || it.fixed; })) return null;
+  // only when the part moved is the group's base (its first part, which the others hang from, as the first
+  // part of a sub-assembly) or is fully defined on it: a gear or a slider moved by hand moves inside the group
+  const D = S.dof && S.dof[id];
+  if (refParts(S.doc).ref.get(id) != null && !(D && D.n === 0)) return null;
+  const L = world.rt.get(id); if (!L) return null;
+  world.root.updateMatrixWorld(true);
+  const inv = L.g.matrixWorld.clone().invert();
+  const depth = x => { let k = 0; for (let it = item(x); it && it.parent && k < 64; it = item(it.parent.id)) k++; return k; };
+  return [...seen].filter(x => x !== id && world.rt.get(x)).sort((a, b) => depth(a) - depth(b)).map(x => ({ id: x, rel: inv.clone().multiply(world.rt.get(x).g.matrixWorld) }));
+}
+function groupApply() {
+  if (!grp || !grp.length || !lead) return;
+  const L = world.rt.get(lead); if (!L) return;
+  world.root.updateMatrixWorld(true);
+  for (const c of grp) { const r = world.rt.get(c.id), it = item(c.id); if (!r || !it) continue; setWorld(r.g, L.g.matrixWorld.clone().multiply(c.rel)); world.readBack(it, true); }
+  world.root.updateMatrixWorld(true);
+}
 // Solve after a hand move of the component being moved, with its followers kept with it before and after the solve.
 // In the part designer the moved part is held where the hand put it and the parts mated to it come along
 // (as when dragging in SolidWorks); only when its mates can't hold there does it go back to where they allow.
 export function solveMoved() {
+  groupApply();
   followApply();
   // mates already red stay out of the way: a drag doesn't try to satisfy them again
   const red = new Set(Object.entries(S.mres || {}).filter(([, r]) => !r.ok).map(([id]) => id));
@@ -67,14 +99,14 @@ export function solveMoved() {
   } else if (good) good = poses();
 }
 // One-shot hand move: fn() changes component id, then followers come along and mates are solved.
-// Returns false, and says so, when the mates put the component straight back where it was.
-export function carry(id, fn) {
+// Returns false, and says so unless quiet, when the mates put the component straight back where it was.
+export function carry(id, fn, quiet = false) {
   const r = world.rt.get(id), before = r && r.g.matrixWorld.clone();
   followStart(id); fn(); world.root.updateMatrixWorld(true);
   const asked = r && !r.g.matrixWorld.equals(before);
   solveMoved(); followEnd();
   if (asked && r.g.matrixWorld.elements.every((v, i) => Math.abs(v - before.elements[i]) < 1e-6)) {
-    const it = item(id); toast(`${it ? it.name : 'The component'} can't move that way: its mates hold it there`); return false;
+    const it = item(id); if (!quiet) toast(`${it ? it.name : 'The component'} can't move that way: its mates hold it there`); return false;
   }
   return true;
 }

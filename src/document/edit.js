@@ -125,7 +125,7 @@ export function dup() {
   delete top.fixed;
   if (S.doc.drivers) S.doc.drivers.push(...S.doc.drivers.filter(d => map.has(d.part)).map(d => ({ ...JSON.parse(JSON.stringify(d)), id: 'd' + uid().slice(1), part: map.get(d.part) })));
   S.doc.items.push(...copies); S.doc.mates.push(...cm); S.sel = top.id; changed();
-  toast(copies.length > 1 ? `Copied the subassembly: ${copies.length} components` : 'Copied');
+  toast(copies.length > 1 ? `Copied ${it.name} and ${copies.length - 1} component${copies.length > 2 ? 's' : ''} mounted on it` : `Copied ${it.name}`);
 }
 // The face a library component stands on in the line: kept with the component, used when it is saved.
 export function setMount(it, f) {

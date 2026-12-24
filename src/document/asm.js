@@ -11,7 +11,7 @@ import { KEYASM, KEYPART, store } from '../core/storage.js';
 import { fixDef, newItem, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
 import { download, toast } from '../ui/dialogs.js';
-import { mateCancel } from '../ui/mate-manager.js';
+import { mateCancel, matePreview } from '../ui/mate-manager.js';
 import { world } from '../viewport/scene.js';
 import { addSrc, addSrcs, getSrc, loadSrc, saveSrcs, srcsOf } from './cad-src.js';
 import { enterDesign } from './designer.js';
@@ -159,8 +159,9 @@ export function insertAgain(key) {
 // Insert a part file: .part.json (a part saved from the Part environment) or .step/.stp.
 export function insertFile(name, text, opt = {}) {
   if (/\.(step|stp)$/i.test(name)) return insertSrc({ kind: 'step', xcaf: 1, name: baseName(name), file: name, text }, opt);
-  let o = null; try { o = JSON.parse(text); } catch { o = null; }
+  let o = null, err = ''; try { o = JSON.parse(text); } catch (e) { o = null; err = String(text || '').trim() ? `it is not a valid file (${e && e.message || e})` : 'the file is empty'; }
   if (o && o.kind === 'assembly') return insertAsm(o, baseName(name), opt);
+  if (/\.asm\.json$/i.test(name) || (err && !/\.part\.json$/i.test(name))) { toast(`Could not read ${name}: ${err || 'it is not an assembly file'}`); return Promise.resolve([]); }
   const p = o && o.kind === 'part' ? fixPart(o) : null;
   if (!p) { toast('Insert Components takes a .part.json file from the Part environment or a STEP file'); return Promise.resolve([]); }
   return insertSrc({ kind: 'part', name: p.name || baseName(name), file: name, feats: p.feats }, opt);
@@ -177,9 +178,17 @@ export async function insertFiles(files, opt = {}) {
   return out;
 }
 
+// The assembly as it stands committed: before a simulation started (Reset gives it back) and without a mate
+// that is only being previewed in the Mate PropertyManager (Cancel would take it away). Save, Save to
+// Library and Export STEP read this, never the preview.
+export function committedDoc() {
+  if (run.snap0) return JSON.parse(run.snap0);
+  if (S.mate && S.mate.orig) return JSON.parse(S.mate.orig);
+  return S.doc;
+}
 // The assembly as a file: components and mates, with the part files they refer to.
 export function asmFile() {
-  const d = run.snap0 ? JSON.parse(run.snap0) : S.doc;
+  const d = committedDoc();
   return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, parts: srcsOf(d.items) };
 }
 export function saveAssembly() {
@@ -188,35 +197,53 @@ export function saveAssembly() {
 }
 // Open a file in the Assembly environment: an .asm.json replaces the assembly, a part file is inserted.
 export function openAsmFile(name, text) {
-  let o = null;
-  if (!/\.(step|stp)$/i.test(name)) { try { o = JSON.parse(text); } catch { o = null; } }
+  let o = null, err = '';
+  if (!/\.(step|stp)$/i.test(name)) { try { o = JSON.parse(text); } catch (e) { o = null; err = String(text || '').trim() ? `it is not a valid file (${e && e.message || e})` : 'the file is empty'; } }
   if (o && o.kind === 'assembly') {
     addSrcs(o.parts);
     openAssembly({ doc: { ...o, title: o.title || baseName(name) } });
-    const miss = S.doc.items.filter(i => !getSrc(i.src)).length;
-    if (miss) toast(`${miss} part${miss > 1 ? 's' : ''} of this assembly ${miss > 1 ? 'are' : 'is'} missing from the file`);
+    const miss = S.doc.items.filter(i => !getSrc(i.src)).length, drop = droppedNote(o);
+    if (miss || drop) toast([miss ? `${miss} part${miss > 1 ? 's' : ''} of this assembly ${miss > 1 ? 'are' : 'is'} missing from the file` : '', drop].filter(Boolean).join(' · '));
     return true;
   }
+  // an assembly file that can't be read is said so, not taken for a part file
+  if (/\.asm\.json$/i.test(name) || (err && /\.json$/i.test(name) && !/\.part\.json$/i.test(name))) { toast(`Could not read ${name}: ${err || 'it is not an assembly file'}`); return false; }
   return insertFile(name, text).then(r => r.length > 0);
+}
+// What opening a file left out: components the file lists that could not be read, mates whose components
+// are gone or that are malformed. '' when nothing was dropped.
+function droppedNote(o) {
+  const nI = Array.isArray(o.items) ? o.items.length : 0, nM = Array.isArray(o.mates) ? o.mates.length : 0;
+  const dI = nI - S.doc.items.length, dM = nM - S.doc.mates.length, out = [];
+  if (!Array.isArray(o.items)) out.push('the file lists no components');
+  else if (dI > 0) out.push(`${dI} component${dI > 1 ? 's' : ''} that could not be read ${dI > 1 ? 'were' : 'was'} left out`);
+  if (dM > 0) out.push(`${dM} mate${dM > 1 ? 's' : ''} on missing or unreadable components ${dM > 1 ? 'were' : 'was'} dropped`);
+  return out.join(', ');
 }
 
 // The assembly as one STEP file: each component is a placed copy of its part, with its name and color.
 export function exportAsmStep() {
   if (!inAsm()) return Promise.resolve(false);
-  const cads = S.doc.items.filter(i => i.type === 'cad' && getSrc(i.src));
-  if (!cads.length) { toast('Insert a part before exporting the assembly'); return Promise.resolve(false); }
+  // a mate only previewed is not exported: the parts are read where they stand without it, then the preview comes back
+  const pv = !!S.mate;
+  if (pv) { S.doc = committedDoc(); world.doc = S.doc; world.rebuild(); }
+  let cads, parts, doc = S.doc;
+  try {
+  cads = doc.items.filter(i => i.type === 'cad' && getSrc(i.src));
   world.root.updateMatrixWorld(true);
   const inv = world.root.matrixWorld.clone().invert();
-  const parts = cads.map(it => {
+  parts = cads.map(it => {
     const e = inv.clone().multiply(world.rt.get(it.id).g.matrixWorld).elements;
     const c = parseInt(String(it.color || '#c3c9cf').slice(1), 16);
     return { src: it.src, body: it.body || 0, name: it.name, color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255],
       m: [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]] };
   });
+  } finally { if (pv) matePreview(); }
+  if (!cads.length) { toast('Insert a part before exporting the assembly'); return Promise.resolve(false); }
   const srcs = {}; for (const p of parts) srcs[p.src] = getSrc(p.src);
-  return cad('asmStep', { title: S.doc.title || 'Assembly', parts, srcs }).then(r => {
-    download(fileName(S.doc.title, '.step'), r.text, 'model/step');
-    const skip = S.doc.items.length - cads.length;
+  return cad('asmStep', { title: doc.title || 'Assembly', parts, srcs }).then(r => {
+    download(fileName(doc.title, '.step'), r.text, 'model/step');
+    const skip = doc.items.length - cads.length;
     toast(`Exported ${r.count} part${r.count === 1 ? '' : 's'} as a STEP assembly${skip ? ` (${skip} without a part file left out)` : ''}`);
     return true;
   }).catch(e => { toast('Could not export the STEP file: ' + (e && e.message || e)); return false; });

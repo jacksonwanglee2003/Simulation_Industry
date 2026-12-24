@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { advDir, advShift, couplerState, moveBy, reflect, tiltDir, turn } from './advanced.js';
 import { featWorld } from './features.js';
-import { D2R, M4, V3, ang, clamp, groups, isAncestorOrSelf, mover, rotateAbout, setWorld, slotKeys, targetDir, targetShift, translate } from './geometry.js';
+import { D2R, M4, V3, ang, clamp, distV, groups, isAncestorOrSelf, mover, rotateAbout, setWorld, slotKeys, targetDir, targetShift, translate } from './geometry.js';
 import { MATE, TOL, isAdv } from './types.js';
 import { isMech, mechApply, mechEqs, mechResidual, rebaseMech } from './mech.js';
 
@@ -141,7 +141,7 @@ export function mateErr(world, m) {
   const onAxis = (X, Y) => vP(out, X.p.clone().sub(Y.p).cross(Y.n));
   switch (m.t) {
     case 'coin': case 'dist':
-      if (same) { dirEq(); if (A.k === 'plane') out.push(A.p.clone().sub(B.p).dot(B.n) - (m.t === 'dist' ? +m.v || 0 : 0)); else { onAxis(A, B); if (m.t === 'coin' && A.ek === 'circle' && B.ek === 'circle') out.push(A.p.clone().sub(B.p).dot(B.n)); } }
+      if (same) { dirEq(); if (A.k === 'plane') out.push(A.p.clone().sub(B.p).dot(B.n) - (m.t === 'dist' ? distV(m) : 0)); else { onAxis(A, B); if (m.t === 'coin' && A.ek === 'circle' && B.ek === 'circle') out.push(A.p.clone().sub(B.p).dot(B.n)); } }
       else { const Pl = A.k === 'plane' ? A : B, Ax = Pl === A ? B : A; dot0(); if (m.t === 'coin') out.push(Ax.p.clone().sub(Pl.p).dot(Pl.n)); }
       break;
     case 'conc': dirEq(); onAxis(A, B); break;
@@ -318,7 +318,9 @@ export function fixMates(list, ids) {
     if (m.t === 'coupler' && nums(m.ref, 12)) o.ref = nums(m.ref, 12);
     const rn = { gear: 8, rack: 5, screw: 5, hinge: 4 }[m.t];
     if (rn && nums(m.ref, rn)) o.ref = nums(m.ref, rn);
+    if (m.t === 'gear' && o.ref && m.rf === 2) o.rf = 2; // gear reference measured in the carrier frame
     if (m.t === 'hinge' && m.lim) o.lim = 1;
+    if (m.t === 'dist' && m.fl) o.fl = 1; // Flip Dimension: the part on the other side of the face
     if (m.t === 'slot') o.con = ['free', 'center', 'dist', 'pct'].includes(m.con) ? m.con : 'free';
     return o;
   });

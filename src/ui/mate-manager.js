@@ -51,10 +51,10 @@ export function openMate(first, editId) {
   if (locked()) return lockMsg();
   closeMenu();
   const orig = JSON.stringify(S.doc);
-  const M = { a: null, b: null, c: null, d: null, t: null, tab: 'std', v: { ...VDEF }, s: -1, lim: 0, con: 'free', orig, base: orig, editId: null, id: 'm' + uid().slice(1), hov: null, res: null };
+  const M = { a: null, b: null, c: null, d: null, t: null, tab: 'std', v: { ...VDEF }, s: -1, fl: null, lim: 0, con: 'free', orig, base: orig, editId: null, id: 'm' + uid().slice(1), hov: null, res: null };
   if (editId) {
     const m = S.doc.mates.find(x => x.id === editId); if (!m) return;
-    Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: groupOf(m.t), s: m.s || 1, editId, id: m.id, rel: m.rel, ref: m.ref, lim: m.lim ? 1 : 0, con: m.con || 'free' });
+    Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: groupOf(m.t), s: m.s || 1, editId, id: m.id, rel: m.rel, ref: m.ref, rf: m.rf, fl: m.fl ? 1 : 0, lim: m.lim ? 1 : 0, con: m.con || 'free' });
     for (const f of MATE[m.t].f || []) M.v[f.k] = +m[f.m] || 0;
     if (m.t === 'slot') M.v.sd = M.v.sp = +m.v || 0;
     // the edited mate keeps its place in the list, so the older mates still win over the newer ones
@@ -71,6 +71,7 @@ export function mateDoc() {
   for (const f of MATE[M.t].f || []) if (!f.show || f.show(M)) m[f.m] = M.v[f.k];
   if (M.t === 'slot') { m.con = M.con || 'free'; if (m.v == null) m.v = 0; }
   if (M.t === 'hinge') { if (M.lim) m.lim = 1; else { m.v = 0; m.v2 = 0; } }
+  if (M.t === 'dist' && M.fl) m.fl = 1;
   return m;
 }
 // Mates that leave the moving part free to move, so it is not attached to the other part.
@@ -84,7 +85,11 @@ export function matePreview() {
   if (m) {
     if (m.t === 'lock') m.rel = M.editId && M.rel ? M.rel : lockRel(world, m);
     if (m.t === 'coupler') m.ref = M.editId && M.ref ? M.ref : couplerRef(world, m);
-    if (needsRef(m)) { const keep = M.editId && Array.isArray(M.ref) && M.ref.length === (m.t === 'gear' ? 8 : m.t === 'hinge' ? 4 : 5); m.ref = keep ? M.ref : mechRef(world, m); }
+    // Distance between faces facing the same way: the part stays on the side of the face it is on now, as in
+    // SolidWorks (Flip Dimension puts it on the other side). Faces facing each other start with the part in
+    // front of the other face, where the two don't overlap.
+    if (m.t === 'dist' && M.fl == null) { const A = featWorld(world, m.a), B = featWorld(world, m.b); M.fl = A && B && A.k === 'plane' && B.k === 'plane' && A.n.dot(B.n) > 0 && A.p.clone().sub(B.p).dot(B.n) < -1e-9 ? 1 : 0; if (M.fl) m.fl = 1; }
+    if (needsRef(m)) { const keep = M.editId && Array.isArray(M.ref) && M.ref.length === (m.t === 'gear' ? 8 : m.t === 'hinge' ? 4 : 5); m.ref = keep ? M.ref : mechRef(world, m); if (m.t === 'gear' && (!keep || M.rf === 2)) m.rf = 2; }
     if (M.idx >= 0 && M.idx <= S.doc.mates.length) S.doc.mates.splice(M.idx, 0, m); else S.doc.mates.push(m);
     const info = moverInfo(world, m);
     if (info && !NOFOLLOW.has(m.t) && S.mode !== 'design') { // in the designer parts stay side by side; mates and drivers move them // the moving side follows the other one in the simulation
@@ -98,7 +103,7 @@ export function matePreview() {
   setOverlays(); ui(); repane();
 }
 export function clearSlot(k) {
-  const M = S.mate;
+  const M = S.mate; if (!M.editId) M.fl = null;
   if (M.tab === 'std') { if (k === 'a') M.a = M.b; M.b = null; M.t = null; }
   else M[k] = null;
 }
@@ -110,7 +115,7 @@ export function mateClick(f) {
   if (!free) { toast('All selections are filled. Click a selection again to clear it.'); return; }
   if (t === 'slot' && free[0] === 'b') { const sf = slotFeat(f); if (!sf) { toast('That face is not part of a straight slot. Click a flat side or a round end of the slot.'); return; } f = sf; }
   const why = slotProblem(t, free[0], f, M, kindOf); if (why) { toast(why); return; }
-  M[free[0]] = f;
+  M[free[0]] = f; if (!M.editId) M.fl = null;
   if (M.tab === 'std' && M.a && M.b) mateTypeDefault();
   else if ((M.t === 'limdist' || M.t === 'limang') && M.a && M.b && (free[0] === 'a' || free[0] === 'b')) limDefaults();
   else if (M.a && M.b && (free[0] === 'a' || free[0] === 'b')) mechDefaults();
@@ -161,6 +166,7 @@ export function M_setType(t) {
   if (t === 'tan' && M.a && M.b) { const ax = [M.a, M.b].filter(f => kindOf(f) === 'axis'); if (ax.some(f => !(f.r > 0))) return toast('Tangent needs a cylindrical face: pick the round face itself, not a straight edge'); }
   if (isAdv(t)) M.tab = groupOf(t);
   const prev = M.t; M.t = t;
+  if (prev !== t && !M.editId) M.fl = null;
   if (isAdv(t)) { // keep only the selections that fit this type
     baseWorld();
     const keep = {}; for (const [k] of slotsOf(t)) if (M[k] && !slotProblem(t, k, M[k], keep, kindOf)) keep[k] = M[k];

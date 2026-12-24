@@ -19,12 +19,18 @@ export const needsRef = m => m.t === 'gear' || m.t === 'rack' || m.t === 'screw'
 
 // ---- turning about an axis
 const quatOf = (world, id) => { const r = world.rt.get(id); if (!r) return null; r.g.updateWorldMatrix(true, false); return new Q().setFromRotationMatrix(r.g.matrixWorld); };
-// The frame couplings are measured in: the top component of the assembly the part sits in (so a gear box
-// carried on a line keeps its gears in step), or the world.
-function frameQ(world, id) {
-  let it = world.item(id); if (!it || !it.parent) return new Q();
-  for (let k = 0; k < 64 && it.parent && world.item(it.parent.id); k++) it = world.item(it.parent.id);
-  return quatOf(world, it.id) || new Q();
+// The frame a gear pair is measured in: its carrier, the line between the two gear axes. Its Z is the first
+// gear's axis and its X points from that axis to the second gear's (for crossed axes, more than 60° apart
+// as bevel gears: the second axis square to the first), so it turns with whatever holds the two axes (a housing turned as a whole, a
+// library component placed turned in a line, the arm of a planetary train) and neither gear turning about
+// its own axis moves it. Gear turns are measured relative to it, as (ω − ω_carrier) in the gear law.
+// Returns null when the axes coincide (no carrier to measure from).
+function carrierQ(A, B) {
+  const z = A.n.clone().normalize(), nb = B.n.clone().normalize();
+  const v = Math.abs(z.dot(nb)) > 0.5 ? B.p.clone().sub(A.p) : nb, x = v.clone().sub(z.clone().multiplyScalar(v.dot(z)));
+  if (x.length() < 1e-6) return null;
+  x.normalize(); const y = z.clone().cross(x);
+  return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 // Angle (rad, -π..π) of rotation q about the unit axis n: the twist part of q.
 function twist(q, n) {
@@ -33,15 +39,15 @@ function twist(q, n) {
 }
 const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a <= -Math.PI) a += 2 * Math.PI; return a; };
 const q4 = (a, i) => new Q(a[i], a[i + 1], a[i + 2], a[i + 3]);
-// a part's turn in the coupling frame, and the relative turn of part a seen from part b
-const inFrame = (world, id) => { const q = quatOf(world, id); return q && frameQ(world, id).invert().multiply(q); };
+// a part's turn in the gear pair's carrier frame C, and the relative turn of part a seen from part b
+const inFrame = (world, id, C) => { const q = quatOf(world, id); return q && C && C.clone().invert().multiply(q); };
 const relQ = (world, a, b) => { const qa = quatOf(world, a), qb = quatOf(world, b); return qa && qb ? qb.invert().multiply(qa) : null; };
 const R6 = x => Math.round(x * 1e9) / 1e9;
 
 // The reference pose of a coupling mate, from the parts' current poses.
 export function mechRef(world, m) {
   const A = featWorld(world, m.a), B = featWorld(world, m.b); if (!A || !B) return null;
-  if (m.t === 'gear') { const qa = inFrame(world, m.a.id), qb = inFrame(world, m.b.id); return qa && qb ? [...qa.toArray(), ...qb.toArray()].map(R6) : null; }
+  if (m.t === 'gear') { const C = carrierQ(A, B), qa = inFrame(world, m.a.id, C), qb = inFrame(world, m.b.id, C); return qa && qb ? [...qa.toArray(), ...qb.toArray()].map(R6) : null; }
   if (m.t === 'rack' || m.t === 'screw') {
     const q = m.t === 'rack' ? relQ(world, m.b.id, m.a.id) : relQ(world, m.a.id, m.b.id); if (!q) return null;
     return [R6(travel(m, A, B)), ...q.toArray().map(R6)];
@@ -59,9 +65,12 @@ export function mechState(world, m) {
   const r = m.ref, A = featWorld(world, m.a), B = featWorld(world, m.b); if (!A || !B) return null;
   if (m.t === 'gear') {
     if (!Array.isArray(r) || r.length !== 8) return null;
-    const qa = inFrame(world, m.a.id), qb = inFrame(world, m.b.id); if (!qa || !qb) return null;
-    const fa = frameQ(world, m.a.id).invert(), fb = frameQ(world, m.b.id).invert();
-    const na = A.n.clone().normalize().applyQuaternion(fa), nb = B.n.clone().normalize().applyQuaternion(fb);
+    const C = carrierQ(A, B); if (!C) return null;
+    // a gear mate from before the carrier frame (round 1 measured in the top component's frame): take its
+    // reference again where the gears stand, which is where they mesh
+    if (m.rf !== 2) { const nr = mechRef(world, m); if (!nr) return null; m.ref = nr; m.rf = 2; return mechState(world, m); }
+    const qa = inFrame(world, m.a.id, C), qb = inFrame(world, m.b.id, C); if (!qa || !qb) return null;
+    const ci = C.clone().invert(), na = A.n.clone().normalize().applyQuaternion(ci), nb = B.n.clone().normalize().applyQuaternion(ci);
     const sg = na.dot(nb) < -1e-6 ? -1 : 1; // the second axis counted the same way round as the first
     return { ta: wrap(twist(qa.multiply(q4(r, 0).invert()), na)), tb: sg * wrap(twist(qb.multiply(q4(r, 4).invert()), nb)), A, B };
   }
@@ -245,7 +254,7 @@ export function rebaseMech(world, doc, holds) {
     const c = mechState(world, m); if (!c || !holds(m)) continue;
     const far = m.t === 'gear' ? Math.max(Math.abs(c.ta), Math.abs(c.tb)) : Math.abs(c.t);
     if (far < Math.PI / 2) continue;
-    const r = mechRef(world, m); if (r) m.ref = r;
+    const r = mechRef(world, m); if (r) { m.ref = r; if (m.t === 'gear') m.rf = 2; }
   }
 }
 

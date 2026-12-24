@@ -63,10 +63,14 @@ export function targetDir(m, F, Mv, swapped) {
   }
   return null;
 }
+// The signed offset a Distance mate between faces keeps, along the second face's normal: the distance on
+// the side the part was on when the mate was made (fl: Flip Dimension puts it on the other side). Mates
+// saved before the flag keep their old meaning (in front of the second face).
+export const distV = m => (+m.v || 0) * (m.fl ? -1 : 1);
 export function targetShift(m, F, Mv, swapped) {
   const same = F.k === Mv.k;
   if ((m.t === 'coin' || m.t === 'dist') && same && F.k === 'plane') {
-    let d = m.t === 'dist' ? +m.v || 0 : 0;
+    let d = m.t === 'dist' ? distV(m) : 0;
     if (swapped && (m.s || 1) > 0) d = -d;
     return F.n.clone().multiplyScalar(d - Mv.p.clone().sub(F.p).dot(F.n));
   }

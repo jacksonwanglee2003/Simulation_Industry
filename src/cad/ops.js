@@ -74,6 +74,15 @@ function stepTree(k, text) {
   } catch { return null; } finally { try { doc.close(); } catch { /* closed */ } }
 }
 
+// The bodies a component's body index refers to: for a STEP source read with its assembly structure
+// (xcaf) the parts in their own coordinates, each once (the same list srcBodies gives the app); otherwise
+// the solids of the source. Using the placed, flattened solids of an xcaf file would apply the file's
+// placement twice and shift the index of every body after a part the file reuses.
+function bodyShapes(k, src) {
+  if (src && src.kind === 'step' && src.xcaf) { const T = stepTree(k, src.text); if (T) return T.bodies.map(b => b.shape); }
+  return srcShapes(k, src);
+}
+
 export function makeOps(k) {
   return {
     ping: () => 'pong',
@@ -125,7 +134,7 @@ export function makeOps(k) {
       if (!parts.length) throw new Error('The assembly has no parts to export');
       const cache = new Map(), placed = [];
       for (const p of parts) {
-        if (!cache.has(p.src)) cache.set(p.src, srcShapes(k, srcs[p.src]));
+        if (!cache.has(p.src)) cache.set(p.src, bodyShapes(k, srcs[p.src]));
         const sh = cache.get(p.src)[p.body || 0];
         if (!sh) throw new Error(`${p.name || 'A part'} refers to a body its file does not have`);
         if (!isRigid(p.m)) throw new Error(`${p.name || 'A part'} has no valid placement`);

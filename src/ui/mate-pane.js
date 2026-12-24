@@ -12,7 +12,7 @@ const micon = t => ic('m_' + t);
 function mateVal(m) {
   const n = x => esc(numStr(x));
   switch (m.t) {
-    case 'dist': return ` ${n(m.v)} mm`;
+    case 'dist': return ` ${n(m.v)} mm${m.fl ? ' flipped' : ''}`;
     case 'angle': return ` ${n(m.v)}°`;
     case 'profile': return +m.v ? ` ${n(m.v)} mm` : '';
     case 'coupler': return ` ${n(m.v)} : 1${m.s < 0 ? ' reversed' : ''}`;
@@ -65,6 +65,7 @@ export function mateHTML() {
   const sign = !signOK ? '' : ['coupler', 'gear', 'rack', 'screw'].includes(t)
     ? `<div class="r"><label>Direction</label><div class="seg"><button data-ms="1" class="${M.s > 0 ? 'on' : ''}">Same</button><button data-ms="-1" class="${M.s < 0 ? 'on' : ''}">Reverse</button></div></div>`
     : `<div class="r"><label>Mate alignment</label><div class="seg"><button data-ms="1" class="${M.s > 0 ? 'on' : ''}">Aligned</button><button data-ms="-1" class="${M.s < 0 ? 'on' : ''}">Anti-Aligned</button></div></div>`;
+  const flip = t === 'dist' && ka === 'plane' && kb === 'plane' ? `<label class="ck"><input type="checkbox" data-mflip="1"${M.fl ? ' checked' : ''}> Flip dimension</label><div class="mst">The part keeps the distance on the side of the face it is on; Flip dimension puts it on the other side.</div>` : '';
   const note = adv && t === 'width' ? '<div class="mst">Constraint: Centered. The tab can still slide along the slot.</div>'
     : adv && t === 'coupler' ? '<div class="mst">When the simulation runs, the part that follows moves by the ratio of how far the other part travels along its direction.</div>'
     : adv && (t === 'limdist' || t === 'limang') ? '<div class="mst">The part stays free inside the range and is pulled back only when it goes past a limit.</div>'
@@ -79,7 +80,7 @@ export function mateHTML() {
   ${sec('Mate Selections', boxes)}
   <div class="mst">${st}</div>
   <div class="mtab" role="tablist"><button data-mtab="std" class="${adv ? '' : 'on'}" role="tab">Standard Mates</button><button data-mtab="adv" class="${M.tab === 'adv' ? 'on' : ''}" role="tab">Advanced Mates</button><button data-mtab="mech" class="${M.tab === 'mech' ? 'on' : ''}" role="tab">Mechanical Mates</button></div>
-  <div class="sec">${grid}${vals}${sign}${note}</div>
+  <div class="sec">${grid}${vals}${flip}${sign}${note}</div>
   ${sec('Mates', S.doc.mates.length ? S.doc.mates.map(m => mateLine(m)).join('') : '<div class="empty">None yet</div>')}`;
 }
 export function matePrompt(M) {
