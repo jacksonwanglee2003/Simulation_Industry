@@ -417,8 +417,18 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - **Exploded View**: bước nổ (component, hướng X/Y/Z, đảo chiều, khoảng cách gõ hay kéo thanh trượt, xem trước ngay), Explode / Collapse, sửa khoảng cách trong danh sách, xoá bước; component của cụm Rigid kéo theo cả cụm. Chỉ hình vẽ dịch (mesh trong nhóm của component), tư thế, mate, Save và Export STEP không đổi; mọi lần giải mate đều gập lại trước (`beforeSolve` trong `lifecycle.js`) nên bộ giải không đọc part đang nổ. Lưu trong `.asm.json` (`explode.steps`). Không có hoạt hình, không tốn GPU khi đứng yên.
 - **Bill of Materials**: Parts only, Top-level only (mỗi cụm con một dòng, số lượng = số instance), Indented (part của cụm dưới nó, 2.1, 2.2…); bỏ component bị suppress; **Export CSV**.
 - **Positions** (giống Mate Controller): lưu vị trí cơ cấu đang đứng với một tên, Go để quay lại (một bước Undo), lưu trong `.asm.json` (`positions`).
-- API cho Library: `makeSub(doc, items, { name, flex, file })` (items có sub id bên trong thì bị gộp vào cụm mới), `remapSubs(doc, subs, ids, items)` (chép cụm con theo bản sao component: id mới, khoá và anchor theo id mới, số thứ tự tiếp theo), `activeItems(doc)`, `dofSum(doc, S.dof)` (bỏ component bị suppress), `subLabel(doc, s)`.
+- API cho Library: `makeSub(doc, items, { name, flex, file })` (items có sub id bên trong thì bị gộp vào cụm mới), `remapSubs(doc, subs, ids, items)` (chép cụm con theo bản sao component: id mới, khoá và anchor theo id mới, số thứ tự tiếp theo), `activeItems(doc)`, `dofSum(doc, S.dof)` (DOF của cơ cấu, bỏ component bị suppress), `subLabel(doc, s)`.
 - Mã: `src/document/asm-extra.js` (dữ liệu Exploded View, Positions, BOM), `src/ui/asm-tools.js` (PropertyManager), `src/ui/pattern-pm.js`, `src/mates/sub.js`, `src/cad/ops.js`. Bài `t32`, `t33` (lõi trên Node), `ui36` (Mirror), `ui37` (số thứ tự cụm, cấu trúc STEP, file hỏng), `ui38` (Exploded View, BOM, Positions).
+
+### Vòng 4: xoá anchor của cụm Rigid, mate đỏ được giải lại, Positions với bánh răng, DOF của cơ cấu
+
+- **Xoá anchor** (chi tiết đầu tiên mà cụm Rigid được khoá vào): các khoá được tính lại theo component còn lại đầu tiên có khoá (`rebaseLocks` trong `mates/sub.js`: inv(L(a))·L(k)), nên không part nào nhảy, kể cả sau Save và Open. File cũ đã mất anchor cũng được `fixSubs` (và `remapSubs` khi chép không có anchor) tính lại như vậy, không đọc khoá như thể chúng tương đối với part đầu.
+- **Xoá component** dọn mọi chỗ nhắc đến nó (`pruneGone` trong `document/asm-extra.js`, gọi từ `del()`): cụm con không còn component bị bỏ (và không ghi vào `.asm.json`), id bị bỏ khỏi Explode Step và Positions (bước / vị trí rỗng bị bỏ).
+- **Mate đỏ được giải lại** khi nguyên nhân hết: chữ ký của `solveNow` gồm cả các khoá của cụm Rigid, component bị suppress và trạng thái cụm con, nên Dissolve, Make Flexible hay Suppress part giữ nó giải lại ngay, không cần mở lại file.
+- **Positions với mate Gear / Rack / Screw**: mỗi vị trí lưu thêm tham chiếu của các mate ghép (`refs`), Go đặt lại cả tham chiếu; mate tạo sau vị trí thì lấy tham chiếu tại tư thế của vị trí. Bánh răng đã quay hơn một vòng vẫn quay về đúng góc.
+- **DOF của cơ cấu**: Library ghi số bậc tự do của cả cơ cấu (không gian nghiệm của mọi cụm chi tiết, chi tiết cố định đứng yên: `dof.mech` từ `dofAll`), không cộng từng part: bảy bánh răng ăn khớp với một pinion là 1 DOF. `dofSum(doc, S.dof)` và `dofTotal()` trả về số này.
+- **Export STEP** đặt tên product theo tên part (tên instance vẫn là tên component), nên part opposite-hand mở lại vẫn là `lblock (opposite hand)` trong BOM.
+- Bài `t34` (lõi trên Node).
 
 ## Ghi chú
 

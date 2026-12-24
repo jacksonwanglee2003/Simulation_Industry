@@ -142,7 +142,7 @@ export function makeOps(k) {
       return { bodies };
     },
     // An assembly as one STEP file: each instance is a placed copy of its source body, named and colored.
-    // parts: [{ src, body, m (3x4 row-major placement), name, color [r,g,b] 0..1, grp (sub-assembly id),
+    // parts: [{ src, body, m (3x4 row-major placement), name, pname (its part's name), color [r,g,b] 0..1, grp (sub-assembly id),
     // gname (its name), ginst (its instance label, e.g. gearbox<2>) }];
     // srcs: { key: src }.
     asmStep({ title = 'Assembly', parts = [], srcs = {} } = {}) {
@@ -167,8 +167,11 @@ export function makeOps(k) {
       try {
         doc.setLengthUnit('mm');
         const root = doc.addShape(k.makeCompound(top.map(e => e.grp ? k.makeCompound(e.idx.map(i => placed[i])) : placed[e.idx[0]])), { assembly: true, name: title });
+        // the instance takes the component's name (lblock 2), its product the part's name (lblock (opposite
+        // hand)), as SolidWorks writes them, so the part keeps its name when the file is opened again
         const nameIt = (c, p) => {
           if (p.name) doc.setName(c, p.name);
+          if (p.pname) { try { const r = doc.getReferredLabel(c); if (r != null) doc.setName(r, String(p.pname)); } catch { /* named on the instance only */ } }
           if (Array.isArray(p.color)) { try { doc.setColor(doc.getReferredLabel(c) ?? c, p.color); } catch { /* color is optional */ } }
         };
         doc.getChildren(root).forEach((c, i) => {

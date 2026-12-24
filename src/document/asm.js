@@ -211,7 +211,9 @@ export function committedDoc() {
 export function asmFile() {
   const d = committedDoc();
   const ex = fixExplode(d.explode, d.items), pos = fixPositions(d.positions, d.items);
-  return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, ...(subsOf(d).length ? { subs: d.subs } : {}), ...(ex ? { explode: ex } : {}), ...(pos.length ? { positions: pos } : {}), parts: srcsOf(d.items) };
+  // a sub-assembly with no component left is not written
+  const subs = subsOf(d).filter(s => d.items.some(i => i.sub === s.id));
+  return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, ...(subs.length ? { subs } : {}), ...(ex ? { explode: ex } : {}), ...(pos.length ? { positions: pos } : {}), parts: srcsOf(d.items) };
 }
 export function saveAssembly() {
   if (!inAsm()) return;
@@ -258,7 +260,8 @@ export function exportAsmStep() {
     const e = inv.clone().multiply(world.rt.get(it.id).g.matrixWorld).elements;
     const c = parseInt(String(it.color || '#c3c9cf').slice(1), 16);
     const sb = it.sub && subById(doc, it.sub);
-    return { src: it.src, body: it.body || 0, name: it.name, color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255], ...(sb ? { grp: sb.id, gname: sb.name, ginst: subLabel(doc, sb) } : {}),
+    const b = (bodiesOf(it.src) || [])[it.body || 0], pname = b && b.name ? String(b.name) : '';
+    return { src: it.src, body: it.body || 0, name: it.name, ...(pname ? { pname } : {}), color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255], ...(sb ? { grp: sb.id, gname: sb.name, ginst: subLabel(doc, sb) } : {}),
       m: [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]] };
   });
   } finally { if (pv) matePreview(); }

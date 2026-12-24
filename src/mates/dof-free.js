@@ -178,6 +178,10 @@ export function dofAll(world, doc) {
   world.root.updateMatrixWorld(true);
   for (const it of items) if (it.fixed) out[it.id] = { n: 0, fixed: true, free: [], moves: 0 };
   const movers = items.filter(it => !it.fixed), mates = activeMates(doc);
+  // the mechanism's own DOF (what SolidWorks gives for the assembly): the motions every cluster of active
+  // parts has together, with the fixed parts held; not one per part (seven gears driven by one pinion: 1)
+  let mech = 0;
+  Object.defineProperty(out, 'mech', { get: () => mech, enumerable: false });
   if (!movers.length) return out;
   // clusters: parts joined by mates, not counting the fixed parts (they split the assembly)
   const idx = new Map(movers.map((it, i) => [it.id, i])), up = movers.map((_, i) => i);
@@ -187,6 +191,7 @@ export function dofAll(world, doc) {
   const { ref } = refParts(doc);
   for (const parts of clusters.values()) {
     const res = clusterDof(world, parts, mates, ref);
+    if (parts.some(p => !p.sup)) mech += res.N0 && res.N0.length ? res.N0[0].length : 0;
     // A singular pose (a slider-crank at dead centre, a toggle in line) makes the first-order count miss a
     // motion: the part can't move to first order there, but it moves as soon as the mechanism does. Probe a
     // little way along each free motion of the cluster and count again; a part that moves there is not

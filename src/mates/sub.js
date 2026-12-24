@@ -50,6 +50,23 @@ export function takeLocks(doc, sub) {
   for (const it of its.slice(1)) sub.locks[it.id] = inv.clone().multiply(poseM(it)).toArray().map(x => Math.abs(x) < 1e-12 ? 0 : Math.round(x * 1e12) / 1e12);
   return sub;
 }
+// A rigid sub-assembly whose anchor is gone (deleted, or missing from a file): its locks were taken relative
+// to that anchor, so they are taken again relative to the first active component that has one (inv(L(a))·L(k)),
+// which keeps every component where the old locks held it. A component with no lock is held where it stands.
+const rnd12 = x => Math.abs(x) < 1e-12 ? 0 : Math.round(x * 1e12) / 1e12;
+export function rebaseLocks(doc, s) {
+  if (!s || s.flex) return s;
+  const all = subItems(doc, s.id);
+  if (!s.anchor || all.some(i => i.id === s.anchor)) return s;
+  const L = id => isRigidM(s.locks && s.locks[id]) ? new THREE.Matrix4().fromArray(s.locks[id]) : null;
+  const a = all.find(i => !i.sup && L(i.id));
+  if (!a) return takeLocks(doc, s);
+  const inv = L(a.id).invert(), locks = {};
+  for (const it of all) { if (it === a) continue; const M = L(it.id); if (M) locks[it.id] = inv.clone().multiply(M).toArray().map(rnd12); }
+  s.anchor = a.id; s.locks = locks;
+  if (!locksHold(doc, s)) takeLocks(doc, s);
+  return s;
+}
 // the sub-assembly of each component that is in a rigid one
 function rigidOf(doc) {
   const out = new Map(), subs = new Map(subsOf(doc).filter(s => !s.flex).map(s => [s.id, s]));
@@ -63,8 +80,10 @@ export function internalRigid(doc, m, rig = rigidOf(doc)) {
 }
 // The components that take part in the assembly now (not suppressed): for DOF totals, BOMs and the like.
 export const activeItems = doc => ((doc && doc.items) || []).filter(i => !i.sup);
-// The DOF of an assembly: the sum over its active components of dof[id].n (S.dof as the solver gives it).
-export const dofSum = (doc, dof) => activeItems(doc).reduce((a, i) => a + ((dof && dof[i.id] && dof[i.id].n) || 0), 0);
+// The DOF of an assembly, as SolidWorks gives it for a mechanism: the motions its active components have
+// together with the fixed ones held (dof.mech, from dofAll), so parts geared to one pinion count once.
+// Without it (dof not from dofAll), the sum over its active components of dof[id].n.
+export const dofSum = (doc, dof) => dof && Number.isInteger(dof.mech) ? dof.mech : activeItems(doc).reduce((a, i) => a + ((dof && dof[i.id] && dof[i.id].n) || 0), 0);
 // Copies of sub-assembly records for copied components (a library entry or an assembly file put into a
 // document): each gets a new id, its anchor and locks keyed by the copies' ids (ids: Map old component id →
 // new), and the next free instance number in doc (gearbox<2>). items are the copies, still carrying the old
@@ -79,11 +98,13 @@ export function remapSubs(doc, subs, ids, items) {
     o.name = String(o.name || 'Sub-assembly');
     o.inst = nextInst(taken, o.name); taken.subs.push(o);
     o.locks = Object.fromEntries(Object.entries(s.locks || {}).map(([k, v]) => [ids.get(k), v]).filter(e => e[0]));
-    if (s.anchor) { if (ids.has(s.anchor)) o.anchor = ids.get(s.anchor); else delete o.anchor; }
+    // an anchor that was not copied: its locks are re-based on a copied component below
+    if (s.anchor) { if (ids.has(s.anchor)) o.anchor = ids.get(s.anchor); else if (o.flex) delete o.anchor; else o.anchor = '~gone'; }
     byOld.set(s.id, o.id); out.push(o);
   }
   for (const it of items) if (it.sub) { if (byOld.has(it.sub)) it.sub = byOld.get(it.sub); else delete it.sub; }
   // a rigid copy whose locks would not hold (a component the source had none for) is held where it stands
+  for (const o of out) if (o.anchor === '~gone') rebaseLocks({ items }, o);
   for (const o of out) if (!o.flex && !locksHold({ items }, o)) takeLocks({ items }, o);
   return out;
 }
@@ -131,7 +152,8 @@ export function fixSubs(list, items) {
   const subs = (Array.isArray(list) ? list : []).filter(s => s && s.id).map(s => {
     const o = { id: String(s.id), name: String(s.name || 'Sub-assembly'), flex: s.flex ? 1 : 0 };
     if (Number.isInteger(+s.inst) && +s.inst >= 1) o.inst = +s.inst;
-    if (s.anchor && items.some(i => i.id === String(s.anchor))) o.anchor = String(s.anchor);
+    // an anchor that is not in the file any more is kept for now: its locks are re-based below
+    if (s.anchor) o.anchor = String(s.anchor);
     if (s.file) o.file = String(s.file);
     if (s.lib && typeof s.lib === 'object' && s.lib.id) o.lib = { id: String(s.lib.id), v: Number.isFinite(+s.lib.v) ? +s.lib.v : 1 };
     const ids = new Set(items.filter(i => i.sub === o.id).map(i => i.id));
@@ -145,6 +167,7 @@ export function fixSubs(list, items) {
   const have = new Set(subs.map(s => s.id));
   for (const it of items) if (it.sub && !have.has(it.sub)) delete it.sub;
   const out = subs.filter(s => items.some(i => i.sub === s.id));
+  for (const s of out) if (s.anchor && !items.some(i => i.id === s.anchor && i.sub === s.id)) { if (s.flex) delete s.anchor; else rebaseLocks({ items }, s); }
   // a rigid sub-assembly that would not hold (a component with no lock, or one that is not a rigid
   // placement, from a hand-edited or damaged file) is held again where its components stand
   for (const s of out) if (!s.flex && !locksHold({ items }, s)) takeLocks({ items }, s);

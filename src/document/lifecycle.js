@@ -27,8 +27,9 @@ export function persist() {
   saveT = setTimeout(() => { if (!locked() && now() === k) store.set(k, k === KEY ? { ...S.doc, demo: S.isDemo ? 1 : 0 } : S.doc) }, 300);
 }
 export function pushUndo() { undoS.push(JSON.stringify(S.doc)); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false; }
-// The mates that over defined the assembly last time stay out of the next solve while the mates and the fixed
-// parts are the same (after a drag, a move or an undo of one), so they aren't tried again on every change.
+// The mates that over defined the assembly last time stay out of the next solve while the mates, the fixed
+// parts, the suppressed components and the sub-assemblies are the same (after a drag, a move or an undo of
+// one), so they aren't tried again on every change.
 let lastSig = '', lastRed = new Set();
 // called before every solve (the exploded view collapses: the solver reads the parts where they are drawn)
 export const beforeSolve = [];
@@ -36,7 +37,10 @@ export function solveNow(opt) {
   for (const f of beforeSolve) f();
   if (locked() || !S.doc) return;
   if (!opt) {
-    const sig = JSON.stringify([S.doc.mates, S.doc.items.filter(i => i.fixed).map(i => i.id)]);
+    // everything the solve works from: the mates it solves (activeMates: without suppressed mates and
+    // components, with rigid sub-assemblies as locks), the mates of the file and the fixed components. A
+    // Dissolve, Make Flexible or Suppress changes it, so a mate red only because of them is tried again.
+    const sig = JSON.stringify([S.doc.mates, activeMates(S.doc).filter(m => m.virt).map(m => [m.id, m.rel]), S.doc.items.filter(i => i.fixed && !i.sup).map(i => i.id), S.doc.items.filter(i => i.sup).map(i => i.id), (S.doc.subs || []).map(s => [s.id, s.flex ? 1 : 0, s.anchor || ''])]);
     opt = sig === lastSig && lastRed.size ? { skip: lastRed } : {};
     S.mres = solveMates(world, S.doc, 12, opt);
     lastSig = sig; lastRed = new Set(Object.entries(S.mres).filter(([, r]) => r.over).map(([id]) => id));

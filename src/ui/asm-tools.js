@@ -14,6 +14,7 @@ import { getSrc } from '../document/cad-src.js';
 import { addExplodeStep, applyPosition, bomCSV, bomRows, delExplodeStep, delPosition, explodeIds, explodeOffsets, savePosition } from '../document/asm-extra.js';
 import { beforeSolve, changed, lockMsg, onLoad, persist, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
+import { mechRef } from '../mates/mech.js';
 import { world } from '../viewport/scene.js';
 import { download, toast } from './dialogs.js';
 import { repane, sec } from './properties.js';
@@ -104,7 +105,11 @@ export function savePos(name) {
 export function applyPos(id) {
   if (locked()) { lockMsg(); return false; }
   const p = (S.doc.positions || []).find(x => x.id === id); if (!p) return false;
-  pushUndo(); applyPosition(S.doc, id); changed();
+  pushUndo();
+  // a coupling mate the position kept no reference for is referenced where the position puts the components
+  // (a Gear mate couples turns, not where the teeth stand, as in SolidWorks)
+  const reRef = m => { for (const it of S.doc.items) if (world.rt.get(it.id)) world.place(it); world.root.updateMatrixWorld(true); const r = mechRef(world, m); if (r) { m.ref = r; if (m.t === 'gear') m.rf = 2; } };
+  applyPosition(S.doc, id, reRef); changed();
   toast(`Moved to the position ${p.name}`);
   return true;
 }

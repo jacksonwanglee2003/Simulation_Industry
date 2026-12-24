@@ -9,6 +9,7 @@ import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
 import { controls } from '../viewport/camera-controls.js';
 import { world } from '../viewport/scene.js';
+import { pruneGone } from './asm-extra.js';
 import { carry, changed, lockMsg, pushUndo } from './lifecycle.js';
 import { T, cur, item, locked } from './query.js';
 
@@ -100,6 +101,7 @@ export function del() {
   S.doc.items = S.doc.items.filter(i => !gone.has(i.id)); world.doc = S.doc;
   S.doc.mates = S.doc.mates.filter(m => !slotKeys(m).some(k => gone.has(m[k].id)));
   if (S.doc.drivers) S.doc.drivers = S.doc.drivers.filter(d => !gone.has(d.part));
+  pruneGone(S.doc, gone, all);
   // In Assembly and Library an assembly keeps a fixed base part: when the only fixed one goes, the
   // first part left becomes fixed where it is (the same part an assembly starts from).
   let base = null;
