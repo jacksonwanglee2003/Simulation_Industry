@@ -20,6 +20,59 @@ function srcShapes(k, src) {
 }
 // 3x4 row-major rigid placement, as occt-wasm takes it.
 const isRigid = m => Array.isArray(m) && m.length === 12 && m.every(Number.isFinite);
+const I34 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+// a · b for 3x4 row-major placements (b first, then a)
+function mul34(a, b) {
+  const o = new Array(12);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) o[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c];
+    o[r * 4 + 3] = a[r * 4] * b[3] + a[r * 4 + 1] * b[7] + a[r * 4 + 2] * b[11] + a[r * 4 + 3];
+  }
+  return o.map(x => Math.abs(x) < 1e-12 ? 0 : x);
+}
+// Names STEP writers give to labels that say nothing (OpenCascade, CATIA, Creo, SolidWorks bodies).
+const meanName = s => { const t = String(s || '').trim(); return t && !/^(solid|compound|shell|open cascade step translator.*|unnamed|none|nauo\d*)$/i.test(t) ? t : ''; };
+// Mesh fineness that suits the size of a body: 0.15 mm on small parts, coarser on big frames, so a large
+// STEP assembly stays light on the GPU. Faces and edges for mates are exact whatever the mesh.
+function deflOf(k, s) {
+  try { const b = bboxOf(k, s), d = Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]); return Math.max(0.15, Math.min(2, d / 1200)); } catch { return 0.15; }
+}
+const rgbOf = c => Array.isArray(c) && c.length >= 3 && c.every(Number.isFinite) ? c.slice(0, 3).map(x => Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000) : null;
+
+// A STEP file read with its assembly structure (XCAF): each part once, in its own coordinates, and each
+// placed copy of it (an instance) with its placement in the file, its name and its color, the way
+// SolidWorks opens a STEP assembly. Sub-assemblies are flattened: every part becomes a component.
+// Returns { bodies: [{ shape, name, color }], inst: [{ body, m, name, color }] } or null when the file
+// has no assembly data the kernel could read.
+function stepTree(k, text) {
+  let doc = null;
+  try { doc = k.importXCAFFromSTEP(String(text || '')); } catch { return null; }
+  try {
+    const protos = new Map(), bodies = [], inst = [];
+    const subColor = lab => { try { for (const s of doc.getSubShapes(lab)) { const i = doc.getLabelInfo(s); if (i.hasColor) return rgbOf(i.color); } } catch { /* none */ } return null; };
+    const walk = (lab, M, name, color, depth) => {
+      if (depth > 32) return;
+      const info = doc.getLabelInfo(lab);
+      if (info.isComponent) {
+        const ref = doc.getReferredLabel(lab); if (ref == null) return;
+        walk(ref, mul34(M, doc.getLocation(lab)), meanName(info.name) || name, info.hasColor ? rgbOf(info.color) : color, depth + 1);
+        return;
+      }
+      if (info.isAssembly) { for (const c of doc.getChildren(lab)) walk(c, M, '', color, depth + 1); return; }
+      let P = protos.get(info.labelId);
+      if (!P) {
+        const sh = info.shapeHandle; let solids = [];
+        if (sh) { try { solids = k.getSubShapes(sh, 'solid'); } catch { solids = []; } if (!solids.length) { try { if (k.getSubShapes(sh, 'face').length) solids = [sh]; } catch { /* nothing to show */ } } }
+        P = { first: bodies.length, n: solids.length, name: meanName(info.name), color: info.hasColor ? rgbOf(info.color) : subColor(lab) };
+        solids.forEach((s, i) => bodies.push({ shape: s, name: P.name, color: P.color, part: solids.length > 1 ? i + 1 : 0 }));
+        protos.set(info.labelId, P);
+      }
+      for (let i = 0; i < P.n; i++) inst.push({ body: P.first + i, m: M, name: name || P.name, color: color || P.color, sub: P.n > 1 ? i + 1 : 0 });
+    };
+    for (const r of doc.getRoots()) walk(r, I34, '', null, 0);
+    return bodies.length ? { bodies, inst } : null;
+  } catch { return null; } finally { try { doc.close(); } catch { /* closed */ } }
+}
 
 export function makeOps(k) {
   return {
@@ -47,7 +100,20 @@ export function makeOps(k) {
       return { text, bad };
     },
     // The bodies of a part source (a .part.json part or a STEP file), each as a mesh with its tables.
+    // A STEP source marked xcaf is read with its assembly structure: its bodies are the parts in their own
+    // coordinates and inst lists every placed copy (body, 3x4 placement, name, color) as the file has them.
     srcBodies({ src }) {
+      if (src && src.kind === 'step' && src.xcaf) {
+        const T = stepTree(k, src.text);
+        if (T) {
+          const base = src.name || 'Part';
+          const first = i => { const x = T.inst.find(j => j.body === i); return x && x.name; };
+          const bodies = T.bodies.map((b, i) => ({ name: (b.name || first(i) || `${base}${T.bodies.length > 1 ? ' ' + (i + 1) : ''}`) + (b.part ? ` Body ${b.part}` : ''), color: b.color, mesh: meshOf(k, b.shape, { defl: deflOf(k, b.shape) }), volume: k.getVolume(b.shape), bbox: bboxOf(k, b.shape) }));
+          const inst = T.inst.map(x => ({ body: x.body, m: x.m, name: (x.name || bodies[x.body].name.replace(/ Body \d+$/, '')) + (x.sub ? ` Body ${x.sub}` : ''), color: x.color || null }));
+          k.releaseAll();
+          return { bodies, inst };
+        }
+      }
       const shapes = srcShapes(k, src);
       const bodies = shapes.map((s, i) => ({ name: shapes.length > 1 ? `${src.name || 'Body'} ${i + 1}` : src.name || 'Part', mesh: meshOf(k, s), volume: k.getVolume(s), bbox: bboxOf(k, s) }));
       k.releaseAll();

@@ -4,17 +4,18 @@
 // The assembly is saved as .asm.json: its components, mates and the part files they refer to (each part
 // is carried in the file too, so it opens on its own), and exported as one STEP assembly.
 import { cad } from '../cad/client.js';
-import { errorOf } from '../cad/registry.js';
+import * as THREE from 'three';
+import { bodiesOf, errorOf, instOf } from '../cad/registry.js';
 import { S, redoS, run, undoS } from '../core/state.js';
 import { KEYASM, KEYPART, store } from '../core/storage.js';
-import { fixDef } from '../equipment/catalog.js';
+import { fixDef, newItem, uid } from '../equipment/catalog.js';
+import { slotKeys } from '../mates/geometry.js';
 import { download, toast } from '../ui/dialogs.js';
 import { mateCancel } from '../ui/mate-manager.js';
 import { world } from '../viewport/scene.js';
 import { addSrc, addSrcs, getSrc, loadSrc, saveSrcs, srcsOf } from './cad-src.js';
 import { enterDesign } from './designer.js';
-import { addPreset } from './edit.js';
-import { loadDoc, persist } from './lifecycle.js';
+import { changed, loadDoc, persist, pushUndo } from './lifecycle.js';
 import { fixPart } from './part.js';
 import { resetSim } from './playback.js';
 import { locked } from './query.js';
@@ -50,21 +51,93 @@ export function newAssembly() {
   toast('Started a new assembly');
 }
 
+// A component's pose from a 3x4 row-major placement: position (mm) and ZYX Euler angles (degrees).
+function poseOf(m) {
+  const M = new THREE.Matrix4().set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], 0, 0, 0, 1);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(); M.decompose(p, q, new THREE.Vector3());
+  const e = new THREE.Euler().setFromQuaternion(q, 'ZYX'), r = (x, k) => { const v = Math.round(x * k) / k; return Math.abs(v) < 1e-9 ? 0 : v; };
+  return { pos: [p.x, p.y, p.z].map(x => r(x, 1e4)), rot: [e.x, e.y, e.z].map(a => r(a * 180 / Math.PI, 1e6)) };
+}
+const hex = c => Array.isArray(c) && c.length >= 3 ? '#' + c.slice(0, 3).map(x => Math.round(Math.max(0, Math.min(1, +x || 0)) * 255).toString(16).padStart(2, '0')).join('') : null;
+// World box of a component that is not built yet: its body's box at the item's pose.
+function itemBox(it) {
+  const b = (bodiesOf(it.src) || [])[it.body || 0], out = new THREE.Box3();
+  const bb = b && b.bbox; if (!bb) return out.setFromCenterAndSize(new THREE.Vector3(...it.pos), new THREE.Vector3(40, 40, 40));
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(...it.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...it.rot.map(a => a * Math.PI / 180), 'ZYX')), new THREE.Vector3(1, 1, 1));
+  return out.set(new THREE.Vector3(...bb[0]), new THREE.Vector3(...bb[1])).applyMatrix4(M);
+}
+// Where new components go: a group keeps the placement its file gave it and the group as a whole sits
+// beside what is already in the assembly (so nothing piles up at the origin), or around the point it was
+// dropped at. Moves the items in place.
+function placeGroup(items, at) {
+  const box = new THREE.Box3(); for (const it of items) box.union(itemBox(it));
+  if (box.isEmpty()) return;
+  const all = new THREE.Box3();
+  for (const it of S.doc.items) { const r = world.rt.get(it.id); if (r) for (const o of r.own) all.expandByObject(o); }
+  let d;
+  if (at) { const c = box.getCenter(new THREE.Vector3()); d = [at.x - c.x, at.y - c.y, (all.isEmpty() ? 0 : all.min.z) - box.min.z]; }
+  else if (all.isEmpty()) return;
+  else { const gap = Math.max(40, Math.round(Math.max(box.max.x - box.min.x, all.max.x - all.min.x) * 0.1)); d = [all.max.x + gap - box.min.x, all.min.y - box.min.y, Math.max(0, all.min.z) - box.min.z]; }
+  for (const it of items) it.pos = it.pos.map((v, k) => Math.round((v + d[k]) * 1e4) / 1e4);
+}
+// Add components in one step (one undo step, one solve): unique names, the first component of an empty
+// assembly fixed, placed as placeGroup says, the first one selected.
+function addItems(items, { at, keep } = {}) {
+  const empty = !S.doc.items.length, names = new Set(S.doc.items.map(i => i.name));
+  for (const it of items) {
+    const base = it.name || 'Part'; let n = 2; it.name = base;
+    while (names.has(it.name)) it.name = `${base} ${n++}`;
+    names.add(it.name);
+    if (!keep) delete it.fixed;
+  }
+  if (empty && items.length && !items.some(i => i.fixed)) items[0].fixed = 1;
+  if (!empty) placeGroup(items, at);
+  pushUndo(); S.doc.items.push(...items); S.sel = items[0] ? items[0].id : S.sel; changed();
+}
+
 // Insert every body of a part source as a component (in the Assembly or the Library environment).
-// Resolves to the new items ([] if it failed).
-export async function insertSrc(src) {
+// A STEP assembly keeps the placement, name and color the file gives each part; the group sits beside the
+// assembly already there (or around opt.at, a point the file was dropped on). Resolves to the new items ([] if it failed).
+export async function insertSrc(src, opt = {}) {
   if (S.mode !== 'design') return [];
   if (locked()) resetSim();
+  const label = src.file || src.name || 'the part', big = src.kind === 'step' && String(src.text || '').length > 3e6;
+  if (src.kind === 'step') toast(`Reading ${label}…${big ? ' It is a large file, this can take a while.' : ''}`);
   const key = addSrc(src), bodies = await loadSrc(key);
-  if (!bodies || !bodies.length) { toast(`Could not build ${src.name || 'the part'}: ${errorOf(key) || 'no solid body'}`); return []; }
-  const out = [];
-  bodies.forEach((b, i) => {
-    const it = addPreset({ type: 'cad', name: b.name, src: key, body: i, bbox: b.bbox, quiet: i < bodies.length - 1 });
-    if (it) out.push(it);
+  if (!bodies || !bodies.length) { toast(`Could not read ${label}: ${errorOf(key) || 'no solid body'}`); return []; }
+  if (S.mode !== 'design') return [];
+  const inst = instOf(key);
+  const items = (inst || bodies.map((b, i) => ({ body: i, name: b.name, m: null, color: b.color }))).map(x => {
+    const it = newItem('cad', { name: x.name || src.name || 'Part', src: key, body: x.body, color: hex(x.color || (bodies[x.body] || {}).color) || undefined });
+    if (x.m) Object.assign(it, poseOf(x.m));
+    return it;
   });
+  addItems(items, { at: opt.at });
   saveSrcs();
-  if (bodies.length > 1) toast(`Inserted ${bodies.length} bodies of ${src.name || 'the STEP file'} as separate parts`);
-  return out;
+  if (opt.quiet) return items;
+  const fx = items.find(i => i.fixed);
+  if (items.length > 1) toast(`Inserted ${items.length} components from ${label}${inst ? ', placed as the file places them' : ''}${fx ? `. ${fx.name} is fixed` : ''} · use Mate to assemble them`);
+  else toast(fx ? `Added ${items[0].name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${items[0].name} · use Mate to assemble it`);
+  return items;
+}
+// An assembly file inserted into the open assembly, as SolidWorks inserts a sub-assembly: its components and
+// mates come in (flattened, with new ids), floating, beside what is there. Resolves to the new items.
+export async function insertAsm(o, name, opt = {}) {
+  if (S.mode !== 'design') return [];
+  if (locked()) resetSim();
+  addSrcs(o.parts);
+  const d = asmDoc(o), ids = new Map();
+  if (!d.items.length) { toast(`${name || 'That assembly'} has no parts`); return []; }
+  await Promise.all([...new Set(d.items.map(i => i.src))].map(k => getSrc(k) ? loadSrc(k) : null));
+  if (S.mode !== 'design') return [];
+  const items = d.items.map(i => { const it = { ...JSON.parse(JSON.stringify(i)), id: uid(), parent: null }; ids.set(i.id, it.id); return it; });
+  const mates = d.mates.map(m => { const c = JSON.parse(JSON.stringify(m)); c.id = 'm' + uid().slice(1); for (const k of slotKeys(c)) c[k].id = ids.get(c[k].id); return c; });
+  const empty = !S.doc.items.length;
+  addItems(items, { at: opt.at, keep: empty });
+  S.doc.mates.push(...mates); changed(false);
+  const miss = items.filter(i => !getSrc(i.src)).length;
+  toast(`Inserted ${items.length} components and ${mates.length} mates from ${name || d.title}${empty ? '' : ', floating beside the assembly'}${miss ? ` · ${miss} without a part file` : ''}`);
+  return items;
 }
 // The part open in the Part environment (kept in this browser), or null if it has no solid yet.
 export function currentPart() {
@@ -82,13 +155,24 @@ export function insertAgain(key) {
   return s ? insertSrc(s) : Promise.resolve([]);
 }
 // Insert a part file: .part.json (a part saved from the Part environment) or .step/.stp.
-export function insertFile(name, text) {
-  if (/\.(step|stp)$/i.test(name)) return insertSrc({ kind: 'step', name: baseName(name), file: name, text });
+export function insertFile(name, text, opt = {}) {
+  if (/\.(step|stp)$/i.test(name)) return insertSrc({ kind: 'step', xcaf: 1, name: baseName(name), file: name, text }, opt);
   let o = null; try { o = JSON.parse(text); } catch { o = null; }
-  if (o && o.kind === 'assembly') { toast('That is an assembly file. Use Open to open it.'); return Promise.resolve([]); }
+  if (o && o.kind === 'assembly') return insertAsm(o, baseName(name), opt);
   const p = o && o.kind === 'part' ? fixPart(o) : null;
   if (!p) { toast('Insert Components takes a .part.json file from the Part environment or a STEP file'); return Promise.resolve([]); }
-  return insertSrc({ kind: 'part', name: p.name || baseName(name), file: name, feats: p.feats });
+  return insertSrc({ kind: 'part', name: p.name || baseName(name), file: name, feats: p.feats }, opt);
+}
+// Several files at once (a multi-select in Insert Components, or files dropped on the 3D view), one after another
+// so each group lands beside the last. Resolves to all the new items.
+export async function insertFiles(files, opt = {}) {
+  const out = [];
+  for (const f of files) {
+    if (!/\.(step|stp|json)$/i.test(f.name)) { toast(`${f.name}: Insert Components takes STEP (.step, .stp), .part.json and .asm.json files`); continue; }
+    let text; try { text = await f.text(); } catch (e) { toast(`Could not read ${f.name}: ${e && e.message || e}`); continue; }
+    out.push(...await insertFile(f.name, text, out.length ? {} : opt));
+  }
+  return out;
 }
 
 // The assembly as a file: components and mates, with the part files they refer to.

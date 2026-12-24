@@ -53,7 +53,7 @@
   <button class="rb" data-tool="rotate" title="Rotate with 3-axis rings (E)"><svg class="i xi" viewBox="0 0 24 24" data-ic="rotate"></svg>Rotate</button>
  </div><div class="cap">Select</div></div>
  <div class="rg"><div class="bs">
-  <button class="rb dsg-only" id="bAsmIns" title="Insert Components: insert a part from the Part environment, a .part.json file or a STEP file"><svg class="i xi" viewBox="0 0 24 24" data-ic="insert"></svg><span>Insert Components</span></button>
+  <button class="rb dsg-only" id="bAsmIns" title="Insert Components: insert a part from the Part environment, or one or more .part.json, .asm.json or STEP files (you can also drop files on the 3D view)"><svg class="i xi" viewBox="0 0 24 24" data-ic="insert"></svg><span>Insert Components</span></button>
   <button class="rb" id="bMate" title="SolidWorks-style mates: select faces or axes, then choose a standard or advanced mate (M)"><svg class="i xi" viewBox="0 0 24 24" data-ic="mate"></svg>Mate</button>
   <button class="rb" id="bFix" title="Fix or float the selected component (also on the right-click menu)"><svg class="i xi" viewBox="0 0 24 24" data-ic="fix"></svg><span>Fix</span></button>
   <button class="rb" id="bDetach" title="Detach from the assembly: unmount it and remove its mates (U)"><svg class="i xi" viewBox="0 0 24 24" data-ic="detach"></svg>Detach</button>
@@ -166,7 +166,7 @@
 <input type="file" id="fOpen" accept=".json,application/json" hidden>
 <input type="file" id="fLib" accept=".json,application/json" hidden>
 <input type="file" id="fAsm" accept=".json,.step,.stp,application/json" hidden>
-<input type="file" id="fAsmIns" accept=".json,.step,.stp,application/json" hidden>
+<input type="file" id="fAsmIns" accept=".json,.step,.stp,application/json" multiple hidden>
 <input type="file" id="fComp" accept=".json,.step,.stp,application/json" hidden>
 <input type="file" id="fPart" accept=".json,.step,.stp,application/json" hidden>
 <datalist id="brands"><option>Bosch Rexroth</option><option>Festo</option><option>SMC</option><option>HIWIN</option><option>THK</option><option>Igus</option><option>Tünkers</option><option>Interroll</option><option>Dorner</option><option>Misumi</option><option>Siemens</option><option>Mitsubishi</option><option>Omron</option><option>Keyence</option><option>Basler</option><option>Hikrobot</option><option>Cognex</option><option>CCS</option><option>OPT</option></datalist>

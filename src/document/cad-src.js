@@ -9,11 +9,12 @@ import { S } from '../core/state.js';
 export const KEYSRC = 'vsim3d-srcs';
 export const SRC = new Map(Object.entries(store.get(KEYSRC) || {}).filter(([, s]) => s && (s.kind === 'part' || s.kind === 'step')));
 
-// A source as it is kept: its kind, name, the file it came from and what it is made of.
+// A source as it is kept: its kind, name, the file it came from and what it is made of. xcaf marks a STEP
+// file read with its assembly structure (each part in its own coordinates, placed by the file).
 export function cleanSrc(s) {
   const o = { kind: s.kind === 'step' ? 'step' : 'part', name: String(s.name || 'Part').slice(0, 80) };
   if (s.file) o.file = String(s.file).slice(0, 160);
-  if (o.kind === 'step') o.text = String(s.text || ''); else o.feats = Array.isArray(s.feats) ? JSON.parse(JSON.stringify(s.feats)) : [];
+  if (o.kind === 'step') { o.text = String(s.text || ''); if (s.xcaf) o.xcaf = 1; } else o.feats = Array.isArray(s.feats) ? JSON.parse(JSON.stringify(s.feats)) : [];
   return o;
 }
 const fresh = new Set(); // sources added in this session, kept until something that uses them is saved
@@ -51,7 +52,7 @@ export async function loadSrc(key) {
   if (MESH.has(key) && bodiesOf(key)) return bodiesOf(key);
   const src = SRC.get(key);
   if (!src) { MESH.set(key, { err: 'The file this part came from is not in this browser. Open the assembly file again.' }); return null; }
-  try { const r = await cad('srcBodies', { src }); MESH.set(key, { bodies: r.bodies }); return r.bodies; }
+  try { const r = await cad('srcBodies', { src }); MESH.set(key, { bodies: r.bodies, ...(r.inst ? { inst: r.inst } : {}) }); return r.bodies; }
   catch (e) { MESH.set(key, { err: String(e && e.message || e) }); return null; }
 }
 // Build the sources that drawn items asked for, then call done() so they are drawn again.

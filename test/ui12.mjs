@@ -139,7 +139,7 @@ btn('#bNew').click();
 Object.defineProperty(fi, 'files', { configurable: true, value: [{ name: 'plate-pin.step', text: async () => stepText }] });
 fi.dispatchEvent(new w.Event('change'));
 await until(() => S.doc.items.length === 2 && built());
-ok(S.doc.items.length === 2 && S.doc.items[0].fixed && !S.doc.items[1].fixed && S.doc.items.every(i => /plate-pin/.test(i.name)), 'a STEP file with two bodies is inserted as two parts, the first fixed');
+ok(S.doc.items.length === 2 && S.doc.items[0].fixed && !S.doc.items[1].fixed && S.doc.items.map(i => i.name).join() === 'Plate,Pin', 'a STEP assembly with two parts is inserted as two components named as in the file, the first fixed');
 const vols = S.doc.items.map(i => A.cadReg.bodiesOf(i.src)[i.body].volume).sort((a, b) => a - b);
 ok(near(vols[0], Math.PI * 100 * 60, 1e-3) && near(vols[1], 100 * 60 * 20 - Math.PI * 100 * 20, 1e-3), 'their volumes are the pin and the plate');
 
