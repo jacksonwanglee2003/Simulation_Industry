@@ -12,7 +12,7 @@ import { addPreset } from '../document/edit.js';
 import { currentPart, inAsm, insertAgain, insertCurrentPart } from '../document/asm.js';
 import { KEYSRC, cleanSrcs, getSrc, srcReady, srcStats, unusedSrcs } from '../document/cad-src.js';
 import { asmEntry, asmReady, insertLibComponent, openEntryInAssembly, saveAsmToLibrary } from '../document/lib-asm.js';
-import { libDelete, libDeleteMany, libDuplicate, libEditProps, libFav, libFile, libGet, libImportApply, libImportPlan, libList, libReady, libRename, libSaved, libSize, libStats, libText, libToggleFav, libUseSrcs, linePack } from '../document/library.js';
+import { libDelete, libDeleteMany, libDuplicate, libEditProps, libFav, libFile, libGet, libImportApply, libImportPlan, libList, libMissing, libReady, libRename, libRevert, libSaved, libSize, libStats, libText, libToggleFav, libUseSrcs, libVersions, linePack, missingNote } from '../document/library.js';
 import { loadDoc, persist, pushUndo } from '../document/lifecycle.js';
 import { locked } from '../document/query.js';
 import { resetSim } from '../document/playback.js';
@@ -52,13 +52,18 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The facts a library row shows: maker and part number, parts, motions, degrees of freedom, size.
 export function libFacts(c) {
   const mp = [c.meta && c.meta.maker, c.meta && c.meta.pn].filter(Boolean).join(' ');
-  return [mp, plural(c.def.items.length, 'part'), c.def.drivers.length ? plural(c.def.drivers.length, 'motion') : '', Number.isInteger(c.dof) ? `${c.dof} DOF` : '', fmtSize(libSize(c))].filter(Boolean).join(' · ');
+  return [libMissing(c).length ? '\u26a0 Part files missing' : '', mp, plural(c.def.items.length, 'part'), c.def.drivers.length ? plural(c.def.drivers.length, 'motion') : '', Number.isInteger(c.dof) ? `${c.dof} DOF` : '', fmtSize(libSize(c))].filter(Boolean).join(' · ');
 }
+const favFirst = list => list.filter(c => libFav(c.id)).concat(list.filter(c => !libFav(c.id)));
 function sorted(list) {
   const by = { name: (a, b) => a.name.localeCompare(b.name), newest: (a, b) => (b.at || 0) - (a.at || 0) || a.name.localeCompare(b.name),
     size: (a, b) => libSize(b) - libSize(a), parts: (a, b) => b.def.items.length - a.def.items.length || a.name.localeCompare(b.name) }[view.sort] || ((a, b) => a.name.localeCompare(b.name));
   return list.slice().sort(by);
 }
+// The note a component whose part files this browser does not have shows (its parts cannot be built).
+const missTip = c => { const m = libMissing(c); return m.length ? `\u26a0 ${missingNote(m, c).replace(/^its/, 'Its')} ${m.length === 1 ? 'is' : 'are'} not in this browser, so it cannot be built (they were not kept, as when the storage was full). Import its component or library file again.` : ''; };
+// Placing such a component in the line: it goes in, but says why it shows no parts.
+const warnMiss = id => { const c = libGet(id); if (c && libMissing(c).length) toast(`Placed ${c.name}, but ${missingNote(libMissing(c), c)} ${libMissing(c).length === 1 ? 'is' : 'are'} not in this browser, so its parts cannot be built. Import its component or library file again.`); };
 const entHTML = (key, id, type, name, sub, extra = '', thumb = '', tip = '') => `<div class="ent${thumb ? ' th' : ''}" data-${key}="${esc(id)}" title="${esc(tip || 'Drag into the viewport, or click to add')}"><div class="ic">${thumb ? `<img src="${esc(thumb)}" alt="">` : iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
 const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.join('')}${extra}</details>`;
 
@@ -78,7 +83,8 @@ export function renderLib() {
     html = catHTML('Insert', ins) + (mine.length ? catHTML(asm ? 'Parts in this assembly' : 'Parts in this component', mine) : '');
     if (asm) {
       // library components go into the assembly as their parts and mates (drag in, or click)
-      const comps = sorted(libList().filter(c => asmReady(c) && has(libText(c)))).map(c => entHTML('alib', c.id, 'custom', c.name, libFacts(c), '', c.thumb, `${c.name}\nDrag into the assembly, or click to insert its parts and mates`).replace('class="ent', 'class="ent aent'));
+      // searched by name, description, tags, maker and part number; favourites first
+      const comps = favFirst(sorted(libList().filter(c => asmReady(c) && has(libText(c))))).map(c => entHTML('alib', c.id, 'custom', (libFav(c.id) ? '\u2605 ' : '') + c.name, libFacts(c), '', c.thumb, [c.name, c.meta && c.meta.desc, c.meta && c.meta.tags ? 'Tags: ' + c.meta.tags : '', missTip(c), 'Drag into the assembly, or click to insert it as a sub-assembly'].filter(Boolean).join('\n')).replace('class="ent', 'class="ent aent'));
       if (comps.length) html += catHTML('My Components', comps);
     }
     if (!asm) {
@@ -102,7 +108,7 @@ export function renderLib() {
       const fav = libFav(c.id), box = view.pick ? `<input type="checkbox" class="lpick" data-lsel="${esc(c.id)}" aria-label="Select ${esc(c.name)}"${picked.has(c.id) ? ' checked' : ''}>` : '';
       return entHTML('lib', c.id, 'custom', (fav ? '\u2605 ' : '') + c.name, libFacts(c),
         `<div class="ub"><button data-lfav="${esc(c.id)}" class="${fav ? 'on' : ''}" title="${fav ? 'Remove from Favourites' : 'Add to Favourites'}">${fav ? '\u2605' : '\u2606'}</button><button data-ledit="${esc(c.id)}" title="Edit in the Library environment">${PEN}</button>${asmReady(c) ? `<button data-lasm="${esc(c.id)}" title="Open in the Assembly environment">${ASM}</button>` : ''}<button data-lmore="${esc(c.id)}" title="More: Properties, Rename, Duplicate, Pack and Go, Delete">${MORE}</button><button data-ldel="${esc(c.id)}" title="Delete from the library">${BIN}</button></div>`,
-        c.thumb, [c.name, c.meta && c.meta.desc, c.meta && c.meta.tags ? 'Tags: ' + c.meta.tags : '', c.sub + (c.v ? ` · version ${c.v}` : ''), 'Drag into the viewport, or click to add. Right-click for more.'].filter(Boolean).join('\n')).replace('<div class="ic">', box + '<div class="ic">');
+        c.thumb, [c.name, c.meta && c.meta.desc, c.meta && c.meta.tags ? 'Tags: ' + c.meta.tags : '', c.sub + (c.v ? ` · version ${c.v}` : ''), missTip(c), 'Drag into the viewport, or click to add. Right-click for more.'].filter(Boolean).join('\n')).replace('<div class="ic">', box + '<div class="ic">');
     };
     const groups = [...new Set(mine.map(c => c.meta && c.meta.cat || ''))].sort((a, b) => !a ? -1 : !b ? 1 : a.localeCompare(b));
     const bar = all.length ? `<div class="libbar"><select id="lCat" title="Show one category, or your favourites" aria-label="Category"><option value="">All categories</option><option value="${FAV}"${view.cat === FAV ? ' selected' : ''}>${FAV}</option>${lcats.map(k => `<option${k === view.cat ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select><select id="lSort" title="Sort My Components" aria-label="Sort">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}"${k === view.sort ? ' selected' : ''}>${t}</option>`).join('')}</select>`
@@ -195,11 +201,14 @@ const run0 = () => run.snap0 ? JSON.parse(run.snap0) : S.doc;
 // Open a Pack and Go file: its library components come into the library (asking on conflicts), then its line opens.
 export function openPack(o) {
   if (!o || o.kind !== 'pack' || !o.line || !Array.isArray(o.line.items)) { toast('This file is not a Pack and Go file'); return false; }
-  const load = () => {
+  const load = r => {
     if (S.mode === 'design') closeDesigner();
     if (locked()) resetSim(); if (S.mate) mateCancel();
     libUseSrcs({ srcs: o.parts });
     const items = o.line.items.map(fixItem).filter(Boolean), mates = fixMates(o.line.mates, new Set(items.map(i => i.id)));
+    // Keep both: the line's copies belong to the copy that came with the file, not to the different one here
+    const mv = (r && r.moved) || {};
+    for (const it of items) if (it.type === 'custom' && it.lib && mv[it.lib]) it.lib = mv[it.lib];
     pushUndo(); S.sel = null; S.isDemo = false;
     loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates }); persist();
     toast(`Opened ${S.doc.title}: ${plural(items.length, 'component')}${o.components.length ? `, its ${plural(o.components.length, 'library component')} are in My Components` : ''}`);
@@ -233,7 +242,18 @@ function libMenu(id, x, y) {
     '-', { l: 'Properties…', sub: 'Name, category, description, tags, maker', fn: () => propsLib(id) }, { l: 'Rename…', fn: () => renameLib(id) }, { l: 'Duplicate', fn: () => dupLib(id) },
     { l: libFav(id) ? 'Remove from Favourites' : 'Add to Favourites', fn: () => { libToggleFav(id); renderLib(); } },
     { l: 'Export Component…', sub: 'Pack and Go: .component.json with its part files', fn: () => exportLib(id) },
+    { l: 'Version History…', sub: libVersions(id).length ? `Version ${c.v || 1} · ${plural(libVersions(id).length, 'earlier version')} kept` : 'No earlier version kept yet', dis: !libVersions(id).length, fn: () => historyLib(id) },
     '-', { l: 'Delete…', dan: 1, fn: () => delLib(id) }]);
+}
+// Version History: the earlier versions kept of an entry; Revert to version n makes it the newest version.
+export function historyLib(id) {
+  const c = libGet(id), vs = libVersions(id); if (!c) return;
+  if (!vs.length) return toast(`${c.name} has no earlier version kept in this browser`);
+  const when = t => t ? new Date(t).toLocaleString() : '';
+  modal(`Version history · ${c.name}`, `<p>Now: <b>version ${c.v || 1}</b> · ${esc(libFacts(c))}</p>
+    <table class="lstab">${vs.map(x => `<tr><td>Version ${x.v}</td><td>${esc([plural(x.parts, 'part'), x.motions ? plural(x.motions, 'motion') : 'no motion', Number.isInteger(x.dof) ? `${x.dof} DOF` : '', when(x.at)].filter(Boolean).join(' · '))}</td></tr>`).join('')}</table>
+    <p><b>Revert</b> brings that version's parts, mates and motions back as version ${(c.v || 1) + 1}; the version it replaces stays in the history. Copies in the Layout can then be updated. Name and properties stay as they are.</p>`,
+    [{ t: 'Close' }, ...vs.map(x => ({ t: `Revert to version ${x.v}`, fn: () => { const e = libRevert(id, x.v); renderLib(); toast(e ? `Reverted ${e.name} to version ${x.v}: it is version ${e.v} now` : 'Could not revert the component'); } }))]);
 }
 // Open an entry in the Assembly environment; the assembly open there is replaced, so ask first if it has parts.
 function askOpenInAsm(id) {
@@ -364,10 +384,11 @@ export function init() {
     if (!libDrag) return;
     const d = libDrag; libDrag = null; $('#ghost').style.display = 'none';
     if (d.pr.type === 'libasm') { if (d.on && overCanvas(e)) insertLibComponent(d.pr.lib, { ground: groundAt(e, 0) }); return; } // a click inserts it (the click handler)
-    if (!d.on) { if (e.target.closest && e.target.closest('.ent')) { addPreset(d.pr); document.body.classList.remove('libOpen'); } return; }
+    if (!d.on) { if (e.target.closest && e.target.closest('.ent')) { addPreset(d.pr); document.body.classList.remove('libOpen'); if (d.pr.lib) warnMiss(d.pr.lib); } return; }
     if (!overCanvas(e)) return;
     const hit = pick(e);
     addPreset(d.pr, hit ? { hit } : { ground: groundAt(e, 0) });
+    if (d.pr.lib) warnMiss(d.pr.lib);
   });
   window.addEventListener('pointercancel', () => { libDrag = null; $('#ghost').style.display = 'none'; });
   window.addEventListener('blur', () => { if (libDrag) { libDrag = null; $('#ghost').style.display = 'none'; } });

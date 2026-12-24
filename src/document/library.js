@@ -13,7 +13,7 @@ import BUNDLED from '../../library/components.json';
 import { idb } from '../core/idb.js';
 import { KEYLIB, store, storeFull } from '../core/storage.js';
 import { fixDef, fixMeta } from '../equipment/catalog.js';
-import { SRC, addSrcs, cleanSrc, getSrc, saveSrcs, srcUser, srcsOf, srcsSaved } from './cad-src.js';
+import { SRC, addSrcs, cleanSrc, getSrc, saveSrcs, STASH_HIDDEN, srcFull, srcKept, srcMode, srcStash, srcUser, srcsOf, srcsSaved } from './cad-src.js';
 
 // The part files a component's parts refer to: from the entry itself, or from this browser.
 function srcsFor(def, given) {
@@ -39,6 +39,14 @@ const slim = c => {
   const rest = Object.fromEntries(Object.entries(c.srcs).filter(([k]) => !SRC.has(k)));
   const { srcs, ...o } = c; return Object.keys(rest).length ? { ...o, srcs: rest } : o;
 };
+// An entry as it is written: without the part files this browser keeps, but carrying those it has not kept
+// (yet): still on their way to IndexedDB when the page is closed, or refused because the storage is full.
+// skip: keys kept some other way (the copy the part sources put aside in localStorage).
+const keepOwn = (j, skip) => {
+  const c = JSON.parse(j), own = {};
+  for (const i of (c.def && c.def.items) || []) if (i.type === 'cad' && i.src && !own[i.src] && !srcKept(i.src) && !(skip && skip.has(i.src)) && SRC.has(i.src)) own[i.src] = SRC.get(i.src);
+  return Object.keys(own).length ? { ...c, srcs: { ...(c.srcs || {}), ...own } } : c;
+};
 const atOf = j => { try { return +JSON.parse(j).at || 0; } catch (_) { return 0; } };
 
 // ---- the browser's changes, in memory: id → entry as text (saved or changed entries, in the order saved),
@@ -48,6 +56,15 @@ let mode = 'wait'; // where they are kept: 'wait' until IndexedDB answers, then 
 let gen = 0; // counts changes, for whoever caches what the library lists
 let lastAt = 0; // save times only go up, so the order entries were saved in survives a reload
 const gone = new Set(); // ids deleted before IndexedDB answered, so its copy does not bring them back
+// Version history: the last HIST versions of each entry before its current one (id → entries, oldest first,
+// kept as written: without the part files this browser keeps). In IndexedDB under 'libver:' + id; where the
+// browser has none, for this session only (localStorage is too small for it).
+const HIST = 5, hist = new Map();
+const histAdd = (id, list) => {
+  const by = new Map(); for (const c of (hist.get(id) || []).concat(list)) if (c && c.def) by.set(c.v || 1, c);
+  const out = [...by.values()].sort((a, b) => (a.v || 1) - (b.v || 1)).slice(-HIST);
+  if (out.length) hist.set(id, out); else hist.delete(id);
+};
 const fromLocal = o => {
   let carried = false;
   for (const c of Array.isArray(o && o.components) ? o.components : []) {
@@ -89,11 +106,15 @@ async function flush() {
   queued = false;
   if (mode !== 'idb') { pending = false; return true; }
   await srcsSaved(); // the part files first, so an entry never names a file that is not kept
-  const want = new Map([...mem.comps].map(([id, j]) => ['lib:' + id, j]));
-  want.set('libdel', JSON.stringify(mem.deleted));
-  const puts = [...want].filter(([k, j]) => written.get(k) !== j), dels = [...written.keys()].filter(k => !want.has(k));
+  // an entry whose part file could not be kept carries it (if that does not fit either, it goes without)
+  const own = new Map([...mem.comps].map(([id, j]) => ['lib:' + id, JSON.stringify(keepOwn(j))]));
+  const slimW = new Map([...mem.comps].map(([id, j]) => ['lib:' + id, j]));
+  let want = own, puts, dels;
+  const plan = w => { w.set('libdel', JSON.stringify(mem.deleted)); for (const [id, l] of hist) w.set('libver:' + id, JSON.stringify(l)); puts = [...w].filter(([k, j]) => written.get(k) !== j); dels = [...written.keys()].filter(k => !w.has(k)); };
+  plan(want);
   try {
-    await idb.write(puts.map(([k, j]) => [k, JSON.parse(j)]), dels);
+    try { await idb.write(puts.map(([k, j]) => [k, JSON.parse(j)]), dels); }
+    catch (e) { if ([...own].every(([k, j]) => slimW.get(k) === j)) throw e; want = slimW; plan(want); await idb.write(puts.map(([k, j]) => [k, JSON.parse(j)]), dels); }
     for (const [k, j] of puts) written.set(k, j); for (const k of dels) written.delete(k);
     if (!queued) pending = false;
     try { if (localStorage.getItem(KEYLIB) != null) localStorage.removeItem(KEYLIB); } catch (_) { } // moved to IndexedDB
@@ -114,6 +135,7 @@ const ready = (async () => {
   mode = 'idb';
   for (const [k, v] of rows) {
     written.set(k, JSON.stringify(v));
+    if (k.startsWith('libver:')) { const id = k.slice(7); if (!gone.has(id) && Array.isArray(v)) histAdd(id, v.map(clean).filter(Boolean).map(slim)); continue; }
     if (k === 'libdel') { for (const id of Array.isArray(v) ? v.map(String) : []) if (!mem.deleted.includes(id) && !mem.comps.has(id) && !gone.has(id)) mem.deleted.push(id); continue; }
     if (!k.startsWith('lib:')) continue;
     const id = k.slice(4); if (gone.has(id)) continue;
@@ -138,18 +160,38 @@ if (carried) ready.then(() => saveSrcs()).then(ok => { if (ok) { gen++; if (mode
 // The library's entries name part files: they are kept as long as an entry names them.
 // So do the bundled components (library/components.json), which carry their own copy.
 let bundledKeys = null;
-srcUser({ text: () => { if (bundledKeys == null) bundledKeys = bundled().flatMap(c => c.def.items.map(i => i.src || '')).join(' '); return [...mem.comps.values(), bundledKeys].join('\n'); }, ready });
+srcUser({ text: () => { if (bundledKeys == null) bundledKeys = bundled().flatMap(c => c.def.items.map(i => i.src || '')).join(' '); return [...mem.comps.values(), bundledKeys, ...[...hist.values()].map(l => JSON.stringify(l))].join('\n'); }, ready });
 // The page is closed or hidden while a write is still on its way: start it now, and keep a copy in
 // localStorage too (read back and merged on the next start).
-function flushNow() {
+// Closed (not only hidden), an entry carries the part files that are not kept yet and that the part sources
+// could not put aside either.
+function flushNow(closed) {
   if (mode !== 'idb' || !pending) return;
   persist();
-  try { localStorage.setItem(KEYLIB, JSON.stringify({ components: [...mem.comps.values()].map(j => JSON.parse(j)), deleted: mem.deleted })); } catch (_) { }
+  const skip = closed ? srcStash() : srcStash(STASH_HIDDEN);
+  const put = own => localStorage.setItem(KEYLIB, JSON.stringify({ components: [...mem.comps.values()].map(j => own ? keepOwn(j, skip) : JSON.parse(j)), deleted: mem.deleted }));
+  try { put(closed); } catch (_) { try { put(false); } catch (_) { } }
 }
 try {
-  if (typeof window !== 'undefined') window.addEventListener('pagehide', flushNow);
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => flushNow(true));
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(false); });
 } catch (_) { }
+
+// The part files an entry's parts need that this browser does not have (keys): the entry is listed but
+// cannot be built. With unkept, those it has only in memory because its storage refused them (they are gone
+// once the page is closed).
+export function libMissing(c, unkept = false) {
+  const keys = [...new Set(((c && c.def && c.def.items) || []).filter(i => i.type === 'cad' && i.src).map(i => i.src))];
+  if (unkept) return srcFull() ? keys.filter(k => SRC.has(k) && !srcKept(k)) : [];
+  if (srcMode() === 'wait') return []; // the part files kept in IndexedDB are not read yet
+  return keys.filter(k => !getSrc(k) && !(c.srcs && c.srcs[k]));
+}
+// "its part file gearbox.step" / "its 2 part files (a.step, b.step)", for messages.
+export function missingNote(keys, c) {
+  const nm = k => { const s = getSrc(k) || (c && c.srcs && c.srcs[k]); if (s) return s.file || s.name; const it = c && c.def.items.find(i => i.src === k); return it ? `of ${it.name}` : null; };
+  const names = keys.map(nm).filter(Boolean);
+  return keys.length === 1 ? `its part file${names[0] ? ' ' + names[0] : ''}` : `its ${keys.length} part files${names.length ? ` (${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''})` : ''}`;
+}
 
 // The text a search looks through: name, summary, category, description, maker, part number and tags.
 export const libText = c => [c.name, c.sub, ...(c.meta ? [c.meta.cat, c.meta.desc, c.meta.maker, c.meta.pn, c.meta.tags] : [])].filter(Boolean).join(' ');
@@ -171,12 +213,15 @@ export function libSave(entry, { keepVersion = false } = {}) {
   // every save is a new version, so copies placed in a line can tell that the library has a newer one
   const prev = libGet(e.id); e.v = keepVersion && e.v ? e.v : Math.max(prev && prev.v || 0, e.v || 0) + 1;
   libUseSrcs(e); // its part files are kept as part sources
-  const before = mem.comps.get(e.id), delBefore = mem.deleted.slice();
+  const before = mem.comps.get(e.id), delBefore = mem.deleted.slice(), histBefore = hist.get(e.id);
+  // a new version: the one it replaces goes into the entry's version history
+  if (prev && (prev.v || 1) !== e.v) { const { src, ...p } = prev; histAdd(e.id, [slim(p)]); }
   mem.comps.delete(e.id); mem.comps.set(e.id, JSON.stringify(slim(e)));
   mem.deleted = mem.deleted.filter(id => id !== e.id); gone.delete(e.id);
   if (put()) return e;
   // not kept: the library stays as it was
   mem.comps.delete(e.id); if (before) mem.comps.set(e.id, before); mem.deleted = delBefore; gen++;
+  if (histBefore) hist.set(e.id, histBefore); else hist.delete(e.id);
   return null;
 }
 export function libDelete(id) { return libDeleteMany([id]); }
@@ -186,6 +231,7 @@ export function libDeleteMany(ids) {
   for (const id of ids) {
     mem.comps.delete(id); if (mode === 'wait') gone.add(id);
     if (B.has(id) && !mem.deleted.includes(id)) mem.deleted.push(id);
+    hist.delete(id);
   }
   favDrop(ids);
   return put();
@@ -205,6 +251,16 @@ export function libEditProps(id, { name, ...m } = {}) {
   const { src, ...e } = c, meta = { ...(e.meta || {}) };
   for (const k of ['cat', 'desc', 'tags', 'maker', 'pn']) if (m[k] != null) meta[k] = String(m[k]);
   return libSave({ ...e, name: n, meta: fixMeta(meta) }, { keepVersion: true });
+}
+// The earlier versions of an entry kept in its history, newest first: [{ v, at, parts, motions, dof }].
+export const libVersions = id => (hist.get(id) || []).slice().reverse().map(c => ({ v: c.v || 1, at: c.at || 0, parts: c.def.items.length, motions: (c.def.drivers || []).length, ...(Number.isInteger(c.dof) ? { dof: c.dof } : {}) }));
+// Revert to version v: its parts, mates, motions and picture come back as a new version (so copies placed in
+// a line see a newer one, and the version it replaces stays in the history). Name and properties stay as they
+// are now. Returns the entry, or null.
+export function libRevert(id, v) {
+  const cur = libGet(id), old = (hist.get(id) || []).find(c => (c.v || 1) === +v); if (!cur || !old) return null;
+  const { src, ...e } = cur;
+  return libSave({ ...e, def: JSON.parse(JSON.stringify(old.def)), thumb: old.thumb || '', dof: Number.isInteger(old.dof) ? old.dof : undefined, srcs: { ...(old.srcs || {}) } });
 }
 // A copy of an entry under a new id and name, version 1. Returns the new entry, or null.
 export function libDuplicate(id, name) {
@@ -277,9 +333,10 @@ export function libImportPlan(o) {
 }
 // Carry out an import plan. A conflict keeps the copy here ('keep'), takes the file's ('replace') or adds
 // the file's beside it under a new name ('both'). Returns { added, updated, copies (entries), skipped (same +
-// kept), same (already here), kept (conflicts left as they are here), failed }.
+// kept), same (already here), kept (conflicts left as they are here), failed, moved: { id in the file → id of
+// its copy here } (a line that came with the file links its copies to these) }.
 export function libImportApply(plan, choice = 'keep') {
-  const r = { added: [], updated: [], copies: [], skipped: plan.same.length, same: plan.same.length, kept: 0, failed: 0 };
+  const r = { added: [], updated: [], copies: [], skipped: plan.same.length, same: plan.same.length, kept: 0, failed: 0, moved: {} };
   for (const c of plan.same) libUseSrcs(c); // already here: its part files may not be
   const take = (c, to) => { const e = libSave(c, { keepVersion: true }); if (e) to.push(e); else r.failed++; };
   for (const c of plan.add) take(c, r.added);
@@ -289,7 +346,8 @@ export function libImportApply(plan, choice = 'keep') {
     else if (choice === 'both') {
       const taken = new Set(libList().map(x => x.name)); let n = `${inc.name} (imported)`, i = 2;
       while (taken.has(n)) n = `${inc.name} (imported ${i++})`;
-      const { id, ...rest } = inc; take({ ...rest, name: n }, r.copies);
+      const { id, ...rest } = inc, k = r.copies.length; take({ ...rest, name: n }, r.copies);
+      if (r.copies.length > k) r.moved[id] = r.copies[k].id;
     } else { r.skipped++; r.kept++; }
   }
   return r;
