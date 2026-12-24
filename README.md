@@ -66,6 +66,7 @@ src/
     geometry.js         chi tiết nào di chuyển, phép xoay và tịnh tiến
     advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
     coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
+    mech.js             Tangent và các mate cơ khí (Hinge, Slot, Gear, Rack Pinion, Screw) viết thành phương trình dùng chung cho bộ giải, đếm bậc tự do và mô phỏng; tìm rãnh (slot) trên bảng mặt B-rep
     solver.js           bộ giải toàn cục: mọi chi tiết chưa cố định cùng di chuyển, mate cũ được ưu tiên, đo sai số, làm sạch ràng buộc đã lưu
     dof.js              đếm bậc tự do còn lại của mỗi chi tiết, tìm chi tiết đi theo khi chi tiết khác di chuyển
     dof-free.js         trong Component Designer: gọi tên từng bậc tự do còn trống (trục, điểm) để gán chuyển động
@@ -74,6 +75,7 @@ src/
     kinematics.js       biên dạng chuyển động hình thang, vị trí trục linear, góc bàn xoay
     world.js            lớp World: dựng cây scene từ tài liệu, chạy băng tải, trục, bàn xoay, sản phẩm
     mechanism.js        chuyển động gán cho bậc tự do: giới hạn, tốc độ, gia tốc, kiểu chạy
+    collide.js          phát hiện va chạm giữa hai chi tiết trên lưới tam giác (Move Component, Stop at collision)
 
   viewport/             khung nhìn 3D
     scene.js            renderer, camera, đèn, lưới, đối tượng World
@@ -121,7 +123,8 @@ src/
     keyboard.js         phím tắt
     part-ui.js          môi trường Part: ribbon, FeatureManager, PropertyManager của sketch, hướng nhìn, phím tắt
     part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
-    asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library
+    asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library; chọn nhiều file, kéo thả file vào vùng 3D
+    move-pm.js          PropertyManager Move Component và Rotate Component
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -133,7 +136,9 @@ scripts/
 
 test/
   t1–t13.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
-  ui–ui23.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  ui–ui32.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  t30.mjs               STEP lắp ráp (XCAF), tìm slot, va chạm, chạy thẳng trên Node
+  lib/step-fixtures.mjs tạo các file STEP mẫu bằng chính lõi OpenCascade (`node test/lib/step-fixtures.mjs` ghi ra test/fixtures/)
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -314,7 +319,7 @@ Sau khi có sketch kín, các nút trên ribbon dựng khối bằng OpenCascade
 
 Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép. Viền khung nhìn đổi màu xanh lá.
 
-- **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part. Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
+- **Insert Part** chèn part đang mở trong môi trường Part, hoặc một file `.part.json` hay STEP. Part đầu tiên được cố định, giống part đầu tiên trong một assembly của SolidWorks. File STEP có nhiều khối được chèn thành mỗi khối một part, một STEP lắp ráp thành mỗi part một component ở đúng vị trí (xem dưới). Panel bên trái liệt kê các part đã có để chèn thêm bản sao.
 - **Mate** dùng các kiểu ràng buộc SolidWorks sẵn có, chọn trên mặt B-rep thật: mặt phẳng là mặt, mặt trụ hoặc mặt côn cho trục của nó. Rê chuột cách cạnh thẳng hay cạnh tròn dưới 7 px thì chọn được cạnh: cạnh thẳng là trục dọc theo nó, cạnh tròn là trục qua tâm. Bài `ui21` kiểm tra phần cạnh trong sketch, Convert Entities và Mate theo cạnh. Mặt và cạnh đang chọn trong Part tô xanh như SolidWorks, còn cái dưới con trỏ tô vàng. Bài `ui22` kiểm tra right-click nhanh, hộp Modify, màu chọn, khối đặc khi vẽ sketch và panel Properties.
 - **Bộ giải mate** giải mọi mate cùng lúc như SolidWorks: chi tiết nào chưa cố định cũng có thể di chuyển, không chỉ chi tiết chọn trước. Mate mới gắn một chi tiết vào cụm đã lắp thì chi tiết mới đi tới cụm, cụm đứng yên. Khi các mate không thể cùng đúng, mate cũ được giữ và mate gây thừa ràng buộc bị đánh đỏ, dấu (+) trên cây, kèm thông báo. Coincident và Distance giữa hai mặt cùng hướng mặc định là Aligned (hai mặt phẳng hàng), hai mặt ngược hướng là Anti-Aligned. Kéo một chi tiết thì các chi tiết mate với nó đi theo. Fix trong Assembly chỉ giữ chi tiết tại chỗ, không gắn nó vào chi tiết bên dưới. Bài `ui24` kiểm tra các trường hợp này.
 - Hai cạnh tròn mate **Coincident** thì vành này đặt lên vành kia (chốt ngồi vào lỗ), hai cạnh thẳng mặc định là Coincident (cùng một đường). Kiểu mate không hợp với lựa chọn (như Concentric giữa hai mặt phẳng) bị từ chối.
@@ -325,6 +330,22 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp, mỗi part giữ tên, màu và vị trí.
 - **Add Motion** mở assembly trong môi trường Library để gán chuyển động cho các bậc tự do còn trống.
 - Mã: `src/document/asm.js`, `src/document/cad-src.js`, `src/cad/registry.js`, `src/equipment/builders/cad.js`. Bài `t10` kiểm tra phần lõi trên Node, bài `ui12` lắp một chốt vào lỗ của tấm bằng chuột trong bản build với kernel thật. Bài `ui13` lắp ray và con trượt, đưa sang Library, gán chuyển động, mô phỏng, lưu vào thư viện và chạy trong dây chuyền. Bài `t11` so mọi Part Template cũ với bản chuyển sang B-rep (thể tích, kích thước, mặt mate), bài `ui14` kiểm tra Slide Unit và Rotary Table đã chuyển, Convert, Edit Part và Back.
+
+### Nhập STEP, Move/Rotate Component và mate cơ khí (như SolidWorks)
+
+- **Insert Components** nhận nhiều file một lần (chọn nhiều file trong hộp chọn), hoặc kéo thả file `.step`, `.stp`, `.part.json`, `.asm.json` thẳng vào vùng 3D: file được chèn đúng chỗ thả. Ở Layout, thả một `.asm.json` sẽ mở nó trong Assembly.
+- **File STEP là một assembly** được đọc kèm cấu trúc lắp ráp (XCAF của OpenCascade): mỗi part là một component ở đúng vị trí và góc xoay trong file, mang tên và màu trong file. Cụm con (sub-assembly) được trải phẳng thành các component. Part dùng nhiều lần (ví dụ hai trục giống nhau) dùng chung một lưới. Đơn vị là mm (lõi đổi đơn vị khi đọc). Part lớn được chia lưới thưa hơn (0,15 mm đến 2 mm theo kích thước) để nhẹ GPU; mặt và cạnh để mate vẫn là B-rep chính xác. Nguồn STEP đọc kiểu này có cờ `xcaf: 1`; file `.asm.json` cũ (không có cờ) vẫn mở như trước.
+- Component đầu tiên của assembly trống được cố định. Các lần chèn sau đặt cả cụm **cạnh assembly** (theo trục X, cách 40 mm hoặc 10% kích thước), không chồng lên gốc tọa độ; các part trong một file STEP giữ nguyên vị trí tương đối. Chèn một `.asm.json` vào assembly đang mở đưa vào các component và mate của nó (id mới, thả nổi), như chèn cụm con. Mỗi lần chèn là một bước Undo. File hỏng báo `Could not read <tên file>: <lý do>`.
+- **Move Component / Rotate Component** (nút trên CommandManager): PropertyManager kiểu SolidWorks. Move: Free Drag, Along Assembly XYZ (kéo chỉ đi theo X, Y hoặc Z), Along Entity (theo một cạnh, trục hay pháp tuyến mặt chọn trong vùng 3D), By Delta XYZ, To XYZ Position (gốc của component). Rotate: Free Drag (quanh tâm chi tiết), About Entity, By Delta XYZ. Mate luôn được giữ: chi tiết mate theo đi cùng, chi tiết cố định không di chuyển, lệnh gõ số mà mate không cho thì không làm gì và báo. Góc lớn được xoay từng bước 45° để bánh răng, thanh răng, vít đi theo. Tùy chọn **Collision Detection: Stop at collision**: khi kéo, chi tiết dừng ngay trước khi cắt vào chi tiết khác (mặt chạm nhau không tính là va chạm). Esc hoặc OK đóng bảng.
+- **Tangent** (Standard Mates): mặt trụ tiếp xúc mặt phẳng, hoặc hai mặt trụ tiếp xúc (Aligned: ngoài, Anti-Aligned: trong).
+- **Mechanical Mates** (tab thứ ba trong PropertyManager Mate):
+  - **Hinge**: Concentric và Coincident trong một mate, chỉ còn quay quanh trục; tùy chọn giới hạn góc (đo từ vị trí lúc đặt giới hạn).
+  - **Slot**: chốt hay trục trong rãnh thẳng hai đầu tròn (bấm mặt bên hay đầu tròn của rãnh): Free (trượt giữa hai đầu rãnh), Center in slot, Distance along slot, Percent along slot.
+  - **Gear**: hai chi tiết quay theo tỉ số, mặc định là hai đường kính đã chọn, quay ngược chiều như hai bánh răng ăn khớp; Reverse cho quay cùng chiều.
+  - **Rack Pinion**: chọn cạnh thẳng của thanh răng và mặt trụ của bánh răng; một vòng bánh răng đi π × đường kính vòng chia.
+  - **Screw**: hai trục đồng tâm, mỗi vòng quay đi một bước (Distance/revolution).
+  - Các mate ghép nối (Gear, Rack Pinion, Screw) đo góc quay và quãng đi từ một tư thế tham chiếu lưu trên mate (`ref`), được dời lên tư thế hiện tại mỗi khi mate thỏa và đã quay quá 90°, nên quay bao nhiêu vòng cũng không trượt răng. Kéo, gõ góc hay chạy chuyển động trên một chi tiết thì chi tiết kia đi theo; trong Library, gán chuyển động cho bánh răng chủ động rồi Play thì bánh bị động quay theo tỉ số. Bậc tự do được đếm đúng (Gear, Rack Pinion lấy 1 bậc, Hinge 5, Slot 3, Screw 5, giới hạn không lấy bậc nào).
+- Mã: `src/document/asm.js` (chèn, đặt vị trí), `src/cad/ops.js` (đọc STEP lắp ráp), `src/mates/mech.js`, `src/ui/move-pm.js`, `src/simulation/collide.js`. Bài `t30` kiểm tra phần lõi trên Node, `ui30` nhập STEP (gearbox.step có cụm con, nhiều file, kéo thả, chèn `.asm.json`, lắp gearbox.step thành cơ cấu rồi chạy), `ui31` các mate mới, `ui32` Move/Rotate Component và va chạm.
 
 ## Ghi chú
 

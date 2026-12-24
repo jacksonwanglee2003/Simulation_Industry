@@ -94,4 +94,24 @@ await until(() => /Could not read broken\.step/.test(H.toastT()), 20000);
 ok(/Could not read broken\.step/.test(H.toastT()) && S.doc.items.length === n5, 'a STEP file with no solid says it could not be read and inserts nothing · ' + H.toastT());
 await pickFiles([['notes.txt', 'hello']], n5);
 ok(/takes STEP/.test(H.toastT()) && S.doc.items.length === n5, 'a file of another kind is refused with the kinds Insert Components takes');
+
+// ---- the owner's case: a STEP assembly mated into a working mechanism, then driven
+H.btn('#bNew').click();
+await pickFiles([['gearbox.step', GB]], 7);
+const I = n => H.it(n), ax = (n, r) => H.AX(I(n).id, f => Math.abs(f.r - r) < 1e-3);
+H.mate([ax('Shaft A', 5), H.PL(I('Base').id, 0, 0, 1)], 'lock'); H.mate([ax('Shaft B', 5), H.PL(I('Base').id, 0, 0, 1)], 'lock');
+H.mate([ax('Pinion', 30), ax('Shaft A', 5)], 'conc'); H.mate([H.PL(I('Pinion').id, 0, 0, -1), H.PL(I('Base').id, 0, 0, 1)], 'dist', { v: { dist: 30 } });
+H.mate([ax('Wheel', 50), ax('Shaft B', 5)], 'conc'); H.mate([H.PL(I('Wheel').id, 0, 0, -1), H.PL(I('Base').id, 0, 0, 1)], 'dist', { v: { dist: 30 } });
+A.openMate(); A.M_setType('gear'); A.mateClick(ax('Pinion', 30)); A.mateClick(ax('Wheel', 50)); A.matePreview(); const gr = S.mate.res; A.mateOK(); A.mateCancel();
+ok(gr && gr.ok && H.allOk() && near(box(I('Pinion').id), GEARBOX_BOX.Pinion) && near(box(I('Wheel').id), GEARBOX_BOX.Wheel), 'gearbox.step mated: shafts locked to the base, gears on the shafts, a Gear mate 60 : 100, nothing moved from the file · ' + H.res());
+ok(S.dof[I('Pinion').id].moves === 1 && S.dof[I('Wheel').id].moves === 1, 'the gear pair has one free motion · ' + H.dofs());
+H.btn('#bAsmLib').click(); await until(() => S.design && S.design.env !== 'asm' && H.built());
+const P1 = H.it('Pinion'), W1 = H.it('Wheel'), fr = S.dof[P1.id].free.find(f => f.k === 'rot');
+const { newDriver } = await import('../src/simulation/mechanism.js');
+S.doc.drivers.push(newDriver(P1.id, 'rot', fr.axis, fr.pt, { mode: 'cont', v: 90, A: 0 }));
+const wz0 = H.W.rt.get(W1.id).g.rotation.z;
+H.btn('#bPlay').click(); A.advance(1);
+const turned = ((H.W.rt.get(W1.id).g.rotation.z - wz0) * 180 / Math.PI + 540) % 360 - 180;
+ok(Math.abs(Math.abs(turned) - 54) < 0.5, 'Add Motion, a motor on the pinion, Play: in 1 s the pinion turns 90° and the wheel 54° · ' + turned.toFixed(2));
+A.resetSim();
 H.end();
