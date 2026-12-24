@@ -61,6 +61,32 @@ export function internalRigid(doc, m, rig = rigidOf(doc)) {
   const ids = slotKeys(m).map(k => m[k] && m[k].id); const s = rig.get(ids[0]);
   return !!s && ids.every(id => rig.get(id) === s);
 }
+// The components that take part in the assembly now (not suppressed): for DOF totals, BOMs and the like.
+export const activeItems = doc => ((doc && doc.items) || []).filter(i => !i.sup);
+// The DOF of an assembly: the sum over its active components of dof[id].n (S.dof as the solver gives it).
+export const dofSum = (doc, dof) => activeItems(doc).reduce((a, i) => a + ((dof && dof[i.id] && dof[i.id].n) || 0), 0);
+// Copies of sub-assembly records for copied components (a library entry or an assembly file put into a
+// document): each gets a new id, its anchor and locks keyed by the copies' ids (ids: Map old component id →
+// new), and the next free instance number in doc (gearbox<2>). items are the copies, still carrying the old
+// sub ids: each is pointed at its new record, and one whose sub is not in subs loses it. Records with no
+// copied component are left out. Returns the new records, not yet on doc.subs (concat them there).
+export function remapSubs(doc, subs, ids, items) {
+  const out = [], byOld = new Map(), taken = { subs: subsOf(doc).slice() };
+  for (const s of Array.isArray(subs) ? subs : []) {
+    if (!s || !s.id || !items.some(i => i.sub === s.id)) continue;
+    const o = JSON.parse(JSON.stringify(s));
+    o.id = 's' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+    o.name = String(o.name || 'Sub-assembly');
+    o.inst = nextInst(taken, o.name); taken.subs.push(o);
+    o.locks = Object.fromEntries(Object.entries(s.locks || {}).map(([k, v]) => [ids.get(k), v]).filter(e => e[0]));
+    if (s.anchor) { if (ids.has(s.anchor)) o.anchor = ids.get(s.anchor); else delete o.anchor; }
+    byOld.set(s.id, o.id); out.push(o);
+  }
+  for (const it of items) if (it.sub) { if (byOld.has(it.sub)) it.sub = byOld.get(it.sub); else delete it.sub; }
+  // a rigid copy whose locks would not hold (a component the source had none for) is held where it stands
+  for (const o of out) if (!o.flex && !locksHold({ items }, o)) takeLocks({ items }, o);
+  return out;
+}
 export const isSup = (doc, id) => { const it = (doc.items || []).find(i => i.id === id); return !it || !!it.sup; };
 const ORIGIN = id => ({ id, mi: 0, k: 'plane', p: [0, 0, 0], n: [0, 0, 1] });
 // The mates the solver, the DOF counts and the simulation work with: the document's mates without the

@@ -10,7 +10,7 @@ import { S, redoS, run, undoS } from '../core/state.js';
 import { KEYASM, KEYPART, store } from '../core/storage.js';
 import { fixDef, newItem, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
-import { subById, subLabel, subsOf } from '../mates/sub.js';
+import { remapSubs, subById, subLabel, subsOf } from '../mates/sub.js';
 import { makeSub } from './subasm.js';
 import { download, toast } from '../ui/dialogs.js';
 import { mateCancel, matePreview } from '../ui/mate-manager.js';
@@ -151,7 +151,7 @@ export async function insertAsm(o, name, opt = {}) {
   const empty = !S.doc.items.length;
   // into an empty assembly the file's own sub-assemblies come too (new ids); into one with components the
   // whole file is one rigid sub-assembly (sub-assemblies inside it are flattened into it)
-  const subs = empty ? (d.subs || []).map(s => { const o = JSON.parse(JSON.stringify(s)); o.id = 's' + uid().slice(1); o.locks = Object.fromEntries(Object.entries(s.locks || {}).map(([k, v]) => [ids.get(k), v]).filter(e => e[0])); for (const it of items) if (it.sub === s.id) it.sub = o.id; return o; }) : [];
+  const subs = empty ? remapSubs(S.doc, d.subs, ids, items) : [];
   if (!empty) for (const it of items) delete it.sub;
   addItems(items, { at: opt.at, keep: empty, sub: { name: name || d.title, file: opt.file } });
   if (subs.length) S.doc.subs = subsOf(S.doc).concat(subs);
