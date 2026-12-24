@@ -64,8 +64,12 @@ export function closeDesigner({ keep = true } = {}) {
 // Start an empty component in the designer.
 export function newComponent() { store.set(KEYDRAFT, null); if (S.mode === 'design' && S.design.env !== 'asm') { S.sel = null; undoS.length = 0; redoS.length = 0; loadDoc(emptyComponent()); persist(); } else openDesigner(); }
 
-// The degrees of freedom the parts still have (what the library lists for a component).
-export const dofTotal = () => Object.values(S.dof || {}).reduce((a, x) => a + (x && x.n || 0), 0);
+// The degrees of freedom the parts still have (what the library lists for a component). A suppressed
+// component is not in the assembly, so its freedom does not count.
+export const dofTotal = () => {
+  const sup = new Set(((S.doc && S.doc.items) || []).filter(i => i.sup).map(i => i.id));
+  return Object.entries(S.dof || {}).reduce((a, [id, x]) => a + (sup.has(id) ? 0 : x && x.n || 0), 0);
+};
 // Save the component to the library (a new entry, or the one being edited), then go back to the line.
 export function saveToLibrary() {
   if (S.mode !== 'design') return;

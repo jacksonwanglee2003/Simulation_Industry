@@ -46,6 +46,9 @@ const kept = new Set(); // keys known to be written where they are kept
 export const srcMode = () => mode;
 // Whether a source is safely kept in this browser (so a library entry need not carry a second copy).
 export const srcKept = key => kept.has(key);
+// Whether the last write of the sources failed (the browser's storage is full): a source that is not kept
+// then stays in memory only, until a write succeeds.
+export const srcFull = () => failed;
 // Others that keep documents naming sources (the library) tell which with srcUser({ text, ready }):
 // text() gives their documents as text, ready a promise that resolves once they have read their own
 // storage (no source is dropped before that).
@@ -77,6 +80,7 @@ export async function cleanSrcs() {
   return { n: u.keys.length, bytes: u.bytes };
 }
 let chain = Promise.resolve(), queued = false, failed = false;
+const stashed = new Set(); // sources copied to localStorage when the page was closed before they were written
 // Write the sources out (in the background, several calls in a row make one write). Resolves to true once
 // they are kept, false if the browser refused them (storage full): onStoreFull hears that, under KEYSRC.
 export function saveSrcs() {
@@ -95,10 +99,13 @@ async function flush() {
       const dels = [...kept].filter(k => !keep.has(k));
       await idb.write(puts, dels.map(k => 'src:' + k));
       for (const [k] of puts) kept.add(k.slice(4)); for (const k of dels) kept.delete(k);
-      if (localStorage.getItem(KEYSRC) != null) localStorage.removeItem(KEYSRC); // moved to IndexedDB
+      // moved to IndexedDB (a copy the page put aside when it was closed or hidden keeps what is still on its way)
+      for (const k of [...stashed]) if (kept.has(k) || !SRC.has(k)) stashed.delete(k);
+      if (!stashed.size) { if (localStorage.getItem(KEYSRC) != null) localStorage.removeItem(KEYSRC); }
+      else { try { localStorage.setItem(KEYSRC, JSON.stringify(Object.fromEntries([...stashed].map(k => [k, SRC.get(k)])))); } catch (_) { } }
     } else {
       localStorage.setItem(KEYSRC, JSON.stringify(Object.fromEntries(keep)));
-      kept.clear(); for (const k of keep.keys()) kept.add(k);
+      kept.clear(); for (const k of keep.keys()) kept.add(k); stashed.clear();
     }
     failed = false; return true;
   } catch (e) {
@@ -118,6 +125,29 @@ const ready = (async () => {
   } else { mode = 'local'; for (const k of SRC.keys()) kept.add(k); }
 })();
 export const srcReady = () => ready;
+// The page is closed or hidden while sources are still on their way to IndexedDB (or were refused): copy
+// the ones something uses that are not kept yet to localStorage, which is written at once. The next start
+// reads them back and moves them to IndexedDB; once the write lands, the copy goes. max: how many characters
+// at most (a hidden page may come back: a big STEP file there would crowd out what else localStorage
+// keeps). Answers the keys that are kept in that copy.
+export const STASH_HIDDEN = 2e6;
+export function srcStash(max = Infinity) {
+  let want; try { want = [...keepNow().keys()].filter(k => !kept.has(k) && !stashed.has(k)); } catch (_) { return stashed; }
+  if (!want.length) return stashed;
+  let cur = {}; try { cur = JSON.parse(localStorage.getItem(KEYSRC) || '{}') || {}; } catch (_) { cur = {}; }
+  let room = max - JSON.stringify(cur).length;
+  const add = want.sort((a, b) => sizeOf(SRC.get(a)) - sizeOf(SRC.get(b))).filter(k => { const n = sizeOf(SRC.get(k)) + 200; if (n > room) return false; room -= n; return true; });
+  if (!add.length) return stashed;
+  try { localStorage.setItem(KEYSRC, JSON.stringify({ ...cur, ...Object.fromEntries(add.map(k => [k, SRC.get(k)])) })); for (const k of add) stashed.add(k); }
+  catch (_) { // more than localStorage holds at once: as many as fit, smallest first
+    for (const k of add) { try { cur[k] = SRC.get(k); localStorage.setItem(KEYSRC, JSON.stringify(cur)); stashed.add(k); } catch (_) { delete cur[k]; } }
+  }
+  return stashed;
+}
+try {
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => srcStash());
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') srcStash(STASH_HIDDEN); });
+} catch (_) { }
 // How much is kept, for the library's storage line: { mode, n, bytes }.
 export function srcStats() {
   let bytes = 0; for (const s of SRC.values()) bytes += sizeOf(s);

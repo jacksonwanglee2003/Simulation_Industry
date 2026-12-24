@@ -133,6 +133,7 @@ export function fixSubs(list, items) {
     if (Number.isInteger(+s.inst) && +s.inst >= 1) o.inst = +s.inst;
     if (s.anchor && items.some(i => i.id === String(s.anchor))) o.anchor = String(s.anchor);
     if (s.file) o.file = String(s.file);
+    if (s.lib && typeof s.lib === 'object' && s.lib.id) o.lib = { id: String(s.lib.id), v: Number.isFinite(+s.lib.v) ? +s.lib.v : 1 };
     const ids = new Set(items.filter(i => i.sub === o.id).map(i => i.id));
     o.locks = {};
     if (s.locks && typeof s.locks === 'object') for (const [k, v] of Object.entries(s.locks)) if (ids.has(k) && Array.isArray(v) && v.length === 16 && v.every(Number.isFinite)) o.locks[k] = v.map(Number);
