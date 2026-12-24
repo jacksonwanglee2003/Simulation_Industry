@@ -114,12 +114,13 @@ export function rebase(d) {
     dv.pt = new THREE.Vector3(...dv.pt).applyMatrix4(R).toArray().map(r4);
   }
   // the reference poses that mates keep in the component's frame turn with it, so a Gear does not jump and a
-  // Linear/Linear Coupler keeps its start: Gear keeps each part's orientation (two quaternions), the Coupler a
+  // Linear/Linear Coupler keeps its start: an old-style Gear (no rf 2; newer ones are measured in the gear pair's own
+  // carrier frame, which turns with the parts) keeps each part's orientation (two quaternions), the Coupler a
   // point and a direction on each side. Rack Pinion, Screw, Hinge and Lock keep poses of one part relative to
   // another, which the turn leaves as they are.
   const r9 = x => Math.round(x * 1e9) / 1e9;
   for (const m of d.mates || []) {
-    if (m.t === 'gear' && Array.isArray(m.ref) && m.ref.length === 8)
+    if (m.t === 'gear' && m.rf !== 2 && Array.isArray(m.ref) && m.ref.length === 8)
       m.ref = [0, 4].flatMap(i => new THREE.Quaternion(...m.ref.slice(i, i + 4)).premultiply(q).toArray()).map(r9);
     if (m.t === 'coupler' && Array.isArray(m.ref) && m.ref.length === 12) {
       const v = i => new THREE.Vector3(...m.ref.slice(i, i + 3));
