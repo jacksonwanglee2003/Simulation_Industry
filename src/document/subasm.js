@@ -6,7 +6,7 @@
 import { S } from '../core/state.js';
 import { uid } from '../equipment/catalog.js';
 import { MATE } from '../mates/types.js';
-import { subById, subItems, subsOf, takeLocks } from '../mates/sub.js';
+import { nextInst, subById, subItems, subLabel, subsOf, takeLocks } from '../mates/sub.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
 import { changed, lockMsg, pushUndo } from './lifecycle.js';
@@ -15,7 +15,8 @@ import { item, locked } from './query.js';
 // A new sub-assembly record for items (not yet in the document or already there): sets item.sub and,
 // when rigid, holds each component to the first where they stand. Pushes it on doc.subs. Returns it.
 export function makeSub(doc, items, { name = 'Sub-assembly', flex = 0, file } = {}) {
-  const sub = { id: 's' + uid().slice(1), name: String(name || 'Sub-assembly'), flex: flex ? 1 : 0, ...(file ? { file: String(file) } : {}), locks: {} };
+  const nm = String(name || 'Sub-assembly');
+  const sub = { id: 's' + uid().slice(1), name: nm, inst: nextInst(doc, nm), flex: flex ? 1 : 0, ...(file ? { file: String(file) } : {}), locks: {} };
   for (const it of items) it.sub = sub.id;
   if (!Array.isArray(doc.subs)) doc.subs = [];
   doc.subs.push(sub);
@@ -27,7 +28,7 @@ function takeLocksOf(doc, sub, items) {
   const d = { items: items.concat((doc.items || []).filter(i => i.sub === sub.id && !items.includes(i))) };
   return takeLocks(d, sub);
 }
-const nameOf = sid => (subById(S.doc, sid) || {}).name || 'Sub-assembly';
+const nameOf = sid => subLabel(S.doc, subById(S.doc, sid));
 const guard = () => { if (locked()) { lockMsg(); return false; } return true; };
 
 // Rigid ↔ Flexible. Going rigid holds the components where they stand now (their mates solved).
@@ -37,7 +38,7 @@ export function setFlexible(sid, flex) {
   pushUndo(); s.flex = flex ? 1 : 0;
   if (!s.flex) takeLocks(S.doc, s); else s.locks = {};
   changed(false);
-  toast(flex ? `${s.name} is flexible: its components move as its own mates allow` : `${s.name} is rigid: it moves as one body, its own mates are held as they are`);
+  toast(flex ? `${subLabel(S.doc, s)} is flexible: its components move as its own mates allow` : `${subLabel(S.doc, s)} is rigid: it moves as one body, its own mates are held as they are`);
   return true;
 }
 // Dissolve Subassembly: its components and mates stay, as components of the assembly.
@@ -47,7 +48,7 @@ export function dissolveSub(sid) {
   const its = subItems(S.doc, sid); for (const it of its) delete it.sub;
   S.doc.subs = subsOf(S.doc).filter(x => x.id !== sid); if (!S.doc.subs.length) delete S.doc.subs;
   changed(false);
-  toast(`Dissolved ${s.name}: its ${its.length} component${its.length === 1 ? ' is' : 's are'} now in the assembly, with their mates`);
+  toast(`Dissolved ${subLabel(S.doc, s)}: its ${its.length} component${its.length === 1 ? ' is' : 's are'} now in the assembly, with their mates`);
   return true;
 }
 // Fix or float a whole sub-assembly: every component of a rigid one, the first of a flexible one.
@@ -58,7 +59,7 @@ export function fixSub(sid, on) {
   for (const it of (s.flex ? its.slice(0, 1) : its)) { if (on) it.fixed = 1; else delete it.fixed; }
   if (!on) for (const it of its) delete it.fixed;
   changed(false);
-  toast(on ? `${s.name} is fixed` : `${s.name} floats: it moves as its mates allow`);
+  toast(on ? `${subLabel(S.doc, s)} is fixed` : `${subLabel(S.doc, s)} floats: it moves as its mates allow`);
   return true;
 }
 // Fix All / Float All Components (SolidWorks fixes every component of an imported STEP assembly; Float All
@@ -80,7 +81,7 @@ export function formSub(ids, name) {
   pushUndo();
   const s = makeSub(S.doc, its, { name: name || `Sub-assembly${subsOf(S.doc).length + 1}` });
   changed(false);
-  toast(`Formed ${s.name} from ${its.length} component${its.length === 1 ? '' : 's'} (rigid)`);
+  toast(`Formed ${subLabel(S.doc, s)} from ${its.length} component${its.length === 1 ? '' : 's'} (rigid)`);
   return s;
 }
 // A rigid sub-assembly whose component set changed (one suppressed or shown again) holds the others to its new anchor.
@@ -106,7 +107,7 @@ export function toggleSupSub(sid) {
   if (on && its.some(i => i.id === S.sel)) S.sel = null;
   if (!on) relock(sid);
   changed();
-  toast(on ? `${s.name} is suppressed` : `${s.name} is unsuppressed`);
+  toast(on ? `${subLabel(S.doc, s)} is suppressed` : `${subLabel(S.doc, s)} is unsuppressed`);
   return true;
 }
 // Suppress / Unsuppress a mate: it stays in the list (greyed) and does nothing until unsuppressed.

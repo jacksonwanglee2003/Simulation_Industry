@@ -13,7 +13,7 @@ import { indexCycle, recipCycle } from '../simulation/kinematics.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
 import { menuAt } from './context-menu.js';
-import { subById, subItems } from '../mates/sub.js';
+import { subById, subItems, subLabel } from '../mates/sub.js';
 import { matesOfItem, setFlexible, toggleSupMate } from '../document/subasm.js';
 import { toast } from './dialogs.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
@@ -145,7 +145,7 @@ function treeHTML() {
   // a sub-assembly is one node, its components under it (SolidWorks' FeatureManager tree)
   const subRow = s => {
     const its = subItems(S.doc, s.id), a = its.find(i => !i.sup) || its[0], allSup = its.every(i => i.sup);
-    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(s.name)}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<b>${esc(s.name)}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i><button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
+    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(subLabel(S.doc, s))}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<b>${esc(subLabel(S.doc, s))}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i><button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
     for (const it of its) walk(it, 1);
   };
   const done = new Set();

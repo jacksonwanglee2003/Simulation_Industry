@@ -11,7 +11,7 @@ import { camera, canvas, selBox } from '../viewport/scene.js';
 import { ownBox, select } from '../viewport/selection.js';
 import { view } from '../viewport/views.js';
 import { SLOTK, featShort, mateCancel, mateOK, matePreview, openMate } from './mate-manager.js';
-import { subById, subItems } from '../mates/sub.js';
+import { subById, subItems, subLabel } from '../mates/sub.js';
 import { dissolveSub, fixAll, fixSub, formSub, setFlexible, toggleSupItem, toggleSupSub } from '../document/subasm.js';
 import { repane } from './properties.js';
 
@@ -40,7 +40,7 @@ export function menuAt(x, y, idOverride) {
     const sb = dsg && it.sub && subById(S.doc, it.sub);
     if (sb) {
       const allFix = subItems(S.doc, sb.id).filter(i => !i.sup).every(i => i.fixed);
-      rows.push('-', { h: 'Sub-assembly ' + sb.name + (sb.flex ? ' (flexible)' : ' (rigid)') },
+      rows.push('-', { h: 'Sub-assembly ' + subLabel(S.doc, sb) + (sb.flex ? ' (flexible)' : ' (rigid)') },
         { l: sb.flex ? 'Make Sub-assembly Rigid' : 'Make Sub-assembly Flexible', sub: sb.flex ? 'Moves as one body, its mates held as they are' : 'Its components move as its own mates allow', fn: () => setFlexible(sb.id, !sb.flex), dis: lk },
         { l: allFix ? 'Float Sub-assembly' : 'Fix Sub-assembly', fn: () => fixSub(sb.id, !allFix), dis: lk },
         { l: subItems(S.doc, sb.id).every(i => i.sup) ? 'Unsuppress Sub-assembly' : 'Suppress Sub-assembly', fn: () => toggleSupSub(sb.id), dis: lk },

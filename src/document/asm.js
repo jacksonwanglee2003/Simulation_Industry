@@ -10,7 +10,7 @@ import { S, redoS, run, undoS } from '../core/state.js';
 import { KEYASM, KEYPART, store } from '../core/storage.js';
 import { fixDef, newItem, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
-import { subById, subsOf } from '../mates/sub.js';
+import { subById, subInst, subLabel, subsOf } from '../mates/sub.js';
 import { makeSub } from './subasm.js';
 import { download, toast } from '../ui/dialogs.js';
 import { mateCancel, matePreview } from '../ui/mate-manager.js';
@@ -125,7 +125,7 @@ export async function insertSrc(src, opt = {}) {
   saveSrcs();
   if (opt.quiet) return items;
   const fx = items.find(i => i.fixed), sb = items[0] && items[0].sub && subById(S.doc, items[0].sub);
-  if (sb) toast(`Inserted ${label} as the rigid sub-assembly ${sb.name} (${items.length} components): it moves as one body. Right-click it to make it Flexible or Dissolve it.`);
+  if (sb) toast(`Inserted ${label} as the rigid sub-assembly ${subLabel(S.doc, sb)} (${items.length} components): it moves as one body. Right-click it to make it Flexible or Dissolve it.`);
   else if (items.length > 1) toast(`Inserted ${items.length} components from ${label}${inst ? ', placed as the file places them' : ''}${fx ? `. ${fx.name} is fixed` : ''} · use Mate to assemble them`);
   else toast(fx ? `Added ${items[0].name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${items[0].name} · use Mate to assemble it`);
   return items;
@@ -151,7 +151,7 @@ export async function insertAsm(o, name, opt = {}) {
   if (subs.length) S.doc.subs = subsOf(S.doc).concat(subs);
   S.doc.mates.push(...mates); changed(false);
   const miss = items.filter(i => !getSrc(i.src)).length, sb = !empty && items[0] && items[0].sub && subById(S.doc, items[0].sub);
-  toast(`Inserted ${items.length} components and ${mates.length} mates from ${name || d.title}${sb ? ` as the rigid sub-assembly ${sb.name} (right-click it to make it Flexible or Dissolve it)` : empty ? '' : ', floating beside the assembly'}${miss ? ` · ${miss} without a part file` : ''}`);
+  toast(`Inserted ${items.length} components and ${mates.length} mates from ${name || d.title}${sb ? ` as the rigid sub-assembly ${subLabel(S.doc, sb)} (right-click it to make it Flexible or Dissolve it)` : empty ? '' : ', floating beside the assembly'}${miss ? ` · ${miss} without a part file` : ''}`);
   return items;
 }
 // The part open in the Part environment (kept in this browser), or null if it has no solid yet.
@@ -249,7 +249,7 @@ export function exportAsmStep() {
     const e = inv.clone().multiply(world.rt.get(it.id).g.matrixWorld).elements;
     const c = parseInt(String(it.color || '#c3c9cf').slice(1), 16);
     const sb = it.sub && subById(doc, it.sub);
-    return { src: it.src, body: it.body || 0, name: it.name, color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255], ...(sb ? { grp: sb.name } : {}),
+    return { src: it.src, body: it.body || 0, name: it.name, color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255], ...(sb ? { grp: sb.id, gname: sb.name, ginst: subLabel(doc, sb) } : {}),
       m: [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]] };
   });
   } finally { if (pv) matePreview(); }

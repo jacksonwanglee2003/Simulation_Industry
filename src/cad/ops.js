@@ -129,7 +129,8 @@ export function makeOps(k) {
       return { bodies };
     },
     // An assembly as one STEP file: each instance is a placed copy of its source body, named and colored.
-    // parts: [{ src, body, m (3x4 row-major placement), name, color [r,g,b] 0..1, grp (sub-assembly name) }];
+    // parts: [{ src, body, m (3x4 row-major placement), name, color [r,g,b] 0..1, grp (sub-assembly id),
+    // gname (its name), ginst (its instance label, e.g. gearbox<2>) }];
     // srcs: { key: src }.
     asmStep({ title = 'Assembly', parts = [], srcs = {} } = {}) {
       if (!parts.length) throw new Error('The assembly has no parts to export');
@@ -141,10 +142,12 @@ export function makeOps(k) {
         if (!isRigid(p.m)) throw new Error(`${p.name || 'A part'} has no valid placement`);
         placed.push(k.located(sh, p.m));
       }
-      // parts with the same grp (a sub-assembly of the app) go into one nested assembly, as SolidWorks writes them
+      // parts with the same grp (the id of a sub-assembly of the app) go into one nested assembly, as SolidWorks
+      // writes them; gname names it (its product) and ginst its instance (gearbox<2>). Two sub-assemblies that
+      // share a name stay two nested assemblies.
       const top = [];
       parts.forEach((p, i) => {
-        if (p.grp) { let g = top.find(e => e.grp === p.grp); if (!g) top.push(g = { grp: p.grp, idx: [] }); g.idx.push(i); }
+        if (p.grp) { let g = top.find(e => e.grp === p.grp); if (!g) top.push(g = { grp: p.grp, name: String(p.gname || p.grp), inst: p.ginst ? String(p.ginst) : '', idx: [] }); g.idx.push(i); }
         else top.push({ idx: [i] });
       });
       const doc = k.createXCAFDocument();
@@ -158,13 +161,24 @@ export function makeOps(k) {
         doc.getChildren(root).forEach((c, i) => {
           const e = top[i]; if (!e) return;
           if (!e.grp) return nameIt(c, parts[e.idx[0]]);
-          doc.setName(c, e.grp);
+          doc.setName(c, e.inst || e.name);
           const ref = doc.getReferredLabel(c); if (ref == null) return;
-          try { doc.setName(ref, e.grp); } catch { /* named on the component */ }
+          try { doc.setName(ref, e.name); } catch { /* named on the component */ }
           doc.getChildren(ref).forEach((cc, j) => { const p = parts[e.idx[j]]; if (p) nameIt(cc, p); });
         });
         return { text: doc.exportSTEP(), count: parts.length };
       } finally { doc.close(); k.releaseAll(); }
+    },
+    // An opposite-hand copy of one body of a source (Mirror Components' "Create opposite-hand version"):
+    // the body mirrored about the plane through p with normal n (in the body's own coordinates), as the
+    // text of a STEP file of one solid, so it is kept as a part source of its own.
+    mirrorBody({ src, body = 0, p = [0, 0, 0], n = [1, 0, 0] } = {}) {
+      try {
+        const sh = bodyShapes(k, src)[body || 0];
+        if (!sh) throw new Error('The component refers to a body its file does not have');
+        const m = k.mirror(sh, { x: +p[0] || 0, y: +p[1] || 0, z: +p[2] || 0 }, { x: +n[0] || 0, y: +n[1] || 0, z: +n[2] || 0 });
+        return { text: k.exportStep(m), volume: k.getVolume(m) };
+      } finally { k.releaseAll(); }
     },
     // Interference Detection: every pair of placed parts whose solids overlap, with the volume they share
     // (mm³), its box and a light mesh of it to show. Parts that only touch (a shared face) don't interfere.

@@ -19,6 +19,22 @@ export const subById = (doc, id) => subsOf(doc).find(s => s.id === id) || null;
 // the components of a sub-assembly, in document order (the first is its anchor)
 export const subItems = (doc, sid) => ((doc && doc.items) || []).filter(i => i.sub === sid);
 export const subAnchor = (doc, sid) => subItems(doc, sid).find(i => !i.sup) || null;
+// Instance numbers, as SolidWorks shows them (gearbox<1>, gearbox<2>): sub.inst, kept when another copy is
+// deleted. Files written before it had none: such a sub-assembly takes the first number free in its name.
+export function subInst(doc, s) {
+  if (!s) return 1;
+  if (s.inst >= 1) return s.inst;
+  const same = subsOf(doc).filter(x => x.name === s.name), used = new Set(same.filter(x => x.inst >= 1).map(x => x.inst));
+  let n = 0;
+  for (const x of same) { do n++; while (used.has(n)); if (x === s) return n; }
+  return 1;
+}
+export const subLabel = (doc, s) => s ? `${s.name}<${subInst(doc, s)}>` : 'Sub-assembly';
+// the next instance number for a new sub-assembly named name
+export function nextInst(doc, name) {
+  const same = subsOf(doc).filter(x => x.name === name);
+  return same.reduce((m, x) => Math.max(m, subInst(doc, x)), 0) + 1;
+}
 const D2R = Math.PI / 180;
 // a component's world placement from its pose (components of an assembly stand on the ground)
 export function poseM(it) {
@@ -88,6 +104,7 @@ export function idleMates(doc) {
 export function fixSubs(list, items) {
   const subs = (Array.isArray(list) ? list : []).filter(s => s && s.id).map(s => {
     const o = { id: String(s.id), name: String(s.name || 'Sub-assembly'), flex: s.flex ? 1 : 0 };
+    if (Number.isInteger(+s.inst) && +s.inst >= 1) o.inst = +s.inst;
     if (s.anchor && items.some(i => i.id === String(s.anchor))) o.anchor = String(s.anchor);
     if (s.file) o.file = String(s.file);
     const ids = new Set(items.filter(i => i.sub === o.id).map(i => i.id));
@@ -95,6 +112,9 @@ export function fixSubs(list, items) {
     if (s.locks && typeof s.locks === 'object') for (const [k, v] of Object.entries(s.locks)) if (ids.has(k) && Array.isArray(v) && v.length === 16 && v.every(Number.isFinite)) o.locks[k] = v.map(Number);
     return o;
   });
+  // two copies that claim the same instance number: the later one takes the next free number
+  const seen = new Set();
+  for (const o of subs) { if (!o.inst) continue; const k = o.name + '\u0000' + o.inst; if (seen.has(k)) delete o.inst; else seen.add(k); }
   const have = new Set(subs.map(s => s.id));
   for (const it of items) if (it.sub && !have.has(it.sub)) delete it.sub;
   return subs.filter(s => items.some(i => i.sub === s.id));
