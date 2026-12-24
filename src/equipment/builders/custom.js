@@ -7,7 +7,8 @@ import { World } from '../../simulation/world.js';
 export function buildCustom(it) {
   const g = new THREE.Group(), def = JSON.parse(JSON.stringify(it.def || { items: [], mates: [], drivers: [] }));
   const sub = new World();
-  sub.doc = { items: def.items || [], mates: def.mates || [], drivers: def.drivers || [] };
+  // its sub-assemblies come along: a rigid one stays one body while the component's motions run
+  sub.doc = { items: def.items || [], mates: def.mates || [], drivers: def.drivers || [], ...(Array.isArray(def.subs) && def.subs.length ? { subs: def.subs } : {}) };
   sub.rebuild();
   g.add(sub.root);
   const mounts = {};
