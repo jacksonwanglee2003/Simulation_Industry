@@ -95,6 +95,9 @@ I.detach = `<rect x="2.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stro
 I.copy = box(15, 10, 5, 5, 5, 'steel') + box(10, 15, 5.5, 5.5, 5.5);
 // Interference Detection: two blocks cutting into each other, the shared volume in red
 I.interf = box(9.5, 12.5, 6, 6, 6, 'steel') + box(15, 13.5, 5, 5, 5) + `<path d="M11.2 11.6l3.8-1.9 2.2 1.1-3.8 1.9z" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".7" stroke-linejoin="round"/>`;
+I.explode = box(12, 6, 4.5, 4.5, 3, 'steel') + box(12, 20, 4.5, 4.5, 3) + arrow(12, 11.5, 12, 7.5, 1.4) + arrow(12, 13, 12, 17, 1.4);
+I.bom = `<rect x="4.5" y="3.5" width="15" height="17" rx="1" fill="#fff" stroke="${DK}" stroke-width=".9"/><path d="M7 7.5h10M7 11h10M7 14.5h10M7 18h6" stroke="${SK}" stroke-width="1.1"/><path d="M15.5 3.5v17" stroke="${DK}" stroke-width=".6"/>`;
+I.positions = box(8, 12, 4, 4, 3, 'steel') + box(17, 12, 4, 4, 3) + arrow(10.5, 18.5, 15.5, 18.5, 1.3);
 // Component Pattern: one block and two copies in a row
 I.cpattern = box(6, 12, 3.5, 3.5, 3.5) + box(12, 15, 3.5, 3.5, 3.5, 'steel') + box(18, 18, 3.5, 3.5, 3.5, 'steel');
 I.rot90 = box(12, 15, 6, 6, 5) + tube('M4 8.5Q12 1 20 8.5', 20.3, 8.8, 40);

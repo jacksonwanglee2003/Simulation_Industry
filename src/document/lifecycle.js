@@ -30,7 +30,10 @@ export function pushUndo() { undoS.push(JSON.stringify(S.doc)); if (undoS.length
 // The mates that over defined the assembly last time stay out of the next solve while the mates and the fixed
 // parts are the same (after a drag, a move or an undo of one), so they aren't tried again on every change.
 let lastSig = '', lastRed = new Set();
+// called before every solve (the exploded view collapses: the solver reads the parts where they are drawn)
+export const beforeSolve = [];
 export function solveNow(opt) {
+  for (const f of beforeSolve) f();
   if (locked() || !S.doc) return;
   if (!opt) {
     const sig = JSON.stringify([S.doc.mates, S.doc.items.filter(i => i.fixed).map(i => i.id)]);

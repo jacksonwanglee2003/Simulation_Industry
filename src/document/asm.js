@@ -12,6 +12,7 @@ import { fixDef, newItem, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
 import { remapSubs, subById, subLabel, subsOf } from '../mates/sub.js';
 import { makeSub } from './subasm.js';
+import { fixExplode, fixPositions } from './asm-extra.js';
 import { download, toast } from '../ui/dialogs.js';
 import { mateCancel, matePreview } from '../ui/mate-manager.js';
 import { world } from '../viewport/scene.js';
@@ -33,7 +34,8 @@ function asmDoc(o, title) {
   // fromLib: the library component it was opened from (Save to Library offers to update it)
   const lib = o && o.fromLib && typeof o.fromLib === 'object' && o.fromLib.id ? { fromLib: { id: String(o.fromLib.id), v: +o.fromLib.v || 1 } } : {};
   const items = d.items.filter(i => i.type === 'cad'), subs = (d.subs || []).filter(s => items.some(i => i.sub === s.id));
-  return { ...emptyAssembly(String(o && o.title || title || 'Assembly1')), items, mates: d.mates, ...(subs.length ? { subs } : {}), ...lib };
+  const ex = fixExplode(o && o.explode, items), pos = fixPositions(o && o.positions, items);
+  return { ...emptyAssembly(String(o && o.title || title || 'Assembly1')), items, mates: d.mates, ...(subs.length ? { subs } : {}), ...(ex ? { explode: ex } : {}), ...(pos.length ? { positions: pos } : {}), ...lib };
 }
 
 // Open the Assembly environment on a document, or on the last draft.
@@ -208,7 +210,8 @@ export function committedDoc() {
 // The assembly as a file: components and mates, with the part files they refer to.
 export function asmFile() {
   const d = committedDoc();
-  return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, ...(subsOf(d).length ? { subs: d.subs } : {}), parts: srcsOf(d.items) };
+  const ex = fixExplode(d.explode, d.items), pos = fixPositions(d.positions, d.items);
+  return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, ...(subsOf(d).length ? { subs: d.subs } : {}), ...(ex ? { explode: ex } : {}), ...(pos.length ? { positions: pos } : {}), parts: srcsOf(d.items) };
 }
 export function saveAssembly() {
   if (!inAsm()) return;

@@ -12,6 +12,7 @@ import { modal, toast } from './dialogs.js';
 import { init as initMovePM, openMovePM } from './move-pm.js';
 import { init as initInterf, openInterf } from './interfere-pm.js';
 import { init as initPattern, openPattern } from './pattern-pm.js';
+import { init as initTools, openTool } from './asm-tools.js';
 
 // Insert Components: the part open in the Part environment, or a file.
 export function insertMenu() {
@@ -24,7 +25,10 @@ const readFile = async (e, fn) => { const f = e.target.files[0]; e.target.value 
 
 export function init() {
   $('#bAsm').onclick = () => openAssembly();
-  initMovePM(); initInterf(); initPattern();
+  initMovePM(); initInterf(); initPattern(); initTools();
+  $('#bExplode').onclick = () => openTool('exp');
+  $('#bBom').onclick = () => openTool('bom');
+  $('#bPositions').onclick = () => openTool('pos');
   $('#bMoveC').onclick = () => openMovePM('move');
   $('#bRotC').onclick = () => openMovePM('rotate');
   $('#bInterf').onclick = () => openInterf();

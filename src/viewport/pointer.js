@@ -11,6 +11,7 @@ import { toast } from '../ui/dialogs.js';
 import { featName, mateClick, setOverlays } from '../ui/mate-manager.js';
 import { mcDragMove, mcDragStart, mcEntity, mcFreeStep, mcWantsEntity } from '../ui/move-pm.js';
 import { patPick, patWants } from '../ui/pattern-pm.js';
+import { atPick, atWants } from '../ui/asm-tools.js';
 import { livePos } from '../ui/properties.js';
 import { controls, pan, panEnd, panMove, panStart } from './camera-controls.js';
 import { camera, canvas, stage, world } from './scene.js';
@@ -177,6 +178,7 @@ export function init() {
       const pf = pickFeat(e);
       if (pf && pf.f && patPick(pf.f)) { e.stopImmediatePropagation(); return; }
     }
+    if (atWants()) { const h = pick(e); if (h && atPick(h.object.userData.id)) { e.stopImmediatePropagation(); return; } } // Exploded View: the components of the step
     if (mcWantsEntity() && !S.mc.ent) { // Move/Rotate Component: the edge, axis or face to move along or turn about
       const pf = pickFeat(e);
       if (pf && pf.f) { e.stopImmediatePropagation(); mcEntity(pf.f); return; }
