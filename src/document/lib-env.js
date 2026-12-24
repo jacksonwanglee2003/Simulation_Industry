@@ -77,7 +77,8 @@ export function asmToLibrary() {
   const e = d.fromLib && libGet(d.fromLib.id), ids = new Set(d.items.map(i => i.id));
   const from = e ? { lib: e.id, meta: e.meta, drivers: (e.def.drivers || []).filter(v => ids.has(v.part)), ...(e.def.mount && ids.has(e.def.mount.part) ? { mount: e.def.mount } : {}) } : { drivers: [] };
   // its sub-assemblies come along: a rigid one is one body in the Library environment too
-  openDesigner({ comp: { title: d.title, items: d.items, mates: d.mates, ...(subsOf(d).length ? { subs: d.subs } : {}), ...from } });
+  // and so do its exploded view and saved positions, kept with the component
+  openDesigner({ comp: { title: d.title, items: d.items, mates: d.mates, ...(subsOf(d).length ? { subs: d.subs } : {}), ...(d.explode ? { explode: d.explode } : {}), ...(d.positions ? { positions: d.positions } : {}), ...from } });
   toast(`${d.title} is in the Library environment · select a part and click Add motion on a free degree of freedom${e ? ` · Save to Library updates ${e.name}` : ''}`);
   return true;
 }

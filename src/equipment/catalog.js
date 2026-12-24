@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { fixMates } from '../mates/solver.js';
 import { fixSubs } from '../mates/sub.js';
+import { fixExplode, fixPositions } from '../document/asm-extra.js';
 import { fixDrivers } from '../simulation/mechanism.js';
 import { defaultPart, fixPart } from './sketch.js';
 
@@ -175,7 +176,9 @@ export function fixDef(def) {
   const ids = new Set(items.map(i => i.id));
   const mount = d.mount && ids.has(String(d.mount.part)) && d.mount.f && typeof d.mount.f === 'object' && String(d.mount.f.id) === String(d.mount.part) ? { mount: { part: String(d.mount.part), f: d.mount.f } } : {};
   const subs = fixSubs(d.subs, items);
-  return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids), ...mount, ...(subs.length ? { subs } : {}) };
+  // an assembly kept as a library component keeps its exploded view and saved positions
+  const ex = fixExplode(d.explode, items), pos = fixPositions(d.positions, items);
+  return { items, mates: fixMates(d.mates, ids), drivers: fixDrivers(d.drivers, ids), ...mount, ...(subs.length ? { subs } : {}), ...(ex ? { explode: ex } : {}), ...(pos.length ? { positions: pos } : {}) };
 }
 // What a library component says about itself (as a catalogue entry does): category, description,
 // manufacturer, part number and search tags. Short plain strings.
@@ -206,5 +209,7 @@ export function fixItem(i) {
     p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(i.hidden ? { hidden: 1 } : {}), ...(i.sup ? { sup: 1 } : {}), ...(i.sub ? { sub: String(i.sub) } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
     ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
     ...(i.type === 'custom' && i.lib ? { lib: String(i.lib), ...(Number.isFinite(+i.libv) && +i.libv > 0 ? { libv: +i.libv } : {}) } : {}),
-    ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}) };
+    ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}),
+    // a part of a library component inserted into an assembly: the copy (sub-assembly id) and its part in the entry
+    ...(i.type === 'cad' && i.lref && i.lref.i ? { lref: { s: String(i.lref.s || ''), i: String(i.lref.i) } } : {}) };
 }

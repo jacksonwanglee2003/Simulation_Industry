@@ -11,7 +11,8 @@ import { closeDesigner, newComponent, openDesigner } from '../document/designer.
 import { addPreset } from '../document/edit.js';
 import { currentPart, inAsm, insertAgain, insertCurrentPart } from '../document/asm.js';
 import { KEYSRC, cleanSrcs, getSrc, srcReady, srcStats, unusedSrcs } from '../document/cad-src.js';
-import { asmEntry, asmReady, insertLibComponent, openEntryInAssembly, saveAsmToLibrary } from '../document/lib-asm.js';
+import { asmEntry, asmReady, insertLibComponent, libUpdateOf, openEntryInAssembly, saveAsmToLibrary, updateSubFromLib } from '../document/lib-asm.js';
+import { subById, subLabel } from '../mates/sub.js';
 import { libDelete, libDeleteMany, libDuplicate, libEditProps, libFav, libFile, libGet, libImportApply, libImportPlan, libList, libMissing, libReady, libRename, libRevert, libSaved, libSize, libStats, libText, libToggleFav, libUseSrcs, libVersions, linePack, missingNote } from '../document/library.js';
 import { loadDoc, persist, pushUndo } from '../document/lifecycle.js';
 import { locked } from '../document/query.js';
@@ -271,11 +272,42 @@ export function saveAsmDialog() {
   const prev = asmEntry(), cats = [...new Set(libList().map(x => x.meta && x.meta.cat).filter(Boolean))].sort();
   const name = prev ? prev.name : (S.doc.title || 'Assembly1'), cat = prev && prev.meta && prev.meta.cat || '';
   const go = update => { const e = saveAsmToLibrary({ name: $('#mLibName').value, cat: $('#mLibCat').value, update }); renderLib(); return e; };
+  // the version the assembly was opened from (or last saved as), and whether the library has a newer one
+  // since (Revert, or Update from another assembly): Update would put this over it, as SolidWorks warns
+  // about a file someone else changed
+  const was = prev ? (S.doc.fromLib && +S.doc.fromLib.v) || prev.v || 1 : 0, now = prev ? prev.v || 1 : 0, newer = prev && now > was;
+  const why = newer ? `<div class="lwarn" id="mLibNewer"><p>\u26a0 The library has <b>version ${now}</b> of ${esc(prev.name)} since this assembly was opened from version ${was} (it was changed in the library meanwhile, by a Revert or an Update from another assembly).</p><p><b>Update anyway</b> keeps this assembly as version ${now + 1} over it (version ${now} stays in its Version History), <b>Save as New</b> keeps both.</p></div>` : '';
   modal('Save Assembly to Library', `<p>Saves the assembly's parts and mates to My Components as one component, ready to drag into the Layout. Add Motion gives its free degrees of freedom motion.</p>
     <div class="r"><label>Name</label><input type="text" id="mLibName" value="${esc(name)}"></div><div class="r"><label>Category</label><input type="text" id="mLibCat" list="mLibCats" value="${esc(cat)}" placeholder="e.g. Grippers"><datalist id="mLibCats">${cats.map(k => `<option value="${esc(k)}">`).join('')}</datalist></div>
-    ${prev ? `<p>This assembly was opened from <b>${esc(prev.name)}</b> (version ${prev.v || 1}). <b>Update</b> makes it version ${(prev.v || 1) + 1} and keeps its motions; copies in the Layout can then be updated.</p>` : ''}`,
-    prev ? [{ t: 'Cancel' }, { t: 'Save as New', fn: () => go(false) }, { t: `Update ${prev.name}`, pri: 1, fn: () => go(true) }] : [{ t: 'Cancel' }, { t: 'Save', pri: 1, fn: () => go(false) }]);
+    ${prev ? `<p>This assembly was opened from <b>${esc(prev.name)}</b> (version ${was}). <b>Update</b> makes it version ${now + 1} and keeps its motions; copies in the Layout can then be updated.</p>${why}` : ''}`,
+    prev ? [{ t: 'Cancel' }, { t: 'Save as New', pri: newer ? 1 : 0, fn: () => go(false) }, { t: newer ? 'Update anyway' : `Update ${prev.name}`, pri: newer ? 0 : 1, fn: () => go(true) }] : [{ t: 'Cancel' }, { t: 'Save', pri: 1, fn: () => go(false) }]);
   enterOk();
+}
+// ---- a library component in an assembly (a sub-assembly linked to its entry): Update from Library and
+// Replace with Library Component, on its tree row and in its right-click menu
+// The marker on a sub-assembly's tree row when its library entry has a newer version (click to update).
+export function subLibBtn(s) {
+  const c = libUpdateOf(s); if (!c) return '';
+  return `<button class="rv libup" data-sublib="${esc(s.id)}" title="${esc(`${c.name} has version ${c.v || 1} in the library; this copy is version ${s.lib.v || 1}. Click to Update from Library.`)}" aria-label="Update from Library">↻</button>`;
+}
+// The rows of a sub-assembly's right-click menu for its library link.
+export function libSubRows(sb, lk) {
+  const c = sb.lib && libGet(sb.lib.id), up = libUpdateOf(sb);
+  const rows = [];
+  if (sb.lib) rows.push({ l: 'Update from Library', sub: !c ? 'Its library component is no longer in the library' : up ? `${c.name}: version ${sb.lib.v || 1} → ${up.v || 1}` : `Version ${sb.lib.v || 1} is the newest of ${c.name}`, fn: () => updateSubFromLib(sb.id), dis: lk || !up });
+  rows.push({ l: 'Replace with Library Component…', sub: 'Another component of My Components in its place', fn: () => replaceSubDialog(sb.id), dis: lk || !libList().some(asmReady) });
+  return rows;
+}
+// Replace with Library Component: pick an entry; it goes where the sub-assembly is, mates to the parts of the
+// same name kept.
+export function replaceSubDialog(sid) {
+  const s = subById(S.doc, sid); if (!s) return;
+  const list = favFirst(sorted(libList().filter(asmReady)));
+  if (!list.length) return toast('My Components has no component that can go into an assembly');
+  const cur = s.lib && s.lib.id;
+  modal('Replace with Library Component', `<p>Replace <b>${esc(subLabel(S.doc, s))}</b> with a component of My Components. It goes in the same place; mates from the rest of the assembly to its parts are kept where a part of the same name has the face, edge or vertex they use.</p>
+    <div class="r"><label>Component</label><select id="mLibRep">${list.map(c => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc((libFav(c.id) ? '★ ' : '') + c.name)} · ${esc(libFacts(c))}</option>`).join('')}</select></div>`,
+    [{ t: 'Cancel' }, { t: 'Replace', pri: 1, fn: () => { const id = $('#mLibRep').value; updateSubFromLib(sid, { entry: id, replace: true }); } }]);
 }
 // In the name and category boxes, Enter is the dialog's main button.
 function enterOk() {
