@@ -70,7 +70,8 @@ export const dofTotal = () => Object.values(S.dof || {}).reduce((a, x) => a + (x
 export function saveToLibrary() {
   if (S.mode !== 'design') return;
   if (locked()) resetSim(); // save the component as it was assembled, not where the motion test left it
-  const d = JSON.parse(JSON.stringify(S.doc));
+  // the component as it is committed: a mate only previewed in the Mate PropertyManager is not kept
+  const d = JSON.parse(S.mate ? S.mate.orig : JSON.stringify(S.doc));
   if (!d.items.length) return toast('Add at least one part before saving the component');
   let name = (d.title || '').trim() || 'Component';
   // a new component whose name another one already has gets a number, so the two can be told apart
@@ -111,6 +112,19 @@ export function rebase(d) {
   for (const dv of d.drivers || []) {
     dv.ax = new THREE.Vector3(...dv.ax).applyQuaternion(q).toArray().map(r4);
     dv.pt = new THREE.Vector3(...dv.pt).applyMatrix4(R).toArray().map(r4);
+  }
+  // the reference poses that mates keep in the component's frame turn with it, so a Gear does not jump and a
+  // Linear/Linear Coupler keeps its start: Gear keeps each part's orientation (two quaternions), the Coupler a
+  // point and a direction on each side. Rack Pinion, Screw, Hinge and Lock keep poses of one part relative to
+  // another, which the turn leaves as they are.
+  const r9 = x => Math.round(x * 1e9) / 1e9;
+  for (const m of d.mates || []) {
+    if (m.t === 'gear' && Array.isArray(m.ref) && m.ref.length === 8)
+      m.ref = [0, 4].flatMap(i => new THREE.Quaternion(...m.ref.slice(i, i + 4)).premultiply(q).toArray()).map(r9);
+    if (m.t === 'coupler' && Array.isArray(m.ref) && m.ref.length === 12) {
+      const v = i => new THREE.Vector3(...m.ref.slice(i, i + 3));
+      m.ref = [...v(0).applyMatrix4(R).toArray(), ...v(3).applyQuaternion(q).toArray(), ...v(6).applyMatrix4(R).toArray(), ...v(9).applyQuaternion(q).toArray()].map(x => Math.round(x * 1e6) / 1e6);
+    }
   }
   return true;
 }

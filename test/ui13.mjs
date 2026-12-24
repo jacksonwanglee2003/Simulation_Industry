@@ -163,9 +163,9 @@ ok(S.doc.title === 'Rail slide' && S.doc.mates.length === 2 && !S.doc.drivers.le
 pick(btn('#fComp'), 'rail-slide.step', stepText);
 await until(() => S.doc.title === 'rail-slide' && S.doc.items.length === 2 && built());
 const [s0, s1] = S.doc.items;
-ok(s0.fixed && !s1.fixed && S.doc.items.every(i => i.pos.every(v => v === 0)), 'a STEP file with two bodies opens as two parts, where the file placed them, the first fixed');
+ok(s0.fixed && !s1.fixed, 'a STEP file with two bodies opens as two parts, the first fixed · ' + S.doc.items.map(i => i.name + " " + i.pos + " r" + i.rot).join(" | "));
 const bb = i => A.cadReg.bodiesOf(i.src)[i.body].bbox;
-ok(near(bb(s0)[1][0] - bb(s0)[0][0], 200) && near(bb(s1)[1][2], 40), 'the rail is 200 mm long and the carriage sits on top of it, as in the assembly');
+ok(near(bb(s0)[1][0] - bb(s0)[0][0], 200) && near(s0.pos[2] + bb(s0)[1][2], 20) && near(s1.pos[2] + bb(s1)[0][2], 20) && near(s1.pos[0], 240), 'read with its assembly structure: the rail is 200 mm long and the carriage sits on top of it, where the assembly placed it');
 ok(S.dof[s1.id] && S.dof[s1.id].n === 6, 'the carriage is free until it is mated');
 pick(btn('#fComp'), 'rail.part.json', box('Rail', 200, 40, 20)); await sleep(50);
 ok(/part file/.test(toastT()) && S.doc.items.length === 2, 'a part file is not opened as a component: Insert Part takes it');

@@ -3,21 +3,28 @@
 // the Assembly) with a category filter, sorting, Edit, Open in Assembly, Rename, Duplicate, Export and
 // Delete; in the Library environment it lists the part templates instead, and in the Assembly the
 // library components that can go into an assembly.
-import { S } from '../core/state.js';
+import { S, run } from '../core/state.js';
 import { KEY, KEYASM, KEYDRAFT, KEYLIB, KEYPART, onStoreFull } from '../core/storage.js';
 import { ic } from './icons.js';
 import { $, esc } from '../core/util.js';
 import { closeDesigner, newComponent, openDesigner } from '../document/designer.js';
 import { addPreset } from '../document/edit.js';
 import { currentPart, inAsm, insertAgain, insertCurrentPart } from '../document/asm.js';
-import { KEYSRC, getSrc, srcReady, srcStats } from '../document/cad-src.js';
+import { KEYSRC, cleanSrcs, getSrc, srcReady, srcStats, unusedSrcs } from '../document/cad-src.js';
 import { asmEntry, asmReady, insertLibComponent, openEntryInAssembly, saveAsmToLibrary } from '../document/lib-asm.js';
-import { libDelete, libDuplicate, libFile, libGet, libImport, libList, libRename, libSize, libText, libUseSrcs } from '../document/library.js';
+import { libDelete, libDeleteMany, libDuplicate, libEditProps, libFav, libFile, libGet, libImportApply, libImportPlan, libList, libReady, libRename, libSaved, libSize, libStats, libText, libToggleFav, libUseSrcs, linePack } from '../document/library.js';
+import { loadDoc, persist, pushUndo } from '../document/lifecycle.js';
+import { locked } from '../document/query.js';
+import { resetSim } from '../document/playback.js';
+import { fixItem } from '../equipment/catalog.js';
+import { fixMates } from '../mates/solver.js';
+import { mateCancel } from './mate-manager.js';
+import { ui } from './ribbon.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
 import { PART_PRESETS } from '../equipment/sketch.js';
 import { groundAt, overCanvas, pick } from '../viewport/pointer.js';
 import { showMenu } from './context-menu.js';
-import { download, modal, toast } from './dialogs.js';
+import { download, modal, slug, toast } from './dialogs.js';
 
 const ICON = {
   conveyor: '<path d="M6 30l34-14 18 8-34 14z"/><path d="M6 30v4l18 8v-4M58 24v4L24 42"/><path d="M14 27l6 3M22 24l6 3M30 21l6 3M38 18l6 3"/><path d="M12 36v8M50 31v8"/>',
@@ -35,7 +42,10 @@ const ICON = {
 const iconSVG = (t) => `<svg viewBox="0 0 64 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICON[t] || ICON.part}</svg>`;
 const PEN = ic('pen'), BIN = ic('bin'), ASM = ic('assembly'), MORE = '<svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>';
 // How My Components is shown: a category ('' all) and the order within each category.
-const view = { cat: '', sort: 'name' };
+// grid: bigger pictures in a grid instead of the list; pick: the select mode (several at once) and what is selected.
+const view = { cat: '', sort: 'name', grid: false, pick: false };
+const picked = new Set();
+const FAV = '\u2605 Favourites';
 const SORTS = { name: 'Name', newest: 'Newest', size: 'Size', parts: 'Parts' };
 export const fmtSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} kB` : `${(n / 1048576).toFixed(1)} MB`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -84,20 +94,29 @@ export function renderLib() {
     }).join('');
     // My Components, one group per category (the category typed in the component's properties)
     const all = libList(), lcats = [...new Set(all.map(c => c.meta && c.meta.cat || ''))].filter(Boolean).sort((a, b) => a.localeCompare(b));
-    if (view.cat && !lcats.includes(view.cat)) view.cat = '';
-    const mine = sorted(all.filter(c => has(libText(c) + ' my components') && (!view.cat || (c.meta && c.meta.cat || '') === view.cat)));
-    const ent = c => entHTML('lib', c.id, 'custom', c.name, libFacts(c),
-      `<div class="ub"><button data-ledit="${esc(c.id)}" title="Edit in the Library environment">${PEN}</button>${asmReady(c) ? `<button data-lasm="${esc(c.id)}" title="Open in the Assembly environment">${ASM}</button>` : ''}<button data-lmore="${esc(c.id)}" title="More: Rename, Duplicate, Export, Delete">${MORE}</button><button data-ldel="${esc(c.id)}" title="Delete from the library">${BIN}</button></div>`,
-      c.thumb, [c.name, c.meta && c.meta.desc, c.sub + (c.v ? ` · version ${c.v}` : ''), 'Drag into the viewport, or click to add. Right-click for more.'].filter(Boolean).join('\n'));
+    if (view.cat && view.cat !== FAV && !lcats.includes(view.cat)) view.cat = '';
+    for (const id of [...picked]) if (!all.some(c => c.id === id)) picked.delete(id);
+    const inCat = c => !view.cat || (view.cat === FAV ? libFav(c.id) : (c.meta && c.meta.cat || '') === view.cat);
+    const mine = sorted(all.filter(c => has(libText(c) + ' my components') && inCat(c)));
+    const ent = c => {
+      const fav = libFav(c.id), box = view.pick ? `<input type="checkbox" class="lpick" data-lsel="${esc(c.id)}" aria-label="Select ${esc(c.name)}"${picked.has(c.id) ? ' checked' : ''}>` : '';
+      return entHTML('lib', c.id, 'custom', (fav ? '\u2605 ' : '') + c.name, libFacts(c),
+        `<div class="ub"><button data-lfav="${esc(c.id)}" class="${fav ? 'on' : ''}" title="${fav ? 'Remove from Favourites' : 'Add to Favourites'}">${fav ? '\u2605' : '\u2606'}</button><button data-ledit="${esc(c.id)}" title="Edit in the Library environment">${PEN}</button>${asmReady(c) ? `<button data-lasm="${esc(c.id)}" title="Open in the Assembly environment">${ASM}</button>` : ''}<button data-lmore="${esc(c.id)}" title="More: Properties, Rename, Duplicate, Pack and Go, Delete">${MORE}</button><button data-ldel="${esc(c.id)}" title="Delete from the library">${BIN}</button></div>`,
+        c.thumb, [c.name, c.meta && c.meta.desc, c.meta && c.meta.tags ? 'Tags: ' + c.meta.tags : '', c.sub + (c.v ? ` · version ${c.v}` : ''), 'Drag into the viewport, or click to add. Right-click for more.'].filter(Boolean).join('\n')).replace('<div class="ic">', box + '<div class="ic">');
+    };
     const groups = [...new Set(mine.map(c => c.meta && c.meta.cat || ''))].sort((a, b) => !a ? -1 : !b ? 1 : a.localeCompare(b));
-    const bar = all.length ? `<div class="libbar"><select id="lCat" title="Show one category" aria-label="Category"><option value="">All categories</option>${lcats.map(k => `<option${k === view.cat ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select><select id="lSort" title="Sort My Components" aria-label="Sort">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}"${k === view.sort ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
-    const act = `<div class="libact"><button class="btn" id="lNew">+ New Component</button>${!all.length ? '<div class="empty" style="padding:0">No components yet. Click New Component to model parts, mate them and give them motion, or Save to Library in the Assembly.</div>' : !mine.length ? '<div class="empty" style="padding:0">No component matches.</div>' : ''}</div>`;
-    html = bar + (groups.length ? groups.map((k, i) => catHTML(k ? `My Components · ${k}` : 'My Components', mine.filter(c => (c.meta && c.meta.cat || '') === k).map(ent), i === groups.length - 1 ? act : '')).join('') : catHTML('My Components', [], act)) + html;
+    const bar = all.length ? `<div class="libbar"><select id="lCat" title="Show one category, or your favourites" aria-label="Category"><option value="">All categories</option><option value="${FAV}"${view.cat === FAV ? ' selected' : ''}>${FAV}</option>${lcats.map(k => `<option${k === view.cat ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select><select id="lSort" title="Sort My Components" aria-label="Sort">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}"${k === view.sort ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+      + `<button class="lvb${view.grid ? ' on' : ''}" id="lView" title="${view.grid ? 'Show My Components as a list' : 'Show My Components as a grid of bigger pictures'}" aria-pressed="${view.grid}">${view.grid ? 'List' : 'Grid'}</button><button class="lvb${view.pick ? ' on' : ''}" id="lPick" title="Select several components to export or delete them at once" aria-pressed="${view.pick}">Select</button></div>`
+      + (view.pick ? `<div class="libbar lselbar" id="lSelBar"><span>${picked.size} selected</span><button class="lvb" id="lSelAll" title="Select every component listed">All</button><button class="lvb" id="lSelFav" title="Add the selected components to Favourites"${picked.size ? '' : ' disabled'}>\u2605</button><button class="lvb" id="lSelExp" title="Export the selected components with their part files as one library file"${picked.size ? '' : ' disabled'}>Export</button><button class="lvb dan" id="lSelDel" title="Delete the selected components"${picked.size ? '' : ' disabled'}>Delete</button></div>` : '') : '';
+    const act = `<div class="libact"><button class="btn" id="lNew">+ New Component</button>${!all.length ? '<div class="empty" style="padding:0">No components yet. Click New Component to model parts, mate them and give them motion, or Save to Library in the Assembly.</div>' : !mine.length ? `<div class="empty" style="padding:0">${view.cat === FAV ? 'No favourites yet: click the star of a component.' : 'No component matches.'}</div>` : ''}</div>`;
+    const cat = (k, ents, extra) => catHTML(k, ents, extra).replace('<details class="cat"', `<details class="cat mine${view.grid ? ' grid' : ''}"`);
+    html = bar + (groups.length ? groups.map((k, i) => cat(k ? `My Components · ${k}` : 'My Components', mine.filter(c => (c.meta && c.meta.cat || '') === k).map(ent), i === groups.length - 1 ? act : '')).join('') : cat('My Components', [], act)) + html;
   }
   $('#libList').innerHTML = html || '<div class="empty">No matching components</div>';
   $('#libHelp').hidden = design; $('#dsgHelp').hidden = !design || asm;
   const st = srcStats(), ls = $('#lStore');
   if (ls) ls.textContent = st.n ? `Part files kept in this browser: ${st.n} · ${fmtSize(st.bytes)}${st.mode === 'idb' ? '' : st.mode === 'local' ? ' (browser storage, about 5 MB)' : ''}` : '';
+  if ($('#libList')) $('#libList').classList.toggle('picking', !design && view.pick);
 }
 function delLib(id) {
   const c = libGet(id); if (!c) return;
@@ -112,16 +131,108 @@ function renameLib(id) {
   enterOk();
 }
 function dupLib(id) { const e = libDuplicate(id); renderLib(); if (e) toast(`Added ${e.name} to My Components`); }
+// Properties of an entry, edited from the library: name, category, description, tags, maker and part number.
+function propsLib(id) {
+  const c = libGet(id); if (!c) return;
+  const m = c.meta || {}, cats = [...new Set(libList().map(x => x.meta && x.meta.cat).filter(Boolean))].sort();
+  const row = (k, label, v, ph = '') => `<div class="r"><label>${label}</label><input type="text" id="mLib_${k}" value="${esc(v || '')}"${ph ? ` placeholder="${esc(ph)}"` : ''}${k === 'cat' ? ' list="mLibCats"' : ''}></div>`;
+  modal('Component properties', `<div class="r"><label>Name</label><input type="text" id="mLibName" value="${esc(c.name)}"></div>${row('cat', 'Category', m.cat, 'e.g. Grippers')}<datalist id="mLibCats">${cats.map(k => `<option value="${esc(k)}">`).join('')}</datalist>
+    ${row('tags', 'Tags', m.tags, 'comma separated, e.g. pneumatic, 2-jaw')}${row('maker', 'Maker', m.maker)}${row('pn', 'Part number', m.pn)}<div class="r"><label>Description</label><textarea id="mLib_desc" rows="3">${esc(m.desc || '')}</textarea></div>`,
+    [{ t: 'Cancel' }, { t: 'Save', pri: 1, fn: () => {
+      const v = k => $('#mLib_' + k).value, e = libEditProps(id, { name: $('#mLibName').value, cat: v('cat'), tags: v('tags'), maker: v('maker'), pn: v('pn'), desc: v('desc') });
+      renderLib(); toast(e ? `Saved the properties of ${e.name}` : 'A component needs a name');
+    } }]);
+  enterOk();
+}
+// ---- several components at once (select mode)
+function exportPicked() {
+  const ids = [...picked]; if (!ids.length) return;
+  const f = libFile(ids); download(ids.length === 1 ? (f.components[0].name.replace(/[\\/:*?"<>|]+/g, '-') || 'Component') + '.library.json' : 'components-selection.json', JSON.stringify(f, null, 1), 'application/json');
+  toast(`Exported ${plural(f.components.length, 'component')} with their part files`);
+}
+function deletePicked() {
+  const list = [...picked].map(libGet).filter(Boolean); if (!list.length) return;
+  const fromFile = list.filter(c => c.src === 'file').length;
+  modal('Delete components', `<p>Delete ${list.length === 1 ? `<b>${esc(list[0].name)}</b>` : `these ${list.length} components`} from the library? Copies already placed in the line stay as they are.</p>${list.length > 1 ? `<p>${list.slice(0, 12).map(c => esc(c.name)).join(', ')}${list.length > 12 ? ', …' : ''}</p>` : ''}${fromFile ? '<p>Components from library/components.json stay hidden in this browser.</p>' : ''}`,
+    [{ t: 'Cancel' }, { t: `Delete ${list.length}`, pri: 1, fn: () => { libDeleteMany(list.map(c => c.id)); picked.clear(); renderLib(); toast(`Deleted ${plural(list.length, 'component')} from the library`); } }]);
+}
+// ---- Import with conflicts: a component already here under the same id but different
+function importSummary(r) {
+  const why = [r.same ? `${r.same} already here` : '', r.kept ? `kept yours of ${r.kept}` : ''].filter(Boolean).join(', ');
+  const p = [r.added.length ? `added ${r.added.length}` : '', r.updated.length ? `updated ${r.updated.length}` : '', r.copies.length ? `added ${r.copies.length} as a copy` : '', r.skipped ? `skipped ${r.skipped} (${why})` : '', r.failed ? `${r.failed} could not be kept` : ''].filter(Boolean);
+  return p.length ? p.join(' · ') : 'nothing to add';
+}
+// Add the components of a library, component or Pack and Go file. A component already here in another
+// version or content is not put over it without asking: Keep mine, Replace or Keep both. then(r) runs
+// once it is done (not when the dialog is cancelled). Answers false if the file holds no components.
+export function importComponents(o, then, note = '') {
+  const plan = libImportPlan(o); if (!plan) return false;
+  const finish = choice => {
+    const r = libImportApply(plan, choice);
+    renderLib();
+    const names = [...r.added, ...r.updated, ...r.copies].map(c => c.name);
+    toast(`Import: ${importSummary(r)}${names.length && names.length <= 3 ? ` · ${names.join(', ')}` : ''}${note}`);
+    if (then) then(r);
+  };
+  if (!plan.conflict.length) { finish('keep'); return true; }
+  const n = plan.conflict.length, more = [plan.add.length ? plural(plan.add.length, 'new component') : '', plan.update.length ? `${plural(plan.update.length, 'newer version')}` : ''].filter(Boolean).join(' and ');
+  modal('Import components', `<p>${n === 1 ? 'A component in the file is' : `${n} components in the file are`} already in your library in another version:</p>
+    <ul class="lconf">${plan.conflict.map(({ inc, cur, older }) => `<li><b>${esc(cur.name)}</b>: the file has version ${inc.v || 1}${inc.name !== cur.name ? ` (${esc(inc.name)})` : ''}, yours is version ${cur.v || 1}${older ? ' · the file\'s is older' : ' · a different one'}</li>`).join('')}</ul>
+    <p><b>Keep mine</b> leaves ${n === 1 ? 'it' : 'them'} as ${n === 1 ? 'it is' : 'they are'}, <b>Replace</b> takes the file's, <b>Keep both</b> adds the file's as a copy.${more ? ` The ${more} in the file are added either way.` : ''}</p>`,
+    [{ t: 'Cancel' }, { t: 'Keep both', fn: () => finish('both') }, { t: 'Replace', fn: () => finish('replace') }, { t: 'Keep mine', pri: 1, fn: () => finish('keep') }]);
+  return true;
+}
+// ---- Pack and Go: the line with the library components it uses and every part file, in one file
+export async function packLine() {
+  if (S.mode === 'design') return toast('Pack and Go packs the Layout line: go back to the line first');
+  await srcReady();
+  const d = run0(), f = linePack(d);
+  if (!f.line.items.length) return toast('The line is empty: nothing to pack');
+  download(slug() + '.pack.json', JSON.stringify(f, null, 1), 'application/json');
+  toast(`Packed ${f.title || 'the line'}: ${plural(f.line.items.length, 'component')}, ${plural(f.components.length, 'library component')}, ${plural(Object.keys(f.parts || {}).length, 'part file')}`);
+}
+const run0 = () => run.snap0 ? JSON.parse(run.snap0) : S.doc;
+// Open a Pack and Go file: its library components come into the library (asking on conflicts), then its line opens.
+export function openPack(o) {
+  if (!o || o.kind !== 'pack' || !o.line || !Array.isArray(o.line.items)) { toast('This file is not a Pack and Go file'); return false; }
+  const load = () => {
+    if (S.mode === 'design') closeDesigner();
+    if (locked()) resetSim(); if (S.mate) mateCancel();
+    libUseSrcs({ srcs: o.parts });
+    const items = o.line.items.map(fixItem).filter(Boolean), mates = fixMates(o.line.mates, new Set(items.map(i => i.id)));
+    pushUndo(); S.sel = null; S.isDemo = false;
+    loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates }); persist();
+    toast(`Opened ${S.doc.title}: ${plural(items.length, 'component')}${o.components.length ? `, its ${plural(o.components.length, 'library component')} are in My Components` : ''}`);
+  };
+  if (!importComponents({ kind: 'library', components: o.components || [], parts: o.parts }, load)) load();
+  return true;
+}
+// ---- Browser storage: what the library and the part files use, what the browser gives, and a clean-up
+async function storagePanel() {
+  await Promise.all([srcReady(), libReady()]);
+  const st = srcStats(), ls = libStats(), un = unusedSrcs();
+  let est = null; try { est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; } catch (_) { est = null; }
+  const where = st.mode === 'idb' ? 'IndexedDB (the browser\'s database: room for large STEP files)' : 'browser storage (localStorage, about 5 MB in all)';
+  const bar = est && est.quota ? `<div class="lsbar"><i style="width:${Math.min(100, 100 * (est.usage || 0) / est.quota).toFixed(1)}%"></i></div><p>This site uses <b>${fmtSize(est.usage || 0)}</b> of <b>${fmtSize(est.quota)}</b> the browser allows · ${fmtSize(Math.max(0, est.quota - (est.usage || 0)))} free</p>` : '<p>This browser does not say how much room is left.</p>';
+  modal('Browser storage', `<p>Kept in ${where}.</p>
+    <table class="lstab"><tr><td>Library components saved here</td><td>${ls.n} · ${fmtSize(ls.bytes)}</td></tr><tr><td>Part files (STEP text, part features)</td><td>${st.n} · ${fmtSize(st.bytes)}</td></tr><tr><td>Part files nothing uses any more</td><td id="mUnused">${un.keys.length} · ${fmtSize(un.bytes)}</td></tr></table>${bar}
+    <p>Part files that no assembly, part, line, Undo step or library component uses can go. Export Library first if you want a copy of everything.</p>`,
+    [{ t: 'Close' }, { t: 'Export Library', fn: () => exportAll() }, { t: 'Clean up unused part files', pri: !!un.keys.length, keep: 1, fn: async () => {
+      const r = await cleanSrcs(); renderLib(); toast(r.n ? `Removed ${plural(r.n, 'unused part file')} · ${fmtSize(r.bytes)} freed` : 'No unused part files'); const el = $('#mUnused'); if (el) el.textContent = '0 · 0 B';
+    } }]);
+}
 function exportLib(id) {
   const c = libGet(id); if (!c) return;
-  const f = { app: 'vsim3d', kind: 'component', v: 1, id: c.id, title: c.name, ...c.def, ...(c.meta ? { meta: c.meta } : {}), ...(c.srcs ? { parts: c.srcs } : {}) };
+  const f = { app: 'vsim3d', kind: 'component', v: 1, id: c.id, title: c.name, ...c.def, ...(c.meta ? { meta: c.meta } : {}), ...(c.v ? { lv: c.v } : {}), ...(c.thumb ? { thumb: c.thumb } : {}), ...(c.srcs ? { parts: c.srcs } : {}) };
   download((c.name.replace(/[\\/:*?"<>|]+/g, '-') || 'Component') + '.component.json', JSON.stringify(f, null, 1), 'application/json');
 }
 function libMenu(id, x, y) {
   const c = libGet(id); if (!c) return;
   showMenu(x, y, [{ h: c.name }, { l: 'Edit in Library', sub: 'Mates, motion, properties', fn: () => openDesigner({ lib: id }) },
     { l: 'Open in Assembly', sub: asmReady(c) ? 'Change its parts and mates, then Save to Library' : 'Convert its Part Templates first', dis: !asmReady(c), fn: () => askOpenInAsm(id) },
-    '-', { l: 'Rename…', fn: () => renameLib(id) }, { l: 'Duplicate', fn: () => dupLib(id) }, { l: 'Export Component…', sub: '.component.json with its part files', fn: () => exportLib(id) },
+    '-', { l: 'Properties…', sub: 'Name, category, description, tags, maker', fn: () => propsLib(id) }, { l: 'Rename…', fn: () => renameLib(id) }, { l: 'Duplicate', fn: () => dupLib(id) },
+    { l: libFav(id) ? 'Remove from Favourites' : 'Add to Favourites', fn: () => { libToggleFav(id); renderLib(); } },
+    { l: 'Export Component…', sub: 'Pack and Go: .component.json with its part files', fn: () => exportLib(id) },
     '-', { l: 'Delete…', dan: 1, fn: () => delLib(id) }]);
 }
 // Open an entry in the Assembly environment; the assembly open there is replaced, so ask first if it has parts.
@@ -194,12 +305,20 @@ export function init() {
     }
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'lNew') return newComponent();
+    if (b.id === 'lView') { view.grid = !view.grid; return renderLib(); }
+    if (b.id === 'lPick') { view.pick = !view.pick; if (!view.pick) picked.clear(); return renderLib(); }
+    if (b.id === 'lSelAll') { for (const el of document.querySelectorAll('#libList [data-lsel]')) picked.add(el.dataset.lsel); return renderLib(); }
+    if (b.id === 'lSelFav') { for (const id of picked) libToggleFav(id, true); renderLib(); return toast(`Added ${plural(picked.size, 'component')} to Favourites`); }
+    if (b.id === 'lSelExp') return exportPicked();
+    if (b.id === 'lSelDel') return deletePicked();
+    if (b.dataset.lfav) { const on = libToggleFav(b.dataset.lfav); renderLib(); const c = libGet(b.dataset.lfav); return c && toast(on ? `${c.name} is a favourite · show Favourites in the category list` : `${c.name} is no longer a favourite`); }
     if (b.dataset.ledit) return openDesigner({ lib: b.dataset.ledit });
     if (b.dataset.lasm) return askOpenInAsm(b.dataset.lasm);
     if (b.dataset.lmore) { const r = b.getBoundingClientRect(); return libMenu(b.dataset.lmore, r.left, r.bottom); }
     if (b.dataset.ldel) return delLib(b.dataset.ldel);
   });
   $('#libList').addEventListener('change', e => {
+    if (e.target.dataset && e.target.dataset.lsel) { if (e.target.checked) picked.add(e.target.dataset.lsel); else picked.delete(e.target.dataset.lsel); return renderLib(); }
     if (e.target.id === 'lCat') { view.cat = e.target.value; renderLib(); }
     if (e.target.id === 'lSort') { view.sort = e.target.value; renderLib(); }
   });
@@ -208,22 +327,26 @@ export function init() {
     e.preventDefault(); libMenu(en.dataset.lib, e.clientX, e.clientY);
   });
   $('#lExport').onclick = () => exportAll();
+  if ($('#lPack')) $('#lPack').onclick = () => packLine();
+  if ($('#lStorage')) $('#lStorage').onclick = () => storagePanel();
   const sl = $('#bAsmSaveLib'); if (sl) sl.onclick = () => saveAsmDialog();
   onStoreFull(storageFull);
   // part files kept in IndexedDB arrive a moment after the page opens
   srcReady().then(() => renderLib());
+  // so do the library entries kept there: list them, and let placed copies see whether a newer version is in
+  libReady().then(() => { libUseSrcs(); renderLib(); ui(); });
   $('#lImport').onclick = () => $('#fLib').click();
   $('#fLib').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    let n = -1; try { n = libImport(JSON.parse(await f.text())); } catch (_) { }
-    if (n < 0) return toast('This file is not a component library');
-    if (S.mode !== 'design') renderLib();
-    toast(`Added ${n} component${n === 1 ? '' : 's'} to My Components`);
+    let o = null; try { o = JSON.parse(await f.text()); } catch (_) { o = null; }
+    await libReady();
+    if (!importComponents(o, null, o && o.kind === 'pack' ? ' · a Pack and Go file: Open it to load its line too' : '')) toast('This file is not a component library');
   };
   $('#dClose').onclick = closeDesigner;
   $('#libList').addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
     const en = e.target.closest('.ent'); if (!en || (en.classList.contains('aent') && !en.dataset.alib) || e.button !== 0) return;
+    if (view.pick && en.dataset.lib && S.mode !== 'design') { if (e.target.closest('input')) return; const id = en.dataset.lib; if (picked.has(id)) picked.delete(id); else picked.add(id); return renderLib(); }
     const pr = entPreset(en); if (!pr) return;
     libDrag = { pr, x: e.clientX, y: e.clientY, on: false };
   });

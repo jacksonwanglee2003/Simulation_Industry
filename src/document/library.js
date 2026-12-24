@@ -1,16 +1,19 @@
 // Component library: components saved from the Component Designer.
 // library/components.json is bundled into the app at build time and loads every time the app opens.
-// Components saved, changed or deleted in the browser are kept in localStorage on top of that file.
-// Export Library downloads the whole library as components.json: put it in library/ and rebuild to make
-// it the default for everyone who opens the app.
+// Components saved, changed or deleted in the browser are kept on top of that file: in IndexedDB (one
+// record per entry, with its picture), or in localStorage where the browser has no IndexedDB. The app
+// reads the copy in memory at once and writes go out in the background; entries an older version kept in
+// localStorage move to IndexedDB. Export Library downloads the whole library as components.json: put it
+// in library/ and rebuild to make it the default for everyone who opens the app.
 // A component made of parts from the Part environment or STEP files carries those part files (srcs), so
 // the library file is complete on its own. In this browser the part files are kept once, by the part
-// sources (cad-src.js, in IndexedDB), and the entries in localStorage only name them: a STEP file of a
-// few megabytes is not kept twice, and localStorage keeps room for the entries.
+// sources (cad-src.js), and the entries kept here only name them: a STEP file of a few megabytes is not
+// kept twice.
 import BUNDLED from '../../library/components.json';
-import { KEYLIB, store } from '../core/storage.js';
+import { idb } from '../core/idb.js';
+import { KEYLIB, store, storeFull } from '../core/storage.js';
 import { fixDef, fixMeta } from '../equipment/catalog.js';
-import { SRC, addSrcs, cleanSrc, getSrc, saveSrcs, srcKept, srcReady } from './cad-src.js';
+import { SRC, addSrcs, cleanSrc, getSrc, saveSrcs, srcUser, srcsOf, srcsSaved } from './cad-src.js';
 
 // The part files a component's parts refer to: from the entry itself, or from this browser.
 function srcsFor(def, given) {
@@ -18,10 +21,11 @@ function srcsFor(def, given) {
   for (const i of def.items) if (i.type === 'cad' && !out[i.src]) { const s = (given && typeof given === 'object' && given[i.src]) || getSrc(i.src); if (s) out[i.src] = cleanSrc(s); }
   return out;
 }
+const THUMB = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const clean = e => {
   if (!e || !e.def || !e.name) return null;
   const def = fixDef(e.def), srcs = srcsFor(def, e.srcs);
-  const meta = fixMeta(e.meta || e.def.meta), thumb = typeof e.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.thumb) && e.thumb.length < 80000 ? e.thumb : '';
+  const meta = fixMeta(e.meta || e.def.meta), thumb = typeof e.thumb === 'string' && THUMB.test(e.thumb) && e.thumb.length < 80000 ? e.thumb : '';
   return { id: String(e.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))), name: String(e.name).slice(0, 80),
     sub: String(e.sub || ''), def, ...(Object.keys(meta).length ? { meta } : {}), ...(thumb ? { thumb } : {}), ...(Number.isFinite(+e.v) && +e.v > 0 ? { v: Math.round(+e.v) } : {}),
     ...(Object.keys(srcs).length ? { srcs } : {}), ...(e.at ? { at: +e.at || 0 } : {}), ...(Number.isInteger(+e.dof) && +e.dof >= 0 && e.dof !== '' && e.dof != null ? { dof: +e.dof } : {}) };
@@ -29,25 +33,123 @@ const clean = e => {
 // Make the part files of a component (or of every component) known to this browser, so its parts can be built.
 export function libUseSrcs(e) { for (const c of e ? [e] : libList()) if (c && c.srcs) addSrcs(c.srcs); }
 const bundled = () => (Array.isArray(BUNDLED && BUNDLED.components) ? BUNDLED.components : []).map(clean).filter(Boolean);
-// Browser changes: { components: [saved or changed entries], deleted: [ids of bundled entries] }
-const local = () => { const o = store.get(KEYLIB) || {}; return { components: (Array.isArray(o.components) ? o.components : []).map(clean).filter(Boolean), deleted: Array.isArray(o.deleted) ? o.deleted.map(String) : [] }; };
-// Entries are written without the part files this browser keeps as sources (they are filled in again on read).
+// Entries are kept without the part files this browser keeps as sources (they are filled in again on read).
 const slim = c => {
   if (!c.srcs) return c;
   const rest = Object.fromEntries(Object.entries(c.srcs).filter(([k]) => !SRC.has(k)));
   const { srcs, ...o } = c; return Object.keys(rest).length ? { ...o, srcs: rest } : o;
 };
+const atOf = j => { try { return +JSON.parse(j).at || 0; } catch (_) { return 0; } };
+
+// ---- the browser's changes, in memory: id → entry as text (saved or changed entries, in the order saved),
+// and the ids of bundled entries deleted here
+const mem = { comps: new Map(), deleted: [] };
+let mode = 'wait'; // where they are kept: 'wait' until IndexedDB answers, then 'idb' or 'local'
+let gen = 0; // counts changes, for whoever caches what the library lists
+let lastAt = 0; // save times only go up, so the order entries were saved in survives a reload
+const gone = new Set(); // ids deleted before IndexedDB answered, so its copy does not bring them back
+const fromLocal = o => {
+  let carried = false;
+  for (const c of Array.isArray(o && o.components) ? o.components : []) {
+    const e = clean(c); if (!e) continue;
+    if (c.srcs && Object.keys(c.srcs).length) { addSrcs(c.srcs); carried = true; } // an older version kept the part files inside
+    mem.comps.delete(e.id); mem.comps.set(e.id, JSON.stringify(slim(e))); lastAt = Math.max(lastAt, e.at || 0);
+  }
+  for (const id of Array.isArray(o && o.deleted) ? o.deleted : []) if (!mem.deleted.includes(String(id))) mem.deleted.push(String(id));
+  return carried;
+};
+const carried = fromLocal(store.get(KEYLIB));
+const local = () => ({ components: [...mem.comps.values()].map(j => clean(JSON.parse(j))).filter(Boolean), deleted: mem.deleted.slice() });
+
 let err = '';
 // Why the last libSave / libRename … failed ('' if it did not).
 export const libError = () => err;
-const put = o => { err = ''; const ok = store.set(KEYLIB, { components: o.components.map(slim), deleted: o.deleted }); if (!ok) err = 'full'; saveSrcs(); return ok; };
-// Entries an older version saved with their part files inside: hand the files to the part sources, and
-// once those are kept, write the entries again without them.
-srcReady().then(() => {
-  const o = store.get(KEYLIB); if (!o || !Array.isArray(o.components) || !o.components.some(c => c && c.srcs)) return;
-  for (const c of o.components) if (c && c.srcs) addSrcs(c.srcs);
-  saveSrcs().then(ok => { if (ok && o.components.every(c => !c || !c.srcs || Object.keys(c.srcs).every(srcKept))) put(local()); });
-});
+// localStorage, as the library is kept without IndexedDB (and until IndexedDB answers). Answers whether it was kept.
+const putLocal = () => store.set(KEYLIB, { components: [...mem.comps.values()].map(j => JSON.parse(j)), deleted: mem.deleted });
+// Keep the changes: at once in localStorage, or in the background in IndexedDB.
+function put() {
+  err = ''; gen++;
+  saveSrcs();
+  if (mode === 'idb') { persist(); return true; }
+  const ok = putLocal(); if (!ok) err = 'full';
+  return ok;
+}
+
+// ---- IndexedDB: one record per entry ('lib:' + id) and the deleted ids ('libdel')
+const written = new Map(); // key → text of what IndexedDB holds
+let chain = Promise.resolve(), queued = false, failed = false, pending = false;
+function persist() {
+  pending = true;
+  if (!queued) { queued = true; chain = chain.then(() => ready).then(flush, flush); }
+  return chain;
+}
+// The promise of the last write (tests, Export).
+export const libSaved = () => chain;
+async function flush() {
+  queued = false;
+  if (mode !== 'idb') { pending = false; return true; }
+  await srcsSaved(); // the part files first, so an entry never names a file that is not kept
+  const want = new Map([...mem.comps].map(([id, j]) => ['lib:' + id, j]));
+  want.set('libdel', JSON.stringify(mem.deleted));
+  const puts = [...want].filter(([k, j]) => written.get(k) !== j), dels = [...written.keys()].filter(k => !want.has(k));
+  try {
+    await idb.write(puts.map(([k, j]) => [k, JSON.parse(j)]), dels);
+    for (const [k, j] of puts) written.set(k, j); for (const k of dels) written.delete(k);
+    if (!queued) pending = false;
+    try { if (localStorage.getItem(KEYLIB) != null) localStorage.removeItem(KEYLIB); } catch (_) { } // moved to IndexedDB
+    failed = false; return true;
+  } catch (e) {
+    // nothing is lost while the page is open: the entries stay in memory, and the page says how to keep them
+    err = 'full';
+    if (!failed) { failed = true; storeFull(KEYLIB, e); }
+    return false;
+  }
+}
+// The entries IndexedDB holds, merged with those read from localStorage (an older version's, or saved
+// before IndexedDB answered): the newer copy of an entry wins. A first write then moves them over.
+const ready = (async () => {
+  let rows = null;
+  try { rows = await idb.entries('lib'); } catch (_) { rows = null; }
+  if (!rows) { mode = 'local'; return; }
+  mode = 'idb';
+  for (const [k, v] of rows) {
+    written.set(k, JSON.stringify(v));
+    if (k === 'libdel') { for (const id of Array.isArray(v) ? v.map(String) : []) if (!mem.deleted.includes(id) && !mem.comps.has(id) && !gone.has(id)) mem.deleted.push(id); continue; }
+    if (!k.startsWith('lib:')) continue;
+    const id = k.slice(4); if (gone.has(id)) continue;
+    const e = clean(v); if (!e) continue;
+    if (e.srcs) addSrcs(e.srcs);
+    const mine = mem.comps.get(id); if (mine && atOf(mine) >= (e.at || 0)) continue;
+    mem.comps.set(id, JSON.stringify(slim(e))); lastAt = Math.max(lastAt, e.at || 0);
+  }
+  // in the order they were saved, as localStorage keeps them
+  const all = [...mem.comps].sort((a, b) => atOf(a[1]) - atOf(b[1])); mem.comps.clear(); for (const [id, j] of all) mem.comps.set(id, j);
+  gen++;
+  persist();
+})();
+// Resolves once the entries kept in this browser have been read (IndexedDB answers a moment after the page opens).
+export const libReady = () => ready;
+// Where the library is kept: 'wait', 'idb' or 'local'.
+export const libMode = () => mode;
+export const libGen = () => gen;
+// Entries an older version saved with their part files inside: once the files are kept as sources, the
+// entries are written again without them.
+if (carried) ready.then(() => saveSrcs()).then(ok => { if (ok) { gen++; if (mode === 'idb') persist(); else putLocal(); } });
+// The library's entries name part files: they are kept as long as an entry names them.
+// So do the bundled components (library/components.json), which carry their own copy.
+let bundledKeys = null;
+srcUser({ text: () => { if (bundledKeys == null) bundledKeys = bundled().flatMap(c => c.def.items.map(i => i.src || '')).join(' '); return [...mem.comps.values(), bundledKeys].join('\n'); }, ready });
+// The page is closed or hidden while a write is still on its way: start it now, and keep a copy in
+// localStorage too (read back and merged on the next start).
+function flushNow() {
+  if (mode !== 'idb' || !pending) return;
+  persist();
+  try { localStorage.setItem(KEYLIB, JSON.stringify({ components: [...mem.comps.values()].map(j => JSON.parse(j)), deleted: mem.deleted })); } catch (_) { }
+}
+try {
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', flushNow);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
+} catch (_) { }
 
 // The text a search looks through: name, summary, category, description, maker, part number and tags.
 export const libText = c => [c.name, c.sub, ...(c.meta ? [c.meta.cat, c.meta.desc, c.meta.maker, c.meta.pn, c.meta.tags] : [])].filter(Boolean).join(' ');
@@ -65,20 +167,28 @@ export function libList() {
 export const libGet = id => libList().find(c => c.id === id) || null;
 export function libSave(entry, { keepVersion = false } = {}) {
   const e = clean(entry); if (!e) return null;
-  e.sub = libSummary(e.def); e.at = Date.now();
+  e.sub = libSummary(e.def); e.at = lastAt = Math.max(Date.now(), lastAt + 1);
   // every save is a new version, so copies placed in a line can tell that the library has a newer one
   const prev = libGet(e.id); e.v = keepVersion && e.v ? e.v : Math.max(prev && prev.v || 0, e.v || 0) + 1;
-  const L = local();
-  L.components = L.components.filter(c => c.id !== e.id).concat(e);
-  L.deleted = L.deleted.filter(id => id !== e.id);
   libUseSrcs(e); // its part files are kept as part sources
-  return put(L) ? e : null;
+  const before = mem.comps.get(e.id), delBefore = mem.deleted.slice();
+  mem.comps.delete(e.id); mem.comps.set(e.id, JSON.stringify(slim(e)));
+  mem.deleted = mem.deleted.filter(id => id !== e.id); gone.delete(e.id);
+  if (put()) return e;
+  // not kept: the library stays as it was
+  mem.comps.delete(e.id); if (before) mem.comps.set(e.id, before); mem.deleted = delBefore; gen++;
+  return null;
 }
-export function libDelete(id) {
-  const L = local();
-  L.components = L.components.filter(c => c.id !== id);
-  if (bundled().some(c => c.id === id) && !L.deleted.includes(id)) L.deleted.push(id);
-  return put(L);
+export function libDelete(id) { return libDeleteMany([id]); }
+// Delete several entries at once (one write). Answers whether it was kept.
+export function libDeleteMany(ids) {
+  const B = new Set(bundled().map(c => c.id));
+  for (const id of ids) {
+    mem.comps.delete(id); if (mode === 'wait') gone.add(id);
+    if (B.has(id) && !mem.deleted.includes(id)) mem.deleted.push(id);
+  }
+  favDrop(ids);
+  return put();
 }
 // Rename an entry, and set its category if one is given (same version: its parts did not change).
 // Returns the entry, or null.
@@ -86,6 +196,15 @@ export function libRename(id, name, cat) {
   const c = libGet(id), n = String(name || '').trim(); if (!c || !n) return null;
   const { src, ...e } = c, meta = cat == null ? e.meta : { ...(e.meta || {}), cat: String(cat) };
   return libSave({ ...e, name: n, meta }, { keepVersion: true });
+}
+// Change an entry's name and properties (category, description, tags, maker, part number); the same
+// version, as its parts did not change. Returns the entry, or null.
+export function libEditProps(id, { name, ...m } = {}) {
+  const c = libGet(id); if (!c) return null;
+  const n = name == null ? c.name : String(name).trim(); if (!n) return null;
+  const { src, ...e } = c, meta = { ...(e.meta || {}) };
+  for (const k of ['cat', 'desc', 'tags', 'maker', 'pn']) if (m[k] != null) meta[k] = String(m[k]);
+  return libSave({ ...e, name: n, meta: fixMeta(meta) }, { keepVersion: true });
 }
 // A copy of an entry under a new id and name, version 1. Returns the new entry, or null.
 export function libDuplicate(id, name) {
@@ -100,13 +219,86 @@ export function libSize(c) {
   for (const s of Object.values(c.srcs || {})) n += s.text ? s.text.length : JSON.stringify(s.feats || []).length;
   return n;
 }
-// The library file: what Export Library downloads and what library/components.json holds.
-export const libFile = () => ({ app: 'vsim3d', kind: 'library', v: 1, components: libList().map(({ src, ...c }) => c) });
-// Add the components of a library file (or a single component file). Returns how many were added.
-export function libImport(o) {
-  const list = o && o.kind === 'library' && Array.isArray(o.components) ? o.components
-    : o && o.kind === 'component' ? [{ id: o.id, name: o.title || 'Component', def: o, srcs: o.parts }] : null;
-  if (!list) return -1;
-  let n = 0; for (const c of list) { const e = libSave(c, { keepVersion: true }); if (e) { libUseSrcs(e); n++; } }
-  return n;
+// What the library keeps in this browser: { mode, n (entries saved or changed here), bytes (as text, without part files) }.
+export function libStats() {
+  let bytes = 0; for (const j of mem.comps.values()) bytes += j.length;
+  return { mode, n: mem.comps.size, bytes };
+}
+
+// ---- favourites (a preference of this browser, kept in localStorage)
+const KEYFAV = 'vsim3d-libfav';
+const favs = new Set((Array.isArray(store.get(KEYFAV)) ? store.get(KEYFAV) : []).map(String));
+const favPut = () => { try { localStorage.setItem(KEYFAV, JSON.stringify([...favs])); } catch (_) { } };
+function favDrop(ids) { let n = 0; for (const id of ids) if (favs.delete(id)) n++; if (n) favPut(); }
+export const libFav = id => favs.has(id);
+// Mark or unmark a favourite (on: true / false, or toggle). Answers whether it is one now.
+export function libToggleFav(id, on) { const v = on == null ? !favs.has(id) : !!on; if (v) favs.add(id); else favs.delete(id); favPut(); return v; }
+
+// ---- files
+const strip = ({ src, ...c }) => c;
+// The library file: what Export Library downloads and what library/components.json holds (with ids, only those).
+export const libFile = ids => ({ app: 'vsim3d', kind: 'library', v: 1, components: libList().filter(c => !ids || ids.includes(c.id)).map(strip) });
+// Pack and Go for a line: the line, the library components placed in it (with their part files) and every
+// part file its components use, in one file that opens on its own in another browser.
+export function linePack(doc) {
+  const items = (doc.items || []).filter(i => !i.spawned), ids = new Set(items.map(i => i.id));
+  const libIds = new Set(items.filter(i => i.type === 'custom' && i.lib).map(i => i.lib));
+  const comps = libList().filter(c => libIds.has(c.id)).map(strip);
+  const mates = (doc.mates || []).filter(m => ['a', 'b', 'c', 'd'].every(k => !m[k] || ids.has(m[k].id)));
+  const parts = srcsOf(items);
+  return { app: 'vsim3d', kind: 'pack', v: 1, title: doc.title, line: { app: 'vsim3d', v: 2, title: doc.title, items, mates }, components: comps, ...(Object.keys(parts).length ? { parts } : {}) };
+}
+// The components a file holds: a library file, a component file or a Pack and Go file. null if it holds none.
+export function fileComponents(o) {
+  if (o && (o.kind === 'library' || o.kind === 'pack') && Array.isArray(o.components)) {
+    const parts = o.parts && typeof o.parts === 'object' ? o.parts : null;
+    return o.components.map(c => parts && c && !c.srcs ? { ...c, srcs: parts } : c);
+  }
+  if (o && o.kind === 'component') return [{ id: o.id, name: o.title || 'Component', def: o, meta: o.meta, v: o.lv, thumb: o.thumb, srcs: o.parts }];
+  return null;
+}
+// What an entry is made of, to tell whether two copies are the same (not when or how often it was saved).
+const body = c => JSON.stringify([c.name, c.def, c.meta || {}]);
+// What importing a file would do: { add, update (the file has a newer version), same (already here),
+// conflict: [{ inc, cur, older }] (the file's copy is older, or another one under the same id and version) },
+// or null if the file holds no components.
+export function libImportPlan(o) {
+  const list = fileComponents(o); if (!list) return null;
+  const plan = { add: [], update: [], same: [], conflict: [] }, seen = new Set();
+  for (const raw of list) {
+    const inc = clean(raw); if (!inc || seen.has(inc.id)) continue; seen.add(inc.id);
+    const cur = libGet(inc.id);
+    if (!cur) { plan.add.push(inc); continue; }
+    if (body(inc) === body(cur)) { plan.same.push(inc); continue; }
+    const vi = inc.v || 1, vc = cur.v || 1;
+    if (vi > vc) plan.update.push(inc); else plan.conflict.push({ inc, cur, older: vi < vc });
+  }
+  return plan;
+}
+// Carry out an import plan. A conflict keeps the copy here ('keep'), takes the file's ('replace') or adds
+// the file's beside it under a new name ('both'). Returns { added, updated, copies (entries), skipped (same +
+// kept), same (already here), kept (conflicts left as they are here), failed }.
+export function libImportApply(plan, choice = 'keep') {
+  const r = { added: [], updated: [], copies: [], skipped: plan.same.length, same: plan.same.length, kept: 0, failed: 0 };
+  for (const c of plan.same) libUseSrcs(c); // already here: its part files may not be
+  const take = (c, to) => { const e = libSave(c, { keepVersion: true }); if (e) to.push(e); else r.failed++; };
+  for (const c of plan.add) take(c, r.added);
+  for (const c of plan.update) take(c, r.updated);
+  for (const { inc } of plan.conflict) {
+    if (choice === 'replace') take(inc, r.updated);
+    else if (choice === 'both') {
+      const taken = new Set(libList().map(x => x.name)); let n = `${inc.name} (imported)`, i = 2;
+      while (taken.has(n)) n = `${inc.name} (imported ${i++})`;
+      const { id, ...rest } = inc; take({ ...rest, name: n }, r.copies);
+    } else { r.skipped++; r.kept++; }
+  }
+  return r;
+}
+// Add the components of a library file (or a single component file): new ones and newer versions; an older
+// or different copy of one already here is not put over it unless choice says so. Returns how many were
+// added or updated, -1 if the file is not a library.
+export function libImport(o, choice = 'keep') {
+  const p = libImportPlan(o); if (!p) return -1;
+  const r = libImportApply(p, choice);
+  return r.added.length + r.updated.length + r.copies.length;
 }

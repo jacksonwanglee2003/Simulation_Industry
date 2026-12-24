@@ -148,6 +148,7 @@ test/
   t31.mjs, ui33–ui35    Assembly vòng 2: Interference, cụm con, Suppress, đỉnh và trục, Component Pattern
   lib/step-fixtures.mjs tạo các file STEP mẫu bằng chính lõi OpenCascade (`node test/lib/step-fixtures.mjs` ghi ra test/fixtures/)
   ui40–ui42.mjs         Library: Assembly → Library từ đầu đến cuối (STEP nhiều khối, tải lại trang, Export/Import), Save to Library trong Assembly, quản lý thư viện, bộ nhớ (IndexedDB, bộ nhớ đầy)
+  ui43–ui46.mjs         Library vòng 2: mục thư viện trong IndexedDB (tải lại, chuyển dữ liệu cũ, đóng trang giữa chừng, bảng Storage, dọn file part), Import có xung đột và Pack and Go, Grid / Favourites / Select / Properties, linh kiện có Gear và Rack Pinion chạy trong dây chuyền
   lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
@@ -175,7 +176,7 @@ Một số quy ước cần giữ:
 
 Nút **Library** (trước đây là Component Designer) mở một không gian thiết kế riêng, dây chuyền được cất lại và trở về nguyên vẹn khi đóng.
 
-1. Bấm **Open** để mở một assembly `.asm.json` hoặc một file STEP. File STEP có nhiều khối được mở thành mỗi khối một part, giữ đúng vị trí trong file, part đầu tiên được cố định. Trong môi trường Assembly, nút **Add Motion** đưa thẳng assembly đang mở sang đây. **Insert Part** chèn thêm part từ môi trường Part hoặc từ file. Cũng có thể thêm chi tiết đơn giản từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
+1. Bấm **Open** để mở một assembly `.asm.json` hoặc một file STEP. File STEP được đọc kèm cấu trúc lắp ráp (XCAF, như Insert trong môi trường Assembly): mỗi part đặt trong file là một part ở đúng vị trí, góc xoay, tên và màu trong file (part dùng hai lần là hai part cùng một khối); file STEP không có cấu trúc thì mỗi khối một part. Part đầu tiên được cố định. Trong môi trường Assembly, nút **Add Motion** đưa thẳng assembly đang mở sang đây. **Insert Part** chèn thêm part từ môi trường Part hoặc từ file. Cũng có thể thêm chi tiết đơn giản từ Part Templates. Chi tiết đầu tiên được cố định ở gốc tọa độ.
 2. Chọn một part rồi nhấn **Edit Part** để sửa nó trong môi trường Part (sketch, feature, Hole...). Nhấn **Back** để đặt part đã sửa trở lại: mọi bản sao của part đổi theo, mate được chuyển sang mặt mới cùng hướng gần nhất, và có thể Undo. Part của môi trường Part trong trình duyệt không bị đụng tới. Part Templates vẫn là chi tiết kiểu cũ, sửa nhanh ngay trong panel thuộc tính (phác thảo trên XY, XZ, YZ, Extrude, Revolve, Cut-Extrude Blind hoặc Through All); nút **Convert** chuyển chúng sang part B-rep.
 3. Dùng Mate để lắp ghép. Panel thuộc tính và cây hiện số bậc tự do còn lại của từng chi tiết, mũi tên trên chi tiết đang chọn chỉ các bậc đó. Khi còn 0 bậc, chi tiết là fully defined.
 4. Với mỗi bậc tự do còn lại, nhấn **Add motion** để gán chuyển động: giới hạn A và B, tốc độ, gia tốc, thời gian dừng, kiểu chạy (qua lại, một lần, quay liên tục, chia độ).
@@ -195,13 +196,20 @@ Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặ
 
 - Lọc theo loại (ô **All categories**), sắp xếp theo tên, mới nhất, kích thước hoặc số part; ô tìm kiếm tìm cả tên, loại, hãng, mã, từ khóa, mô tả.
 - Mỗi dòng ghi số part, số chuyển động, số bậc tự do còn lại (lúc lưu) và kích thước (kể cả file part).
-- Nút ⋯ hoặc chuột phải: Edit in Library, Open in Assembly, Rename… (tên và loại, giữ phiên bản), Duplicate (bản sao mới, phiên bản 1), Export Component… (`.component.json` kèm file part), Delete… (hỏi trước).
+- Nút ⋯ hoặc chuột phải: Edit in Library, Open in Assembly, **Properties…** (tên, loại, mô tả, từ khóa, hãng, mã, giữ phiên bản), Rename… (tên và loại), Duplicate (bản sao mới, phiên bản 1), Add to / Remove from Favourites, Export Component… (`.component.json` kèm file part và số phiên bản), Delete… (hỏi trước).
+- Danh sách là mặc định; nút **Grid** (`#lView`) hiện My Components thành lưới ảnh lớn, **List** trở lại.
+- **Favourites**: ngôi sao trên mỗi dòng; chọn **★ Favourites** trong ô loại để chỉ hiện linh kiện yêu thích (lưu trong trình duyệt này, `vsim3d-libfav`).
+- **Select** (`#lPick`): mỗi dòng có ô chọn (bấm vào dòng cũng là chọn, không đặt vào dây chuyền), thanh chọn có **All**, **★**, **Export** (một file thư viện chỉ gồm các linh kiện đã chọn, kèm file part) và **Delete** (hỏi trước, xóa tất cả một lần).
+- **Import** (file thư viện, `.component.json` hoặc `.pack.json`): linh kiện mới được thêm, bản có phiên bản mới hơn thì cập nhật, bản giống hệt thì bỏ qua. Bản cũ hơn hoặc khác nội dung cùng id thì hỏi **Keep mine** (giữ bản của bạn), **Replace** (lấy bản trong file) hoặc **Keep both** (thêm bản trong file với tên "… (imported)"); Cancel không nhập gì. Thông báo ghi rõ đã thêm, cập nhật, bỏ qua bao nhiêu.
+- **Pack and Go** (`#lPack`): đóng gói dây chuyền đang mở, các linh kiện thư viện đặt trong đó và mọi file part chúng dùng thành một file `.pack.json`. **Open** file đó ở trình duyệt khác: các linh kiện vào My Components (hỏi khi xung đột như Import) rồi dây chuyền mở ra, các bản đặt dựng lại chỉ từ file part trong gói. Một linh kiện đơn lẻ thì dùng Export Component, nhiều linh kiện thì Select → Export.
 
 ### Lưu trong trình duyệt
 
-- File part (nội dung STEP có thể nhiều MB, và feature của part) được giữ một lần trong **IndexedDB**; mục thư viện trong localStorage chỉ ghi tên khóa của file part, nên một file STEP không bị lưu hai lần. Ứng dụng đọc từ bản trong bộ nhớ (đồng bộ), ghi ra IndexedDB ở nền. Dữ liệu cũ trong localStorage (`vsim3d-srcs`, mục thư viện có `srcs`) tự chuyển sang khi mở trang.
-- Trình duyệt không có IndexedDB thì file part vẫn giữ trong localStorage như trước.
+- Mục thư viện (cả ảnh xem trước) và file part (nội dung STEP có thể nhiều MB, và feature của part) được giữ trong **IndexedDB**: mỗi mục một bản ghi `lib:<id>`, file part `src:<khóa>`. Mục thư viện chỉ ghi tên khóa của file part, nên một file STEP không bị lưu hai lần. Ứng dụng đọc từ bản trong bộ nhớ (đồng bộ), ghi ra IndexedDB ở nền; khi trang mở, thư viện hiện lại ngay khi IndexedDB trả lời. Dữ liệu cũ trong localStorage (`vsim3d-lib`, `vsim3d-srcs`, mục thư viện có `srcs`) tự chuyển sang khi mở trang, bản nào mới hơn thì giữ bản đó.
+- Đóng hoặc ẩn trang (`pagehide`, `visibilitychange`) khi một lần ghi chưa xong: lần ghi được đẩy đi ngay và một bản sao được giữ trong localStorage, lần mở sau gộp lại và chuyển sang IndexedDB. Xóa một mục trước khi IndexedDB trả lời cũng không bị bản trong IndexedDB đưa trở lại.
+- Trình duyệt không có IndexedDB thì thư viện và file part vẫn giữ trong localStorage như trước.
 - Khi bộ nhớ đầy (localStorage khoảng 5 MB, hoặc IndexedDB), trang báo rõ phần nào không giữ được (hộp thoại lần đầu, sau đó là thông báo nhỏ), không mất gì khi trang còn mở, và gợi ý **Export Library** / lưu file. Save to Library không giữ được thì không báo đã lưu, linh kiện vẫn mở.
+- **Storage…** (`#lStorage`): nơi lưu (IndexedDB hay localStorage), số mục thư viện và file part cùng dung lượng, phần trình duyệt cho dùng và còn trống (`navigator.storage.estimate`, khi trình duyệt có), và **Clean up unused part files**: bỏ các file part không assembly, part, dây chuyền, bước Undo hay linh kiện thư viện nào dùng nữa (ví dụ part đã chèn rồi xóa), khỏi bộ nhớ và IndexedDB.
 - Bảng thư viện ghi số file part và dung lượng đang giữ trong trình duyệt.
 
 ### Linh kiện như một mục catalogue
@@ -209,7 +217,7 @@ Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặ
 Ý tưởng học từ các dự án mã nguồn mở về thư viện CAD (chỉ học cách làm, không chép mã): build123d (Apache 2.0) cho mỗi part các khớp nối có tên để lắp vào nhau; PartCAD (Apache 2.0) cho mỗi part mô tả, tham số và giao diện lắp; URDF của ROS ghi giới hạn của từng khớp; thư viện part của FreeCAD xếp part theo thư mục loại.
 
 - **Component Properties** (panel tổng quan của môi trường Library khi không chọn gì): loại (Category), hãng (Manufacturer), mã (Part number), từ khóa tìm kiếm và mô tả. My Components chia nhóm theo loại, ô tìm kiếm tìm cả mã, hãng, từ khóa và mô tả. Bản đặt vào dây chuyền mang theo hãng và mã.
-- **Mounting Face** (mặt lắp, như Mate Reference của SolidWorks): chuột phải một mặt phẳng của một part, chọn **Set as Mounting Face**. Khi Save to Library, linh kiện được xoay và dời để mặt này nằm ở đáy, quay xuống, tâm ở gốc tọa độ. Đặt vào dây chuyền, linh kiện đứng trên mặt này; thả lên mặt của thiết bị khác thì mate Coincident (SmartMate) dùng đúng mặt này.
+- **Mounting Face** (mặt lắp, như Mate Reference của SolidWorks): chuột phải một mặt phẳng của một part, chọn **Set as Mounting Face**. Khi Save to Library, linh kiện được xoay và dời để mặt này nằm ở đáy, quay xuống, tâm ở gốc tọa độ; tư thế tham chiếu của mate Gear và Linear/Linear Coupler xoay theo, nên bánh răng không nhảy khi chạy trong dây chuyền. Đặt vào dây chuyền, linh kiện đứng trên mặt này; thả lên mặt của thiết bị khác thì mate Coincident (SmartMate) dùng đúng mặt này.
 - **Ảnh xem trước**: Save to Library chụp một ảnh nhỏ góc Isometric, hiện trong My Components.
 - **Phiên bản**: mỗi lần Save to Library tăng số phiên bản. Bản đã đặt trong dây chuyền nhớ phiên bản của nó; khi thư viện có bản mới hơn, panel của nó có **Update this copy** và **Update all copies** (Undo được). Export và Import giữ số phiên bản.
 - Bài `ui27` kiểm tra các phần này.
@@ -225,7 +233,7 @@ Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặ
 
 Slide Unit và Rotary Table trong `library/components.json` đã được chuyển sang part của môi trường Part, mang theo file part của chúng. Linh kiện, file `.component.json` và file dây chuyền làm bằng Component Designer cũ vẫn mở và chạy như trước. Khi mở một linh kiện cũ trong môi trường Library, panel tổng quan có **Convert all**, và panel của từng chi tiết cũ có **Convert**: chi tiết được dựng lại bằng OpenCascade từ đúng các feature cũ (cung bo góc thành cung thật), giữ vị trí, mate và chuyển động. Mã chuyển ở `src/cad/legacy.js`; `node scripts/convert-legacy-library.mjs <file>` chuyển cả một file thư viện.
 
-`library/components.json` được gói vào bản build và nạp mỗi lần app mở. Thay đổi trong trình duyệt (lưu, sửa, xóa) được giữ trong localStorage chồng lên file này. Muốn đổi thư viện mặc định cho mọi người, nhấn **Export Library**, chép file tải về vào `library/components.json` rồi build lại. **Import** thêm linh kiện từ một file thư viện hoặc file `.component.json`.
+`library/components.json` được gói vào bản build và nạp mỗi lần app mở. Thay đổi trong trình duyệt (lưu, sửa, xóa) được giữ trong IndexedDB (hoặc localStorage khi không có) chồng lên file này. Muốn đổi thư viện mặc định cho mọi người, nhấn **Export Library**, chép file tải về vào `library/components.json` rồi build lại. **Import** thêm linh kiện từ một file thư viện, file `.component.json` hoặc `.pack.json` (xem "Quản lý My Components").
 
 ## Giao diện
 
