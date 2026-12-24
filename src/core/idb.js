@@ -30,11 +30,14 @@ function tx(d, mode, fn) {
 export const idb = {
   // whether this browser has a working IndexedDB
   async ok() { return !!(await db()); },
-  // every [key, value] whose key starts with prefix, or null without IndexedDB
+  // every [key, value] whose key starts with prefix, or null without IndexedDB (only that key range is read)
   async entries(prefix = '') {
     const d = await db(); if (!d) return null;
-    const keys = await tx(d, 'readonly', s => s.getAllKeys()), vals = await tx(d, 'readonly', s => s.getAll());
-    const out = []; (keys || []).forEach((k, i) => { if (String(k).startsWith(prefix)) out.push([String(k), vals[i]]); });
+    let range; try { range = prefix && globalThis.IDBKeyRange ? globalThis.IDBKeyRange.bound(prefix, prefix + '\uffff') : undefined; } catch (_) { range = undefined; }
+    let kr = null;
+    const vals = await tx(d, 'readonly', s => { kr = s.getAllKeys(range); return s.getAll(range); });
+    const keys = kr && kr.result || [];
+    const out = []; keys.forEach((k, i) => { if (String(k).startsWith(prefix)) out.push([String(k), vals[i]]); });
     return out;
   },
   // write several values and delete several keys in one transaction; rejects (QuotaExceededError …) if the browser refuses

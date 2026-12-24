@@ -70,7 +70,8 @@ export const dofTotal = () => Object.values(S.dof || {}).reduce((a, x) => a + (x
 export function saveToLibrary() {
   if (S.mode !== 'design') return;
   if (locked()) resetSim(); // save the component as it was assembled, not where the motion test left it
-  const d = JSON.parse(JSON.stringify(S.doc));
+  // the component as it is committed: a mate only previewed in the Mate PropertyManager is not kept
+  const d = JSON.parse(S.mate ? S.mate.orig : JSON.stringify(S.doc));
   if (!d.items.length) return toast('Add at least one part before saving the component');
   let name = (d.title || '').trim() || 'Component';
   // a new component whose name another one already has gets a number, so the two can be told apart

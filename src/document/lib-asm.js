@@ -7,7 +7,6 @@
 //   Dissolve Subassembly leaves them), placed beside what is there or where it is dropped.
 import * as THREE from 'three';
 import { S, redoS, run, undoS } from '../core/state.js';
-import { r1 } from '../core/util.js';
 import { D2R, fixMeta, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
@@ -38,7 +37,8 @@ export const asmReady = c => !!c && c.def.items.length > 0 && c.def.items.every(
 export function saveAsmToLibrary({ name, cat, update = false } = {}) {
   if (!inAsm()) return null;
   if (locked()) resetSim();
-  const d = JSON.parse(run.snap0 || JSON.stringify(S.doc));
+  // the assembly as it is committed: not where a motion test left it, nor a mate or move only previewed
+  const d = JSON.parse(run.snap0 || (S.mate && S.mate.orig) || JSON.stringify(S.doc));
   if (!d.items.length) { toast('Insert parts before saving the assembly to the library'); return null; }
   const prev = update ? asmEntry() : null, ids = new Set(d.items.map(i => i.id));
   const def = { items: d.items, mates: d.mates, drivers: [] };
@@ -104,7 +104,7 @@ export async function insertLibComponent(id, at) {
   const map = new Map(), names = new Set(S.doc.items.map(i => i.name));
   const items = src.items.map(it => {
     const n = { ...it, id: uid() }; delete n.bb; map.set(it.id, n.id);
-    n.pos = it.pos.map((v, k) => r1(v + off[k]));
+    n.pos = it.pos.map((v, k) => v + off[k]); // full precision: the mates hold exactly as saved
     if (!empty) delete n.fixed;
     if (names.has(n.name)) { let k = 2; while (names.has(`${it.name} ${k}`)) k++; n.name = `${it.name} ${k}`; }
     names.add(n.name); return n;

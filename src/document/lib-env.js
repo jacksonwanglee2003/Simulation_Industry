@@ -2,7 +2,8 @@
 // Its parts keep the places the file gave them; the first one is fixed. Mates take away degrees of
 // freedom, the ones left free get a motion (limits, speed, acceleration), Play tests it and Save to
 // Library keeps it, with the part files it uses, in My Components.
-import { errorOf } from '../cad/registry.js';
+import * as THREE from 'three';
+import { errorOf, instOf } from '../cad/registry.js';
 import { S } from '../core/state.js';
 import { newItem } from '../equipment/catalog.js';
 import { toast } from '../ui/dialogs.js';
@@ -13,12 +14,28 @@ import { libGet } from './library.js';
 const baseName = f => String(f || '').replace(/\.(part\.json|asm\.json|component\.json|json|step|stp)$/i, '') || 'Component';
 export const inLib = () => S.mode === 'design' && !!S.design && S.design.env !== 'asm';
 
-// A STEP file as a component: one part per body, where the file put it, the first one fixed.
+// A component's pose from a 3x4 row-major placement (as the STEP reader gives it): position (mm) and ZYX
+// Euler angles (degrees), as the Assembly environment places the parts of a STEP assembly.
+function poseOf(m) {
+  const M = new THREE.Matrix4().set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], 0, 0, 0, 1);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(); M.decompose(p, q, new THREE.Vector3());
+  const e = new THREE.Euler().setFromQuaternion(q, 'ZYX'), r = (x, k) => { const v = Math.round(x * k) / k; return Math.abs(v) < 1e-9 ? 0 : v; };
+  return { pos: [p.x, p.y, p.z].map(x => r(x, 1e4)), rot: [e.x, e.y, e.z].map(a => r(a * 180 / Math.PI, 1e6)) };
+}
+const hex = c => Array.isArray(c) && c.length >= 3 ? '#' + c.slice(0, 3).map(x => Math.round(Math.max(0, Math.min(1, +x || 0)) * 255).toString(16).padStart(2, '0')).join('') : null;
+// A STEP file as a component: read with its assembly structure (xcaf), one part per placed instance with the
+// placement, name and color the file gives it (a body used twice is two parts of one body); a plain STEP
+// file gives one part per body. The first part is fixed.
 export async function stepComponent(name, text) {
-  const key = addSrc({ kind: 'step', name: baseName(name), file: name, text }), bodies = await loadSrc(key);
+  const key = addSrc({ kind: 'step', xcaf: 1, name: baseName(name), file: name, text }), bodies = await loadSrc(key);
   if (!bodies || !bodies.length) { toast(`Could not read ${name}: ${errorOf(key) || 'no solid body'}`); return null; }
   saveSrcs();
-  const items = bodies.map((b, i) => ({ ...newItem('cad', { name: b.name, src: key, body: i }), ...(i ? {} : { fixed: 1 }) }));
+  const inst = instOf(key);
+  const items = (inst || bodies.map((b, i) => ({ body: i, name: bodies.length === 1 ? baseName(name) : b.name, m: null, color: b.color }))).map((x, i) => {
+    const it = newItem('cad', { name: x.name || baseName(name), src: key, body: x.body, color: hex(x.color || (bodies[x.body] || {}).color) || undefined });
+    if (x.m) Object.assign(it, poseOf(x.m));
+    return i ? it : { ...it, fixed: 1 };
+  });
   return { title: baseName(name), items, mates: [], drivers: [] };
 }
 const missing = () => {

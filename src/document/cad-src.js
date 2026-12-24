@@ -7,8 +7,8 @@
 import { cad } from '../cad/client.js';
 import { MESH, WANT, bodiesOf, srcKey } from '../cad/registry.js';
 import { idb } from '../core/idb.js';
-import { KEY, KEYASM, KEYDRAFT, KEYLIB, store, storeFull } from '../core/storage.js';
-import { S } from '../core/state.js';
+import { KEY, KEYASM, KEYDRAFT, store, storeFull } from '../core/storage.js';
+import { S, redoS, undoS } from '../core/state.js';
 
 export const KEYSRC = 'vsim3d-srcs';
 const okSrc = s => s && (s.kind === 'part' || s.kind === 'step');
@@ -46,13 +46,35 @@ const kept = new Set(); // keys known to be written where they are kept
 export const srcMode = () => mode;
 // Whether a source is safely kept in this browser (so a library entry need not carry a second copy).
 export const srcKept = key => kept.has(key);
+// Others that keep documents naming sources (the library) tell which with srcUser({ text, ready }):
+// text() gives their documents as text, ready a promise that resolves once they have read their own
+// storage (no source is dropped before that).
+const users = [];
+export function srcUser(u) { users.push(u); }
+const usedText = (more = []) => [S.doc, S.design && S.design.line, store.get(KEY), store.get(KEYDRAFT), store.get(KEYASM), ...more].map(x => x ? (typeof x === 'string' ? x : JSON.stringify(x)) : '')
+  .concat(users.map(u => { try { return u.text() || ''; } catch (_) { return ''; } })).join('\n');
 // Keep only the sources something in this browser still uses: the open document, the line put aside,
 // drafts and the library, and those added in this session.
 function keepNow() {
-  const used = [S.doc, S.design && S.design.line, store.get(KEY), store.get(KEYDRAFT), store.get(KEYASM), store.get(KEYLIB)].map(x => x ? JSON.stringify(x) : '').join('\n');
+  const used = usedText();
   const keep = new Map();
   for (const [k, s] of SRC) if (used.includes(k) || fresh.has(k)) keep.set(k, s);
   return keep;
+}
+// Sources nothing uses any more, not even Undo (parts inserted and deleted again, files replaced):
+// { keys, bytes }. cleanSrcs() lets them go, from memory and from where they are kept.
+const sizeOf = s => s.text ? s.text.length : JSON.stringify(s.feats || []).length;
+export function unusedSrcs() {
+  const D = S.design, used = usedText([...undoS, ...redoS, ...(D ? [...(D.undo || []), ...(D.redo || [])] : [])]);
+  const keys = [...SRC.keys()].filter(k => !used.includes(k));
+  return { keys, bytes: keys.reduce((n, k) => n + sizeOf(SRC.get(k)), 0) };
+}
+export async function cleanSrcs() {
+  await Promise.all(users.map(u => u.ready));
+  const u = unusedSrcs();
+  for (const k of u.keys) { SRC.delete(k); fresh.delete(k); MESH.delete(k); }
+  await saveSrcs();
+  return { n: u.keys.length, bytes: u.bytes };
 }
 let chain = Promise.resolve(), queued = false, failed = false;
 // Write the sources out (in the background, several calls in a row make one write). Resolves to true once
@@ -64,6 +86,7 @@ export function saveSrcs() {
 // The promise of the last write, for whoever must know the sources are kept (Export, tests).
 export const srcsSaved = () => chain;
 async function flush() {
+  await Promise.all(users.map(u => u.ready)); // the library has read its entries: their sources stay
   queued = false;
   const keep = keepNow();
   try {
@@ -97,7 +120,7 @@ const ready = (async () => {
 export const srcReady = () => ready;
 // How much is kept, for the library's storage line: { mode, n, bytes }.
 export function srcStats() {
-  let bytes = 0; for (const s of SRC.values()) bytes += s.text ? s.text.length : JSON.stringify(s.feats || []).length;
+  let bytes = 0; for (const s of SRC.values()) bytes += sizeOf(s);
   return { mode, n: SRC.size, bytes };
 }
 saveSrcs();

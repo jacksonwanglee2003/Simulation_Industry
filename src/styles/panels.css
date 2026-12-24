@@ -228,3 +228,22 @@ body.sketch .nsk-only{display:none}
 #pside .rn{display:inline-flex;align-items:center}
 #pside .rels.rl{grid-template-columns:1fr 1fr}
 #pside .rels.rl button{justify-content:flex-start;padding:0 6px}
+/* library manager: view and select buttons, the selection bar, the grid of bigger pictures, storage */
+.libbar .lvb{height:26px;padding:0 8px;border:1px solid var(--rule);border-radius:3px;background:var(--field);color:inherit;font:inherit;font-size:12px;cursor:pointer;flex:none}
+.libbar .lvb.on{border-color:var(--acc);color:var(--acc)}.libbar .lvb:disabled{opacity:.45;cursor:default}.libbar .lvb.dan:not(:disabled){color:#c0392b}
+.lselbar{align-items:center;padding-top:0}.lselbar span{flex:1;font-size:12px;color:var(--muted)}
+.ent .lpick{flex:none;margin:0 2px 0 0}
+.ent .ub button.on{color:#d4a017}
+details.cat.grid{display:block}
+details.cat.grid>.ent{display:inline-flex;flex-direction:column;align-items:stretch;width:calc(50% - 12px);margin:3px 0 3px 8px;padding:4px;vertical-align:top;border-radius:4px;border-left:0}
+details.cat.grid>.ent .ic{width:100%;height:96px;padding:0;overflow:hidden}
+details.cat.grid>.ent .ic img{width:100%;height:100%;object-fit:contain}
+details.cat.grid>.ent .tx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.cat.grid>.ent .tx small{display:none}
+details.cat.grid>.ent .lpick{position:absolute;left:8px;top:8px;z-index:1}
+details.cat.grid>.ent .ub{top:8px;right:8px;transform:none}
+details.cat.grid>.libact{display:block}
+.lsbar{height:8px;border-radius:4px;background:var(--rule);overflow:hidden;margin:8px 0 4px}.lsbar i{display:block;height:100%;background:var(--acc)}
+.lstab{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.lstab td{padding:3px 0;border-bottom:1px solid var(--rule)}.lstab td+td{text-align:right;white-space:nowrap}
+.lconf{margin:6px 0;padding-left:18px;max-height:180px;overflow:auto;font-size:12.5px}
+#libHelp .libio+.libio{margin-top:6px}

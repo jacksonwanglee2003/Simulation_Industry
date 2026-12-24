@@ -22,7 +22,7 @@ import { download, slug, toast } from './dialogs.js';
 import { mateCancel, mateOK, openMate } from './mate-manager.js';
 import { matePrompt } from './mate-pane.js';
 import { partHooks } from '../document/part-hooks.js';
-import { renderLib } from './library.js';
+import { openPack, renderLib } from './library.js';
 import { ICONS } from './icons.js';
 
 // Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
@@ -116,6 +116,7 @@ export function init() {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
       const o = JSON.parse(await f.text());
+      if (o && o.kind === 'pack') return openPack(o); // Pack and Go: its library components, then its line
       if (!o || !Array.isArray(o.items)) throw new Error('bad');
       if (o.kind === 'assembly') return openAsmFile(f.name, JSON.stringify(o));
       addSrcs(o.parts);
