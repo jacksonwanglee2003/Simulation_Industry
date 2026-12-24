@@ -28,7 +28,8 @@ const clean = e => {
   const meta = fixMeta(e.meta || e.def.meta), thumb = typeof e.thumb === 'string' && THUMB.test(e.thumb) && e.thumb.length < 80000 ? e.thumb : '';
   return { id: String(e.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6))), name: String(e.name).slice(0, 80),
     sub: String(e.sub || ''), def, ...(Object.keys(meta).length ? { meta } : {}), ...(thumb ? { thumb } : {}), ...(Number.isFinite(+e.v) && +e.v > 0 ? { v: Math.round(+e.v) } : {}),
-    ...(Object.keys(srcs).length ? { srcs } : {}), ...(e.at ? { at: +e.at || 0 } : {}), ...(Number.isInteger(+e.dof) && +e.dof >= 0 && e.dof !== '' && e.dof != null ? { dof: +e.dof } : {}) };
+    ...(Object.keys(srcs).length ? { srcs } : {}), ...(e.at ? { at: +e.at || 0 } : {}), ...(Number.isInteger(+e.dof) && +e.dof >= 0 && e.dof !== '' && e.dof != null ? { dof: +e.dof } : {}),
+    ...(Number.isInteger(+e.mdof) && +e.mdof >= 0 && e.mdof !== '' && e.mdof != null ? { mdof: +e.mdof } : {}) };
 };
 // Make the part files of a component (or of every component) known to this browser, so its parts can be built.
 export function libUseSrcs(e) { for (const c of e ? [e] : libList()) if (c && c.srcs) addSrcs(c.srcs); }
@@ -207,8 +208,20 @@ export function libList() {
   return out.map(c => ({ ...c, sub: c.sub || libSummary(c.def) }));
 }
 export const libGet = id => libList().find(c => c.id === id) || null;
+// What a save is told about the component open in the designer when the caller does not say it: the
+// mechanism's degrees of freedom (mdof), which lib-asm.js counts from the solver's DOF of the open document.
+const onSave = [];
+export const libOnSave = fn => { onSave.push(fn); };
 export function libSave(entry, { keepVersion = false } = {}) {
   const e = clean(entry); if (!e) return null;
+  if (e.mdof == null) for (const fn of onSave) { const x = fn(e); if (Number.isInteger(x) && x >= 0) e.mdof = x; }
+  // a save that does not say what the exploded view and saved positions are (the Library environment does
+  // not show them) keeps the entry's, for the parts still there; Save to Library in the Assembly says
+  const had = libGet(e.id), d0 = entry.def || {};
+  if (had && !('explode' in d0) && !('positions' in d0)) {
+    const kept = fixDef({ ...e.def, explode: had.def.explode, positions: had.def.positions });
+    if (kept.explode) e.def.explode = kept.explode; if (kept.positions) e.def.positions = kept.positions;
+  }
   e.sub = libSummary(e.def); e.at = lastAt = Math.max(Date.now(), lastAt + 1);
   // every save is a new version, so copies placed in a line can tell that the library has a newer one
   const prev = libGet(e.id); e.v = keepVersion && e.v ? e.v : Math.max(prev && prev.v || 0, e.v || 0) + 1;
@@ -252,6 +265,13 @@ export function libEditProps(id, { name, ...m } = {}) {
   for (const k of ['cat', 'desc', 'tags', 'maker', 'pn']) if (m[k] != null) meta[k] = String(m[k]);
   return libSave({ ...e, name: n, meta: fixMeta(meta) }, { keepVersion: true });
 }
+// An entry as it was at version v: the entry itself when that is its version, else from its history (null if
+// that version is not kept).
+export function libAt(id, v) {
+  const c = libGet(id); if (!c) return null;
+  if ((c.v || 1) === +v) return c;
+  const o = (hist.get(id) || []).find(x => (x.v || 1) === +v); return o ? { ...o, id } : null;
+}
 // The earlier versions of an entry kept in its history, newest first: [{ v, at, parts, motions, dof }].
 export const libVersions = id => (hist.get(id) || []).slice().reverse().map(c => ({ v: c.v || 1, at: c.at || 0, parts: c.def.items.length, motions: (c.def.drivers || []).length, ...(Number.isInteger(c.dof) ? { dof: c.dof } : {}) }));
 // Revert to version v: its parts, mates, motions and picture come back as a new version (so copies placed in
@@ -260,7 +280,7 @@ export const libVersions = id => (hist.get(id) || []).slice().reverse().map(c =>
 export function libRevert(id, v) {
   const cur = libGet(id), old = (hist.get(id) || []).find(c => (c.v || 1) === +v); if (!cur || !old) return null;
   const { src, ...e } = cur;
-  return libSave({ ...e, def: JSON.parse(JSON.stringify(old.def)), thumb: old.thumb || '', dof: Number.isInteger(old.dof) ? old.dof : undefined, srcs: { ...(old.srcs || {}) } });
+  return libSave({ ...e, def: { explode: null, positions: null, ...JSON.parse(JSON.stringify(old.def)) }, thumb: old.thumb || '', dof: Number.isInteger(old.dof) ? old.dof : undefined, mdof: Number.isInteger(old.mdof) ? old.mdof : undefined, srcs: { ...(old.srcs || {}) } });
 }
 // A copy of an entry under a new id and name, version 1. Returns the new entry, or null.
 export function libDuplicate(id, name) {
@@ -338,7 +358,7 @@ export function libImportPlan(o) {
 export function libImportApply(plan, choice = 'keep') {
   const r = { added: [], updated: [], copies: [], skipped: plan.same.length, same: plan.same.length, kept: 0, failed: 0, moved: {} };
   for (const c of plan.same) libUseSrcs(c); // already here: its part files may not be
-  const take = (c, to) => { const e = libSave(c, { keepVersion: true }); if (e) to.push(e); else r.failed++; };
+  const take = (c, to) => { const e = libSave({ ...c, def: { explode: null, positions: null, ...c.def } }, { keepVersion: true }); if (e) to.push(e); else r.failed++; };
   for (const c of plan.add) take(c, r.added);
   for (const c of plan.update) take(c, r.updated);
   for (const { inc } of plan.conflict) {

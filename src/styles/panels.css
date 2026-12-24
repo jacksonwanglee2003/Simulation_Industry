@@ -254,4 +254,6 @@ details.cat.grid>.libact{display:block}
 .lsbar{height:8px;border-radius:4px;background:var(--rule);overflow:hidden;margin:8px 0 4px}.lsbar i{display:block;height:100%;background:var(--acc)}
 .lstab{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}.lstab td{padding:3px 0;border-bottom:1px solid var(--rule)}.lstab td+td{text-align:right;white-space:nowrap}
 .lconf{margin:6px 0;padding-left:18px;max-height:180px;overflow:auto;font-size:12.5px}
+.lwarn{margin:8px 0;padding:6px 10px;border-left:3px solid #d08a1e;background:rgba(208,138,30,.08);font-size:12.5px}.lwarn p{margin:4px 0}
+.tr .rv.libup{color:#d08a1e;opacity:1;font-weight:600}
 #libHelp .libio+.libio{margin-top:6px}

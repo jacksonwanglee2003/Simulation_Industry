@@ -15,15 +15,19 @@ import * as THREE from 'three';
 import { S, redoS, run, undoS } from '../core/state.js';
 import { D2R, fixMeta, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
-import { toast } from '../ui/dialogs.js';
+import { modal, toast } from '../ui/dialogs.js';
+import { esc } from '../core/util.js';
 import { thumbnail } from '../viewport/thumbnail.js';
 import { world } from '../viewport/scene.js';
 import { committedDoc, inAsm, openAssembly } from './asm.js';
 import { makeSub } from './subasm.js';
-import { activeMates, subsOf } from '../mates/sub.js';
+import { activeMates, nextInst, poseM, subById, subItems, subLabel, subsOf, takeLocks } from '../mates/sub.js';
+import { refParts } from '../simulation/mechanism.js';
 import { dofTotal } from './designer.js';
 import { loadSrc, srcReady, srcsSaved } from './cad-src.js';
-import { libError, libGet, libList, libMissing, libSave, libSaved, libUseSrcs, missingNote } from './library.js';
+import { libAt, libError, libGen, libGet, libList, libMissing, libOnSave, libSave, libSaved, libUseSrcs, missingNote } from './library.js';
+import { fixExplode, fixPositions } from './asm-extra.js';
+import { MATE } from '../mates/types.js';
 import { changed, persist, pushUndo } from './lifecycle.js';
 import { resetSim } from './playback.js';
 import { locked } from './query.js';
@@ -50,7 +54,8 @@ export function saveAsmToLibrary({ name, cat, update = false } = {}) {
   if (!d.items.length) { toast('Insert parts before saving the assembly to the library'); return null; }
   const prev = update ? asmEntry() : null, ids = new Set(d.items.map(i => i.id));
   // its sub-assemblies come along (rigid ones with the locks that hold them in one piece)
-  const def = { items: d.items, mates: d.mates, drivers: [], ...(subsOf(d).length ? { subs: d.subs } : {}) };
+  // and its exploded view and saved positions (said even when there are none, so an Update can take them away)
+  const def = { items: d.items, mates: d.mates, drivers: [], ...(subsOf(d).length ? { subs: d.subs } : {}), explode: d.explode || null, positions: d.positions || null };
   let meta = {};
   if (prev) {
     def.drivers = (prev.def.drivers || []).filter(v => ids.has(v.part));
@@ -59,7 +64,7 @@ export function saveAsmToLibrary({ name, cat, update = false } = {}) {
   }
   if (cat != null) meta.cat = String(cat).trim();
   meta = fixMeta(meta);
-  const e = libSave({ id: prev ? prev.id : undefined, name: freeName(name || d.title, prev && prev.id), def, ...(Object.keys(meta).length ? { meta } : {}), thumb: thumbnail(), dof: dofTotal() });
+  const e = libSave({ id: prev ? prev.id : undefined, name: freeName(name || d.title, prev && prev.id), def, ...(Object.keys(meta).length ? { meta } : {}), thumb: thumbnail(), dof: dofTotal(), mdof: mechDofOf(S.doc, S.dof) });
   if (!e) { if (libError() !== 'full') toast('Could not save the assembly to the library'); return null; }
   // the link holds through Undo and Redo too
   S.doc.fromLib = { id: e.id, v: e.v }; persist();
@@ -128,7 +133,7 @@ export async function insertLibComponent(id, at) {
   }
   const map = new Map(), names = new Set(S.doc.items.map(i => i.name));
   const items = src.items.map(it => {
-    const n = { ...it, id: uid() }; delete n.bb; map.set(it.id, n.id);
+    const n = { ...it, id: uid(), lref: { s: '', i: it.id } }; delete n.bb; map.set(it.id, n.id);
     n.pos = it.pos.map((v, k) => v + off[k]); // full precision: the mates hold exactly as saved
     if (!empty) delete n.fixed;
     if (names.has(n.name)) { let k = 2; while (names.has(`${it.name} ${k}`)) k++; n.name = `${it.name} ${k}`; }
@@ -137,6 +142,8 @@ export async function insertLibComponent(id, at) {
   const mates = src.mates.map(m => { const o = { ...m, id: 'm' + uid().slice(1) }; for (const k of slotKeys(m)) o[k] = { ...m[k], id: map.get(m[k].id) }; return o; });
   pushUndo();
   const made = libSubs(c, src.subs, items);
+  // each part remembers its copy and its part in the entry, for Update from Library
+  const top0 = made.find(x => x.lib); if (top0) for (const it of items) it.lref.s = top0.id;
   S.doc.items.push(...items); S.doc.mates.push(...mates); S.sel = items[0].id;
   changed();
   const top = made.find(x => x.lib), what = top ? ` as the ${top.flex ? 'flexible' : 'rigid'} sub-assembly ${top.name}` : '';
@@ -151,11 +158,39 @@ export async function insertLibComponent(id, at) {
 // A component that moves goes in flexible, so it keeps working in the assembly: one with a motion, or a
 // mechanism (mates between its parts that leave it free degrees of freedom: a slide, a gearbox). One that
 // does not move (no mate, or fully defined) goes in rigid, as SolidWorks inserts a sub-assembly.
+// The mechanism is counted relative to the component's own base: the freedom its parts have relative to one
+// another. A group of parts held together (a Lock mate to the seed of a pattern, a rigid sub-assembly) that
+// floats as one body has no mechanism: it goes in rigid.
 export function libMoves(c) {
   if (c.def.drivers && c.def.drivers.length) return true;
-  const ms = activeMates({ items: c.def.items, mates: c.def.mates || [], subs: c.def.subs }).filter(m => !m.virt);
-  return ms.length > 0 && (c.dof == null || c.dof > 0);
+  const doc = { items: c.def.items, mates: c.def.mates || [], subs: c.def.subs };
+  const ms = activeMates(doc).filter(m => !m.virt);
+  if (!ms.length) return false;
+  if (Number.isInteger(c.mdof)) return c.mdof > 0;
+  return c.dof == null || mechDof(doc, c.dof) > 0;
 }
+// The groups of parts held to no fixed part: each hangs from its first part (refParts), the root.
+const rootsOf = (doc, ref = refParts(doc).ref) => (doc.items || []).filter(i => !i.sup && !i.fixed && (i.type === 'cad' || i.type === 'part') && ref.get(i.id) == null);
+// The degrees of freedom of an assembly's parts relative to one another (its mechanism), from the DOF the
+// solver gives each part (S.dof: a part's DOF relative to the part it hangs from): a root moves in all 6 ways
+// as its whole group does, which is the group floating, not a mechanism, so roots do not count.
+export function mechDofOf(doc, dof) {
+  const { ref } = refParts(doc), roots = new Set(rootsOf(doc, ref).map(i => i.id));
+  return (doc.items || []).filter(i => !i.sup && !roots.has(i.id)).reduce((a, i) => a + ((dof && dof[i.id] && dof[i.id].n) || 0), 0);
+}
+// The same from an entry's DOF total (an entry saved before mdof was kept): the 6 of each root taken off.
+// A total smaller than that is already counted without them.
+export function mechDof(doc, dof) {
+  const n = rootsOf(doc).length * 6, d = +dof || 0;
+  return d < n ? d : d - n;
+}
+// Saves of the component open in the designer (Library environment, Add Motion) count its mechanism too.
+libOnSave(e => {
+  if (S.mode !== 'design' || !S.doc || !Array.isArray(S.doc.items)) return null;
+  const ids = new Set(S.doc.items.map(i => i.id));
+  if (ids.size !== e.def.items.length || !e.def.items.every(i => ids.has(i.id))) return null;
+  return mechDofOf(S.doc, S.dof);
+});
 function libSubs(c, subs, items) {
   const flex = libMoves(c), inner = new Map((Array.isArray(subs) ? subs : []).map(s => [s.id, s])), out = [];
   const keep = flex ? [...inner.values()].filter(s => !s.flex && items.filter(i => i.sub === s.id).length > 1) : [];
@@ -173,4 +208,157 @@ function libSubs(c, subs, items) {
     out.push(s);
   }
   return out;
+}
+
+// ---- Update from Library / Replace with Library Component
+// A library component inserted into an assembly is one sub-assembly that remembers its entry and version
+// (sub.lib). When the entry has a newer version, Update from Library puts the new version's parts and mates in
+// its place, as SolidWorks reloads a sub-assembly whose file changed: the sub-assembly keeps its place (the
+// entry's frame stays where its anchor puts it), its name, Rigid/Flexible and the parts that are still in the
+// entry (same ids, names, fixed, hidden, suppressed), so mates from the rest of the assembly to them hold
+// where the face, edge or vertex they use is still on the part. Mates that cannot be kept are deleted and
+// listed. Replace with Library Component does the same with another entry (parts matched by name).
+
+// The entry a sub-assembly could be updated to: its library entry when that has a newer version, else null.
+// (The tree asks on every redraw, so the entries are read once per change of the library.)
+let seen = { g: -1, m: null };
+export function libUpdateOf(s) {
+  if (!s || !s.lib) return null;
+  if (seen.g !== libGen()) seen = { g: libGen(), m: new Map(libList().map(c => [c.id, c])) };
+  const c = seen.m.get(s.lib.id); if (!c || !asmReady(c)) return null;
+  return (c.v || 1) > (+s.lib.v || 1) ? c : null;
+}
+// The components of one inserted copy: the sub-assembly's own, and those of the rigid sub-assemblies its
+// insert kept beside it (all their parts carry the copy's id).
+function copyOf(doc, s) {
+  const extra = subsOf(doc).filter(x => x.id !== s.id && subItems(doc, x.id).length && subItems(doc, x.id).every(i => i.lref && i.lref.s === s.id));
+  const ids = new Set([s.id, ...extra.map(x => x.id)]);
+  return { items: doc.items.filter(i => ids.has(i.sub)), extra };
+}
+const bare = n => String(n || '').replace(/\s+\d+$/, '');
+const D2Rx = Math.PI / 180;
+function poseFrom(M) {
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(); M.decompose(p, q, new THREE.Vector3());
+  const e = new THREE.Euler().setFromQuaternion(q, 'ZYX'), r = x => Math.abs(x) < 1e-10 ? 0 : x;
+  return { pos: [p.x, p.y, p.z].map(r), rot: [e.x, e.y, e.z].map(a => r(a / D2Rx)) };
+}
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const offAxis = (p, o, n) => { const d = sub3(p, o), t = dot3(d, n); return Math.hypot(d[0] - n[0] * t, d[1] - n[1] * t, d[2] - n[2] * t); };
+// Is feature f (on a part, in its own coordinates) still on body b (its mesh's faces and edges tables)?
+// Answers the feature (its face or edge index updated), or null.
+function featOn(f, b) {
+  if (!f || f.auto || !f.p) return f;
+  if (!b) return null;
+  const E = 1e-3, par = (a, c) => Math.abs(dot3(a, c)) > 1 - 1e-6;
+  if (f.k === 'point') {
+    for (const e of b.edges || []) for (const q of [e.a, e.b, e.c].filter(Boolean)) if (Math.hypot(...sub3(q, f.p)) < E) return f;
+    return null;
+  }
+  if (f.edge != null) {
+    const i = (b.edges || []).findIndex(e => f.ek === 'circle' ? e.k === 'circle' && Math.hypot(...sub3(e.c, f.p)) < E && par(e.n, f.n) && (!f.r || Math.abs(e.r - f.r) < E)
+      : e.k === 'line' && (() => { const d = sub3(e.b, e.a), l = Math.hypot(...d); return l > 1e-9 && par(d.map(x => x / l), f.n) && offAxis(f.p, e.a, d.map(x => x / l)) < E; })());
+    return i < 0 ? null : { ...f, edge: i };
+  }
+  const i = (b.faces || []).findIndex(fc => fc.k === f.k && (f.k === 'plane' ? dot3(fc.n, f.n) > 1 - 1e-6 && Math.abs(dot3(sub3(f.p, fc.p), fc.n)) < E
+    : par(fc.n, f.n) && offAxis(f.p, fc.p, fc.n) < E && (!f.r || !fc.r || Math.abs(fc.r - f.r) < E)));
+  return i < 0 ? null : { ...f, ...(f.fi != null ? { fi: i } : {}) };
+}
+const mateName = (doc, m) => `${(MATE[m.t] && MATE[m.t].l) || 'Mate'} (${[...new Set(slotKeys(m).map(k => m[k] && (doc.items.find(i => i.id === m[k].id) || {}).name).filter(Boolean))].join(' – ')})`;
+
+// Put entry c (the version it has now) in the place of sub-assembly sid's components. replace: c is another
+// entry (Replace with Library Component), its parts matched to the copy's by name. Resolves to a report
+// { kept, added, removed, lost: [mate names] }, or null if nothing was done.
+export async function updateSubFromLib(sid, { entry, replace = false } = {}) {
+  if (!inAsm()) return null;
+  const s0 = subById(S.doc, sid); if (!s0) return null;
+  const c = libGet(entry || (s0.lib && s0.lib.id));
+  if (!c) { toast(replace ? 'That component is no longer in the library' : `${subLabel(S.doc, s0)} came from a library component that is no longer in the library`); return null; }
+  if (!asmReady(c)) { toast(`${c.name} has parts from Part Templates. Open it with Edit and Convert them first.`); return null; }
+  if (locked()) resetSim();
+  libUseSrcs(c);
+  await srcReady(); if (!inAsm()) return null;
+  const miss = libMissing(c);
+  if (miss.length) { toast(`Could not ${replace ? 'replace with' : 'update from'} ${c.name}: ${missingNote(miss, c)} ${miss.length === 1 ? 'is' : 'are'} not in this browser. Import its component or library file again.`); return null; }
+  const keys = [...new Set(c.def.items.map(i => i.src))], built = await Promise.all(keys.map(loadSrc)), bodies = new Map(keys.map((k, i) => [k, built[i]]));
+  if (built.some(b => !b || !b.length)) { toast(`Could not build the parts of ${c.name}`); return null; }
+  if (!inAsm()) return null;
+  const s = subById(S.doc, sid); if (!s) return null;
+  const doc = S.doc, { items: olds, extra } = copyOf(doc, s); if (!olds.length) return null;
+  // the entry as this copy was inserted from (its version), for where its parts were in the entry
+  const was = s.lib ? libAt(s.lib.id, s.lib.v) : null, wasById = new Map(((was && was.def.items) || []).map(i => [i.id, i]));
+  const nd = JSON.parse(JSON.stringify(c.def)), nById = new Map(nd.items.map(i => [i.id, i]));
+  // each new part's counterpart in the copy: the same part of the entry (lref), else the same name
+  const match = new Map(), used = new Set(), nameOf = it => { const w = it.lref && wasById.get(it.lref.i); return w ? w.name : it.name; };
+  if (!replace) for (const it of olds) { const ni = it.lref && nById.get(it.lref.i); if (ni && !match.has(ni.id)) { match.set(ni.id, it); used.add(it.id); } }
+  for (const pass of [x => x, bare]) for (const ni of nd.items) {
+    if (match.has(ni.id)) continue;
+    const it = olds.find(o => !used.has(o.id) && pass(nameOf(o)) === pass(ni.name)); if (it) { match.set(ni.id, it); used.add(it.id); }
+  }
+  // where the entry's frame is in the assembly: the copy's anchor (or another part) where it stands now,
+  // against where that part is in the entry it came from (the new version's place for it if that is not kept)
+  const anc = [olds.find(i => i.id === s.anchor), ...olds].filter(Boolean);
+  let T = null;
+  for (const it of anc) {
+    const w = (it.lref && wasById.get(it.lref.i)) || (!replace && it.lref && nById.get(it.lref.i)); if (!w) continue;
+    T = poseM(it).multiply(poseM(w).invert()); break;
+  }
+  if (!T) { const a = anc[0], m0 = nd.items.find(ni => match.get(ni.id) === a) || nd.items[0]; T = poseM(a).multiply(poseM(m0).invert()); }
+  pushUndo();
+  const label0 = subLabel(doc, s);
+  const names = new Set(doc.items.filter(i => !olds.includes(i)).map(i => i.name)), idMap = new Map(), made = [];
+  for (const ni of nd.items) {
+    const o = match.get(ni.id), n = { ...ni, ...poseFrom(T.clone().multiply(poseM(ni))), lref: { s: s.id, i: ni.id } };
+    delete n.fixed; delete n.sub; delete n.hidden; delete n.sup;
+    if (o) { n.id = o.id; n.name = o.name; for (const k of ['fixed', 'hidden', 'sup', 'csys']) if (o[k]) n[k] = o[k]; }
+    else {
+      n.id = uid();
+      if (names.has(n.name)) { let k = 2; while (names.has(`${ni.name} ${k}`)) k++; n.name = `${ni.name} ${k}`; }
+    }
+    names.add(n.name); n.sub = s.id; idMap.set(ni.id, n.id); made.push(n);
+  }
+  const keptIds = new Set(made.map(i => i.id)), oldIds = new Set(olds.map(i => i.id)), oldBy = new Map(olds.map(i => [i.id, i])), newBy = new Map(made.map(i => [i.id, i]));
+  // mates: those inside the copy are the new version's; those to the rest of the assembly stay where their
+  // part and feature still are
+  const mates = [], lost = []; let ext = 0;
+  for (const m of doc.mates) {
+    const ks = slotKeys(m).filter(k => m[k]), inn = ks.filter(k => oldIds.has(m[k].id));
+    if (!inn.length) { mates.push(m); continue; }
+    if (inn.length === ks.length) continue;
+    const o = { ...m }; let good = true;
+    for (const k of inn) {
+      const a = oldBy.get(m[k].id), b = newBy.get(m[k].id);
+      if (!b) { good = false; break; }
+      if (a.src === b.src && (a.body || 0) === (b.body || 0)) continue;
+      const bd = (bodies.get(b.src) || [])[b.body || 0], f = featOn(m[k], bd && (bd.mesh || bd)); if (!f) { good = false; break; }
+      o[k] = f;
+    }
+    if (good) { mates.push(o); ext++; } else lost.push(mateName(doc, m));
+  }
+  for (const m of nd.mates) { const o = { ...m, id: 'm' + uid().slice(1) }; for (const k of slotKeys(m)) if (m[k]) o[k] = { ...m[k], id: idMap.get(m[k].id) }; mates.push(o); }
+  // the parts go where the copy's were (its anchor first), the copy's other sub-assemblies away
+  const at = doc.items.findIndex(i => oldIds.has(i.id));
+  doc.items = doc.items.filter(i => !oldIds.has(i.id)); doc.items.splice(Math.max(0, Math.min(at, doc.items.length)), 0, ...made);
+  doc.mates = mates;
+  if (extra.length) doc.subs = subsOf(doc).filter(x => !extra.includes(x));
+  // the new version's own rigid sub-assemblies inside a flexible copy stay one body each, as on insert
+  const inner = new Map((Array.isArray(nd.subs) ? nd.subs : []).map(x => [x.id, x]));
+  if (s.flex) for (const x of inner.values()) {
+    const its = made.filter(i => nById.get(i.lref.i) && nById.get(i.lref.i).sub === x.id);
+    if (!x.flex && its.length > 1) makeSub(doc, its, { name: `${c.name} / ${x.name}`, ...(x.file ? { file: x.file } : {}) });
+  }
+  // replaced: the sub-assembly is the other component now, named after it (with its next instance number)
+  if (replace && s.name !== c.name) { s.name = c.name; s.inst = nextInst({ subs: subsOf(doc).filter(x => x !== s) }, c.name); }
+  s.lib = { id: c.id, v: c.v || 1 };
+  if (!s.flex) takeLocks(doc, s);
+  // the assembly's exploded view and positions lose the parts that are gone
+  const ex = fixExplode(doc.explode, doc.items), pos = fixPositions(doc.positions, doc.items);
+  if (ex) doc.explode = ex; else delete doc.explode;
+  if (pos.length) doc.positions = pos; else delete doc.positions;
+  if (S.sel && oldIds.has(S.sel) && !keptIds.has(S.sel)) S.sel = made[0].id;
+  changed();
+  const r = { ext, kept: made.filter(i => oldIds.has(i.id)).length, added: made.filter(i => !oldIds.has(i.id)).length, removed: olds.filter(i => !keptIds.has(i.id)).length, lost };
+  const what = `${replace ? 'Replaced' : 'Updated'} ${label0} ${replace ? `with ${c.name}` : `to version ${c.v || 1}`}: ${[r.kept ? `${r.kept} part${r.kept === 1 ? '' : 's'} kept` : '', r.added ? `${r.added} added` : '', r.removed ? `${r.removed} removed` : ''].filter(Boolean).join(', ')}`;
+  if (lost.length) modal(replace ? 'Replace with Library Component' : 'Update from Library', `<p>${esc(what)}.</p><p>${lost.length === 1 ? 'One mate' : `${lost.length} mates`} to the rest of the assembly could not be kept, because the part or the face, edge or vertex ${lost.length === 1 ? 'it uses is' : 'they use are'} not in ${esc(c.name)} any more. ${lost.length === 1 ? 'It was' : 'They were'} deleted:</p><ul class="lconf">${lost.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p>Undo puts the sub-assembly back as it was.</p>`);
+  else toast(`${what}${ext ? ` · its ${ext} mate${ext === 1 ? '' : 's'} to the assembly kept` : ''}`);
+  return r;
 }

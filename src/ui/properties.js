@@ -16,6 +16,8 @@ import { menuAt } from './context-menu.js';
 import { subById, subItems, subLabel } from '../mates/sub.js';
 import { matesOfItem, setFlexible, toggleSupMate } from '../document/subasm.js';
 import { toast } from './dialogs.js';
+import { subLibBtn } from './library.js';
+import { updateSubFromLib } from '../document/lib-asm.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
 import { mateHTML, mateLine } from './mate-pane.js';
 import { movePmHTML } from './move-pm.js';
@@ -147,7 +149,7 @@ function treeHTML() {
   // a sub-assembly is one node, its components under it (SolidWorks' FeatureManager tree)
   const subRow = s => {
     const its = subItems(S.doc, s.id), a = its.find(i => !i.sup) || its[0], allSup = its.every(i => i.sup);
-    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(subLabel(S.doc, s))}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<b>${esc(subLabel(S.doc, s))}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i><button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
+    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(subLabel(S.doc, s))}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<b>${esc(subLabel(S.doc, s))}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i>${subLibBtn(s)}<button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
     for (const it of its) walk(it, 1);
   };
   const done = new Set();
@@ -249,6 +251,7 @@ export function init() {
   $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); }
     const hb = e.target.closest('[data-hide]'); if (hb) { e.stopPropagation(); return toggleHidden(hb.dataset.hide); }
     const vb = e.target.closest('[data-vm]'); if (vb) { e.stopPropagation(); const id = vb.dataset.vm; if (viewMates.has(id)) viewMates.delete(id); else viewMates.add(id); return repane(); }
+    const ub = e.target.closest('[data-sublib]'); if (ub) { e.stopPropagation(); return updateSubFromLib(ub.dataset.sublib); }
     const fb = e.target.closest('[data-subflex]'); if (fb) { e.stopPropagation(); const s = subById(S.doc, fb.dataset.subflex); return s && setFlexible(s.id, !s.flex); }
     const lb = e.target.closest('[data-lock]'); if (lb) { e.stopPropagation(); const it = item(lb.dataset.lock); return setFixed(it, !it.fixed); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
   $('#pane').addEventListener('change', e => { const el = e.target; if (el.dataset.mk) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; } if (isText(el) && el.dataset.done === el.value) return; applyField(el); });

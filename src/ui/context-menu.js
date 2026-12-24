@@ -14,6 +14,7 @@ import { SLOTK, featShort, mateCancel, mateOK, matePreview, openMate } from './m
 import { subById, subItems, subLabel } from '../mates/sub.js';
 import { dissolveSub, fixAll, fixSub, formSub, setFlexible, toggleSupItem, toggleSupSub } from '../document/subasm.js';
 import { repane } from './properties.js';
+import { libSubRows } from './library.js';
 
 export function closeMenu() { const m = $('#cmenu'); if (m) m.classList.remove('open'); }
 export function menuAt(x, y, idOverride) {
@@ -44,7 +45,7 @@ export function menuAt(x, y, idOverride) {
         { l: sb.flex ? 'Make Sub-assembly Rigid' : 'Make Sub-assembly Flexible', sub: sb.flex ? 'Moves as one body, its mates held as they are' : 'Its components move as its own mates allow', fn: () => setFlexible(sb.id, !sb.flex), dis: lk },
         { l: allFix ? 'Float Sub-assembly' : 'Fix Sub-assembly', fn: () => fixSub(sb.id, !allFix), dis: lk },
         { l: subItems(S.doc, sb.id).every(i => i.sup) ? 'Unsuppress Sub-assembly' : 'Suppress Sub-assembly', fn: () => toggleSupSub(sb.id), dis: lk },
-        { l: 'Dissolve Sub-assembly', sub: 'Its components and mates stay, in the assembly', fn: () => dissolveSub(sb.id), dis: lk });
+        { l: 'Dissolve Sub-assembly', sub: 'Its components and mates stay, in the assembly', fn: () => dissolveSub(sb.id), dis: lk }, ...libSubRows(sb, lk));
     } else if (dsg && S.design && S.design.env === 'asm' && !it.sub) rows.push({ l: 'Form New Sub-assembly', sub: 'Make this component a rigid sub-assembly', fn: () => formSub([it.id], it.name + ' sub-assembly'), dis: lk });
     rows.push('-', { l: 'Copy', k: 'Ctrl+D', fn: dup, dis: lk }, { l: 'Rotate 90°', fn: () => rotZ(90), dis: lk || !!it.fixed }, { l: it.csys ? 'Hide Coordinate System' : 'Show Coordinate System', sub: 'X, Y and Z axes at its origin', fn: () => toggleCsys(it.id) }, { l: 'Zoom to Selection', fn: () => zoomTo(it.id) }, { l: 'Properties', fn: () => { S.tab = 'prop'; repane(); document.body.classList.add('sideOpen'); } }, '-', { l: 'Delete', k: 'Del', fn: del, dis: lk, dan: 1 });
   } else {
