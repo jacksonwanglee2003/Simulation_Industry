@@ -31,7 +31,7 @@ function mul34(a, b) {
   return o.map(x => Math.abs(x) < 1e-12 ? 0 : x);
 }
 // Names STEP writers give to labels that say nothing (OpenCascade, CATIA, Creo, SolidWorks bodies).
-const meanName = s => { const t = String(s || '').trim(); return t && !/^(solid|compound|shell|open cascade step translator.*|unnamed|none|nauo\d*)$/i.test(t) ? t : ''; };
+const meanName = s => { const t = String(s || '').trim(); return t && !/^(solid|compound|shell|assembly|open cascade step translator.*|unnamed|none|nauo\d*|=>\[[\d:]*\])$/i.test(t) ? t : ''; };
 // Mesh fineness that suits the size of a body: 0.15 mm on small parts, coarser on big frames, so a large
 // STEP assembly stays light on the GPU. Faces and edges for mates are exact whatever the mesh.
 function deflOf(k, s) {
@@ -129,7 +129,8 @@ export function makeOps(k) {
       return { bodies };
     },
     // An assembly as one STEP file: each instance is a placed copy of its source body, named and colored.
-    // parts: [{ src, body, m (3x4 row-major placement), name, color [r,g,b] 0..1 }]; srcs: { key: src }.
+    // parts: [{ src, body, m (3x4 row-major placement), name, color [r,g,b] 0..1, grp (sub-assembly name) }];
+    // srcs: { key: src }.
     asmStep({ title = 'Assembly', parts = [], srcs = {} } = {}) {
       if (!parts.length) throw new Error('The assembly has no parts to export');
       const cache = new Map(), placed = [];
@@ -140,14 +141,27 @@ export function makeOps(k) {
         if (!isRigid(p.m)) throw new Error(`${p.name || 'A part'} has no valid placement`);
         placed.push(k.located(sh, p.m));
       }
+      // parts with the same grp (a sub-assembly of the app) go into one nested assembly, as SolidWorks writes them
+      const top = [];
+      parts.forEach((p, i) => {
+        if (p.grp) { let g = top.find(e => e.grp === p.grp); if (!g) top.push(g = { grp: p.grp, idx: [] }); g.idx.push(i); }
+        else top.push({ idx: [i] });
+      });
       const doc = k.createXCAFDocument();
       try {
         doc.setLengthUnit('mm');
-        const root = doc.addShape(k.makeCompound(placed), { assembly: true, name: title });
-        doc.getChildren(root).forEach((c, i) => {
-          const p = parts[i]; if (!p) return;
+        const root = doc.addShape(k.makeCompound(top.map(e => e.grp ? k.makeCompound(e.idx.map(i => placed[i])) : placed[e.idx[0]])), { assembly: true, name: title });
+        const nameIt = (c, p) => {
           if (p.name) doc.setName(c, p.name);
           if (Array.isArray(p.color)) { try { doc.setColor(doc.getReferredLabel(c) ?? c, p.color); } catch { /* color is optional */ } }
+        };
+        doc.getChildren(root).forEach((c, i) => {
+          const e = top[i]; if (!e) return;
+          if (!e.grp) return nameIt(c, parts[e.idx[0]]);
+          doc.setName(c, e.grp);
+          const ref = doc.getReferredLabel(c); if (ref == null) return;
+          try { doc.setName(ref, e.grp); } catch { /* named on the component */ }
+          doc.getChildren(ref).forEach((cc, j) => { const p = parts[e.idx[j]]; if (p) nameIt(cc, p); });
         });
         return { text: doc.exportSTEP(), count: parts.length };
       } finally { doc.close(); k.releaseAll(); }

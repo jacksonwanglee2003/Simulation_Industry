@@ -248,7 +248,8 @@ export function exportAsmStep() {
   parts = cads.map(it => {
     const e = inv.clone().multiply(world.rt.get(it.id).g.matrixWorld).elements;
     const c = parseInt(String(it.color || '#c3c9cf').slice(1), 16);
-    return { src: it.src, body: it.body || 0, name: it.name, color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255],
+    const sb = it.sub && subById(doc, it.sub);
+    return { src: it.src, body: it.body || 0, name: it.name, color: [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255], ...(sb ? { grp: sb.name } : {}),
       m: [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]] };
   });
   } finally { if (pv) matePreview(); }

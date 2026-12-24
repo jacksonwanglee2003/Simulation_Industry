@@ -12,7 +12,7 @@ import { ownBox, select } from '../viewport/selection.js';
 import { view } from '../viewport/views.js';
 import { SLOTK, featShort, mateCancel, mateOK, matePreview, openMate } from './mate-manager.js';
 import { subById, subItems } from '../mates/sub.js';
-import { dissolveSub, fixSub, formSub, setFlexible, toggleSupItem, toggleSupSub } from '../document/subasm.js';
+import { dissolveSub, fixAll, fixSub, formSub, setFlexible, toggleSupItem, toggleSupSub } from '../document/subasm.js';
 import { repane } from './properties.js';
 
 export function closeMenu() { const m = $('#cmenu'); if (m) m.classList.remove('open'); }
@@ -49,6 +49,7 @@ export function menuAt(x, y, idOverride) {
     rows.push('-', { l: 'Copy', k: 'Ctrl+D', fn: dup, dis: lk }, { l: 'Rotate 90°', fn: () => rotZ(90), dis: lk || !!it.fixed }, { l: it.csys ? 'Hide Coordinate System' : 'Show Coordinate System', sub: 'X, Y and Z axes at its origin', fn: () => toggleCsys(it.id) }, { l: 'Zoom to Selection', fn: () => zoomTo(it.id) }, { l: 'Properties', fn: () => { S.tab = 'prop'; repane(); document.body.classList.add('sideOpen'); } }, '-', { l: 'Delete', k: 'Del', fn: del, dis: lk, dan: 1 });
   } else {
     rows.push({ l: 'New Mate', k: 'M', fn: () => openMate(), dis: lk }, { l: 'Zoom to Fit', k: 'F', fn: () => view('iso') }, { l: 'Top View', k: '2', fn: () => view('top') });
+    if (S.mode === 'design' && S.design && S.design.env === 'asm' && S.doc.items.length) rows.push('-', { l: 'Fix All Components', sub: 'As SolidWorks opens an imported STEP assembly', fn: () => fixAll(true), dis: lk }, { l: 'Float All Components', sub: 'Free to mate; the first one stays fixed', fn: () => fixAll(false), dis: lk });
     if (S.sel) rows.push({ l: 'Clear Selection', k: 'Esc', fn: () => select(null) });
   }
   showMenu(x, y, rows);

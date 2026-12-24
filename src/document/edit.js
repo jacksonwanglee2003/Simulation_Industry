@@ -116,7 +116,7 @@ export function dup() {
   const it = cur(); if (!it) return;
   const src = subtree(it.id), map = new Map(src.map(i => [i.id, uid()]));
   pushUndo();
-  const copies = src.map(i => { const c = JSON.parse(JSON.stringify(i)); c.id = map.get(i.id); if (c.parent && map.has(c.parent.id)) c.parent.id = map.get(c.parent.id); delete c.spawned; delete c.arr; return c; });
+  const copies = src.map(i => { const c = JSON.parse(JSON.stringify(i)); c.id = map.get(i.id); if (c.parent && map.has(c.parent.id)) c.parent.id = map.get(c.parent.id); delete c.spawned; delete c.arr; delete c.sub; delete c.sup; return c; }); // a copy is a component of the assembly, not of a sub-assembly
   const top = copies[0];
   const a = top.rot[2] * D2R, off = it.type === 'conveyor' ? +it.p.W + 200 : 200;
   top.pos = [r1(top.pos[0] - Math.sin(a) * off), r1(top.pos[1] + Math.cos(a) * off), top.pos[2]];

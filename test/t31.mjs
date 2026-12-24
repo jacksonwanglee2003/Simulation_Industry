@@ -49,3 +49,16 @@ ok(flexFor(doc, { t: 'coin', a: F('a'), b: F('c') }) === 'S' && doc.subs[0].flex
 const items = [{ id: 'a', sub: 's1' }, { id: 'x', sub: 'gone' }];
 const fs = fixSubs([{ id: 's1', name: 'S', flex: 0, locks: { a: new Array(16).fill(0), zz: new Array(16).fill(0), b: [1] } }, { id: 's9', name: 'empty' }], items);
 ok(fs.length === 1 && Object.keys(fs[0].locks).join() === 'a' && !items[1].sub, 'files: sub-assemblies without components dropped, locks only for their components, dangling links cleared');
+// the anchor of a rigid sub-assembly deleted: the others are still held to each other
+const doc2 = { items: [it('a', 0, 's1'), it('b', 50, 's1'), it('c', 100, 's1')], mates: [], subs: [{ id: 's1', name: 'S', flex: 0 }] };
+takeLocks(doc2, doc2.subs[0]);
+ok(doc2.subs[0].anchor === 'a', 'the locks remember their anchor');
+doc2.items.shift();
+const am2 = activeMates(doc2), L2 = am2[0];
+const w2 = poseM(doc2.items[0]).multiply(new THREE.Matrix4().fromArray(L2.rel)), g2 = poseM(doc2.items[1]);
+ok(am2.length === 1 && L2.b.id === 'b' && L2.a.id === 'c' && w2.elements.every((v, i) => Math.abs(v - g2.elements[i]) < 1e-9), 'anchor deleted: b holds c where it stands, through the two locks');
+// Export STEP with a sub-assembly: a nested assembly in the file, every part named and in place
+const parts3 = B.inst.map(i => ({ src: 'g', body: i.body, m: i.m, name: i.name, ...(['Pinion', 'Wheel', 'Shaft A'].includes(i.name) ? { grp: 'Gears' } : {}) }));
+const out3 = O.asmStep({ parts: parts3, srcs: { g: gsrc } });
+const B3 = O.srcBodies({ src: { kind: 'step', xcaf: 1, name: 'out3', text: out3.text } });
+ok(pos(B3) === pos(B) && /Gears/.test(out3.text), 'Export STEP with a sub-assembly (grp): written as a nested assembly named Gears, every part named and in place · ' + pos(B3));

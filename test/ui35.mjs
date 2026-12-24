@@ -39,4 +39,10 @@ pane().querySelector('[data-pc="keep"]').checked = false; pane().querySelector('
 const mm = A.pattern.patOK();
 ok(mm.length === 1 && near(H.wpos(mm[0].id), [750, 50, 10]) && !S.doc.mates.some(m => m.t === 'lock'), 'Mirror Components about the right face (x 400): a copy at x 750 · ' + (mm[0] && H.wpos(mm[0].id).join(',')));
 ok(Math.abs(H.dir(mm[0].id, [0, 0, 1]).z - 1) < 1e-6 || Math.abs(H.dir(mm[0].id, [0, 0, 1]).z + 1) < 1e-6, 'the copy stands as the seed does (axis vertical)');
+// Fix All / Float All Components from the right-click menu on empty space
+A.menuAt(5, 5, null); const fa = [...d.querySelectorAll('#cmenu button')].find(b => /Fix All Components/.test(b.textContent));
+fa.click();
+ok(S.doc.items.every(i => i.fixed) && Object.values(S.dof).every(x => x.moves === 0), 'Fix All Components: every component fixed');
+A.menuAt(5, 5, null); [...d.querySelectorAll('#cmenu button')].find(b => /Float All Components/.test(b.textContent)).click();
+ok(S.doc.items[0].fixed && S.doc.items.slice(1).every(i => !i.fixed), 'Float All Components: free to mate, the first stays fixed');
 H.end();

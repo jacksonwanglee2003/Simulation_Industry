@@ -61,6 +61,17 @@ export function fixSub(sid, on) {
   toast(on ? `${s.name} is fixed` : `${s.name} floats: it moves as its mates allow`);
   return true;
 }
+// Fix All / Float All Components (SolidWorks fixes every component of an imported STEP assembly; Float All
+// frees them for mating, the first one stays fixed so the assembly keeps its place).
+export function fixAll(on) {
+  if (!guard()) return false;
+  const its = S.doc.items.filter(i => !i.sup); if (!its.length) return false;
+  pushUndo();
+  its.forEach((it, i) => { if (on || i === 0) it.fixed = 1; else delete it.fixed; });
+  changed(false);
+  toast(on ? `Fixed all ${its.length} components` : `Floated all components but ${its[0].name}, which stays fixed`);
+  return true;
+}
 // Group components into a new sub-assembly (Form New Subassembly). ids: components of the assembly.
 export function formSub(ids, name) {
   if (!guard()) return null;

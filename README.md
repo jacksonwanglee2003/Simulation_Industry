@@ -68,6 +68,8 @@ src/
     advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
     coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
     mech.js             Tangent và các mate cơ khí (Hinge, Slot, Gear, Rack Pinion, Screw) viết thành phương trình dùng chung cho bộ giải, đếm bậc tự do và mô phỏng; tìm rãnh (slot) trên bảng mặt B-rep
+    sub.js              cụm con và Suppress: các mate thực sự tham gia giải (Lock ẩn giữ cụm Rigid)
+    dist.js             Coincident/Distance với đỉnh, Distance trục–trục và trục–mặt
     solver.js           bộ giải toàn cục: mọi chi tiết chưa cố định cùng di chuyển, mate cũ được ưu tiên, đo sai số, làm sạch ràng buộc đã lưu
     dof.js              đếm bậc tự do còn lại của mỗi chi tiết, tìm chi tiết đi theo khi chi tiết khác di chuyển
     dof-free.js         trong Component Designer: gọi tên từng bậc tự do còn trống (trục, điểm) để gán chuyển động
@@ -102,6 +104,7 @@ src/
     playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
     asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
+    subasm.js           cụm con (Rigid/Flexible, Dissolve, Fix), Suppress mate và component, View Mates
     lib-env.js          môi trường Library: mở .asm.json, STEP hoặc .component.json làm linh kiện; Add Motion từ Assembly
     lib-asm.js          Assembly ↔ Library: Save to Library trong Assembly (lưu hoặc cập nhật linh kiện), Open in Assembly, chèn linh kiện thư viện vào assembly
     edit-part.js        Edit Part: sửa một part của assembly hoặc linh kiện trong môi trường Part rồi đặt lại; Convert chi tiết cũ sang B-rep
@@ -127,6 +130,8 @@ src/
     part-pm.js          PropertyManager của Extrude, Revolve, Fillet, Chamfer, Hole Wizard, Pattern, Mirror
     asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library; chọn nhiều file, kéo thả file vào vùng 3D
     move-pm.js          PropertyManager Move Component và Rotate Component
+    interfere-pm.js     PropertyManager Interference Detection
+    pattern-pm.js       PropertyManager Linear/Circular Component Pattern và Mirror Components
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -140,6 +145,7 @@ test/
   t1–t13.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
   ui–ui32.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
   t30.mjs               STEP lắp ráp (XCAF), tìm slot, va chạm, chạy thẳng trên Node
+  t31.mjs, ui33–ui35    Assembly vòng 2: Interference, cụm con, Suppress, đỉnh và trục, Component Pattern
   lib/step-fixtures.mjs tạo các file STEP mẫu bằng chính lõi OpenCascade (`node test/lib/step-fixtures.mjs` ghi ra test/fixtures/)
   ui40–ui42.mjs         Library: Assembly → Library từ đầu đến cuối (STEP nhiều khối, tải lại trang, Export/Import), Save to Library trong Assembly, quản lý thư viện, bộ nhớ (IndexedDB, bộ nhớ đầy)
   lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
@@ -358,7 +364,7 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 ### Nhập STEP, Move/Rotate Component và mate cơ khí (như SolidWorks)
 
 - **Insert Components** nhận nhiều file một lần (chọn nhiều file trong hộp chọn), hoặc kéo thả file `.step`, `.stp`, `.part.json`, `.asm.json` thẳng vào vùng 3D: file được chèn đúng chỗ thả. Ở Layout, thả một `.asm.json` sẽ mở nó trong Assembly.
-- **File STEP là một assembly** được đọc kèm cấu trúc lắp ráp (XCAF của OpenCascade): mỗi part là một component ở đúng vị trí và góc xoay trong file, mang tên và màu trong file. Cụm con (sub-assembly) được trải phẳng thành các component. Part dùng nhiều lần (ví dụ hai trục giống nhau) dùng chung một lưới. Đơn vị là mm (lõi đổi đơn vị khi đọc). Part lớn được chia lưới thưa hơn (0,15 mm đến 2 mm theo kích thước) để nhẹ GPU; mặt và cạnh để mate vẫn là B-rep chính xác. Nguồn STEP đọc kiểu này có cờ `xcaf: 1`; file `.asm.json` cũ (không có cờ) vẫn mở như trước.
+- **File STEP là một assembly** được đọc kèm cấu trúc lắp ráp (XCAF của OpenCascade): mỗi part là một component ở đúng vị trí và góc xoay trong file, mang tên và màu trong file. Cụm con bên trong file được trải phẳng thành các component (cả file là một cụm con khi chèn vào assembly đã có component, xem dưới). Part dùng nhiều lần (ví dụ hai trục giống nhau) dùng chung một lưới. Đơn vị là mm (lõi đổi đơn vị khi đọc). Part lớn được chia lưới thưa hơn (0,15 mm đến 2 mm theo kích thước) để nhẹ GPU; mặt và cạnh để mate vẫn là B-rep chính xác. Nguồn STEP đọc kiểu này có cờ `xcaf: 1`; file `.asm.json` cũ (không có cờ) vẫn mở như trước.
 - Component đầu tiên của assembly trống được cố định. Các lần chèn sau đặt cả cụm **cạnh assembly** (theo trục X, cách 40 mm hoặc 10% kích thước), không chồng lên gốc tọa độ; các part trong một file STEP giữ nguyên vị trí tương đối. Chèn một `.asm.json` vào assembly đang mở đưa vào các component và mate của nó (id mới, thả nổi), như chèn cụm con. Mỗi lần chèn là một bước Undo. File hỏng báo `Could not read <tên file>: <lý do>`.
 - **Move Component / Rotate Component** (nút trên CommandManager): PropertyManager kiểu SolidWorks. Move: Free Drag, Along Assembly XYZ (kéo chỉ đi theo X, Y hoặc Z), Along Entity (theo một cạnh, trục hay pháp tuyến mặt chọn trong vùng 3D), By Delta XYZ, To XYZ Position (gốc của component). Rotate: Free Drag (quanh tâm chi tiết), About Entity, By Delta XYZ. Mate luôn được giữ: chi tiết mate theo đi cùng, chi tiết cố định không di chuyển, lệnh gõ số mà mate không cho thì không làm gì và báo. Góc lớn được xoay từng bước 45° để bánh răng, thanh răng, vít đi theo. Tùy chọn **Collision Detection: Stop at collision**: khi kéo, chi tiết dừng ngay trước khi cắt vào chi tiết khác (mặt chạm nhau không tính là va chạm). Esc hoặc OK đóng bảng.
 - **Tangent** (Standard Mates): mặt trụ tiếp xúc mặt phẳng, hoặc hai mặt trụ tiếp xúc (Aligned: ngoài, Anti-Aligned: trong).
@@ -370,6 +376,22 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
   - **Screw**: hai trục đồng tâm, mỗi vòng quay đi một bước (Distance/revolution).
   - Các mate ghép nối (Gear, Rack Pinion, Screw) đo góc quay và quãng đi từ một tư thế tham chiếu lưu trên mate (`ref`), được dời lên tư thế hiện tại mỗi khi mate thỏa và đã quay quá 90°, nên quay bao nhiêu vòng cũng không trượt răng. Kéo, gõ góc hay chạy chuyển động trên một chi tiết thì chi tiết kia đi theo; trong Library, gán chuyển động cho bánh răng chủ động rồi Play thì bánh bị động quay theo tỉ số. Bậc tự do được đếm đúng (Gear, Rack Pinion lấy 1 bậc, Hinge 5, Slot 3, Screw 5, giới hạn không lấy bậc nào).
 - Mã: `src/document/asm.js` (chèn, đặt vị trí), `src/cad/ops.js` (đọc STEP lắp ráp), `src/mates/mech.js`, `src/ui/move-pm.js`, `src/simulation/collide.js`. Bài `t30` kiểm tra phần lõi trên Node, `ui30` nhập STEP (gearbox.step có cụm con, nhiều file, kéo thả, chèn `.asm.json`, lắp gearbox.step thành cơ cấu rồi chạy), `ui31` các mate mới, `ui32` Move/Rotate Component và va chạm.
+
+### Cụm con, Suppress, đo khoảng cách theo đỉnh và trục, Interference Detection, Component Pattern (vòng 2)
+
+- **Cụm con (sub-assembly)** như SolidWorks: một file STEP lắp ráp hay một `.asm.json` chèn vào assembly đã có component trở thành **một nút** trên cây, các component nằm dưới nó. Mặc định là **Rigid**: cả cụm đi như một khối, mate bên trong được giữ nguyên như lúc làm cứng (đánh dấu *rigid*, không giải lại), mỗi component được giữ vào component đầu tiên bằng một Lock ẩn (`activeMates` trong `mates/sub.js`, bộ giải, đếm bậc tự do và mô phỏng đều dùng). **Flexible**: các component của cụm chuyển động theo mate riêng của cụm trong assembly cha. Chuột phải (hoặc nút ▣/⇄ trên dòng của cụm): Make Sub-assembly Rigid/Flexible, Fix/Float Sub-assembly, Suppress, **Dissolve Sub-assembly** (component và mate ở lại, thành của assembly), và Form New Sub-assembly cho một component. Tạo mate giữa hai component của một cụm Rigid thì cụm tự chuyển sang Flexible (có thông báo), để lắp được ngay các part của file STEP. File STEP mở vào assembly trống vẫn là các component riêng (component đầu cố định) như trước. Lưu trong `.asm.json`: `subs: [{ id, name, flex, anchor, locks }]` và `sub` trên mỗi component; file cũ mở như cũ.
+- Thư viện có thể tạo cụm con bằng `makeSub(doc, items, { name, flex })` trong `document/subasm.js`.
+- **Export STEP** ghi mỗi cụm con thành một assembly lồng trong file STEP (mang tên cụm), như SolidWorks. Chuột phải vào chỗ trống: **Fix All Components** (như SolidWorks cố định mọi component khi mở STEP lắp ráp) và **Float All Components** (thả nổi để lắp, component đầu vẫn cố định).
+- **Suppress / Unsuppress**: mate (nút ● trên dòng mate) và component (chuột phải). Mate bị suppress vẫn trong danh sách, mờ đi, không tham gia giải; component bị suppress không hiện, không mate, không va chạm, không xuất STEP, dấu (s) trên cây. **View Mates**: số trên mỗi dòng cây mở danh sách mate của component đó ngay dưới nó.
+- **Distance** giữ chi tiết ở phía mặt nó đang ở (trước đây có thể lật sang phía kia), ô **Flip dimension** đưa sang phía kia (`fl` trên mate). Distance thêm các cặp: trục–trục (song song, cách nhau), trục–mặt, đỉnh–mặt, đỉnh–đỉnh, đỉnh–trục. **Đỉnh** (đầu cạnh thẳng) chọn được bằng chuột khi đang tạo mate (trong 8 px), dùng cho Coincident và Distance (`mates/dist.js`).
+- **Gear** đo góc quay so với giá mang hai trục (đường nối hai trục), nên xoay cả hộp số, đặt linh kiện xoay trong Layout, hay bộ bánh răng hành tinh (cần quay quanh bánh mặt trời) đều đúng tỉ số. Mate Gear cũ được lấy lại tham chiếu tại chỗ khi mở.
+- Xoay hay kéo phần đế của một cụm đang thả nổi (không chi tiết nào cố định) thì cả cụm đi theo như một khối; bánh răng giữ góc trong hộp. Kéo một bánh răng thì nó quay trong cụm.
+- **Interference Detection** (nút trên CommandManager): tính mọi cặp component có khối giao nhau trên lõi CAD (phép giao Boolean), liệt kê thể tích giao (mm³), tô đỏ phần giao trong vùng 3D (bấm một dòng để làm nổi), tùy chọn bỏ qua cặp trong cùng một cụm con. Mặt chạm nhau không tính. Không thay đổi assembly, không chạy vòng render liên tục.
+- **Component Pattern**: Linear (theo cạnh, trục hay pháp tuyến mặt; khoảng cách, số bản), Circular (quanh trục, cạnh tròn hay mặt trụ; chia đều 360° hoặc góc), **Mirror Components** (qua một mặt phẳng). Bản sao là component mới cùng part; tùy chọn giữ với chi tiết gốc bằng mate Lock để cả dãy đi theo chi tiết gốc. Một bước Undo.
+- **Move/Rotate Component** gõ số vượt giới hạn (Limit Angle, Limit Distance, giới hạn góc của Hinge) thì dừng tại giới hạn và báo; Rotate By Delta 360° quay đủ một vòng và kéo bánh răng theo. Stop at collision kiểm tra mọi chi tiết đang đi theo, chi tiết bắt đầu đã chồng lên chi tiết khác vẫn kéo ra được.
+- Save, Save to Library và Export STEP khi một mate mới chỉ đang xem trước không ghi mate đó (`committedDoc()` trong `document/asm.js`). Export STEP chi tiết đọc từ STEP lắp ráp đúng vị trí (không áp vị trí hai lần). Mở file `.asm.json` hỏng báo `Could not read <tên>: …`, file có component hay mate bị bỏ thì nói rõ đã bỏ gì.
+- Bậc tự do: ở tư thế kỳ dị (tay quay – thanh truyền thẳng hàng tại điểm chết) app thử thêm một tư thế lân cận, nên con trượt vẫn là (-) chứ không bị coi là fully defined.
+- Mã: `src/mates/sub.js`, `src/document/subasm.js`, `src/mates/dist.js`, `src/ui/interfere-pm.js`, `src/ui/pattern-pm.js`. Bài `t31` (lõi trên Node: Interference, xuất STEP, cụm con), `ui33` (cụm con, Suppress, View Mates, xoay 360°, dừng ở giới hạn, Flip dimension, bánh răng hành tinh), `ui34` (đỉnh, khoảng cách trục, Interference Detection), `ui35` (Component Pattern, Mirror).
 
 ## Ghi chú
 

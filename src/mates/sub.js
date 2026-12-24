@@ -27,8 +27,9 @@ export function poseM(it) {
 // Hold every component of a rigid sub-assembly to its anchor where it stands now.
 export function takeLocks(doc, sub) {
   const its = subItems(doc, sub.id).filter(i => !i.sup), a = its[0];
-  sub.locks = {};
+  sub.locks = {}; delete sub.anchor;
   if (!a) return sub;
+  sub.anchor = a.id;
   const inv = poseM(a).invert();
   for (const it of its.slice(1)) sub.locks[it.id] = inv.clone().multiply(poseM(it)).toArray().map(x => Math.abs(x) < 1e-12 ? 0 : Math.round(x * 1e12) / 1e12);
   return sub;
@@ -57,10 +58,18 @@ export function activeMates(doc) {
   const out = all.filter(m => !m.sup && !slotKeys(m).some(k => m[k] && supIt.has(m[k].id)) && !internalRigid(doc, m, rig));
   for (const s of subs) {
     if (s.flex) continue;
-    const its = subItems(doc, s.id).filter(i => !i.sup), a = its[0]; if (!a) continue;
-    for (const it of its.slice(1)) {
-      const rel = s.locks && s.locks[it.id];
-      if (Array.isArray(rel) && rel.length === 16) out.push({ id: `L~${s.id}~${it.id}`, t: 'lock', s: 1, a: ORIGIN(it.id), b: ORIGIN(a.id), rel, virt: 1, sub: s.id });
+    const its = subItems(doc, s.id).filter(i => !i.sup); if (!its.length) continue;
+    // the locks are taken relative to the anchor; with the anchor deleted or suppressed, the first component
+    // that still has a lock holds the others, through the two locks
+    const L = id => { const r = s.locks && s.locks[id]; return Array.isArray(r) && r.length === 16 ? new THREE.Matrix4().fromArray(r) : null; };
+    const a0 = s.anchor || its[0].id, here = its.some(i => i.id === a0);
+    const a = here ? its.find(i => i.id === a0) : its.find(i => L(i.id)); if (!a) continue;
+    const inv = here ? null : L(a.id).invert();
+    for (const it of its) {
+      if (it === a) continue;
+      const M = it.id === a0 ? new THREE.Matrix4() : L(it.id); if (!M) continue;
+      const rel = inv ? inv.clone().multiply(M).toArray() : M.toArray();
+      out.push({ id: `L~${s.id}~${it.id}`, t: 'lock', s: 1, a: ORIGIN(it.id), b: ORIGIN(a.id), rel, virt: 1, sub: s.id });
     }
   }
   return out;
@@ -79,6 +88,7 @@ export function idleMates(doc) {
 export function fixSubs(list, items) {
   const subs = (Array.isArray(list) ? list : []).filter(s => s && s.id).map(s => {
     const o = { id: String(s.id), name: String(s.name || 'Sub-assembly'), flex: s.flex ? 1 : 0 };
+    if (s.anchor && items.some(i => i.id === String(s.anchor))) o.anchor = String(s.anchor);
     if (s.file) o.file = String(s.file);
     const ids = new Set(items.filter(i => i.sub === o.id).map(i => i.id));
     o.locks = {};
