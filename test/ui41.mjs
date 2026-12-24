@@ -39,6 +39,7 @@ const ent = () => A.libList().find(c => c.name === 'Pin block');
 const e1 = ent();
 ok(e1 && e1.v === 1 && e1.meta.cat === 'Fixtures' && e1.def.items.length === 3 && e1.def.mates.length === 5 && !e1.def.drivers.length && e1.dof === 1, 'saved as a static component, version 1, in Fixtures, with 1 DOF left');
 ok(S.design && S.design.env === 'asm' && S.doc.fromLib && S.doc.fromLib.id === e1.id, 'the Assembly stays open, now linked to the entry');
+A.undo(); ok(S.doc.fromLib && S.doc.fromLib.id === e1.id && S.doc.mates.length === 4, 'Undo takes the last mate back and keeps the link'); A.redo();
 ok(Object.keys(e1.srcs).length === 3, 'the entry carries the three part files');
 
 // ---- placed in the Layout it stays as assembled
@@ -127,7 +128,9 @@ ok(['Edit in Library', 'Open in Assembly', 'Rename…', 'Duplicate', 'Export Com
 const mbtn = re => [...d.querySelectorAll('#cmenu button')].find(b => re.test(b.textContent));
 mbtn(/^Rename/).click(); await H.sleep(5);
 ok(modalOpen() && d.getElementById('mLibName').value === 'Jaw', 'Rename asks for the new name');
-d.getElementById('mLibName').value = 'Parallel jaw'; d.getElementById('mLibCat').value = 'Grippers'; modalBtn(/^Rename$/).click();
+d.getElementById('mLibName').value = 'Parallel jaw'; d.getElementById('mLibCat').value = 'Grippers';
+d.getElementById('mLibName').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+ok(!modalOpen(), 'Enter in the name box renames');
 const jaw2 = A.libList().find(c => c.id === jaw.id);
 ok(jaw2.name === 'Parallel jaw' && jaw2.v === jaw.v, 'renamed, same version');
 row(jaw.id).querySelector('[data-lmore]').click(); mbtn(/^Duplicate/).click();

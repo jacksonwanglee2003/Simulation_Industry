@@ -109,6 +109,7 @@ function renameLib(id) {
   const cats = [...new Set(libList().map(x => x.meta && x.meta.cat).filter(Boolean))].sort();
   modal('Rename component', `<div class="r"><label>Name</label><input type="text" id="mLibName" value="${esc(c.name)}"></div><div class="r"><label>Category</label><input type="text" id="mLibCat" list="mLibCats" value="${esc(c.meta && c.meta.cat || '')}"><datalist id="mLibCats">${cats.map(k => `<option value="${esc(k)}">`).join('')}</datalist></div>`,
     [{ t: 'Cancel' }, { t: 'Rename', pri: 1, fn: () => { const e = libRename(id, $('#mLibName').value, $('#mLibCat').value); renderLib(); if (e) toast(`Renamed to ${e.name}`); else if (!$('#mLibName').value.trim()) toast('A component needs a name'); } }]);
+  enterOk();
 }
 function dupLib(id) { const e = libDuplicate(id); renderLib(); if (e) toast(`Added ${e.name} to My Components`); }
 function exportLib(id) {
@@ -143,6 +144,11 @@ export function saveAsmDialog() {
     <div class="r"><label>Name</label><input type="text" id="mLibName" value="${esc(name)}"></div><div class="r"><label>Category</label><input type="text" id="mLibCat" list="mLibCats" value="${esc(cat)}" placeholder="e.g. Grippers"><datalist id="mLibCats">${cats.map(k => `<option value="${esc(k)}">`).join('')}</datalist></div>
     ${prev ? `<p>This assembly was opened from <b>${esc(prev.name)}</b> (version ${prev.v || 1}). <b>Update</b> makes it version ${(prev.v || 1) + 1} and keeps its motions; copies in the Layout can then be updated.</p>` : ''}`,
     prev ? [{ t: 'Cancel' }, { t: 'Save as New', fn: () => go(false) }, { t: `Update ${prev.name}`, pri: 1, fn: () => go(true) }] : [{ t: 'Cancel' }, { t: 'Save', pri: 1, fn: () => go(false) }]);
+  enterOk();
+}
+// In the name and category boxes, Enter is the dialog's main button.
+function enterOk() {
+  for (const el of document.querySelectorAll('#mbox input')) el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = document.querySelector('#mbox .mf .pri'); if (b) b.click(); } });
   const f = $('#mLibName'); if (f) { f.focus(); f.select && f.select(); }
 }
 // Browser storage full: say what could not be kept and how to keep it (a dialog the first time, then a toast).

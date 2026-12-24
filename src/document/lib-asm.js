@@ -6,7 +6,7 @@
 // - A library component goes into an assembly as its parts with their mates (flattened, as SolidWorks'
 //   Dissolve Subassembly leaves them), placed beside what is there or where it is dropped.
 import * as THREE from 'three';
-import { S, run } from '../core/state.js';
+import { S, redoS, run, undoS } from '../core/state.js';
 import { r1 } from '../core/util.js';
 import { D2R, fixMeta, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
@@ -52,7 +52,9 @@ export function saveAsmToLibrary({ name, cat, update = false } = {}) {
   meta = fixMeta(meta);
   const e = libSave({ id: prev ? prev.id : undefined, name: freeName(name || d.title, prev && prev.id), def, ...(Object.keys(meta).length ? { meta } : {}), thumb: thumbnail(), dof: dofTotal() });
   if (!e) { if (libError() !== 'full') toast('Could not save the assembly to the library'); return null; }
+  // the link holds through Undo and Redo too
   S.doc.fromLib = { id: e.id, v: e.v }; persist();
+  for (const st of [undoS, redoS]) for (let i = 0; i < st.length; i++) { const o = JSON.parse(st[i]); o.fromLib = S.doc.fromLib; st[i] = JSON.stringify(o); }
   const kept = def.drivers.length;
   toast(`${prev ? 'Updated' : 'Saved'} ${e.name} in My Components · version ${e.v}${kept ? ` · kept its ${kept} motion${kept > 1 ? 's' : ''}` : ''} · drag it into the Layout`);
   return e;
