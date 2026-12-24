@@ -10,7 +10,7 @@ import { S, redoS, run, undoS } from '../core/state.js';
 import { KEYASM, KEYPART, store } from '../core/storage.js';
 import { fixDef, newItem, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
-import { subById, subInst, subLabel, subsOf } from '../mates/sub.js';
+import { subById, subLabel, subsOf } from '../mates/sub.js';
 import { makeSub } from './subasm.js';
 import { download, toast } from '../ui/dialogs.js';
 import { mateCancel, matePreview } from '../ui/mate-manager.js';
@@ -89,7 +89,7 @@ function placeGroup(items, at) {
 // assembly fixed, placed as placeGroup says, the first one selected. sub: { name, file } makes them one
 // rigid sub-assembly when the assembly already has components (SolidWorks inserts an assembly as a
 // sub-assembly; opened on its own, its parts are the assembly's components).
-function addItems(items, { at, keep, sub } = {}) {
+function addItems(items, { at, keep, sub, groups } = {}) {
   const empty = !S.doc.items.length, names = new Set(S.doc.items.map(i => i.name));
   for (const it of items) {
     const base = it.name || 'Part'; let n = 2; it.name = base;
@@ -101,6 +101,7 @@ function addItems(items, { at, keep, sub } = {}) {
   if (!empty) placeGroup(items, at);
   pushUndo();
   if (sub && !empty && items.length > 1) { for (const it of items) delete it.sub; makeSub(S.doc, items, sub); }
+  else if (groups) for (const g of groups) if (g.items.length) makeSub(S.doc, g.items, g);
   S.doc.items.push(...items); S.sel = items[0] ? items[0].id : S.sel; changed();
 }
 
@@ -121,11 +122,16 @@ export async function insertSrc(src, opt = {}) {
     if (x.m) Object.assign(it, poseOf(x.m));
     return it;
   });
-  addItems(items, { at: opt.at, sub: inst && items.length > 1 ? { name: src.name || baseName(label), file: src.file } : null });
+  // opened into an empty assembly, the sub-assemblies at the top level of the file stay sub-assemblies (rigid);
+  // inserted into an assembly with components, the whole file is one rigid sub-assembly
+  const groups = [];
+  if (inst && !S.doc.items.length) inst.forEach((x, i) => { if (x.grp == null) return; let g = groups.find(e => e.grp === x.grp); if (!g) groups.push(g = { grp: x.grp, name: x.gname || 'Sub-assembly', file: src.file, items: [] }); g.items.push(items[i]); });
+  addItems(items, { at: opt.at, sub: inst && items.length > 1 ? { name: src.name || baseName(label), file: src.file } : null, groups });
   saveSrcs();
   if (opt.quiet) return items;
-  const fx = items.find(i => i.fixed), sb = items[0] && items[0].sub && subById(S.doc, items[0].sub);
-  if (sb) toast(`Inserted ${label} as the rigid sub-assembly ${subLabel(S.doc, sb)} (${items.length} components): it moves as one body. Right-click it to make it Flexible or Dissolve it.`);
+  const fx = items.find(i => i.fixed), sb = !groups.length && items[0] && items[0].sub && subById(S.doc, items[0].sub);
+  if (groups.length) toast(`Opened ${label}: ${items.length} components, ${groups.length} rigid sub-assembl${groups.length > 1 ? 'ies' : 'y'} (${groups.map(g => subLabel(S.doc, subById(S.doc, g.items[0].sub))).join(', ')}) as the file nests them${fx ? `. ${fx.name} is fixed` : ''}`);
+  else if (sb) toast(`Inserted ${label} as the rigid sub-assembly ${subLabel(S.doc, sb)} (${items.length} components): it moves as one body. Right-click it to make it Flexible or Dissolve it.`);
   else if (items.length > 1) toast(`Inserted ${items.length} components from ${label}${inst ? ', placed as the file places them' : ''}${fx ? `. ${fx.name} is fixed` : ''} · use Mate to assemble them`);
   else toast(fx ? `Added ${items[0].name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${items[0].name} · use Mate to assemble it`);
   return items;

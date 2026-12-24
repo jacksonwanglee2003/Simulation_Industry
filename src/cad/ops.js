@@ -41,24 +41,36 @@ const rgbOf = c => Array.isArray(c) && c.length >= 3 && c.every(Number.isFinite)
 
 // A STEP file read with its assembly structure (XCAF): each part once, in its own coordinates, and each
 // placed copy of it (an instance) with its placement in the file, its name and its color, the way
-// SolidWorks opens a STEP assembly. Sub-assemblies are flattened: every part becomes a component.
-// Returns { bodies: [{ shape, name, color }], inst: [{ body, m, name, color }] } or null when the file
-// has no assembly data the kernel could read.
+// SolidWorks opens a STEP assembly. The app's sub-assemblies are one level deep, so a sub-assembly at the
+// top level of the file (a direct child of its root assembly) is kept as a group: each of its instances
+// carries grp (the group's number in the file) and gname (its name, the product's, else the instance's
+// without a <n> instance number); anything nested deeper is flattened into that group. A root that only
+// wraps one assembly is looked through.
+// Returns { bodies: [{ shape, name, color }], inst: [{ body, m, name, color, grp?, gname? }] } or null
+// when the file has no assembly data the kernel could read.
+const noInst = s => String(s || '').replace(/\s*<\d+>$/, '').trim();
 function stepTree(k, text) {
   let doc = null;
   try { doc = k.importXCAFFromSTEP(String(text || '')); } catch { return null; }
   try {
-    const protos = new Map(), bodies = [], inst = [];
+    const protos = new Map(), bodies = [], inst = [], grps = [];
     const subColor = lab => { try { for (const s of doc.getSubShapes(lab)) { const i = doc.getLabelInfo(s); if (i.hasColor) return rgbOf(i.color); } } catch { /* none */ } return null; };
-    const walk = (lab, M, name, color, depth) => {
+    const refAsm = c => { try { const i = doc.getLabelInfo(c); if (!i.isComponent) return false; const r = doc.getReferredLabel(c); return r != null && doc.getLabelInfo(r).isAssembly; } catch { return false; } };
+    // lvl: how many assemblies are above (0 at the root); g: the group the instances go into
+    const walk = (lab, M, name, color, depth, lvl, g) => {
       if (depth > 32) return;
       const info = doc.getLabelInfo(lab);
       if (info.isComponent) {
         const ref = doc.getReferredLabel(lab); if (ref == null) return;
-        walk(ref, mul34(M, doc.getLocation(lab)), meanName(info.name) || name, info.hasColor ? rgbOf(info.color) : color, depth + 1);
+        walk(ref, mul34(M, doc.getLocation(lab)), meanName(info.name) || name, info.hasColor ? rgbOf(info.color) : color, depth + 1, lvl, g);
         return;
       }
-      if (info.isAssembly) { for (const c of doc.getChildren(lab)) walk(c, M, '', color, depth + 1); return; }
+      if (info.isAssembly) {
+        if (lvl === 1 && g == null) { g = grps.length; grps.push(meanName(info.name) || noInst(name) || `Sub-assembly${g + 1}`); }
+        const kids = doc.getChildren(lab), through = lvl === 0 && kids.length === 1 && refAsm(kids[0]);
+        for (const c of kids) walk(c, M, '', color, depth + 1, through ? lvl : lvl + 1, g);
+        return;
+      }
       let P = protos.get(info.labelId);
       if (!P) {
         const sh = info.shapeHandle; let solids = [];
@@ -67,9 +79,10 @@ function stepTree(k, text) {
         solids.forEach((s, i) => bodies.push({ shape: s, name: P.name, color: P.color, part: solids.length > 1 ? i + 1 : 0 }));
         protos.set(info.labelId, P);
       }
-      for (let i = 0; i < P.n; i++) inst.push({ body: P.first + i, m: M, name: name || P.name, color: color || P.color, sub: P.n > 1 ? i + 1 : 0 });
+      for (let i = 0; i < P.n; i++) inst.push({ body: P.first + i, m: M, name: name || P.name, color: color || P.color, sub: P.n > 1 ? i + 1 : 0, ...(g != null ? { grp: g, gname: grps[g] } : {}) });
     };
-    for (const r of doc.getRoots()) walk(r, I34, '', null, 0);
+    const roots = doc.getRoots();
+    for (const r of roots) walk(r, I34, '', null, 0, roots.length > 1 ? 1 : 0, null);
     return bodies.length ? { bodies, inst } : null;
   } catch { return null; } finally { try { doc.close(); } catch { /* closed */ } }
 }
@@ -118,7 +131,7 @@ export function makeOps(k) {
           const base = src.name || 'Part';
           const first = i => { const x = T.inst.find(j => j.body === i); return x && x.name; };
           const bodies = T.bodies.map((b, i) => ({ name: (b.name || first(i) || `${base}${T.bodies.length > 1 ? ' ' + (i + 1) : ''}`) + (b.part ? ` Body ${b.part}` : ''), color: b.color, mesh: meshOf(k, b.shape, { defl: deflOf(k, b.shape) }), volume: k.getVolume(b.shape), bbox: bboxOf(k, b.shape) }));
-          const inst = T.inst.map(x => ({ body: x.body, m: x.m, name: (x.name || bodies[x.body].name.replace(/ Body \d+$/, '')) + (x.sub ? ` Body ${x.sub}` : ''), color: x.color || null }));
+          const inst = T.inst.map(x => ({ body: x.body, m: x.m, name: (x.name || bodies[x.body].name.replace(/ Body \d+$/, '')) + (x.sub ? ` Body ${x.sub}` : ''), color: x.color || null, ...(x.grp != null ? { grp: x.grp, gname: x.gname } : {}) }));
           k.releaseAll();
           return { bodies, inst };
         }

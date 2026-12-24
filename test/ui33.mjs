@@ -52,7 +52,7 @@ ok(subs().length === 1, 'Undo brings the sub-assembly back');
 // ---- an .asm.json mechanism inserted: rigid sub-assembly; flexible, its gear drives again
 H.btn('#bNew').click(); A.cadReg.MESH.clear();
 await pickFiles([['gearbox.step', GB]], 7);
-ok(!subs().length && I('Base').fixed, 'gearbox.step into an empty assembly: its parts are the components (Base fixed), no sub-assembly');
+ok(subs().length === 1 && subs()[0].name === 'Gears' && !subs()[0].flex && S.doc.items.filter(i => i.sub).map(i => i.name).sort().join() === 'Pinion,Wheel' && I('Base').fixed, 'gearbox.step into an empty assembly: its parts are the components (Base fixed), its nested Gears stays a rigid sub-assembly (round 3: the file\'s structure is kept)');
 H.mate([ax('Shaft A', 5), H.PL(I('Base').id, 0, 0, 1)], 'lock'); H.mate([ax('Shaft B', 5), H.PL(I('Base').id, 0, 0, 1)], 'lock');
 H.mate([ax('Pinion', 30), ax('Shaft A', 5)], 'conc'); H.mate([H.PL(I('Pinion').id, 0, 0, -1), H.PL(I('Base').id, 0, 0, 1)], 'dist', { v: { dist: 30 } });
 H.mate([ax('Wheel', 50), ax('Shaft B', 5)], 'conc'); H.mate([H.PL(I('Wheel').id, 0, 0, -1), H.PL(I('Base').id, 0, 0, 1)], 'dist', { v: { dist: 30 } });

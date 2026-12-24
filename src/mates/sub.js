@@ -26,7 +26,7 @@ export function subInst(doc, s) {
   if (s.inst >= 1) return s.inst;
   const same = subsOf(doc).filter(x => x.name === s.name), used = new Set(same.filter(x => x.inst >= 1).map(x => x.inst));
   let n = 0;
-  for (const x of same) { do n++; while (used.has(n)); if (x === s) return n; }
+  for (const x of same) { if (x.inst >= 1) continue; do n++; while (used.has(n)); if (x === s) return n; }
   return 1;
 }
 export const subLabel = (doc, s) => s ? `${s.name}<${subInst(doc, s)}>` : 'Sub-assembly';
@@ -117,7 +117,28 @@ export function fixSubs(list, items) {
   for (const o of subs) { if (!o.inst) continue; const k = o.name + '\u0000' + o.inst; if (seen.has(k)) delete o.inst; else seen.add(k); }
   const have = new Set(subs.map(s => s.id));
   for (const it of items) if (it.sub && !have.has(it.sub)) delete it.sub;
-  return subs.filter(s => items.some(i => i.sub === s.id));
+  const out = subs.filter(s => items.some(i => i.sub === s.id));
+  // a rigid sub-assembly that would not hold (a component with no lock, or one that is not a rigid
+  // placement, from a hand-edited or damaged file) is held again where its components stand
+  for (const s of out) if (!s.flex && !locksHold({ items }, s)) takeLocks({ items }, s);
+  return out;
+}
+// is m (16 numbers, column-major) a rigid placement: a turn with a finite move?
+export function isRigidM(m) {
+  if (!Array.isArray(m) || m.length !== 16 || !m.every(Number.isFinite)) return false;
+  if (Math.abs(m[3]) > 1e-9 || Math.abs(m[7]) > 1e-9 || Math.abs(m[11]) > 1e-9 || Math.abs(m[15] - 1) > 1e-9) return false;
+  const c = j => [m[j * 4], m[j * 4 + 1], m[j * 4 + 2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const [x, y, z] = [c(0), c(1), c(2)], E = 1e-6;
+  if ([x, y, z].some(v => Math.abs(dot(v, v) - 1) > E) || Math.abs(dot(x, y)) > E || Math.abs(dot(y, z)) > E || Math.abs(dot(x, z)) > E) return false;
+  return dot([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], z) > 0;
+}
+// does every component of rigid sub-assembly s (but its anchor) have a lock that holds it?
+export function locksHold(doc, s) {
+  const its = subItems(doc, s.id).filter(i => !i.sup); if (!its.length) return true;
+  const all = subItems(doc, s.id), a0 = s.anchor && all.some(i => i.id === s.anchor) ? s.anchor : null;
+  // with no anchor recorded the first component is the anchor (files written before anchors were kept)
+  const a = a0 || its[0].id;
+  return its.every(it => it.id === a || isRigidM(s.locks && s.locks[it.id]));
 }
 
 // A mate made between two components of one rigid sub-assembly makes that sub-assembly flexible (in
