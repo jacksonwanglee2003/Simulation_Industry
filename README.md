@@ -105,6 +105,7 @@ src/
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
     asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
     subasm.js           cụm con (Rigid/Flexible, Dissolve, Fix), Suppress mate và component, View Mates
+    asm-extra.js        Exploded View (bước nổ), Positions (vị trí đã lưu) và Bill of Materials của assembly
     lib-env.js          môi trường Library: mở .asm.json, STEP hoặc .component.json làm linh kiện; Add Motion từ Assembly
     lib-asm.js          Assembly ↔ Library: Save to Library trong Assembly (lưu hoặc cập nhật linh kiện), Open in Assembly, chèn linh kiện thư viện vào assembly
     edit-part.js        Edit Part: sửa một part của assembly hoặc linh kiện trong môi trường Part rồi đặt lại; Convert chi tiết cũ sang B-rep
@@ -131,7 +132,8 @@ src/
     asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library; chọn nhiều file, kéo thả file vào vùng 3D
     move-pm.js          PropertyManager Move Component và Rotate Component
     interfere-pm.js     PropertyManager Interference Detection
-    pattern-pm.js       PropertyManager Linear/Circular Component Pattern và Mirror Components
+    pattern-pm.js       PropertyManager Linear/Circular Component Pattern và Mirror Components (cùng tay hoặc part đối xứng)
+    asm-tools.js        PropertyManager Exploded View, Bill of Materials, Positions
 
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
@@ -387,7 +389,7 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 
 ### Cụm con, Suppress, đo khoảng cách theo đỉnh và trục, Interference Detection, Component Pattern (vòng 2)
 
-- **Cụm con (sub-assembly)** như SolidWorks: một file STEP lắp ráp hay một `.asm.json` chèn vào assembly đã có component trở thành **một nút** trên cây, các component nằm dưới nó. Mặc định là **Rigid**: cả cụm đi như một khối, mate bên trong được giữ nguyên như lúc làm cứng (đánh dấu *rigid*, không giải lại), mỗi component được giữ vào component đầu tiên bằng một Lock ẩn (`activeMates` trong `mates/sub.js`, bộ giải, đếm bậc tự do và mô phỏng đều dùng). **Flexible**: các component của cụm chuyển động theo mate riêng của cụm trong assembly cha. Chuột phải (hoặc nút ▣/⇄ trên dòng của cụm): Make Sub-assembly Rigid/Flexible, Fix/Float Sub-assembly, Suppress, **Dissolve Sub-assembly** (component và mate ở lại, thành của assembly), và Form New Sub-assembly cho một component. Tạo mate giữa hai component của một cụm Rigid thì cụm tự chuyển sang Flexible (có thông báo), để lắp được ngay các part của file STEP. File STEP mở vào assembly trống vẫn là các component riêng (component đầu cố định) như trước. Lưu trong `.asm.json`: `subs: [{ id, name, flex, anchor, locks }]` và `sub` trên mỗi component; file cũ mở như cũ.
+- **Cụm con (sub-assembly)** như SolidWorks: một file STEP lắp ráp hay một `.asm.json` chèn vào assembly đã có component trở thành **một nút** trên cây, các component nằm dưới nó. Mặc định là **Rigid**: cả cụm đi như một khối, mate bên trong được giữ nguyên như lúc làm cứng (đánh dấu *rigid*, không giải lại), mỗi component được giữ vào component đầu tiên bằng một Lock ẩn (`activeMates` trong `mates/sub.js`, bộ giải, đếm bậc tự do và mô phỏng đều dùng). **Flexible**: các component của cụm chuyển động theo mate riêng của cụm trong assembly cha. Chuột phải (hoặc nút ▣/⇄ trên dòng của cụm): Make Sub-assembly Rigid/Flexible, Fix/Float Sub-assembly, Suppress, **Dissolve Sub-assembly** (component và mate ở lại, thành của assembly), và Form New Sub-assembly cho một component. Tạo mate giữa hai component của một cụm Rigid thì cụm tự chuyển sang Flexible (có thông báo), để lắp được ngay các part của file STEP. File STEP mở vào assembly trống: các part là component riêng (component đầu cố định), còn các cụm con ở tầng trên cùng của file giữ là cụm con Rigid (từ vòng 3). Lưu trong `.asm.json`: `subs: [{ id, name, flex, anchor, locks }]` và `sub` trên mỗi component; file cũ mở như cũ.
 - Thư viện có thể tạo cụm con bằng `makeSub(doc, items, { name, flex })` trong `document/subasm.js`.
 - **Export STEP** ghi mỗi cụm con thành một assembly lồng trong file STEP (mang tên cụm), như SolidWorks. Chuột phải vào chỗ trống: **Fix All Components** (như SolidWorks cố định mọi component khi mở STEP lắp ráp) và **Float All Components** (thả nổi để lắp, component đầu vẫn cố định).
 - **Suppress / Unsuppress**: mate (nút ● trên dòng mate) và component (chuột phải). Mate bị suppress vẫn trong danh sách, mờ đi, không tham gia giải; component bị suppress không hiện, không mate, không va chạm, không xuất STEP, dấu (s) trên cây. **View Mates**: số trên mỗi dòng cây mở danh sách mate của component đó ngay dưới nó.
@@ -400,6 +402,19 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - Save, Save to Library và Export STEP khi một mate mới chỉ đang xem trước không ghi mate đó (`committedDoc()` trong `document/asm.js`). Export STEP chi tiết đọc từ STEP lắp ráp đúng vị trí (không áp vị trí hai lần). Mở file `.asm.json` hỏng báo `Could not read <tên>: …`, file có component hay mate bị bỏ thì nói rõ đã bỏ gì.
 - Bậc tự do: ở tư thế kỳ dị (tay quay – thanh truyền thẳng hàng tại điểm chết) app thử thêm một tư thế lân cận, nên con trượt vẫn là (-) chứ không bị coi là fully defined.
 - Mã: `src/mates/sub.js`, `src/document/subasm.js`, `src/mates/dist.js`, `src/ui/interfere-pm.js`, `src/ui/pattern-pm.js`. Bài `t31` (lõi trên Node: Interference, xuất STEP, cụm con), `ui33` (cụm con, Suppress, View Mates, xoay 360°, dừng ở giới hạn, Flip dimension, bánh răng hành tinh), `ui34` (đỉnh, khoảng cách trục, Interference Detection), `ui35` (Component Pattern, Mirror).
+
+### Vòng 3: số thứ tự cụm con, Mirror đúng, cấu trúc STEP, Exploded View, BOM, Positions
+
+- **Số thứ tự cụm con** như SolidWorks: hai bản của `gearbox.step` là `gearbox<1>` và `gearbox<2>` trên cây, menu chuột phải và thông báo; tên cụm vẫn là `gearbox` (`sub.inst`, giữ nguyên khi xoá một bản; file cũ không có số thì lấy số trống đầu tiên). `subLabel`, `subInst`, `nextInst` trong `mates/sub.js`.
+- **Export STEP** gom part theo **id** cụm con (không theo tên): hai cụm cùng tên là hai assembly lồng nhau; instance ghi `gearbox<n>`, product ghi `gearbox`.
+- **Cấu trúc STEP được giữ (một tầng)**: mở một STEP vào assembly trống thì mỗi assembly con ở tầng trên cùng của file (con trực tiếp của gốc) thành một cụm con Rigid mang tên của nó (Gears của `gearbox.step`); sâu hơn thì gộp vào cụm đó. Gốc chỉ bọc một assembly duy nhất thì được nhìn xuyên qua. Vì vậy file Export STEP của app mở lại được đúng các cụm con với tên của chúng. Chèn STEP vào assembly đã có component thì cả file là một cụm con (cụm con chỉ sâu một tầng). Giới hạn: assembly chỉ gồm đúng một cụm con, xuất STEP rồi mở lại thì các part ra ngoài (gốc bọc một assembly được nhìn xuyên qua).
+- **Mirror Components**: bản sao là ảnh gương đúng với mọi gốc toạ độ của part: phản xạ qua mặt phẳng rồi lật một trục của chính part quanh **tâm hộp bao** của nó; chọn trục mà part đối xứng (so bảng mặt B-rep, không phụ thuộc lưới tam giác), ưu tiên trục nằm ngang để bản sao vẫn đứng như chi tiết gốc. Part không đối xứng theo trục nào: thông báo rằng bản sao cùng tay không phải ảnh gương; tick **Create opposite-hand version** thì lõi CAD tạo part đối xứng (`mirrorBody` trong `cad/ops.js`, lưu như một nguồn STEP mới tên `… (opposite hand)`), bản sao là ảnh gương chính xác.
+- **File hỏng**: cụm con Rigid có khoá NaN, khoá thiếu, khoá không phải phép dời hình hay anchor không có thì khi mở (`fixSubs`) khoá được lấy lại theo vị trí hiện tại, cụm vẫn đi như một khối.
+- **Exploded View**: bước nổ (component, hướng X/Y/Z, đảo chiều, khoảng cách gõ hay kéo thanh trượt, xem trước ngay), Explode / Collapse, sửa khoảng cách trong danh sách, xoá bước; component của cụm Rigid kéo theo cả cụm. Chỉ hình vẽ dịch (mesh trong nhóm của component), tư thế, mate, Save và Export STEP không đổi; mọi lần giải mate đều gập lại trước (`beforeSolve` trong `lifecycle.js`) nên bộ giải không đọc part đang nổ. Lưu trong `.asm.json` (`explode.steps`). Không có hoạt hình, không tốn GPU khi đứng yên.
+- **Bill of Materials**: Parts only, Top-level only (mỗi cụm con một dòng, số lượng = số instance), Indented (part của cụm dưới nó, 2.1, 2.2…); bỏ component bị suppress; **Export CSV**.
+- **Positions** (giống Mate Controller): lưu vị trí cơ cấu đang đứng với một tên, Go để quay lại (một bước Undo), lưu trong `.asm.json` (`positions`).
+- API cho Library: `makeSub(doc, items, { name, flex, file })` (items có sub id bên trong thì bị gộp vào cụm mới), `remapSubs(doc, subs, ids, items)` (chép cụm con theo bản sao component: id mới, khoá và anchor theo id mới, số thứ tự tiếp theo), `activeItems(doc)`, `dofSum(doc, S.dof)` (bỏ component bị suppress), `subLabel(doc, s)`.
+- Mã: `src/document/asm-extra.js` (dữ liệu Exploded View, Positions, BOM), `src/ui/asm-tools.js` (PropertyManager), `src/ui/pattern-pm.js`, `src/mates/sub.js`, `src/cad/ops.js`. Bài `t32`, `t33` (lõi trên Node), `ui36` (Mirror), `ui37` (số thứ tự cụm, cấu trúc STEP, file hỏng), `ui38` (Exploded View, BOM, Positions).
 
 ## Ghi chú
 
