@@ -8,6 +8,7 @@ import { newItem } from '../equipment/catalog.js';
 import { toast } from '../ui/dialogs.js';
 import { addSrc, addSrcs, getSrc, loadSrc, saveSrcs } from './cad-src.js';
 import { openDesigner } from './designer.js';
+import { libGet } from './library.js';
 
 const baseName = f => String(f || '').replace(/\.(part\.json|asm\.json|component\.json|json|step|stp)$/i, '') || 'Component';
 export const inLib = () => S.mode === 'design' && !!S.design && S.design.env !== 'asm';
@@ -51,7 +52,11 @@ export function asmToLibrary() {
   if (!S.design || S.design.env !== 'asm') return false;
   if (!S.doc.items.length) { toast('Insert parts and mate them before adding motion'); return false; }
   const d = JSON.parse(JSON.stringify(S.doc));
-  openDesigner({ comp: { title: d.title, items: d.items, mates: d.mates, drivers: [] } });
-  toast(`${d.title} is in the Library environment · select a part and click Add motion on a free degree of freedom`);
+  // an assembly opened from a library component goes back to that component: its motions, mounting face
+  // and properties come along where their parts are still there, and Save to Library updates it
+  const e = d.fromLib && libGet(d.fromLib.id), ids = new Set(d.items.map(i => i.id));
+  const from = e ? { lib: e.id, meta: e.meta, drivers: (e.def.drivers || []).filter(v => ids.has(v.part)), ...(e.def.mount && ids.has(e.def.mount.part) ? { mount: e.def.mount } : {}) } : { drivers: [] };
+  openDesigner({ comp: { title: d.title, items: d.items, mates: d.mates, ...from } });
+  toast(`${d.title} is in the Library environment · select a part and click Add motion on a free degree of freedom${e ? ` · Save to Library updates ${e.name}` : ''}`);
   return true;
 }

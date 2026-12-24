@@ -34,7 +34,8 @@ src/
 
   core/                 dùng chung cho mọi tầng
     util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
-    storage.js          lưu và đọc localStorage
+    storage.js          lưu và đọc localStorage; báo khi bộ nhớ trình duyệt đầy (onStoreFull) thay vì mất dữ liệu im lặng
+    idb.js              kho khóa-giá trị nhỏ trên IndexedDB cho dữ liệu lớn (nội dung STEP)
     state.js            trạng thái ứng dụng: tài liệu đang mở, đối tượng đang chọn, undo/redo
 
   cad/                  lõi CAD OpenCascade, chạy trong Web Worker
@@ -100,6 +101,7 @@ src/
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
     asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
     lib-env.js          môi trường Library: mở .asm.json, STEP hoặc .component.json làm linh kiện; Add Motion từ Assembly
+    lib-asm.js          Assembly ↔ Library: Save to Library trong Assembly (lưu hoặc cập nhật linh kiện), Open in Assembly, chèn linh kiện thư viện vào assembly
     edit-part.js        Edit Part: sửa một part của assembly hoặc linh kiện trong môi trường Part rồi đặt lại; Convert chi tiết cũ sang B-rep
     cad-src.js          nguồn của các part (feature của part hoặc nội dung STEP), giữ trong trình duyệt, dựng lưới khi cần
     library.js          thư viện linh kiện: library/components.json cộng thay đổi lưu trong trình duyệt
@@ -134,6 +136,8 @@ scripts/
 test/
   t1–t13.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
   ui–ui23.mjs           kiểm tra giao diện: nạp file đã build trong jsdom và thao tác như người dùng
+  ui40–ui42.mjs         Library: Assembly → Library từ đầu đến cuối (STEP nhiều khối, tải lại trang, Export/Import), Save to Library trong Assembly, quản lý thư viện, bộ nhớ (IndexedDB, bộ nhớ đầy)
+  lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -168,6 +172,26 @@ Nút **Library** (trước đây là Component Designer) mở một không gian 
 6. **Save to Library** lưu linh kiện vào My Components rồi trở về dây chuyền. Linh kiện chưa lưu được giữ làm bản nháp. Linh kiện làm từ part của môi trường Part hoặc file STEP mang theo các file part đó (trường `srcs` của mục thư viện), nên thư viện, file `.component.json` và file dây chuyền đều mở được một mình.
 
 Trong thư viện, mỗi linh kiện có nút Edit và Delete. Linh kiện đặt vào dây chuyền chạy chuyển động của nó cùng mô phỏng, và các chi tiết của nó là điểm gắn cho thiết bị khác.
+
+### Từ Assembly sang Library
+
+- **Save to Library** (nút `#bAsmSaveLib` trên thanh của môi trường Assembly): lưu assembly đang mở (các part và mate, không cần chuyển động) thành một linh kiện trong My Components chỉ trong một bước, hỏi tên và loại. Môi trường Assembly vẫn mở và từ đó được nối với linh kiện vừa lưu.
+- **Open in Assembly** (nút trên mỗi linh kiện của My Components, hoặc chuột phải): mở các part và mate của linh kiện trong môi trường Assembly, nối với linh kiện đó. Khi đó Save to Library hỏi **Update** (thành phiên bản mới, giữ chuyển động, mặt lắp và thuộc tính của linh kiện ở các part còn đó) hoặc **Save as New**. Bản đã đặt trong dây chuyền thấy có phiên bản mới và có Update this copy / Update all copies như trước.
+- **Add Motion** từ một assembly đã nối với linh kiện mang theo chuyển động, mặt lắp và thuộc tính của linh kiện, và Save to Library trong môi trường Library cập nhật đúng linh kiện đó.
+- Trong môi trường Assembly, bảng Insert Components có nhóm **My Components**: bấm hoặc kéo một linh kiện vào khung nhìn để chèn các part và mate của nó (như khi Dissolve Subassembly của SolidWorks), đặt cạnh assembly hoặc ở chỗ thả. Chỉ part cố định của assembly vẫn cố định; chuyển động của linh kiện ở lại trong thư viện. Undo lấy ra cả cụm.
+
+### Quản lý My Components
+
+- Lọc theo loại (ô **All categories**), sắp xếp theo tên, mới nhất, kích thước hoặc số part; ô tìm kiếm tìm cả tên, loại, hãng, mã, từ khóa, mô tả.
+- Mỗi dòng ghi số part, số chuyển động, số bậc tự do còn lại (lúc lưu) và kích thước (kể cả file part).
+- Nút ⋯ hoặc chuột phải: Edit in Library, Open in Assembly, Rename… (tên và loại, giữ phiên bản), Duplicate (bản sao mới, phiên bản 1), Export Component… (`.component.json` kèm file part), Delete… (hỏi trước).
+
+### Lưu trong trình duyệt
+
+- File part (nội dung STEP có thể nhiều MB, và feature của part) được giữ một lần trong **IndexedDB**; mục thư viện trong localStorage chỉ ghi tên khóa của file part, nên một file STEP không bị lưu hai lần. Ứng dụng đọc từ bản trong bộ nhớ (đồng bộ), ghi ra IndexedDB ở nền. Dữ liệu cũ trong localStorage (`vsim3d-srcs`, mục thư viện có `srcs`) tự chuyển sang khi mở trang.
+- Trình duyệt không có IndexedDB thì file part vẫn giữ trong localStorage như trước.
+- Khi bộ nhớ đầy (localStorage khoảng 5 MB, hoặc IndexedDB), trang báo rõ phần nào không giữ được (hộp thoại lần đầu, sau đó là thông báo nhỏ), không mất gì khi trang còn mở, và gợi ý **Export Library** / lưu file. Save to Library không giữ được thì không báo đã lưu, linh kiện vẫn mở.
+- Bảng thư viện ghi số file part và dung lượng đang giữ trong trình duyệt.
 
 ### Linh kiện như một mục catalogue
 

@@ -5,7 +5,7 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import fs from 'fs';
 import { cadWorkerFactory } from './cad-worker.mjs';
 
-export async function asmHarness({ env = 'bAsm' } = {}) {
+export async function asmHarness({ env = 'bAsm', storage = null, setup = null } = {}) {
   const html = fs.readFileSync('dist/mo-phong-he-thong-3d.html', 'utf8');
   const errs = [];
   const vc = new VirtualConsole(); vc.on('jsdomError', e => { const m = e.detail?.stack || e.message; if (!/getContext|navigation to another/.test(m)) errs.push('jsdomError: ' + m); }); vc.on('error', e => errs.push('console.error: ' + e)); vc.on('warn', () => { });
@@ -22,6 +22,9 @@ export async function asmHarness({ env = 'bAsm' } = {}) {
       w.__cadWorker = cw = cadWorkerFactory(html, w);
       w.URL.createObjectURL = b => { saved.push(b); return 'blob:test/' + saved.length; };
       w.URL.revokeObjectURL = () => { };
+      // a reload: the browser storage of an earlier session; setup(w) can stub more (canvas, IndexedDB)
+      if (storage) for (const [k, v] of Object.entries(storage)) w.localStorage.setItem(k, v);
+      if (setup) setup(w);
     }
   });
   const w = dom.window, d = w.document;
@@ -100,6 +103,9 @@ export async function asmHarness({ env = 'bAsm' } = {}) {
     await H.until(() => S.doc.items.length === n && H.built()); await H.sleep(300);
     return text;
   };
+  H.storage = () => { const o = {}; for (let i = 0; i < w.localStorage.length; i++) { const k = w.localStorage.key(i); o[k] = w.localStorage.getItem(k); } return o; };
+  // end this page but not the test (a test that reloads opens another page after it)
+  H.close = () => { H.ok(!errs.length, 'no errors ' + errs.slice(0, 3).join(' | ')); cw.stop(); w.close(); };
   H.end = () => { H.ok(!errs.length, 'no errors ' + errs.slice(0, 3).join(' | ')); cw.stop(); w.close(); process.exit(0); };
   if (env) d.getElementById(env).click();
   return H;
