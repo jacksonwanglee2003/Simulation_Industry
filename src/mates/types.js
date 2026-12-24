@@ -5,7 +5,7 @@ export const MATE = {
   para: { g: 'std', l: 'Parallel', d: 'Keeps the selected faces or axes parallel' },
   perp: { g: 'std', l: 'Perpendicular', d: 'Keeps the selected faces or axes at 90°' },
   conc: { g: 'std', l: 'Concentric', d: 'Puts two cylindrical axes on the same line' },
-  dist: { g: 'std', l: 'Distance', d: 'Keeps two parallel faces a set distance apart', f: [{ k: 'dist', m: 'v', l: 'Distance', u: 'mm' }] },
+  dist: { g: 'std', l: 'Distance', d: 'Keeps two parallel faces, two axes, an axis and a face, or vertices a set distance apart', f: [{ k: 'dist', m: 'v', l: 'Distance', u: 'mm' }] },
   angle: { g: 'std', l: 'Angle', d: 'Keeps two faces or axes at a set angle', f: [{ k: 'angle', m: 'v', l: 'Angle', u: '°', min: 0, max: 180 }] },
   lock: { g: 'std', l: 'Lock', d: 'Holds the position and orientation of one component relative to the other' },
   tan: { g: 'std', l: 'Tangent', d: 'Puts a cylindrical face tangent to a planar face or to another cylindrical face' },
@@ -44,6 +44,7 @@ export function slotsOf(t) {
 // Why a feature can't go in a slot, or '' when it can. kinds: function feature -> 'plane' | 'axis'.
 export function slotProblem(t, slot, f, M, kindOf) {
   const req = (slotsOf(t).find(s => s[0] === slot) || [])[2], k = kindOf(f);
+  if (k === 'point' && isAdv(t)) return 'A vertex takes Coincident and Distance only: select a face, edge or axis here';
   if (req && k !== req) return req === 'plane' ? 'Select a planar face here' : 'Select a cylindrical face here';
   if (t === 'width') {
     if (slot === 'b' && M.a && f.id !== M.a.id) return 'Both width selections must be on the same component';
@@ -66,11 +67,13 @@ export function slotProblem(t, slot, f, M, kindOf) {
 // edges: both selections are edges, which can also be made Coincident (straight edges on one line,
 // circular edges centre on centre).
 export function allowed(ka, kb, edges) {
+  // a vertex: Coincident and Distance with a vertex, a face or an axis
+  if (ka === 'point' || kb === 'point') return ['coin', 'dist'];
   if (ka === 'plane' && kb === 'plane') return ['coin', 'para', 'perp', 'dist', 'angle', 'lock'];
-  if (ka === 'axis' && kb === 'axis') return edges ? ['coin', 'conc', 'para', 'perp', 'angle', 'lock'] : ['conc', 'para', 'perp', 'angle', 'lock', 'tan'];
-  return ['coin', 'para', 'perp', 'lock', 'tan'];
+  if (ka === 'axis' && kb === 'axis') return edges ? ['coin', 'conc', 'para', 'perp', 'dist', 'angle', 'lock'] : ['conc', 'para', 'perp', 'dist', 'angle', 'lock', 'tan'];
+  return ['coin', 'para', 'perp', 'dist', 'lock', 'tan'];
 }
 // two straight edges default to Coincident (on one line), as in SolidWorks; other axis pairs to Concentric
 export const defType = (ka, kb, lines) => ka === 'axis' && kb === 'axis' && !lines ? 'conc' : 'coin';
 // Types whose result depends on the alignment sign s.
-export const usesSign = (t, ka, kb) => ['coin', 'dist'].includes(t) ? ka === kb : ['para', 'conc', 'angle', 'profile', 'limdist', 'limang', 'coupler', 'tan', 'gear', 'rack', 'screw'].includes(t) || (t === 'perp' && ka !== kb);
+export const usesSign = (t, ka, kb) => ka === 'point' || kb === 'point' ? false : t === 'dist' && ka === 'axis' ? false : ['coin', 'dist'].includes(t) ? ka === kb : ['para', 'conc', 'angle', 'profile', 'limdist', 'limang', 'coupler', 'tan', 'gear', 'rack', 'screw'].includes(t) || (t === 'perp' && ka !== kb);

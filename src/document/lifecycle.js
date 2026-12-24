@@ -6,6 +6,7 @@ import { $ } from '../core/util.js';
 import { dofAll } from '../mates/dof-free.js';
 import { applyFollow, captureFollow } from '../mates/dof.js';
 import { setWorld } from '../mates/geometry.js';
+import { activeMates, subById, subItems } from '../mates/sub.js';
 import { solveMates } from '../mates/solver.js';
 import { anchorDriver, refParts } from '../simulation/mechanism.js';
 import { toast } from '../ui/dialogs.js';
@@ -55,8 +56,18 @@ export function followEnd() { fol = null; lead = null; good = null; grp = null; 
 let grp = null;
 function floatGroup(id) {
   if (S.mode !== 'design' || !id || !item(id)) return null;
+  // the other components of a rigid sub-assembly always come along (it moves as one body)
+  const lead = item(id), rs = lead.sub && subById(S.doc, lead.sub);
+  const sib = rs && !rs.flex ? subItems(S.doc, rs.id).filter(i => i.id !== id && !i.sup).map(i => i.id) : [];
+  const grp = floatGroup0(id);
+  if (grp || !sib.length) return grp;
+  world.root.updateMatrixWorld(true);
+  const inv = world.rt.get(id).g.matrixWorld.clone().invert();
+  return sib.filter(x => world.rt.get(x)).map(x => ({ id: x, rel: inv.clone().multiply(world.rt.get(x).g.matrixWorld) }));
+}
+function floatGroup0(id) {
   const adj = new Map(), link = (a, b) => { if (a === b) return; (adj.get(a) || adj.set(a, new Set()).get(a)).add(b); (adj.get(b) || adj.set(b, new Set()).get(b)).add(a); };
-  for (const m of S.doc.mates || []) { if (m.sup) continue; const ids = ['a', 'b', 'c', 'd'].map(k => m[k] && m[k].id).filter(Boolean); for (const x of ids) for (const y of ids) link(x, y); }
+  for (const m of activeMates(S.doc)) { const ids = ['a', 'b', 'c', 'd'].map(k => m[k] && m[k].id).filter(Boolean); for (const x of ids) for (const y of ids) link(x, y); }
   const seen = new Set([id]), q = [id];
   while (q.length) for (const nb of adj.get(q.shift()) || []) if (!seen.has(nb)) { seen.add(nb); q.push(nb); }
   if (seen.size < 2 || [...seen].some(x => { const it = item(x); return !it || it.fixed; })) return null;
@@ -110,7 +121,10 @@ export function carry(id, fn, quiet = false) {
   }
   return true;
 }
+// called when another document is loaded (a PropertyManager that shows results of the last one closes)
+export const onLoad = [];
 export function loadDoc(doc, { fit = true } = {}) {
+  for (const f of onLoad) f();
   if (!Array.isArray(doc.mates)) doc.mates = [];
   if (S.mode === 'design' && !Array.isArray(doc.drivers)) doc.drivers = [];
   S.doc = doc; world.doc = doc; world.resetSim(); run.snap0 = null; run.follow = null; S.play = false; S.mate = null; S.mc = null;

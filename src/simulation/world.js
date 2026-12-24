@@ -102,7 +102,7 @@ export class World {
     }
     for (const it of this.doc.items) this.build(it);
     for (const it of this.doc.items) { this.parentGroup(it).add(this.rt.get(it.id).g); this.place(it); }
-    for (const it of this.doc.items) if (it.hidden) this.setHidden(it.id, true);
+    for (const it of this.doc.items) if (it.hidden || it.sup) this.setHidden(it.id, true); // suppressed components are not shown either
     this.pose();
     this.root.updateMatrixWorld(true);
     this.buildN = (this.buildN || 0) + 1;

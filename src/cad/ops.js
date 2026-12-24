@@ -152,6 +152,35 @@ export function makeOps(k) {
         return { text: doc.exportSTEP(), count: parts.length };
       } finally { doc.close(); k.releaseAll(); }
     },
+    // Interference Detection: every pair of placed parts whose solids overlap, with the volume they share
+    // (mm³), its box and a light mesh of it to show. Parts that only touch (a shared face) don't interfere.
+    // parts: [{ src, body, m (3x4 placement) }]; srcs: { key: src }. Boxes are checked first, so only parts
+    // whose boxes overlap go through the kernel's Boolean common. minVol: smallest volume reported.
+    interfere({ parts = [], srcs = {}, minVol = 1e-3 } = {}) {
+      const cache = new Map(), placed = [], boxes = [];
+      try {
+        for (const p of parts) {
+          if (!cache.has(p.src)) cache.set(p.src, bodyShapes(k, srcs[p.src]));
+          const sh = cache.get(p.src)[p.body || 0];
+          if (!sh || !isRigid(p.m)) { placed.push(null); boxes.push(null); continue; }
+          const L = k.located(sh, p.m); placed.push(L);
+          try { boxes.push(bboxOf(k, L)); } catch { boxes.push(null); }
+        }
+        const pairs = [], E = 1e-6;
+        for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+          const a = boxes[i], b = boxes[j]; if (!a || !b) continue;
+          if ([0, 1, 2].some(x => a[1][x] <= b[0][x] + E || b[1][x] <= a[0][x] + E)) continue; // boxes apart or touching
+          let c = null, vol = 0;
+          try { c = k.common(placed[i], placed[j]); vol = k.getVolume(c); } catch { continue; }
+          if (!(vol > minVol)) continue;
+          let box = null, mesh = null;
+          try { box = bboxOf(k, c); } catch { /* no box */ }
+          try { const m = k.meshShape(c, { linearDeflection: 0.5, angularDeflection: 0.5 }); mesh = { pos: Array.from(m.positions), idx: Array.from(m.indices) }; } catch { /* no mesh */ }
+          pairs.push({ i, j, vol, box, mesh });
+        }
+        return { pairs, n: parts.length };
+      } finally { k.releaseAll(); }
+    },
     // A box, for checking that the kernel answers with a real mesh.
     box({ x = 10, y = 10, z = 10 } = {}) {
       const b = k.makeBox(x, y, z), r = { mesh: meshOf(k, b), step: k.exportStep(b), volume: k.getVolume(b) };

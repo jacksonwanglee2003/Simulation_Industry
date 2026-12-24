@@ -13,6 +13,8 @@ import { moverInfo, slotKeys } from '../mates/geometry.js';
 import { lockRel, measure, solveMates } from '../mates/solver.js';
 import { MATE, allowed, defType, groupOf, isAdv, slotProblem, slotsOf } from '../mates/types.js';
 import { mechRef, needsRef, slotOf } from '../mates/mech.js';
+import { flexFor } from '../mates/sub.js';
+import { isPtMate, ptSide } from '../mates/dist.js';
 import { scene, world } from '../viewport/scene.js';
 import { tc } from '../viewport/selection.js';
 import { closeMenu } from './context-menu.js';
@@ -25,6 +27,7 @@ export function featShort(f) {
   if (!f) return '';
   if (f.auto) return f.auto === 'up' ? 'Top face' : 'Bottom face';
   const W = featWorld(world, f); if (!W) return 'Missing entity';
+  if (f.k === 'point') return 'Vertex';
   if (f.ek) return f.ek === 'circle' ? 'Circular edge' : 'Edge';
   if (W.k === 'axis') return 'Cylinder axis';
   let best = DIRN[0], bd = -2; for (const d of DIRN) { const x = W.n.x * d[0] + W.n.y * d[1] + W.n.z * d[2]; if (x > bd) { bd = x; best = d; } }
@@ -60,7 +63,7 @@ export function openMate(first, editId) {
     // the edited mate keeps its place in the list, so the older mates still win over the newer ones
     const d = JSON.parse(orig); M.idx = d.mates.findIndex(x => x.id === editId); d.mates = d.mates.filter(x => x.id !== editId); M.base = JSON.stringify(d);
   } else if (first) M.a = first;
-  S.mc = null; // Move/Rotate Component closes, as SolidWorks closes one PropertyManager for the next
+  S.mc = null; S.pat = null; // Move/Rotate Component closes, as SolidWorks closes one PropertyManager for the next
   S.mate = M; S.tab = 'prop'; tc.detach();
   matePreview();
 }
@@ -82,13 +85,16 @@ export function matePreview() {
   S.doc = JSON.parse(M.base); world.doc = S.doc;
   world.rebuild(); world.setFov(!!S.set.fov);
   const m = mateDoc();
+  // a mate between two components of a rigid sub-assembly makes it flexible, so they can move to each other
+  const fx = m && flexFor(S.doc, m);
+  if (fx) { M.base = JSON.stringify(S.doc); toast(`${fx} is now a flexible sub-assembly, so its components can be mated to each other`); }
   if (m) {
     if (m.t === 'lock') m.rel = M.editId && M.rel ? M.rel : lockRel(world, m);
     if (m.t === 'coupler') m.ref = M.editId && M.ref ? M.ref : couplerRef(world, m);
     // Distance between faces facing the same way: the part stays on the side of the face it is on now, as in
     // SolidWorks (Flip Dimension puts it on the other side). Faces facing each other start with the part in
     // front of the other face, where the two don't overlap.
-    if (m.t === 'dist' && M.fl == null) { const A = featWorld(world, m.a), B = featWorld(world, m.b); M.fl = A && B && A.k === 'plane' && B.k === 'plane' && A.n.dot(B.n) > 0 && A.p.clone().sub(B.p).dot(B.n) < -1e-9 ? 1 : 0; if (M.fl) m.fl = 1; }
+    if (m.t === 'dist' && M.fl == null) { const A = featWorld(world, m.a), B = featWorld(world, m.b); M.fl = !A || !B ? 0 : isPtMate(m, A, B) ? ptSide(m, A, B) : A.k === 'plane' && B.k === 'plane' && A.n.dot(B.n) > 0 && A.p.clone().sub(B.p).dot(B.n) < -1e-9 ? 1 : 0; if (M.fl) m.fl = 1; }
     if (needsRef(m)) { const keep = M.editId && Array.isArray(M.ref) && M.ref.length === (m.t === 'gear' ? 8 : m.t === 'hinge' ? 4 : 5); m.ref = keep ? M.ref : mechRef(world, m); if (m.t === 'gear' && (!keep || M.rf === 2)) m.rf = 2; }
     if (M.idx >= 0 && M.idx <= S.doc.mates.length) S.doc.mates.splice(M.idx, 0, m); else S.doc.mates.push(m);
     const info = moverInfo(world, m);
@@ -238,7 +244,10 @@ export function setOverlays() {
     const mat = new THREE.MeshBasicMaterial({ color: OVC[k], transparent: true, opacity: k === 'hov' ? 0.35 : 0.55, depthWrite: false, side: THREE.DoubleSide });
     const holder = new THREE.Group(); holder.matrixAutoUpdate = false; holder.userData = { L };
     let m;
-    if (L.k === 'plane') {
+    if (L.k === 'point') { // a vertex: a small ball, seen through the part
+      mat.depthTest = false; mat.opacity = 0.95;
+      m = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 8), mat); m.position.copy(L.c);
+    } else if (L.k === 'plane') {
       const i = Math.abs(L.n.x) > 0.5 ? 0 : Math.abs(L.n.y) > 0.5 ? 1 : 2, sz = L.s.clone().addScalar(2); sz.setComponent(i, 1);
       if (L.mesh.geometry.type === 'CylinderGeometry') { const r = Math.max(L.s.x, L.s.z) / 2 + 1; m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 48), mat); }
       else m = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z), mat);

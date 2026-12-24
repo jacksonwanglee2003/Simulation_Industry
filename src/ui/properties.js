@@ -13,10 +13,14 @@ import { indexCycle, recipCycle } from '../simulation/kinematics.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
 import { menuAt } from './context-menu.js';
+import { subById, subItems } from '../mates/sub.js';
+import { matesOfItem, setFlexible, toggleSupMate } from '../document/subasm.js';
 import { toast } from './dialogs.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
 import { mateHTML, mateLine } from './mate-pane.js';
 import { movePmHTML } from './move-pm.js';
+import { interfHTML } from './interfere-pm.js';
+import { patHTML } from './pattern-pm.js';
 import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, legacyHTML, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
@@ -57,6 +61,8 @@ export function livePos() { const el = $('#live'), it = cur(); if (el && it) el.
 function propHTML() {
   if (S.mate) return mateHTML();
   if (S.mc && S.mode === 'design') return movePmHTML();
+  if (S.idf && S.mode === 'design') return interfHTML();
+  if (S.pat && S.mode === 'design') return patHTML();
   const it = cur(), lockNote = locked() ? `<div class="lock">Fields are locked while the simulation runs. Click <b>Reset</b> (Home) to edit. The system goes back to where it was before the run.</div>` : '';
   if (!it && S.mode === 'design') return designerOverview() + lockNote;
   if (!it) {
@@ -124,15 +130,30 @@ const EYE_OFF = '<svg class="i" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.
 const LOCK = '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg>';
 const UNLOCK = '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 017.6-1.7"/></svg>';
 const rowBtns = it => `<button class="rv eyeb${it.hidden ? ' on' : ''}" data-hide="${it.id}" aria-pressed="${it.hidden ? 'true' : 'false'}" title="${it.hidden ? 'Show' : 'Hide'} ${esc(it.name)}">${it.hidden ? EYE_OFF : EYE}</button><button class="rv lockb${it.fixed ? ' on' : ''}" data-lock="${it.id}" aria-pressed="${it.fixed ? 'true' : 'false'}" title="${it.fixed ? 'Fixed. Click to float' : 'Floating. Click to fix'} ${esc(it.name)}">${it.fixed ? LOCK : UNLOCK}</button>`;
+// View Mates: the components whose mates folder is open in the tree
+const viewMates = new Set();
+const SUPST = { m: 's', k: 'sup', tip: 'Suppressed: left out of the assembly (not shown, not mated, not exported). Right-click and choose Unsuppress.' };
 function treeHTML() {
   if (!S.doc.items.length) return '<div class="empty">No components yet</div>';
-  const rows = [], D = defMap();
+  const rows = [], D = defMap(), dsg = S.mode === 'design';
   const walk = (it, d) => {
-    const kids = world.children(it.id);
-    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.hidden ? ' title="Hidden. Click the eye or right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${csysBtn(it)}${rowBtns(it)}</div>`);
+    const kids = world.children(it.id), mm = dsg ? matesOfItem(it.id) : [], vm = viewMates.has(it.id);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden || it.sup ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.sup ? ' title="Suppressed. Right-click and choose Unsuppress."' : it.hidden ? ' title="Hidden. Click the eye or right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(it.sup ? SUPST : defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}${it.sup ? ' · suppressed' : ''}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${mm.length ? `<button class="rv vmb${vm ? ' on' : ''}" data-vm="${it.id}" title="View Mates: ${vm ? 'hide' : 'show'} the ${mm.length} mate${mm.length > 1 ? 's' : ''} of ${esc(it.name)}">${mm.length}</button>` : ''}${csysBtn(it)}${rowBtns(it)}</div>`);
+    if (vm) rows.push(`<div class="vmates" style="padding-left:${28 + d * 16}px">${mm.map(m => mateLine(m, true)).join('')}</div>`);
     for (const k of kids) walk(k, d + 1);
   };
-  for (const it of S.doc.items.filter(i => !i.parent)) walk(it, 0);
+  // a sub-assembly is one node, its components under it (SolidWorks' FeatureManager tree)
+  const subRow = s => {
+    const its = subItems(S.doc, s.id), a = its.find(i => !i.sup) || its[0], allSup = its.every(i => i.sup);
+    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(s.name)}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<b>${esc(s.name)}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i><button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
+    for (const it of its) walk(it, 1);
+  };
+  const done = new Set();
+  for (const it of S.doc.items.filter(i => !i.parent)) {
+    const s = it.sub && subById(S.doc, it.sub);
+    if (s) { if (!done.has(s.id)) { done.add(s.id); subRow(s); } continue; }
+    walk(it, 0);
+  }
   const asm = !!S.design && S.design.env === 'asm', ms = S.doc.mates, dv = S.mode === 'design' && !asm ? S.doc.drivers || [] : [];
   const motions = S.mode === 'design' && !asm ? `<div class="tf">Motions (${dv.length})</div>${dv.length ? dv.map(d => `<div class="tr" data-id="${d.part}" style="padding-left:12px"><span class="tw"></span><b>${esc((item(d.part) || {}).name || '')}</b><i>${d.k === 'lin' ? 'Linear' : 'Rotary'} · ${esc(d.mode)}</i></div>`).join('') : '<div class="empty">No motions yet. Select a part with free degrees of freedom and click Add motion.</div>'}` : '';
   return `<div style="padding:8px 12px;color:var(--muted);font-size:12px">(f) fixed, or fully defined: its mates remove all 6 degrees of freedom. (-) under defined, hover to see how many are free. (+) over defined: one of its mates can't be satisfied. A fully defined component moves with the part it is mated to, and a component nested under another moves with it. The axes button shows or hides a component's coordinate system. Right-click a row for the menu.</div>${rows.join('')}
@@ -195,8 +216,9 @@ export function init() {
     const fs = e.target.closest('details.feat > summary'); if (fs && S.design) { const fi = +fs.parentElement.dataset.fi; S.design.openFeat = fs.parentElement.open ? -1 : fi; }
   });
   $('#pane').addEventListener('click', e => {
-    const t = e.target.closest('[data-mt],[data-ms],[data-mx],[data-dm],[data-mate],[data-mtab],[data-mlim],[data-mcon],[data-mflip]'); if (!t) return;
+    const t = e.target.closest('[data-mt],[data-ms],[data-mx],[data-dm],[data-mate],[data-mtab],[data-mlim],[data-mcon],[data-mflip],[data-supm]'); if (!t) return;
     const M = S.mate;
+    if (t.dataset.supm) { e.stopPropagation(); if (M) return toast('A mate is being created. Click OK or Cancel first.'); return toggleSupMate(t.dataset.supm); }
     if (t.dataset.dm) { e.stopPropagation(); if (M) return toast('A mate is being created. Click OK or Cancel first.'); return delMate(t.dataset.dm); }
     if (t.dataset.mt && M) { M_setType(t.dataset.mt); return matePreview(); }
     if (t.dataset.ms && M) { M.s = +t.dataset.ms; return matePreview(); }
@@ -224,6 +246,8 @@ export function init() {
   $('#pane').addEventListener('click', e => { const u = e.target.closest('[data-libupd]'); if (u) { e.stopPropagation(); return libUpdate(cur(), u.dataset.libupd === 'all'); } });
   $('#pane').addEventListener('click', e => { const ax = e.target.closest('[data-csys]'); if (ax) { e.stopPropagation(); return toggleCsys(ax.dataset.csys); }
     const hb = e.target.closest('[data-hide]'); if (hb) { e.stopPropagation(); return toggleHidden(hb.dataset.hide); }
+    const vb = e.target.closest('[data-vm]'); if (vb) { e.stopPropagation(); const id = vb.dataset.vm; if (viewMates.has(id)) viewMates.delete(id); else viewMates.add(id); return repane(); }
+    const fb = e.target.closest('[data-subflex]'); if (fb) { e.stopPropagation(); const s = subById(S.doc, fb.dataset.subflex); return s && setFlexible(s.id, !s.flex); }
     const lb = e.target.closest('[data-lock]'); if (lb) { e.stopPropagation(); const it = item(lb.dataset.lock); return setFixed(it, !it.fixed); } const r = e.target.closest('.tr'); if (r) { select(r.dataset.id); S.tab = 'tree'; repane(); } });
   $('#pane').addEventListener('change', e => { const el = e.target; if (el.dataset.mk) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; } if (isText(el) && el.dataset.done === el.value) return; applyField(el); });
   $('#pane').addEventListener('keydown', e => {

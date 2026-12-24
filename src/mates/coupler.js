@@ -1,16 +1,17 @@
 // Keeps Linear/Linear Coupler mates in step while the simulation runs.
 import { couplerShift, couplerState } from './advanced.js';
 import { groups, isAncestorOrSelf, translate } from './geometry.js';
+import { activeMates } from './sub.js';
 
 // During a simulation: Linear/Linear Couplers make the follower move with whichever side the machine moved.
 const LAST = new Map();
 export function couplerSync(world, doc) {
   LAST.clear();
-  for (const m of doc.mates || []) if (m.t === 'coupler') { const c = couplerState(world, m); if (c) LAST.set(m.id, { da: c.da, db: c.db }); }
+  for (const m of activeMates(doc)) if (m.t === 'coupler') { const c = couplerState(world, m); if (c) LAST.set(m.id, { da: c.da, db: c.db }); }
 }
 export function couplerStep(world, doc) {
   let n = 0;
-  for (const m of doc.mates || []) {
+  for (const m of activeMates(doc)) {
     if (m.t !== 'coupler') continue;
     world.root.updateMatrixWorld(true);
     const c = couplerState(world, m); if (!c) continue;

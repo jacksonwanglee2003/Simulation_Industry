@@ -1,0 +1,102 @@
+// Sub-assemblies and suppression, as in SolidWorks. No DOM, so it runs in Node tests.
+//
+// A sub-assembly is one node of the assembly tree with components under it: a STEP assembly or an
+// .asm.json inserted into an assembly, or components grouped by hand. The document keeps it as
+//   doc.subs: [{ id, name, flex (0 rigid, 1 flexible), locks: { componentId: 16 numbers }, file? }]
+// and each of its components carries sub: that id. Components keep their own world pose, so every
+// tool that moves or exports a component works on it as before.
+//   Rigid (the SolidWorks default): the sub-assembly moves as one body. Its own mates are solved once,
+//   when it is made rigid, and then left out; each component is held to the first one (its anchor) at
+//   the pose it had then (locks), so the solver, the DOF counts and the simulation all see one body.
+//   Flexible: its components move as its own mates allow, in the parent assembly.
+// Suppressed mates (m.sup) and suppressed components (it.sup: hidden, left out of mates, DOF and export)
+// take no part in solving; their mates stay in the file and come back when they are unsuppressed.
+import * as THREE from 'three';
+import { slotKeys } from './geometry.js';
+
+export const subsOf = doc => (doc && Array.isArray(doc.subs) ? doc.subs : []);
+export const subById = (doc, id) => subsOf(doc).find(s => s.id === id) || null;
+// the components of a sub-assembly, in document order (the first is its anchor)
+export const subItems = (doc, sid) => ((doc && doc.items) || []).filter(i => i.sub === sid);
+export const subAnchor = (doc, sid) => subItems(doc, sid).find(i => !i.sup) || null;
+const D2R = Math.PI / 180;
+// a component's world placement from its pose (components of an assembly stand on the ground)
+export function poseM(it) {
+  return new THREE.Matrix4().compose(new THREE.Vector3(...it.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...it.rot.map(a => a * D2R), 'ZYX')), new THREE.Vector3(1, 1, 1));
+}
+// Hold every component of a rigid sub-assembly to its anchor where it stands now.
+export function takeLocks(doc, sub) {
+  const its = subItems(doc, sub.id).filter(i => !i.sup), a = its[0];
+  sub.locks = {};
+  if (!a) return sub;
+  const inv = poseM(a).invert();
+  for (const it of its.slice(1)) sub.locks[it.id] = inv.clone().multiply(poseM(it)).toArray().map(x => Math.abs(x) < 1e-12 ? 0 : Math.round(x * 1e12) / 1e12);
+  return sub;
+}
+// the sub-assembly of each component that is in a rigid one
+function rigidOf(doc) {
+  const out = new Map(), subs = new Map(subsOf(doc).filter(s => !s.flex).map(s => [s.id, s]));
+  for (const it of doc.items || []) if (it.sub && subs.has(it.sub) && !it.sup) out.set(it.id, it.sub);
+  return out;
+}
+// Is mate m inside one rigid sub-assembly (all its selections on its components)?
+export function internalRigid(doc, m, rig = rigidOf(doc)) {
+  const ids = slotKeys(m).map(k => m[k] && m[k].id); const s = rig.get(ids[0]);
+  return !!s && ids.every(id => rig.get(id) === s);
+}
+export const isSup = (doc, id) => { const it = (doc.items || []).find(i => i.id === id); return !it || !!it.sup; };
+const ORIGIN = id => ({ id, mi: 0, k: 'plane', p: [0, 0, 0], n: [0, 0, 1] });
+// The mates the solver, the DOF counts and the simulation work with: the document's mates without the
+// suppressed ones, those on suppressed components and those inside a rigid sub-assembly, plus one Lock
+// per component of a rigid sub-assembly that holds it to the anchor (virt: 1, ids start with L~).
+export function activeMates(doc) {
+  const all = (doc && doc.mates) || [];
+  const subs = subsOf(doc), supIt = new Set((doc.items || []).filter(i => i.sup).map(i => i.id));
+  if (!subs.length && !supIt.size && !all.some(m => m.sup)) return all;
+  const rig = rigidOf(doc);
+  const out = all.filter(m => !m.sup && !slotKeys(m).some(k => m[k] && supIt.has(m[k].id)) && !internalRigid(doc, m, rig));
+  for (const s of subs) {
+    if (s.flex) continue;
+    const its = subItems(doc, s.id).filter(i => !i.sup), a = its[0]; if (!a) continue;
+    for (const it of its.slice(1)) {
+      const rel = s.locks && s.locks[it.id];
+      if (Array.isArray(rel) && rel.length === 16) out.push({ id: `L~${s.id}~${it.id}`, t: 'lock', s: 1, a: ORIGIN(it.id), b: ORIGIN(a.id), rel, virt: 1, sub: s.id });
+    }
+  }
+  return out;
+}
+// Mates of the document that take no part right now: { [id]: 'sup' | 'rigid' }.
+export function idleMates(doc) {
+  const out = {}, rig = rigidOf(doc), supIt = new Set((doc.items || []).filter(i => i.sup).map(i => i.id));
+  for (const m of (doc && doc.mates) || []) {
+    if (m.sup || slotKeys(m).some(k => m[k] && supIt.has(m[k].id))) out[m.id] = 'sup';
+    else if (internalRigid(doc, m, rig)) out[m.id] = 'rigid';
+  }
+  return out;
+}
+// Sub-assemblies cleaned for files: only those with components; locks only for their components.
+// Items pointing at a sub-assembly that isn't there lose the link. Changes items in place.
+export function fixSubs(list, items) {
+  const subs = (Array.isArray(list) ? list : []).filter(s => s && s.id).map(s => {
+    const o = { id: String(s.id), name: String(s.name || 'Sub-assembly'), flex: s.flex ? 1 : 0 };
+    if (s.file) o.file = String(s.file);
+    const ids = new Set(items.filter(i => i.sub === o.id).map(i => i.id));
+    o.locks = {};
+    if (s.locks && typeof s.locks === 'object') for (const [k, v] of Object.entries(s.locks)) if (ids.has(k) && Array.isArray(v) && v.length === 16 && v.every(Number.isFinite)) o.locks[k] = v.map(Number);
+    return o;
+  });
+  const have = new Set(subs.map(s => s.id));
+  for (const it of items) if (it.sub && !have.has(it.sub)) delete it.sub;
+  return subs.filter(s => items.some(i => i.sub === s.id));
+}
+
+// A mate made between two components of one rigid sub-assembly makes that sub-assembly flexible (in
+// SolidWorks the sub-assembly is edited; here its parts are mated in place). Called on the preview's doc.
+// Returns the name of the sub-assembly made flexible, or ''.
+export function flexFor(doc, m) {
+  const ids = [...new Set(slotKeys(m).map(k => m[k] && m[k].id))], its = ids.map(id => (doc.items || []).find(i => i.id === id));
+  if (its.some(i => !i || !i.sub) || new Set(its.map(i => i.sub)).size !== 1) return '';
+  const s = subById(doc, its[0].sub); if (!s || s.flex) return '';
+  s.flex = 1; s.locks = {};
+  return s.name;
+}

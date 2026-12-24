@@ -9,6 +9,8 @@ import { isMech, mechEqs } from './mech.js';
 import { featWorld } from './features.js';
 import { D2R, M4, V3, rotateAbout, slotKeys, translate } from './geometry.js';
 import { refParts } from '../simulation/mechanism.js';
+import { activeMates } from './sub.js';
+import { isPtMate, ptRows } from './dist.js';
 
 const cross = (a, b) => a.clone().cross(b);
 // Constraint equations of one mate: list of [value, kind]; kind 'dir' is unitless, 'pos' is in mm.
@@ -18,6 +20,7 @@ function eqs(world, m) {
   const out = [], D = v => out.push([v, 'dir']), P = v => out.push([v, 'pos']);
   const vD = v => { D(v.x); D(v.y); D(v.z); }, vP = v => { P(v.x); P(v.y); P(v.z); };
   const A = F('a'), B = F('b'); if (!A || !B) return out;
+  if (isPtMate(m, A, B)) return ptRows(m, A, B);
   const same = A.k === B.k, plane = x => x.k === 'plane';
   const coinPP = () => { vD(cross(A.n, B.n)); P(A.p.clone().sub(B.p).dot(B.n)); };
   const coinAA = () => { vD(cross(A.n, B.n)); vP(cross(A.p.clone().sub(B.p), B.n)); };
@@ -101,7 +104,7 @@ export function partDofHeld(world, doc, id) {
   const it = world.item(id), r = world.rt.get(id);
   if (!it || !r) return null;
   if (it.fixed) return { n: 0, fixed: true, free: [] };
-  const ms = (doc.mates || []).filter(m => slotKeys(m).some(k => m[k] && m[k].id === id));
+  const ms = activeMates(doc).filter(m => slotKeys(m).some(k => m[k] && m[k].id === id));
   world.root.updateMatrixWorld(true);
   const box = partBox(world, id), c0 = box.getCenter(new V3()), L = Math.max(box.getSize(new V3()).length() / 2, 10);
   const g = r.g, pos0 = g.position.clone(), q0 = g.quaternion.clone();
@@ -174,7 +177,7 @@ export function dofAll(world, doc) {
   const out = {}, items = (doc.items || []).filter(it => (it.type === 'part' || it.type === 'cad') && world.rt.get(it.id));
   world.root.updateMatrixWorld(true);
   for (const it of items) if (it.fixed) out[it.id] = { n: 0, fixed: true, free: [], moves: 0 };
-  const movers = items.filter(it => !it.fixed), mates = doc.mates || [];
+  const movers = items.filter(it => !it.fixed), mates = activeMates(doc);
   if (!movers.length) return out;
   // clusters: parts joined by mates, not counting the fixed parts (they split the assembly)
   const idx = new Map(movers.map((it, i) => [it.id, i])), up = movers.map((_, i) => i);

@@ -12,6 +12,8 @@ import { featWorld } from './features.js';
 import { M4, V3, isAncestorOrSelf, moverInfo, setWorld, slotKeys, targetDir, targetShift } from './geometry.js';
 import { isAdv } from './types.js';
 import { isMech, mechEqs } from './mech.js';
+import { activeMates } from './sub.js';
+import { isPtMate, ptRows } from './dist.js';
 
 const ROT = 1e-4, MOVE = 0.01; // test nudges: rad and mm
 const zero3 = [0, 0, 0];
@@ -37,6 +39,7 @@ function errorOf(world, m) {
     return [...v3(D && crossN(D.from, D.to)), ...v3(sh, 1e-3)];
   }
   const F = featWorld(world, m.b), Mv = featWorld(world, m.a); if (!F || !Mv) return [0, 0, 0, 0, 0, 0];
+  if (isPtMate(m, Mv, F)) return ptRows(m, Mv, F).map(([v, k]) => k === 'pos' ? v * 1e-3 : v);
   const tgt = targetDir(m, F, Mv, false), sh = targetShift(m, F, Mv, false);
   return [...v3(crossN(Mv.n, tgt)), ...v3(sh, 1e-3)];
 }
@@ -57,7 +60,7 @@ function rank(cols) {
 // Mates that position a component: those where it is the side that moves, as in the solver (and in
 // SolidWorks, where the first selection moves to the second). A part other parts are mated onto is
 // not held by those mates.
-const matesOf = (world, doc, id) => (doc.mates || []).filter(m => { if (m.t === 'path') return false; const i = moverInfo(world, m); return !!i && i.id === id; });
+const matesOf = (world, doc, id) => activeMates(doc).filter(m => { if (m.t === 'path') return false; const i = moverInfo(world, m); return !!i && i.id === id; });
 
 // Free degrees of freedom of one component relative to the parts it is mated to: 0 to 6.
 export function dofOf(world, doc, id) {

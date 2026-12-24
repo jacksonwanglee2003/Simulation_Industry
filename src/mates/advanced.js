@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { featWorld } from './features.js';
 import { D2R, V3, ang, clamp, perpPart, rotateAbout, slotKeys, translate } from './geometry.js';
+import { activeMates } from './sub.js';
 
 // The direction of another mate of component id that is square to u (the normal of the face it sits on, the
 // axis it turns about), or null. Used where a turn has no single axis: a half turn, or tilting a face away
 // from a parallel one for an Angle mate. Turning about that direction keeps the other mate holding.
 export function otherAxis(world, m, id, u) {
-  for (const o of world.doc && world.doc.mates || []) {
+  for (const o of world.doc ? activeMates(world.doc) : []) {
     if (o === m || o.id === m.id) continue;
     for (const k of slotKeys(o)) {
       const f = o[k]; if (!f || f.id !== id) continue;

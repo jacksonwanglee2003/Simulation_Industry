@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { slotKeys } from '../mates/geometry.js';
 import { solveMates } from '../mates/solver.js';
+import { activeMates } from '../mates/sub.js';
 import { prof, recip } from './kinematics.js';
 
 const D2R = Math.PI / 180, V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -103,7 +104,7 @@ export function fixDrivers(list, ids) {
 // Returns { order: [ids, nearest the fixed parts first], ref: Map(id → ref id or null) }.
 export function refParts(doc) {
   const items = doc.items || [], adj = new Map(items.map(i => [i.id, new Set()]));
-  for (const m of doc.mates || []) {
+  for (const m of activeMates(doc)) {
     const ids = [...new Set(slotKeys(m).map(k => m[k] && m[k].id).filter(id => adj.has(id)))];
     for (const a of ids) for (const b of ids) if (a !== b) adj.get(a).add(b);
   }

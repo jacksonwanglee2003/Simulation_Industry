@@ -10,6 +10,8 @@ import { S, redoS, run, undoS } from '../core/state.js';
 import { KEYASM, KEYPART, store } from '../core/storage.js';
 import { fixDef, newItem, uid } from '../equipment/catalog.js';
 import { slotKeys } from '../mates/geometry.js';
+import { subById, subsOf } from '../mates/sub.js';
+import { makeSub } from './subasm.js';
 import { download, toast } from '../ui/dialogs.js';
 import { mateCancel, matePreview } from '../ui/mate-manager.js';
 import { world } from '../viewport/scene.js';
@@ -30,7 +32,8 @@ function asmDoc(o, title) {
   const d = fixDef(o);
   // fromLib: the library component it was opened from (Save to Library offers to update it)
   const lib = o && o.fromLib && typeof o.fromLib === 'object' && o.fromLib.id ? { fromLib: { id: String(o.fromLib.id), v: +o.fromLib.v || 1 } } : {};
-  return { ...emptyAssembly(String(o && o.title || title || 'Assembly1')), items: d.items.filter(i => i.type === 'cad'), mates: d.mates, ...lib };
+  const items = d.items.filter(i => i.type === 'cad'), subs = (d.subs || []).filter(s => items.some(i => i.sub === s.id));
+  return { ...emptyAssembly(String(o && o.title || title || 'Assembly1')), items, mates: d.mates, ...(subs.length ? { subs } : {}), ...lib };
 }
 
 // Open the Assembly environment on a document, or on the last draft.
@@ -83,8 +86,10 @@ function placeGroup(items, at) {
   for (const it of items) it.pos = it.pos.map((v, k) => Math.round((v + d[k]) * 1e4) / 1e4);
 }
 // Add components in one step (one undo step, one solve): unique names, the first component of an empty
-// assembly fixed, placed as placeGroup says, the first one selected.
-function addItems(items, { at, keep } = {}) {
+// assembly fixed, placed as placeGroup says, the first one selected. sub: { name, file } makes them one
+// rigid sub-assembly when the assembly already has components (SolidWorks inserts an assembly as a
+// sub-assembly; opened on its own, its parts are the assembly's components).
+function addItems(items, { at, keep, sub } = {}) {
   const empty = !S.doc.items.length, names = new Set(S.doc.items.map(i => i.name));
   for (const it of items) {
     const base = it.name || 'Part'; let n = 2; it.name = base;
@@ -94,7 +99,9 @@ function addItems(items, { at, keep } = {}) {
   }
   if (empty && items.length && !items.some(i => i.fixed)) items[0].fixed = 1;
   if (!empty) placeGroup(items, at);
-  pushUndo(); S.doc.items.push(...items); S.sel = items[0] ? items[0].id : S.sel; changed();
+  pushUndo();
+  if (sub && !empty && items.length > 1) { for (const it of items) delete it.sub; makeSub(S.doc, items, sub); }
+  S.doc.items.push(...items); S.sel = items[0] ? items[0].id : S.sel; changed();
 }
 
 // Insert every body of a part source as a component (in the Assembly or the Library environment).
@@ -114,11 +121,12 @@ export async function insertSrc(src, opt = {}) {
     if (x.m) Object.assign(it, poseOf(x.m));
     return it;
   });
-  addItems(items, { at: opt.at });
+  addItems(items, { at: opt.at, sub: inst && items.length > 1 ? { name: src.name || baseName(label), file: src.file } : null });
   saveSrcs();
   if (opt.quiet) return items;
-  const fx = items.find(i => i.fixed);
-  if (items.length > 1) toast(`Inserted ${items.length} components from ${label}${inst ? ', placed as the file places them' : ''}${fx ? `. ${fx.name} is fixed` : ''} · use Mate to assemble them`);
+  const fx = items.find(i => i.fixed), sb = items[0] && items[0].sub && subById(S.doc, items[0].sub);
+  if (sb) toast(`Inserted ${label} as the rigid sub-assembly ${sb.name} (${items.length} components): it moves as one body. Right-click it to make it Flexible or Dissolve it.`);
+  else if (items.length > 1) toast(`Inserted ${items.length} components from ${label}${inst ? ', placed as the file places them' : ''}${fx ? `. ${fx.name} is fixed` : ''} · use Mate to assemble them`);
   else toast(fx ? `Added ${items[0].name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${items[0].name} · use Mate to assemble it`);
   return items;
 }
@@ -135,10 +143,15 @@ export async function insertAsm(o, name, opt = {}) {
   const items = d.items.map(i => { const it = { ...JSON.parse(JSON.stringify(i)), id: uid(), parent: null }; ids.set(i.id, it.id); return it; });
   const mates = d.mates.map(m => { const c = JSON.parse(JSON.stringify(m)); c.id = 'm' + uid().slice(1); for (const k of slotKeys(c)) c[k].id = ids.get(c[k].id); return c; });
   const empty = !S.doc.items.length;
-  addItems(items, { at: opt.at, keep: empty });
+  // into an empty assembly the file's own sub-assemblies come too (new ids); into one with components the
+  // whole file is one rigid sub-assembly (sub-assemblies inside it are flattened into it)
+  const subs = empty ? (d.subs || []).map(s => { const o = JSON.parse(JSON.stringify(s)); o.id = 's' + uid().slice(1); o.locks = Object.fromEntries(Object.entries(s.locks || {}).map(([k, v]) => [ids.get(k), v]).filter(e => e[0])); for (const it of items) if (it.sub === s.id) it.sub = o.id; return o; }) : [];
+  if (!empty) for (const it of items) delete it.sub;
+  addItems(items, { at: opt.at, keep: empty, sub: { name: name || d.title, file: opt.file } });
+  if (subs.length) S.doc.subs = subsOf(S.doc).concat(subs);
   S.doc.mates.push(...mates); changed(false);
-  const miss = items.filter(i => !getSrc(i.src)).length;
-  toast(`Inserted ${items.length} components and ${mates.length} mates from ${name || d.title}${empty ? '' : ', floating beside the assembly'}${miss ? ` · ${miss} without a part file` : ''}`);
+  const miss = items.filter(i => !getSrc(i.src)).length, sb = !empty && items[0] && items[0].sub && subById(S.doc, items[0].sub);
+  toast(`Inserted ${items.length} components and ${mates.length} mates from ${name || d.title}${sb ? ` as the rigid sub-assembly ${sb.name} (right-click it to make it Flexible or Dissolve it)` : empty ? '' : ', floating beside the assembly'}${miss ? ` · ${miss} without a part file` : ''}`);
   return items;
 }
 // The part open in the Part environment (kept in this browser), or null if it has no solid yet.
@@ -189,7 +202,7 @@ export function committedDoc() {
 // The assembly as a file: components and mates, with the part files they refer to.
 export function asmFile() {
   const d = committedDoc();
-  return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, parts: srcsOf(d.items) };
+  return { app: 'vsim3d', kind: 'assembly', v: 1, title: d.title, items: d.items, mates: d.mates, ...(subsOf(d).length ? { subs: d.subs } : {}), parts: srcsOf(d.items) };
 }
 export function saveAssembly() {
   if (!inAsm()) return;
@@ -229,7 +242,7 @@ export function exportAsmStep() {
   if (pv) { S.doc = committedDoc(); world.doc = S.doc; world.rebuild(); }
   let cads, parts, doc = S.doc;
   try {
-  cads = doc.items.filter(i => i.type === 'cad' && getSrc(i.src));
+  cads = doc.items.filter(i => i.type === 'cad' && !i.sup && getSrc(i.src));
   world.root.updateMatrixWorld(true);
   const inv = world.root.matrixWorld.clone().invert();
   parts = cads.map(it => {
@@ -243,8 +256,8 @@ export function exportAsmStep() {
   const srcs = {}; for (const p of parts) srcs[p.src] = getSrc(p.src);
   return cad('asmStep', { title: doc.title || 'Assembly', parts, srcs }).then(r => {
     download(fileName(doc.title, '.step'), r.text, 'model/step');
-    const skip = doc.items.length - cads.length;
-    toast(`Exported ${r.count} part${r.count === 1 ? '' : 's'} as a STEP assembly${skip ? ` (${skip} without a part file left out)` : ''}`);
+    const sup = doc.items.filter(i => i.sup).length, skip = doc.items.length - cads.length - sup;
+    toast(`Exported ${r.count} part${r.count === 1 ? '' : 's'} as a STEP assembly${skip ? ` (${skip} without a part file left out)` : ''}${sup ? ` (${sup} suppressed left out)` : ''}`);
     return true;
   }).catch(e => { toast('Could not export the STEP file: ' + (e && e.message || e)); return false; });
 }

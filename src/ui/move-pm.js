@@ -30,6 +30,7 @@ export function openMovePM(kind = 'move') {
   if (locked()) return lockMsg();
   if (S.mate) return toast('A mate is being created. Click OK or Cancel first.');
   const o = S.mc || {};
+  S.pat = null;
   S.mc = { kind, mode: o.kind === kind ? o.mode : 'free', ax: o.ax || 'x', ent: null, d: o.d || [0, 0, 0], p: [0, 0, 0], a: o.a || [0, 0, 0], ang: o.ang ?? 90, coll: !!o.coll, hit: '' };
   S.tool = 'select'; S.tab = 'prop'; refreshGizmo(); ui();
   syncXYZ(); repane(); invalidate();
@@ -187,7 +188,7 @@ function stepMM(id) { const r = world.rt.get(id), b = new THREE.Box3(); for (con
 export function mcStep(drag, fn, n = 1) {
   const M = S.mc, coll = M && M.coll;
   if (!coll) { const x = fn(1); world.root.updateMatrixWorld(true); solveMoved(); if (x) drag.v = x; syncXYZ(); invalidate(); return; }
-  const others = S.doc.items.filter(i => !i.hidden).map(i => i.id), ign = drag.ign || (drag.ign = new Set());
+  const others = S.doc.items.filter(i => !i.hidden && !i.sup).map(i => i.id), ign = drag.ign || (drag.ign = new Set());
   n = Math.max(1, Math.min(200, n | 0));
   let hit = null, who = drag.id;
   const restore = poses => { for (const i of S.doc.items) { const m = poses.get(i.id), r = world.rt.get(i.id); if (m && r) { m.decompose(r.g.position, r.g.quaternion, r.g.scale); r.g.updateMatrix(); world.readBack(i, true); } } world.root.updateMatrixWorld(true); };

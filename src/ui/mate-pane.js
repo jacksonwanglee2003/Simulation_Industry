@@ -12,7 +12,7 @@ const micon = t => ic('m_' + t);
 function mateVal(m) {
   const n = x => esc(numStr(x));
   switch (m.t) {
-    case 'dist': return ` ${n(m.v)} mm${m.fl ? ' flipped' : ''}`;
+    case 'dist': return ` ${n(m.v)} mm`;
     case 'angle': return ` ${n(m.v)}°`;
     case 'profile': return +m.v ? ` ${n(m.v)} mm` : '';
     case 'coupler': return ` ${n(m.v)} : 1${m.s < 0 ? ' reversed' : ''}`;
@@ -36,8 +36,9 @@ function mateWho(m) {
   return `${n('a')} ↔ ${n('b')}`;
 }
 export function mateLine(m, withDel) {
-  const r = S.mres[m.id], bad = r && !r.ok && !locked();
-  return `<div class="tm${bad ? ' err' : ''}" data-mate="${m.id}" title="${esc(MATE[m.t].d)}${bad ? ' · not satisfied' : ''}">${micon(m.t)}<b>${esc(MATE[m.t].l)}${mateVal(m)}</b><small>${mateWho(m)}</small>${bad ? '<em>!</em>' : ''}${withDel ? `<button class="x" data-dm="${m.id}" title="Delete mate"${locked() ? ' disabled' : ''}>×</button>` : ''}</div>`;
+  const r = S.mres[m.id], bad = r && !r.ok && !locked(), sup = !!(m.sup || (r && r.sup)), rig = !!(r && r.rigid);
+  const st = sup ? ' · suppressed' : rig ? ' · inside a rigid sub-assembly (held as it is)' : bad ? ' · not satisfied' : '';
+  return `<div class="tm${bad ? ' err' : ''}${sup || rig ? ' sup' : ''}" data-mate="${m.id}" title="${esc(MATE[m.t].d)}${st}">${micon(m.t)}<b>${esc(MATE[m.t].l)}${mateVal(m)}</b><small>${mateWho(m)}${sup ? ' · suppressed' : rig ? ' · rigid' : ''}</small>${bad ? '<em>!</em>' : ''}${withDel ? `<button class="sb" data-supm="${m.id}" title="${m.sup ? 'Unsuppress' : 'Suppress'} mate"${locked() ? ' disabled' : ''}>${m.sup ? '◌' : '●'}</button><button class="x" data-dm="${m.id}" title="Delete mate"${locked() ? ' disabled' : ''}>×</button>` : ''}</div>`;
 }
 export function mateHTML() {
   const M = S.mate, adv = M.tab !== 'std', [ka, kb] = mateKinds(), both = M.a && M.b;
@@ -65,7 +66,7 @@ export function mateHTML() {
   const sign = !signOK ? '' : ['coupler', 'gear', 'rack', 'screw'].includes(t)
     ? `<div class="r"><label>Direction</label><div class="seg"><button data-ms="1" class="${M.s > 0 ? 'on' : ''}">Same</button><button data-ms="-1" class="${M.s < 0 ? 'on' : ''}">Reverse</button></div></div>`
     : `<div class="r"><label>Mate alignment</label><div class="seg"><button data-ms="1" class="${M.s > 0 ? 'on' : ''}">Aligned</button><button data-ms="-1" class="${M.s < 0 ? 'on' : ''}">Anti-Aligned</button></div></div>`;
-  const flip = t === 'dist' && ka === 'plane' && kb === 'plane' ? `<label class="ck"><input type="checkbox" data-mflip="1"${M.fl ? ' checked' : ''}> Flip dimension</label><div class="mst">The part keeps the distance on the side of the face it is on; Flip dimension puts it on the other side.</div>` : '';
+  const flip = t === 'dist' && (ka === 'plane' || kb === 'plane') && ka !== kb || t === 'dist' && ka === 'plane' && kb === 'plane' ? `<label class="ck"><input type="checkbox" data-mflip="1"${M.fl ? ' checked' : ''}> Flip dimension</label><div class="mst">The part keeps the distance on the side of the face it is on; Flip dimension puts it on the other side.</div>` : '';
   const note = adv && t === 'width' ? '<div class="mst">Constraint: Centered. The tab can still slide along the slot.</div>'
     : adv && t === 'coupler' ? '<div class="mst">When the simulation runs, the part that follows moves by the ratio of how far the other part travels along its direction.</div>'
     : adv && (t === 'limdist' || t === 'limang') ? '<div class="mst">The part stays free inside the range and is pulled back only when it goes past a limit.</div>'

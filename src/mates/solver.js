@@ -5,6 +5,8 @@ import { featWorld } from './features.js';
 import { D2R, M4, V3, ang, clamp, distV, groups, isAncestorOrSelf, mover, rotateAbout, setWorld, slotKeys, targetDir, targetShift, translate } from './geometry.js';
 import { MATE, TOL, isAdv } from './types.js';
 import { isMech, mechApply, mechEqs, mechResidual, rebaseMech } from './mech.js';
+import { activeMates, idleMates } from './sub.js';
+import { isPtMate, ptApply, ptRows } from './dist.js';
 
 // Move one side so the mate holds. Returns how far things moved (mm + deg), or -1 if nothing can move.
 function applyMate(world, m, side = mover(world, m)) {
@@ -26,6 +28,7 @@ function applyMate(world, m, side = mover(world, m)) {
     return p0.distanceTo(p1);
   }
   let F = featWorld(world, fF), Mv = featWorld(world, fM); if (!F || !Mv) return -1;
+  if (isPtMate(m, Mv, F)) return ptApply(m, g, Mv, F, !swapped, () => featWorld(world, fM));
   let moved = 0;
   let tgt = targetDir(m, F, Mv, swapped);
   if (m.t === 'angle' && Math.abs(Mv.n.dot(F.n)) > 0.9999) { // parallel faces: tilt about another mate's direction so that mate still holds
@@ -53,6 +56,7 @@ export function residual(world, m) {
     return { mm: sh ? sh.length() : 0, deg: D ? ang(D.from.clone().normalize(), D.to.clone().normalize()) : 0 };
   }
   const A = featWorld(world, m.a), B = featWorld(world, m.b);
+  if (isPtMate(m, A, B)) { let mm = 0, dd = 0; for (const [v, k] of ptRows(m, A, B)) if (k === 'pos') mm += v * v; else dd += v * v; return { mm: Math.sqrt(mm), deg: Math.asin(Math.min(1, Math.sqrt(dd))) / D2R }; }
   if (m.t === 'lock') {
     if (!m.rel) return { mm: 0, deg: 0 };
     const want = B.mesh.matrixWorld.clone().multiply(new M4().fromArray(m.rel));
@@ -136,6 +140,7 @@ export function mateErr(world, m) {
   if (m.t === 'path') return out;
   if (isMech(m.t)) { for (const [v, k] of mechEqs(world, m)) out.push(k === 'dir' ? v * L_DIR : v); return out; }
   const A = F('a'), B = F('b'); if (!A || !B) return out;
+  if (isPtMate(m, A, B)) { for (const [v, k] of ptRows(m, A, B)) out.push(k === 'dir' ? v * L_DIR : v); return out; }
   const s = m.s || 1, same = A.k === B.k, nB = B.n.clone().multiplyScalar(s);
   const dirEq = () => vD(out, A.n.clone().sub(nB)), dot0 = () => out.push(A.n.dot(B.n) * L_DIR);
   const onAxis = (X, Y) => vP(out, X.p.clone().sub(Y.p).cross(Y.n));
@@ -264,9 +269,11 @@ const holds = (world, m) => { const r = residual(world, m); return !!r.missing |
 
 // Solve all mates. Returns { [mateId]: { ok, mm, deg, why, over } } and writes moved poses back to items.
 export function solveMates(world, doc, passes = 12, opt = {}) {
-  const ms = (doc.mates || []);
+  // suppressed mates and the mates inside a rigid sub-assembly stay out; a rigid sub-assembly is held as one body
+  const ms = activeMates(doc), idle = idleMates(doc);
   const out = {};
-  if (!ms.length) return out;
+  for (const [id, why] of Object.entries(idle)) out[id] = why === 'sup' ? { ok: true, mm: 0, deg: 0, why: '', sup: true } : null;
+  if (!ms.length) { fillIdle(world, doc, idle, out); return out; }
   world.root.updateMatrixWorld(true);
   const skip = opt.skip || new Set(), list = ms.filter(m => live(world, m) && !skip.has(m.id));
   const still = id => { const it = world.item(id); return !it || !!it.fixed || id === opt.hold; };
@@ -288,7 +295,7 @@ export function solveMates(world, doc, passes = 12, opt = {}) {
     }
   }
   world.root.updateMatrixWorld(true);
-  rebaseMech(world, doc, m => holds(world, m));
+  rebaseMech(world, { mates: ms }, m => holds(world, m));
   for (const it of doc.items) {
     const r = world.rt.get(it.id), M = start.get(it.id); if (!r || !M) continue;
     if (!r.g.matrix.elements.every((v, i) => Math.abs(v - M.elements[i]) < 1e-9)) world.readBack(it, true);
@@ -296,15 +303,25 @@ export function solveMates(world, doc, passes = 12, opt = {}) {
   for (const m of ms) {
     const r = residual(world, m);
     const ok = r.mm <= TOL.mm && r.deg <= TOL.deg;
+    if (m.virt) { if (!ok) out[m.id] = { ok, mm: r.mm, deg: r.deg, why: 'conflict', virt: 1 }; continue; } // a rigid sub-assembly's hold is only reported when it breaks
     out[m.id] = { ok, mm: r.mm, deg: r.deg, why: r.missing ? 'missing' : ok ? '' : mover(world, m) ? 'conflict' : 'fixed', ...((over.has(m.id) || skip.has(m.id)) && !ok ? { over: true } : {}) };
   }
+  fillIdle(world, doc, idle, out);
   return out;
+}
+// mates inside a rigid sub-assembly are measured (they were solved when it was made rigid) and marked rigid
+function fillIdle(world, doc, idle, out) {
+  for (const m of doc.mates || []) {
+    if (idle[m.id] !== 'rigid') continue;
+    const r = residual(world, m), ok = r.mm <= TOL.mm && r.deg <= TOL.deg || !!r.missing;
+    out[m.id] = { ok, mm: r.mm, deg: r.deg, why: ok ? '' : 'conflict', rigid: true };
+  }
 }
 
 // Keep only well-formed mates whose components exist.
 export function fixMates(list, ids) {
   if (!Array.isArray(list)) return [];
-  const okF = f => f && ids.has(String(f.id)) && (f.auto === 'up' || f.auto === 'down' || (Number.isInteger(f.mi) && (f.k === 'plane' || f.k === 'axis') && Array.isArray(f.n) && f.n.length === 3 && (f.p == null || (Array.isArray(f.p) && f.p.length === 3))));
+  const okF = f => f && ids.has(String(f.id)) && (f.auto === 'up' || f.auto === 'down' || (Number.isInteger(f.mi) && (f.k === 'plane' || f.k === 'axis' || (f.k === 'point' && Array.isArray(f.p))) && Array.isArray(f.n) && f.n.length === 3 && (f.p == null || (Array.isArray(f.p) && f.p.length === 3))));
   const cf = f => f.auto ? { id: String(f.id), auto: f.auto, ...(f.grp ? { grp: String(f.grp) } : {}) } : { id: String(f.id), mi: f.mi, k: f.k, n: f.n.map(x => +x || 0), ...(f.p ? { p: f.p.map(x => +x || 0) } : {}),
     ...(f.ek === 'circle' || f.ek === 'line' ? { ek: f.ek, ...(Number.isInteger(f.edge) ? { edge: f.edge } : {}) } : {}), ...(+f.r > 0 ? { r: +f.r } : {}), ...(Array.isArray(f.q) && f.q.length === 3 ? { q: f.q.map(x => +x || 0) } : {}) };
   const nums = (a, n) => Array.isArray(a) && a.length === n ? a.map(x => +x || 0) : null;
@@ -320,7 +337,8 @@ export function fixMates(list, ids) {
     if (rn && nums(m.ref, rn)) o.ref = nums(m.ref, rn);
     if (m.t === 'gear' && o.ref && m.rf === 2) o.rf = 2; // gear reference measured in the carrier frame
     if (m.t === 'hinge' && m.lim) o.lim = 1;
-    if (m.t === 'dist' && m.fl) o.fl = 1; // Flip Dimension: the part on the other side of the face
+    if ((m.t === 'dist' || m.t === 'coin') && m.fl) o.fl = 1; // Flip Dimension: the part on the other side of the face
+    if (m.sup) o.sup = 1; // suppressed
     if (m.t === 'slot') o.con = ['free', 'center', 'dist', 'pct'].includes(m.con) ? m.con : 'free';
     return o;
   });

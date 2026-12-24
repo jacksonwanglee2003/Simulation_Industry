@@ -10,6 +10,8 @@ import { asmToLibrary, openLibFile } from '../document/lib-env.js';
 import { convertParts, editCadPart } from '../document/edit-part.js';
 import { modal, toast } from './dialogs.js';
 import { init as initMovePM, openMovePM } from './move-pm.js';
+import { init as initInterf, openInterf } from './interfere-pm.js';
+import { init as initPattern, openPattern } from './pattern-pm.js';
 
 // Insert Components: the part open in the Part environment, or a file.
 export function insertMenu() {
@@ -22,9 +24,11 @@ const readFile = async (e, fn) => { const f = e.target.files[0]; e.target.value 
 
 export function init() {
   $('#bAsm').onclick = () => openAssembly();
-  initMovePM();
+  initMovePM(); initInterf(); initPattern();
   $('#bMoveC').onclick = () => openMovePM('move');
   $('#bRotC').onclick = () => openMovePM('rotate');
+  $('#bInterf').onclick = () => openInterf();
+  $('#bPattern').onclick = () => openPattern('linear');
   $('#bAsmIns').onclick = insertMenu;
   $('#bAsmStep').onclick = () => exportAsmStep();
   $('#fAsm').onchange = e => readFile(e, openAsmFile);

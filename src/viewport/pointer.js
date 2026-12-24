@@ -10,6 +10,7 @@ import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
 import { featName, mateClick, setOverlays } from '../ui/mate-manager.js';
 import { mcDragMove, mcDragStart, mcEntity, mcFreeStep, mcWantsEntity } from '../ui/move-pm.js';
+import { patPick, patWants } from '../ui/pattern-pm.js';
 import { livePos } from '../ui/properties.js';
 import { controls, pan, panEnd, panMove, panStart } from './camera-controls.js';
 import { camera, canvas, stage, world } from './scene.js';
@@ -45,6 +46,8 @@ export function pickFeat(e) {
     if (o.userData.deco) continue;
     hit = h; break;
   }
+  // while a mate is made, a vertex (the end of a straight edge) within a few pixels wins over its edges
+  if (S.mate) { const vx = vertexAt(e, hit); if (vx) return { h: { object: vx.m, point: vx.p, distance: vx.dist }, f: vx.f }; }
   // a straight or circular edge of a CAD part within a few pixels wins over the face under it, as in SolidWorks
   const eg = edgeAt(e, hit);
   if (eg) { const f = featFromEdge(world, eg.m, eg.ei); if (f) return { h: { object: eg.m, point: eg.p, distance: eg.dist }, f }; }
@@ -53,7 +56,34 @@ export function pickFeat(e) {
 // The B-rep edge (line or circle) of a visible CAD part within 7 px of the mouse and not behind the
 // face under it: {m, ei, p, dist}, or null. Looks at the part under the mouse, or at every CAD part
 // when the mouse is off them (an edge on the outline).
-const EDGE_PX = 7;
+const EDGE_PX = 7, VTX_PX = 8;
+// The vertex (end of a straight B-rep edge) of a visible CAD part within 8 px of the mouse and not behind
+// the face under it, as a mate feature: { m, f, p, dist }, or null.
+function vertexAt(e, hit) {
+  const meshes = [];
+  if (hit) { if (hit.object.userData.cad) meshes.push(hit.object); }
+  else world.root.traverseVisible(o => { if (o.isMesh && o.userData.cad && o.userData.cad.edges && o.userData.id) meshes.push(o); });
+  if (!meshes.length) return null;
+  const r = canvas.getBoundingClientRect(), W = r.width || 800, H = r.height || 600, mx = e.clientX - r.left, my = e.clientY - r.top;
+  const limit = hit ? hit.distance : Infinity, v = new V3(), a = new V3();
+  let best = null;
+  for (const m of meshes) {
+    const c = m.userData.cad, own = world.rt.get(m.userData.id); if (!c.edges || !own) continue;
+    m.updateWorldMatrix(true, false);
+    for (const ed of c.edges) {
+      if (!ed || ed.k !== 'line') continue;
+      for (const q of [ed.a, ed.b]) {
+        v.set(...q).applyMatrix4(m.matrixWorld); a.copy(v).project(camera); if (a.z > 1) continue;
+        const dd = Math.hypot((a.x + 1) / 2 * W - mx, (1 - a.y) / 2 * H - my);
+        if (dd > VTX_PX || (best && dd >= best.dd)) continue;
+        const dist = v.distanceTo(camera.position);
+        if (dist > limit * 1.002 + 0.5) continue;
+        best = { dd, m, p: v.clone(), dist, f: { id: m.userData.id, mi: own.own.indexOf(m), k: 'point', p: q.slice(), n: [0, 0, 1] } };
+      }
+    }
+  }
+  return best && best.f.mi >= 0 ? best : null;
+}
 function edgeAt(e, hit) {
   const meshes = [];
   if (hit) { if (hit.object.userData.cad) meshes.push(hit.object); }
@@ -142,6 +172,10 @@ export function init() {
       e.stopImmediatePropagation();
       mateClick(pf.f, pf.h);
       return;
+    }
+    if (patWants()) { // Component Pattern / Mirror: the direction, axis or plane, and the components to copy
+      const pf = pickFeat(e);
+      if (pf && pf.f && patPick(pf.f)) { e.stopImmediatePropagation(); return; }
     }
     if (mcWantsEntity() && !S.mc.ent) { // Move/Rotate Component: the edge, axis or face to move along or turn about
       const pf = pickFeat(e);

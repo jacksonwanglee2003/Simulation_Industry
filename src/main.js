@@ -43,6 +43,9 @@ import { init as initAsmUi } from './ui/asm-ui.js';
 import { init as initRecorder, recInfo, recording, startRec, stopRec } from './ui/recorder.js';
 import * as asm from './document/asm.js';
 import * as movePm from './ui/move-pm.js';
+import * as subasm from './document/subasm.js';
+import * as interf from './ui/interfere-pm.js';
+import * as pattern from './ui/pattern-pm.js';
 import * as cadSrc from './document/cad-src.js';
 import * as library from './document/library.js';
 import * as libAsm from './document/lib-asm.js';
@@ -82,4 +85,4 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
-window.__app = { movePm, library, libAsm, renderStats, rec: { startRec, stopRec, recording, recInfo }, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel, editDim, parseValue };
+window.__app = { movePm, subasm, interf, pattern, library, libAsm, renderStats, rec: { startRec, stopRec, recording, recInfo }, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel, editDim, parseValue };

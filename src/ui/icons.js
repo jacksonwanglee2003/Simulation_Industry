@@ -93,6 +93,10 @@ I.mate = box(12, 7.5, 6.5, 6.5, 3.5, 'steel') + box(12, 19.5, 6.5, 6.5, 3) + arr
 I.fix = `<path d="M8.6 15.4L3.5 20.5" stroke="#6b7785" stroke-width="1.6" stroke-linecap="round"/><path d="M6.8 11.9l5.3 5.3 1.6-1.6-.4-2.4 3.9-3.9 1.8.4 1.2-1.2-5.4-5.4-1.2 1.2.4 1.8-3.9 3.9-2.4-.4z" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8" stroke-linejoin="round"/>`;
 I.detach = `<rect x="2.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#1d4f9e" stroke-width="2.6"/><rect x="2.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#7fb3f0" stroke-width="1.2"/><rect x="12.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#1d4f9e" stroke-width="2.6"/><rect x="12.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stroke="#7fb3f0" stroke-width="1.2"/><path d="M12 3.5v3M9 4.5l1.3 2M15 4.5l-1.3 2M12 20.5v-3M9 19.5l1.3-2M15 19.5l-1.3-2" stroke="#c62828" stroke-width="1.2" stroke-linecap="round"/>`;
 I.copy = box(15, 10, 5, 5, 5, 'steel') + box(10, 15, 5.5, 5.5, 5.5);
+// Interference Detection: two blocks cutting into each other, the shared volume in red
+I.interf = box(9.5, 12.5, 6, 6, 6, 'steel') + box(15, 13.5, 5, 5, 5) + `<path d="M11.2 11.6l3.8-1.9 2.2 1.1-3.8 1.9z" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".7" stroke-linejoin="round"/>`;
+// Component Pattern: one block and two copies in a row
+I.cpattern = box(6, 12, 3.5, 3.5, 3.5) + box(12, 15, 3.5, 3.5, 3.5, 'steel') + box(18, 18, 3.5, 3.5, 3.5, 'steel');
 I.rot90 = box(12, 15, 6, 6, 5) + tube('M4 8.5Q12 1 20 8.5', 20.3, 8.8, 40);
 // ---- part features
 I.extrude = `<path d="${P([[11, 20], [18, 16.5], [11, 13], [4, 16.5]])}" fill="none" stroke="${SK}" stroke-width="1.2" stroke-dasharray="1.6 1"/>` + box(11, 13, 7, 7, 7) + arrow(21, 18, 21, 2.5, 1.9);
