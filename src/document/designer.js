@@ -15,7 +15,7 @@ import { toast } from '../ui/dialogs.js';
 import { renderLib } from '../ui/library.js';
 import { blockedMotions } from '../ui/part-editor.js';
 import { mateCancel } from '../ui/mate-manager.js';
-import { libGet, libList, libSave, libUseSrcs } from './library.js';
+import { libError, libGet, libList, libSave, libUseSrcs } from './library.js';
 import { loadDoc, persist } from './lifecycle.js';
 import { resetSim } from './playback.js';
 import { locked } from './query.js';
@@ -64,6 +64,8 @@ export function closeDesigner({ keep = true } = {}) {
 // Start an empty component in the designer.
 export function newComponent() { store.set(KEYDRAFT, null); if (S.mode === 'design' && S.design.env !== 'asm') { S.sel = null; undoS.length = 0; redoS.length = 0; loadDoc(emptyComponent()); persist(); } else openDesigner(); }
 
+// The degrees of freedom the parts still have (what the library lists for a component).
+export const dofTotal = () => Object.values(S.dof || {}).reduce((a, x) => a + (x && x.n || 0), 0);
 // Save the component to the library (a new entry, or the one being edited), then go back to the line.
 export function saveToLibrary() {
   if (S.mode !== 'design') return;
@@ -76,9 +78,12 @@ export function saveToLibrary() {
   if (taken.has(name)) { let i = 2; while (taken.has(`${name} (${i})`)) i++; name = `${name} (${i})`; }
   const bl = blockedMotions().length, thumb = thumbnail();
   if (d.mount) rebase(d);
-  const e = libSave({ id: d.lib || undefined, name, def: d, meta: d.meta, thumb });
-  if (!e) return toast('Could not save the component');
+  const e = libSave({ id: d.lib || undefined, name, def: d, meta: d.meta, thumb, dof: dofTotal() });
+  if (!e) return toast(libError() === 'full' ? 'Could not save the component: this browser\'s storage is full. It is still open here.' : 'Could not save the component');
   store.set(KEYDRAFT, null);
+  // the assembly this component came from (Add Motion) is now linked to it: Save to Library there updates it
+  const a = store.get(KEYASM);
+  if (a && Array.isArray(a.items) && a.items.length && (!a.fromLib || a.fromLib.id === e.id) && a.items.every(i => d.items.some(j => j.id === i.id))) store.set(KEYASM, { ...a, fromLib: { id: e.id, v: e.v } });
   closeDesigner({ keep: false });
   $('#q').value = ''; renderLib();
   toast(`Saved ${e.name} to My Components · drag it into the line${bl ? `. ${bl === 1 ? 'One motion is' : bl + ' motions are'} held by a mate and won't run: edit the component to fix ${bl === 1 ? 'it' : 'them'}` : ''}`);

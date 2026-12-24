@@ -1,13 +1,18 @@
 // Part sources of assemblies: a part from the Part environment or a .part.json file (its features), or a
 // STEP file (its text). Each is kept once under a key made from its content, in this browser too, and
 // the CAD worker builds its bodies into meshes when a 'cad' item that names it is first drawn.
+// In this browser they are kept in IndexedDB (a STEP file can be megabytes, more than localStorage holds),
+// or in localStorage where there is no IndexedDB. SRC is the copy in memory that the app reads at once;
+// writes go out in the background. Sources an older version kept in localStorage move to IndexedDB.
 import { cad } from '../cad/client.js';
 import { MESH, WANT, bodiesOf, srcKey } from '../cad/registry.js';
-import { KEY, KEYASM, KEYDRAFT, KEYLIB, store } from '../core/storage.js';
+import { idb } from '../core/idb.js';
+import { KEY, KEYASM, KEYDRAFT, KEYLIB, store, storeFull } from '../core/storage.js';
 import { S } from '../core/state.js';
 
 export const KEYSRC = 'vsim3d-srcs';
-export const SRC = new Map(Object.entries(store.get(KEYSRC) || {}).filter(([, s]) => s && (s.kind === 'part' || s.kind === 'step')));
+const okSrc = s => s && (s.kind === 'part' || s.kind === 'step');
+export const SRC = new Map(Object.entries(store.get(KEYSRC) || {}).filter(([, s]) => okSrc(s)));
 
 // A source as it is kept: its kind, name, the file it came from and what it is made of. xcaf marks a STEP
 // file read with its assembly structure (each part in its own coordinates, placed by the file).
@@ -35,21 +40,72 @@ export function srcsOf(items, out = {}) {
 // Sources that a file or a library entry carries, added under their own keys.
 export function addSrcs(map) { let n = 0; for (const [k, s] of Object.entries(map || {})) if (s && !SRC.has(k)) { SRC.set(k, cleanSrc(s)); fresh.add(k); n++; } if (n) saveSrcs(); }
 
+// Where sources are kept: 'wait' until IndexedDB answers, then 'idb' or 'local' (localStorage).
+let mode = 'wait';
+const kept = new Set(); // keys known to be written where they are kept
+export const srcMode = () => mode;
+// Whether a source is safely kept in this browser (so a library entry need not carry a second copy).
+export const srcKept = key => kept.has(key);
 // Keep only the sources something in this browser still uses: the open document, the line put aside,
-// drafts and the library.
-let warned = false;
-export function saveSrcs() {
+// drafts and the library, and those added in this session.
+function keepNow() {
   const used = [S.doc, S.design && S.design.line, store.get(KEY), store.get(KEYDRAFT), store.get(KEYASM), store.get(KEYLIB)].map(x => x ? JSON.stringify(x) : '').join('\n');
-  const keep = {};
-  for (const [k, s] of SRC) if (used.includes(k) || fresh.has(k)) keep[k] = s;
-  try { localStorage.setItem(KEYSRC, JSON.stringify(keep)); warned = false; }
-  catch (e) { if (!warned) { warned = true; console.warn('Part sources could not be kept in this browser (storage full). Save the assembly to a file.'); } }
-  return !warned;
+  const keep = new Map();
+  for (const [k, s] of SRC) if (used.includes(k) || fresh.has(k)) keep.set(k, s);
+  return keep;
 }
+let chain = Promise.resolve(), queued = false, failed = false;
+// Write the sources out (in the background, several calls in a row make one write). Resolves to true once
+// they are kept, false if the browser refused them (storage full): onStoreFull hears that, under KEYSRC.
+export function saveSrcs() {
+  if (!queued) { queued = true; chain = chain.then(() => ready).then(flush, flush); }
+  return chain;
+}
+// The promise of the last write, for whoever must know the sources are kept (Export, tests).
+export const srcsSaved = () => chain;
+async function flush() {
+  queued = false;
+  const keep = keepNow();
+  try {
+    if (mode === 'idb') {
+      const puts = [...keep].filter(([k]) => !kept.has(k)).map(([k, s]) => ['src:' + k, s]);
+      const dels = [...kept].filter(k => !keep.has(k));
+      await idb.write(puts, dels.map(k => 'src:' + k));
+      for (const [k] of puts) kept.add(k.slice(4)); for (const k of dels) kept.delete(k);
+      if (localStorage.getItem(KEYSRC) != null) localStorage.removeItem(KEYSRC); // moved to IndexedDB
+    } else {
+      localStorage.setItem(KEYSRC, JSON.stringify(Object.fromEntries(keep)));
+      kept.clear(); for (const k of keep.keys()) kept.add(k);
+    }
+    failed = false; return true;
+  } catch (e) {
+    // nothing is lost yet: the sources stay in memory for this session, and the page says how to keep them
+    if (!failed) { failed = true; storeFull(KEYSRC, e); }
+    return false;
+  }
+}
+// The sources IndexedDB holds, added to those read from localStorage; then a first write moves the
+// localStorage ones over.
+const ready = (async () => {
+  let rows = null;
+  try { rows = await idb.entries('src:'); } catch (_) { rows = null; }
+  if (rows) {
+    mode = 'idb';
+    for (const [k, s] of rows) { const key = k.slice(4); if (okSrc(s)) { if (!SRC.has(key)) SRC.set(key, s); kept.add(key); } }
+  } else { mode = 'local'; for (const k of SRC.keys()) kept.add(k); }
+})();
+export const srcReady = () => ready;
+// How much is kept, for the library's storage line: { mode, n, bytes }.
+export function srcStats() {
+  let bytes = 0; for (const s of SRC.values()) bytes += s.text ? s.text.length : JSON.stringify(s.feats || []).length;
+  return { mode, n: SRC.size, bytes };
+}
+saveSrcs();
 
 // The bodies of a source, built by the CAD worker the first time (or the error it gave).
 export async function loadSrc(key) {
   if (MESH.has(key) && bodiesOf(key)) return bodiesOf(key);
+  if (!SRC.has(key) && mode === 'wait') await ready; // it may be in IndexedDB, which answers a moment after the page opens
   const src = SRC.get(key);
   if (!src) { MESH.set(key, { err: 'The file this part came from is not in this browser. Open the assembly file again.' }); return null; }
   try { const r = await cad('srcBodies', { src }); MESH.set(key, { bodies: r.bodies, ...(r.inst ? { inst: r.inst } : {}) }); return r.bodies; }

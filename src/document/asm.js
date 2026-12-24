@@ -28,7 +28,9 @@ const baseName = f => String(f || '').replace(/\.(part\.json|asm\.json|json|step
 // An assembly document from a file or a draft: its components, mates and title.
 function asmDoc(o, title) {
   const d = fixDef(o);
-  return { ...emptyAssembly(String(o && o.title || title || 'Assembly1')), items: d.items.filter(i => i.type === 'cad'), mates: d.mates };
+  // fromLib: the library component it was opened from (Save to Library offers to update it)
+  const lib = o && o.fromLib && typeof o.fromLib === 'object' && o.fromLib.id ? { fromLib: { id: String(o.fromLib.id), v: +o.fromLib.v || 1 } } : {};
+  return { ...emptyAssembly(String(o && o.title || title || 'Assembly1')), items: d.items.filter(i => i.type === 'cad'), mates: d.mates, ...lib };
 }
 
 // Open the Assembly environment on a document, or on the last draft.

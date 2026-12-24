@@ -117,7 +117,8 @@ btn('#bDsgSave').click(); await sleep(50);
 ok(S.mode === 'line' && S.doc.items.length === lineN, 'Save to Library goes back to the line');
 const ent = A.libList().find(c => c.name === 'Rail slide');
 ok(ent && ent.src === 'local' && ent.def.items.every(i => i.type === 'cad') && ent.def.drivers.length === 1 && Object.keys(ent.srcs || {}).length === 2, 'the library entry has the parts, the motion and both part files');
-ok(JSON.parse(w.localStorage.getItem('vsim3d-lib')).components.some(c => c.name === 'Rail slide' && c.srcs), 'it is kept in this browser with its part files');
+await A.cadSrc.srcsSaved();
+ok(JSON.parse(w.localStorage.getItem('vsim3d-lib')).components.some(c => c.name === 'Rail slide') && Object.keys(ent.srcs).every(k => JSON.parse(w.localStorage.getItem('vsim3d-srcs'))[k]), 'it is kept in this browser, its part files once, with the part sources');
 ok(d.querySelector(`#libList [data-lib="${ent.id}"]`), 'it is listed in My Components');
 
 // ---- in the line: built from the kernel and moving with the line

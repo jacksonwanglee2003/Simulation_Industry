@@ -91,6 +91,9 @@ body.asm .comp-only{display:none!important}
 body.design .line-only{display:none}
 .dsgtag{font-size:12px;font-weight:600;color:#fff;background:#b35c00;border-radius:3px;padding:3px 8px;white-space:nowrap}
 .libio{display:flex;gap:6px}.libio .btn{flex:1}
+.libbar{display:flex;gap:6px;padding:2px 10px 6px}.libbar select{flex:1;min-width:0;height:26px;border:1px solid var(--rule);border-radius:3px;background:var(--field);color:inherit;font:inherit;font-size:12px}
+.lstore{color:var(--muted);font-size:11px}.lstore:empty{display:none}
+.ent .ub button svg.i:not(.xi){width:14px;height:14px;fill:currentColor;stroke:none}
 .hint{padding:6px 12px;font-size:11.5px;color:var(--muted)}
 details.feat{margin:6px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--bg)}
 details.feat>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:6px 8px}
