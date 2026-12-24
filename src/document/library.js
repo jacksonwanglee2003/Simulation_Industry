@@ -136,7 +136,9 @@ export const libGen = () => gen;
 // entries are written again without them.
 if (carried) ready.then(() => saveSrcs()).then(ok => { if (ok) { gen++; if (mode === 'idb') persist(); else putLocal(); } });
 // The library's entries name part files: they are kept as long as an entry names them.
-srcUser({ text: () => [...mem.comps.values()].join('\n'), ready });
+// So do the bundled components (library/components.json), which carry their own copy.
+let bundledKeys = null;
+srcUser({ text: () => { if (bundledKeys == null) bundledKeys = bundled().flatMap(c => c.def.items.map(i => i.src || '')).join(' '); return [...mem.comps.values(), bundledKeys].join('\n'); }, ready });
 // The page is closed or hidden while a write is still on its way: start it now, and keep a copy in
 // localStorage too (read back and merged on the next start).
 function flushNow() {
@@ -274,9 +276,10 @@ export function libImportPlan(o) {
   return plan;
 }
 // Carry out an import plan. A conflict keeps the copy here ('keep'), takes the file's ('replace') or adds
-// the file's beside it under a new name ('both'). Returns { added, updated, copies, skipped, failed }.
+// the file's beside it under a new name ('both'). Returns { added, updated, copies (entries), skipped (same +
+// kept), same (already here), kept (conflicts left as they are here), failed }.
 export function libImportApply(plan, choice = 'keep') {
-  const r = { added: [], updated: [], copies: [], skipped: plan.same.length, failed: 0 };
+  const r = { added: [], updated: [], copies: [], skipped: plan.same.length, same: plan.same.length, kept: 0, failed: 0 };
   for (const c of plan.same) libUseSrcs(c); // already here: its part files may not be
   const take = (c, to) => { const e = libSave(c, { keepVersion: true }); if (e) to.push(e); else r.failed++; };
   for (const c of plan.add) take(c, r.added);
@@ -287,7 +290,7 @@ export function libImportApply(plan, choice = 'keep') {
       const taken = new Set(libList().map(x => x.name)); let n = `${inc.name} (imported)`, i = 2;
       while (taken.has(n)) n = `${inc.name} (imported ${i++})`;
       const { id, ...rest } = inc; take({ ...rest, name: n }, r.copies);
-    } else r.skipped++;
+    } else { r.skipped++; r.kept++; }
   }
   return r;
 }

@@ -158,7 +158,8 @@ function deletePicked() {
 }
 // ---- Import with conflicts: a component already here under the same id but different
 function importSummary(r) {
-  const p = [r.added.length ? `added ${r.added.length}` : '', r.updated.length ? `updated ${r.updated.length}` : '', r.copies.length ? `added ${r.copies.length} as a copy` : '', r.skipped ? `skipped ${r.skipped} (already here${r.kept ? ' or kept yours' : ''})` : '', r.failed ? `${r.failed} could not be kept` : ''].filter(Boolean);
+  const why = [r.same ? `${r.same} already here` : '', r.kept ? `kept yours of ${r.kept}` : ''].filter(Boolean).join(', ');
+  const p = [r.added.length ? `added ${r.added.length}` : '', r.updated.length ? `updated ${r.updated.length}` : '', r.copies.length ? `added ${r.copies.length} as a copy` : '', r.skipped ? `skipped ${r.skipped} (${why})` : '', r.failed ? `${r.failed} could not be kept` : ''].filter(Boolean);
   return p.length ? p.join(' · ') : 'nothing to add';
 }
 // Add the components of a library, component or Pack and Go file. A component already here in another
@@ -167,7 +168,7 @@ function importSummary(r) {
 export function importComponents(o, then, note = '') {
   const plan = libImportPlan(o); if (!plan) return false;
   const finish = choice => {
-    const r = libImportApply(plan, choice); r.kept = choice === 'keep' && plan.conflict.length;
+    const r = libImportApply(plan, choice);
     renderLib();
     const names = [...r.added, ...r.updated, ...r.copies].map(c => c.name);
     toast(`Import: ${importSummary(r)}${names.length && names.length <= 3 ? ` · ${names.join(', ')}` : ''}${note}`);
