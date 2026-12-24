@@ -81,7 +81,7 @@ export function carry(id, fn) {
 export function loadDoc(doc, { fit = true } = {}) {
   if (!Array.isArray(doc.mates)) doc.mates = [];
   if (S.mode === 'design' && !Array.isArray(doc.drivers)) doc.drivers = [];
-  S.doc = doc; world.doc = doc; world.resetSim(); run.snap0 = null; run.follow = null; S.play = false; S.mate = null;
+  S.doc = doc; world.doc = doc; world.resetSim(); run.snap0 = null; run.follow = null; S.play = false; S.mate = null; S.mc = null;
   world.rebuild(); world.setFov(!!S.set.fov); solveNow();
   if (S.sel && !item(S.sel)) S.sel = null;
   $('#title').value = doc.title || '';

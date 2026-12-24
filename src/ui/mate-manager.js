@@ -11,7 +11,8 @@ import { couplerRef } from '../mates/advanced.js';
 import { featKind, featLocal, featWorld } from '../mates/features.js';
 import { moverInfo, slotKeys } from '../mates/geometry.js';
 import { lockRel, measure, solveMates } from '../mates/solver.js';
-import { MATE, allowed, defType, isAdv, slotProblem, slotsOf } from '../mates/types.js';
+import { MATE, allowed, defType, groupOf, isAdv, slotProblem, slotsOf } from '../mates/types.js';
+import { mechRef, needsRef, slotOf } from '../mates/mech.js';
 import { scene, world } from '../viewport/scene.js';
 import { tc } from '../viewport/selection.js';
 import { closeMenu } from './context-menu.js';
@@ -33,26 +34,33 @@ export const featName = f => f ? `${featShort(f)} · ${item(f.id)?.name || '?'}`
 const sameF = (x, y) => x && y && JSON.stringify(x) === JSON.stringify(y);
 const kindOf = f => featKind(world, f);
 export const SLOTK = ['a', 'b', 'c', 'd'];
-export const slotList = M => M.tab === 'adv' && M.t ? slotsOf(M.t) : slotsOf('coin');
+export const slotList = M => M.tab !== 'std' && M.t ? slotsOf(M.t) : slotsOf('coin');
 export function slotHint(t, k) {
   if (t === 'sym') return { a: 'Face or axis that moves', b: 'Face or axis it mirrors', c: 'Plane to mirror about' }[k];
   if (t === 'width') return { a: 'First width face', b: 'Second width face', c: 'First tab face (moves)', d: 'Second tab face (moves)' }[k];
   if (t === 'coupler') return { a: 'Face or axis on the part that follows', b: 'Face or axis on the part that drives it' }[k];
+  if (t === 'hinge') return { a: 'Cylindrical face or axis of the part that turns', b: 'Cylindrical face or axis it turns in', c: 'Face of the part that turns, square to the axis', d: 'Face it sits against' }[k];
+  if (t === 'slot') return { a: 'Pin: cylindrical face or axis that rides in the slot', b: 'Slot: a face of the slot' }[k];
+  if (t === 'gear') return { a: 'Cylindrical face or circular edge of the first gear', b: 'Cylindrical face or circular edge of the second gear' }[k];
+  if (t === 'rack') return { a: 'Rack: a straight edge along it', b: 'Pinion: its cylindrical face or circular edge' }[k];
+  if (t === 'screw') return { a: 'Cylindrical face or axis of the nut (moves)', b: 'Cylindrical face or axis of the screw' }[k];
   return k === 'a' ? 'Entity on the part that moves' : 'Entity on the reference part';
 }
-const VDEF = { dist: 0, angle: 90, off: 0, ratio: 1, dmin: 0, dmax: 100, amin: 0, amax: 90 };
+const VDEF = { dist: 0, angle: 90, off: 0, ratio: 1, dmin: 0, dmax: 100, amin: 0, amax: 90, hmin: -90, hmax: 90, sd: 0, sp: 50, ga: 1, gb: 1, pd: 50, pitch: 1 };
 export function openMate(first, editId) {
   if (locked()) return lockMsg();
   closeMenu();
   const orig = JSON.stringify(S.doc);
-  const M = { a: null, b: null, c: null, d: null, t: null, tab: 'std', v: { ...VDEF }, s: -1, orig, base: orig, editId: null, id: 'm' + uid().slice(1), hov: null, res: null };
+  const M = { a: null, b: null, c: null, d: null, t: null, tab: 'std', v: { ...VDEF }, s: -1, lim: 0, con: 'free', orig, base: orig, editId: null, id: 'm' + uid().slice(1), hov: null, res: null };
   if (editId) {
     const m = S.doc.mates.find(x => x.id === editId); if (!m) return;
-    Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: isAdv(m.t) ? 'adv' : 'std', s: m.s || 1, editId, id: m.id, rel: m.rel, ref: m.ref });
+    Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: groupOf(m.t), s: m.s || 1, editId, id: m.id, rel: m.rel, ref: m.ref, lim: m.lim ? 1 : 0, con: m.con || 'free' });
     for (const f of MATE[m.t].f || []) M.v[f.k] = +m[f.m] || 0;
+    if (m.t === 'slot') M.v.sd = M.v.sp = +m.v || 0;
     // the edited mate keeps its place in the list, so the older mates still win over the newer ones
     const d = JSON.parse(orig); M.idx = d.mates.findIndex(x => x.id === editId); d.mates = d.mates.filter(x => x.id !== editId); M.base = JSON.stringify(d);
   } else if (first) M.a = first;
+  S.mc = null; // Move/Rotate Component closes, as SolidWorks closes one PropertyManager for the next
   S.mate = M; S.tab = 'prop'; tc.detach();
   matePreview();
 }
@@ -60,11 +68,13 @@ export function mateDoc() {
   const M = S.mate; if (!M || !M.t || MATE[M.t].na) return null;
   const m = { id: M.id, t: M.t, s: M.s };
   for (const k of slotKeys(m)) { if (!M[k]) return null; m[k] = M[k]; }
-  for (const f of MATE[M.t].f || []) m[f.m] = M.v[f.k];
+  for (const f of MATE[M.t].f || []) if (!f.show || f.show(M)) m[f.m] = M.v[f.k];
+  if (M.t === 'slot') { m.con = M.con || 'free'; if (m.v == null) m.v = 0; }
+  if (M.t === 'hinge') { if (M.lim) m.lim = 1; else { m.v = 0; m.v2 = 0; } }
   return m;
 }
 // Mates that leave the moving part free to move, so it is not attached to the other part.
-const NOFOLLOW = new Set(['coupler', 'limdist', 'limang']);
+const NOFOLLOW = new Set(['coupler', 'limdist', 'limang', 'gear', 'rack', 'screw']);
 // Restore the design as it was before this mate, add the mate being edited and solve, so the viewport shows the result.
 export function matePreview() {
   const M = S.mate;
@@ -74,6 +84,7 @@ export function matePreview() {
   if (m) {
     if (m.t === 'lock') m.rel = M.editId && M.rel ? M.rel : lockRel(world, m);
     if (m.t === 'coupler') m.ref = M.editId && M.ref ? M.ref : couplerRef(world, m);
+    if (needsRef(m)) { const keep = M.editId && Array.isArray(M.ref) && M.ref.length === (m.t === 'gear' ? 8 : m.t === 'hinge' ? 4 : 5); m.ref = keep ? M.ref : mechRef(world, m); }
     if (M.idx >= 0 && M.idx <= S.doc.mates.length) S.doc.mates.splice(M.idx, 0, m); else S.doc.mates.push(m);
     const info = moverInfo(world, m);
     if (info && !NOFOLLOW.has(m.t) && S.mode !== 'design') { // in the designer parts stay side by side; mates and drivers move them // the moving side follows the other one in the simulation
@@ -95,16 +106,39 @@ export function mateClick(f) {
   const M = S.mate;
   if (!f) { toast('That spot can\'t be selected. Click a planar face, a cylindrical face or a straight or circular edge.'); return; }
   for (const k of SLOTK) if (sameF(M[k], f)) { clearSlot(k); return matePreview(); }
-  const t = M.tab === 'adv' && M.t ? M.t : 'coin', free = slotList(M).find(x => !M[x[0]]);
+  const t = M.tab !== 'std' && M.t ? M.t : 'coin', free = slotList(M).find(x => !M[x[0]]);
   if (!free) { toast('All selections are filled. Click a selection again to clear it.'); return; }
+  if (t === 'slot' && free[0] === 'b') { const sf = slotFeat(f); if (!sf) { toast('That face is not part of a straight slot. Click a flat side or a round end of the slot.'); return; } f = sf; }
   const why = slotProblem(t, free[0], f, M, kindOf); if (why) { toast(why); return; }
   M[free[0]] = f;
   if (M.tab === 'std' && M.a && M.b) mateTypeDefault();
   else if ((M.t === 'limdist' || M.t === 'limang') && M.a && M.b && (free[0] === 'a' || free[0] === 'b')) limDefaults();
+  else if (M.a && M.b && (free[0] === 'a' || free[0] === 'b')) mechDefaults();
   matePreview();
 }
 export function mateKinds() { const M = S.mate; return [M.a ? featKind(world, M.a) : null, M.b ? featKind(world, M.b) : null]; }
 function mateTypeDefault() { const [ka, kb] = mateKinds(), M = S.mate; M_setType(defType(ka, kb, M.a && M.b && M.a.ek === 'line' && M.b.ek === 'line')); }
+// The slot a picked face belongs to, as a mate feature: its first end's axis, with the other end (q).
+function slotFeat(f) {
+  const r = world.rt.get(f.id), m = r && r.own[f.mi], c = m && m.userData.cad;
+  if (!c || f.fi == null) return null;
+  const sl = slotOf(c.faces, f.fi); if (!sl) return null;
+  return { id: f.id, mi: f.mi, k: 'axis', p: sl.p, n: sl.n, q: sl.q, r: sl.r };
+}
+const r3 = x => Math.round(x * 1000) / 1000;
+// Starting values of the mechanical mates and Tangent, from what was picked: gear ratio from the two
+// diameters, the pinion's pitch diameter from its cylinder, which side of a face a cylinder touches.
+function mechDefaults() {
+  const M = S.mate; if (M.editId || !M.t || !M.a || !M.b) return;
+  if (M.t === 'gear') { if (M.a.r > 0) M.v.ga = r3(2 * M.a.r); if (M.b.r > 0) M.v.gb = r3(2 * M.b.r); }
+  if (M.t === 'rack' && M.b.r > 0) M.v.pd = r3(2 * M.b.r);
+  if (M.t === 'tan') {
+    baseWorld();
+    const A = featWorld(world, M.a), B = featWorld(world, M.b); if (!A || !B) return;
+    if (A.k === 'axis' && B.k === 'axis') { const d = A.p.clone().sub(B.p).cross(B.n.clone().normalize()).length(), par = Math.abs(A.n.clone().normalize().dot(B.n.clone().normalize())) > 0.999; M.s = par && d < Math.abs((A.r || 0) - (B.r || 0)) - 1e-6 ? -1 : 1; } // inside only when it already is
+    else { const Pl = A.k === 'plane' ? A : B, Cy = Pl === A ? B : A; M.s = Cy.p.clone().sub(Pl.p).dot(Pl.n) < 0 ? -1 : 1; }
+  }
+}
 function baseWorld() { const d0 = JSON.parse(S.mate.base); world.doc = d0; S.doc = d0; world.rebuild(); }
 // Starting range for Limit mates: wide enough that nothing jumps when the mate is added.
 function limDefaults() {
@@ -124,7 +158,8 @@ export function M_setType(t) {
     const [ka, kb] = mateKinds();
     if (ka && kb && !allowed(ka, kb, !!(M.a.ek && M.b.ek)).includes(t)) return toast(`${MATE[t].l} doesn't fit these selections`);
   }
-  if (isAdv(t)) M.tab = 'adv';
+  if (t === 'tan' && M.a && M.b) { const ax = [M.a, M.b].filter(f => kindOf(f) === 'axis'); if (ax.some(f => !(f.r > 0))) return toast('Tangent needs a cylindrical face: pick the round face itself, not a straight edge'); }
+  if (isAdv(t)) M.tab = groupOf(t);
   const prev = M.t; M.t = t;
   if (isAdv(t)) { // keep only the selections that fit this type
     baseWorld();
@@ -137,19 +172,20 @@ export function M_setType(t) {
   // Coincident and Distance between faces take the alignment that needs the least turning, as in SolidWorks
   // (two faces facing each other: Anti-Aligned; two faces facing the same way, to be flush: Aligned)
   if (t === 'profile') M.s = -1;
-  else if (t === 'coupler' || t === 'sym' || t === 'width') M.s = 1;
+  else if (t === 'coupler' || t === 'sym' || t === 'width' || groupOf(t) === 'mech') M.s = 1;
   else {
     baseWorld();
     const A = M.a && featWorld(world, M.a), B = M.b && featWorld(world, M.b);
     M.s = A && B && A.n.dot(B.n) < 0 ? -1 : 1;
   }
   if ((t === 'limdist' || t === 'limang') && prev !== t && M.a && M.b) limDefaults();
+  if (prev !== t) mechDefaults();
 }
 export function setMateTab(tab) {
   const M = S.mate; if (!M || M.tab === tab) return;
   M.tab = tab;
   if (tab === 'std') { M.c = M.d = null; if (M.t && isAdv(M.t)) M.t = null; if (M.a && M.b && !M.t) { const [ka, kb] = mateKinds(); if (ka && kb) mateTypeDefault(); } }
-  else if (M.t && !isAdv(M.t)) M.t = null;
+  else if (M.t && groupOf(M.t) !== tab) M.t = null;
 }
 const mateNames = m => [...new Set(slotKeys(m).map(k => item(m[k].id)?.name).filter(Boolean))];
 export function mateOK() {
@@ -166,7 +202,7 @@ export function mateOK() {
   toast(`${M.editId ? 'Edited' : 'Added'} ${MATE[m.t].l} mate: ${mateNames(m).join(', ')}.${warn}`);
   S.mate = null; persist();
   openMate(); // stays open for the next mate, like SolidWorks
-  if (M.tab === 'adv' && S.mate) { S.mate.tab = 'adv'; repane(); }
+  if (M.tab !== 'std' && S.mate) { S.mate.tab = M.tab; repane(); }
 }
 export function mateCancel() {
   const M = S.mate; if (!M) return;

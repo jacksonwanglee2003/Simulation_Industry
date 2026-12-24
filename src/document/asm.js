@@ -107,7 +107,7 @@ export async function insertSrc(src, opt = {}) {
   if (!bodies || !bodies.length) { toast(`Could not read ${label}: ${errorOf(key) || 'no solid body'}`); return []; }
   if (S.mode !== 'design') return [];
   const inst = instOf(key);
-  const items = (inst || bodies.map((b, i) => ({ body: i, name: b.name, m: null, color: b.color }))).map(x => {
+  const items = (inst || bodies.map((b, i) => ({ body: i, name: bodies.length === 1 && src.name ? src.name : b.name, m: null, color: b.color }))).map(x => {
     const it = newItem('cad', { name: x.name || src.name || 'Part', src: key, body: x.body, color: hex(x.color || (bodies[x.body] || {}).color) || undefined });
     if (x.m) Object.assign(it, poseOf(x.m));
     return it;

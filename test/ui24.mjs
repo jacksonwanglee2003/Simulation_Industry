@@ -90,7 +90,7 @@ ok(r && r.ok && allOk() && S.dof[L1.id].n === 0, 'a third mate fully defines Blo
 
 // ---- tree marks follow the degrees of freedom of each part, whichever side it was picked on
 S.tab = 'tree'; A.select(null);
-ok(markOf('Base') === 'fixed' && markOf('Block') === 'full' && markOf('Block 2') === 'under', 'tree marks: Base (f), Block (f) fully defined, Block 2 (-) ' + tree());
+ok(markOf('Base') === 'fixed' && markOf('Block') === 'full' && markOf('Block2') === 'under', 'tree marks: Base (f), Block (f) fully defined, Block2 (-) ' + tree());
 
 // ---- an over defining mate: the older mates keep holding, the new one is the red one
 const kept = wpos(L1.id);

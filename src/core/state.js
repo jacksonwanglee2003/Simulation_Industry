@@ -11,7 +11,7 @@ const savedSet = store.get(KEYSET) || {};
 if (!savedSet.gpu) { savedSet.shadow = 0; savedSet.gpu = 1; }
 
 export const S = {
-  doc: null, sel: null, tool: 'select', mate: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
+  doc: null, sel: null, tool: 'select', mate: null, mc: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
   set: { grid: 1, snap: 1, fov: 1, shadow: 0, axes: 1, hall: 1, ...savedSet },
 };
 export const run = { snap0: null, follow: null }; // design before the simulation started, followers during it

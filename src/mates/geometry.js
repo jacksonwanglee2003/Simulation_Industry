@@ -16,9 +16,10 @@ export function isAncestorOrSelf(world, x, o) {
 // The two groups of selections: side 'a' (moves first if it can) and side 'b'. Other references never move.
 export function groups(m) {
   if (m.t === 'width') return { a: [m.c, m.d], b: [m.a, m.b], ref: [] };
+  if (m.t === 'hinge') return { a: [m.a, m.c], b: [m.b, m.d], ref: [] };
   return { a: [m.a], b: [m.b], ref: m.t === 'sym' ? [m.c] : [] };
 }
-export const slotKeys = m => m.t === 'sym' ? ['a', 'b', 'c'] : m.t === 'width' ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
+export const slotKeys = m => m.t === 'sym' ? ['a', 'b', 'c'] : m.t === 'width' || m.t === 'hinge' ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
 // Which side of a mate moves: the first selection (a) unless it can't. For Width the tab moves first.
 export function mover(world, m) {
   const G = groups(m);

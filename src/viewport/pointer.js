@@ -9,6 +9,7 @@ import { closeMenu, menuAt } from '../ui/context-menu.js';
 import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
 import { featName, mateClick, setOverlays } from '../ui/mate-manager.js';
+import { mcDragMove, mcDragStart, mcEntity, mcFreeStep, mcWantsEntity } from '../ui/move-pm.js';
 import { livePos } from '../ui/properties.js';
 import { controls, pan, panEnd, panMove, panStart } from './camera-controls.js';
 import { camera, canvas, stage, world } from './scene.js';
@@ -142,6 +143,10 @@ export function init() {
       mateClick(pf.f, pf.h);
       return;
     }
+    if (mcWantsEntity() && !S.mc.ent) { // Move/Rotate Component: the edge, axis or face to move along or turn about
+      const pf = pickFeat(e);
+      if (pf && pf.f) { e.stopImmediatePropagation(); mcEntity(pf.f); return; }
+    }
     const h = pick(e);
     down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, hit: !!h };
     if (!h) return;
@@ -150,7 +155,7 @@ export function init() {
     if (S.tool === 'select' && !locked()) {
       controls.enabled = false;
       const g = world.rt.get(id).g;
-      drag = { id, P: dragPlane(), p0: h.point.clone(), w0: g.getWorldPosition(new V3()), moved: false, fixed: !!item(id).fixed };
+      drag = (S.mc && mcDragStart(id, e, h.point)) || { id, P: dragPlane(), p0: h.point.clone(), w0: g.getWorldPosition(new V3()), moved: false, fixed: !!item(id).fixed };
       try { canvas.setPointerCapture(e.pointerId) } catch (_) { }
     }
   });
@@ -158,6 +163,8 @@ export function init() {
     if (pan) { panMove(e); return; }
     if (down) { down.lx = e.clientX; down.ly = e.clientY; }
     if (drag && e.pointerType === 'mouse' && !(e.buttons & 1)) { endDrag({ type: 'pointerup', button: 0, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }); return; }
+    if (drag && drag.mc) { setRay(e); mcDragMove(drag, e, ray.ray); livePos(); return; }
+    if (drag && drag.noop) return;
     if (drag) {
       const p = planeAt(e, drag.P, drag.p0); if (!p) return;
       if (!drag.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) return;
@@ -167,8 +174,8 @@ export function init() {
       if (!drag.moved) { pushUndo(); drag.moved = true; followStart(drag.id); }
       const it = item(drag.id), g = world.rt.get(drag.id).g;
       const w = drag.w0.clone().add(new V3(...dv)); g.parent.worldToLocal(w);
-      g.position.copy(w); it.pos = [r1(w.x), r1(w.y), r1(w.z)];
-      g.updateMatrixWorld(true); solveMoved();
+      const from = g.position.clone(), put = f => { g.position.copy(from).lerp(w, f); it.pos = [r1(g.position.x), r1(g.position.y), r1(g.position.z)]; g.updateMatrixWorld(true); };
+      if (S.mc) mcFreeStep(drag, put, from.distanceTo(w)); else { put(1); solveMoved(); }
       const wp = g.getWorldPosition(new V3());
       $('#co').textContent = `Drag plane ${drag.P.l} · X ${nf(wp.x)}  Y ${nf(wp.y)}  Z ${nf(wp.z)} mm`; livePos();
       return;

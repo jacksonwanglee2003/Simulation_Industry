@@ -58,7 +58,7 @@ export function featLocal(world, f) {
     return best;
   }
   const m = r.own[f.mi]; if (!m) return null;
-  if (f.p) return { mesh: m, k: f.k, c: new V3(...f.p), s: new V3(), n: new V3(...f.n).normalize() };
+  if (f.p) return { mesh: m, k: f.k, c: new V3(...f.p), s: new V3(), n: new V3(...f.n).normalize(), ...(f.r > 0 ? { r: +f.r } : {}), ...(f.q ? { q: new V3(...f.q) } : {}) };
   const t = m.geometry.type;
   if (f.k === 'axis' && t !== 'CylinderGeometry' && t !== 'TorusGeometry') return null;
   const b = bbox(m);
@@ -70,6 +70,6 @@ export function featWorld(world, f) {
   L.mesh.updateWorldMatrix(true, false);
   const mw = L.mesh.matrixWorld, p = L.c.clone();
   if (L.k === 'plane') p.add(L.n.clone().multiply(L.s).multiplyScalar(0.5));
-  return { k: L.k, p: p.applyMatrix4(mw), n: L.n.clone().transformDirection(mw), mesh: L.mesh, ek: f.ek };
+  return { k: L.k, p: p.applyMatrix4(mw), n: L.n.clone().transformDirection(mw), mesh: L.mesh, ek: f.ek, ...(L.r ? { r: L.r } : {}), ...(L.q ? { q: L.q.clone().applyMatrix4(mw) } : {}) };
 }
 export function featKind(world, f) { const L = featLocal(world, f); return L ? L.k : null; }

@@ -11,6 +11,7 @@ import { advDir, advShift } from './advanced.js';
 import { featWorld } from './features.js';
 import { M4, V3, isAncestorOrSelf, moverInfo, setWorld, slotKeys, targetDir, targetShift } from './geometry.js';
 import { isAdv } from './types.js';
+import { isMech, mechEqs } from './mech.js';
 
 const ROT = 1e-4, MOVE = 0.01; // test nudges: rad and mm
 const zero3 = [0, 0, 0];
@@ -30,6 +31,7 @@ function errorOf(world, m) {
     const dq = q1.multiply(q0.invert()); if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; }
     return [...v3(p1.sub(p0), 1e-3), 2 * dq.x, 2 * dq.y, 2 * dq.z];
   }
+  if (isMech(m.t)) return mechEqs(world, m, { dof: true }).map(([v, k]) => k === 'pos' ? v * 1e-3 : v);
   if (isAdv(m.t)) {
     const D = advDir(world, m, 'a'), sh = advShift(world, m, 'a');
     return [...v3(D && crossN(D.from, D.to)), ...v3(sh, 1e-3)];

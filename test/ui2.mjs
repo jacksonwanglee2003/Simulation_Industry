@@ -99,7 +99,7 @@ A.select(null); A.addPreset(A.PRESETS.find(p => p.id === 'box')); const bx = S.d
 bx.pos = [150, 900, 300]; bx.rot = [0, 0, 20]; A.world.place(bx); A.select(bx.id);
 A.view('iso');
 key('m'); ok(S.mate && d.querySelector('#mOK'), 'M opens mate panel');
-ok(d.querySelectorAll('.mts button[disabled]').length === 7, 'types disabled until 2 picks');
+ok(d.querySelectorAll('.mts button[disabled]').length === 8, 'types disabled until 2 picks (8 standard mates with Tangent)');
 // pick a face by clicking the product in the viewport
 const bc = wpos(bx.id); bc.z += 40; [sx, sy] = screenOf(bc);
 cv.dispatchEvent(pe('pointerdown', sx, sy)); cv.dispatchEvent(pe('pointerup', sx, sy));

@@ -40,7 +40,7 @@ export function cadFeat(m, h) {
   for (let g = 0; g < G.length; g += 3) {
     if (t < G[g] || t >= G[g] + G[g + 1]) continue;
     const f = c.faces[G[g + 2]]; if (!f || (f.k !== 'plane' && f.k !== 'axis')) return null;
-    return { k: f.k, p: f.p.slice(), n: f.n.slice(), fi: G[g + 2] };
+    return { k: f.k, p: f.p.slice(), n: f.n.slice(), fi: G[g + 2], ...(f.k === 'axis' && f.r > 0 ? { r: f.r } : {}) };
   }
   return null;
 }
@@ -52,6 +52,6 @@ export function cadEdgeFeat(m, ei) {
     const d = [e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]], l = Math.hypot(...d); if (l < 1e-9) return null;
     return { k: 'axis', p: e.a.slice(), n: d.map(x => x / l), edge: ei, ek: 'line' };
   }
-  if (e.k === 'circle') return { k: 'axis', p: e.c.slice(), n: e.n.slice(), edge: ei, ek: 'circle' };
+  if (e.k === 'circle') return { k: 'axis', p: e.c.slice(), n: e.n.slice(), edge: ei, ek: 'circle', ...(e.r > 0 ? { r: e.r } : {}) };
   return null;
 }

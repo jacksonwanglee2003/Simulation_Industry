@@ -4,12 +4,14 @@ import { advDir, advShift, couplerState, moveBy, reflect, tiltDir, turn } from '
 import { featWorld } from './features.js';
 import { D2R, M4, V3, ang, clamp, groups, isAncestorOrSelf, mover, rotateAbout, setWorld, slotKeys, targetDir, targetShift, translate } from './geometry.js';
 import { MATE, TOL, isAdv } from './types.js';
+import { isMech, mechApply, mechEqs, mechResidual, rebaseMech } from './mech.js';
 
 // Move one side so the mate holds. Returns how far things moved (mm + deg), or -1 if nothing can move.
 function applyMate(world, m, side = mover(world, m)) {
   if (m.t === 'path') return 0;
   if (!side) return -1;
   const g = world.rt.get(groups(m)[side][0].id).g;
+  if (isMech(m.t)) return mechApply(world, m, side);
   if (isAdv(m.t)) return moveBy(world, g, side, m);
   const fM = side === 'a' ? m.a : m.b, fF = side === 'a' ? m.b : m.a, swapped = side === 'b';
   if (m.t === 'lock') {
@@ -44,6 +46,7 @@ export function residual(world, m) {
   if (m.t === 'path') return { mm: 0, deg: 0 };
   const feats = slotKeys(m).map(k => m[k]);
   if (feats.some(f => !f || !featWorld(world, f))) return { mm: Infinity, deg: Infinity, missing: true };
+  if (isMech(m.t)) return mechResidual(world, m);
   if (isAdv(m.t)) {
     if (m.t === 'coupler' && !couplerState(world, m)) return { mm: 0, deg: 0 };
     const side = mover(world, m) || 'a', D = advDir(world, m, side), sh = advShift(world, m, side);
@@ -131,6 +134,7 @@ const vD = (out, v) => out.push(v.x * L_DIR, v.y * L_DIR, v.z * L_DIR), vP = (ou
 export function mateErr(world, m) {
   const out = [], F = k => m[k] && featWorld(world, m[k]);
   if (m.t === 'path') return out;
+  if (isMech(m.t)) { for (const [v, k] of mechEqs(world, m)) out.push(k === 'dir' ? v * L_DIR : v); return out; }
   const A = F('a'), B = F('b'); if (!A || !B) return out;
   const s = m.s || 1, same = A.k === B.k, nB = B.n.clone().multiplyScalar(s);
   const dirEq = () => vD(out, A.n.clone().sub(nB)), dot0 = () => out.push(A.n.dot(B.n) * L_DIR);
@@ -284,6 +288,7 @@ export function solveMates(world, doc, passes = 12, opt = {}) {
     }
   }
   world.root.updateMatrixWorld(true);
+  rebaseMech(world, doc, m => holds(world, m));
   for (const it of doc.items) {
     const r = world.rt.get(it.id), M = start.get(it.id); if (!r || !M) continue;
     if (!r.g.matrix.elements.every((v, i) => Math.abs(v - M.elements[i]) < 1e-9)) world.readBack(it, true);
@@ -300,7 +305,8 @@ export function solveMates(world, doc, passes = 12, opt = {}) {
 export function fixMates(list, ids) {
   if (!Array.isArray(list)) return [];
   const okF = f => f && ids.has(String(f.id)) && (f.auto === 'up' || f.auto === 'down' || (Number.isInteger(f.mi) && (f.k === 'plane' || f.k === 'axis') && Array.isArray(f.n) && f.n.length === 3 && (f.p == null || (Array.isArray(f.p) && f.p.length === 3))));
-  const cf = f => f.auto ? { id: String(f.id), auto: f.auto, ...(f.grp ? { grp: String(f.grp) } : {}) } : { id: String(f.id), mi: f.mi, k: f.k, n: f.n.map(x => +x || 0), ...(f.p ? { p: f.p.map(x => +x || 0) } : {}) };
+  const cf = f => f.auto ? { id: String(f.id), auto: f.auto, ...(f.grp ? { grp: String(f.grp) } : {}) } : { id: String(f.id), mi: f.mi, k: f.k, n: f.n.map(x => +x || 0), ...(f.p ? { p: f.p.map(x => +x || 0) } : {}),
+    ...(f.ek === 'circle' || f.ek === 'line' ? { ek: f.ek, ...(Number.isInteger(f.edge) ? { edge: f.edge } : {}) } : {}), ...(+f.r > 0 ? { r: +f.r } : {}), ...(Array.isArray(f.q) && f.q.length === 3 ? { q: f.q.map(x => +x || 0) } : {}) };
   const nums = (a, n) => Array.isArray(a) && a.length === n ? a.map(x => +x || 0) : null;
   return list.filter(m => m && MATE[m.t] && !MATE[m.t].na && slotKeys(m).every(k => okF(m[k])) && (m.t === 'width' ? m.a.id === m.b.id && m.c.id === m.d.id && m.a.id !== m.c.id : m.a.id !== m.b.id)).map(m => {
     const o = { id: String(m.id || ('m' + Math.random().toString(36).slice(2, 8))), t: m.t };
@@ -310,6 +316,10 @@ export function fixMates(list, ids) {
     if (m.t === 'coupler' && !Number.isFinite(+m.v)) o.v = 1;
     if (m.t === 'lock' && nums(m.rel, 16)) o.rel = nums(m.rel, 16);
     if (m.t === 'coupler' && nums(m.ref, 12)) o.ref = nums(m.ref, 12);
+    const rn = { gear: 8, rack: 5, screw: 5, hinge: 4 }[m.t];
+    if (rn && nums(m.ref, rn)) o.ref = nums(m.ref, rn);
+    if (m.t === 'hinge' && m.lim) o.lim = 1;
+    if (m.t === 'slot') o.con = ['free', 'center', 'dist', 'pct'].includes(m.con) ? m.con : 'free';
     return o;
   });
 }

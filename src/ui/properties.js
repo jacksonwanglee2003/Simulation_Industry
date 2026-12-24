@@ -16,6 +16,7 @@ import { menuAt } from './context-menu.js';
 import { toast } from './dialogs.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
 import { mateHTML, mateLine } from './mate-pane.js';
+import { movePmHTML } from './move-pm.js';
 import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, legacyHTML, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
@@ -55,6 +56,7 @@ function liveText(it) {
 export function livePos() { const el = $('#live'), it = cur(); if (el && it) el.textContent = liveText(it); const pf = $$('#pane [data-k^="pos."]'); if (it && pf.length && !pf.some(f => f === document.activeElement)) pf.forEach(f => f.value = numStr(it.pos[+f.dataset.k.slice(4)])); }
 function propHTML() {
   if (S.mate) return mateHTML();
+  if (S.mc && S.mode === 'design') return movePmHTML();
   const it = cur(), lockNote = locked() ? `<div class="lock">Fields are locked while the simulation runs. Click <b>Reset</b> (Home) to edit. The system goes back to where it was before the run.</div>` : '';
   if (!it && S.mode === 'design') return designerOverview() + lockNote;
   if (!it) {
@@ -63,7 +65,7 @@ function propHTML() {
     const bad = S.doc.mates.filter(m => S.mres[m.id] && !S.mres[m.id].ok).length;
     return `<div class="hd"><h2>${esc(S.doc.title || 'Untitled system')}</h2><div>${S.doc.items.length ? 'Click a component to see and edit its properties' : 'No components yet'}</div></div>${lockNote}
     ${S.doc.items.length ? sec('Components', `<table><tbody>${Object.entries(cnt).map(([t, n]) => `<tr><td>${esc(TYPES[t].label)}</td><td class="n">${n}</td></tr>`).join('')}<tr><td>Mates</td><td class="n">${S.doc.mates.length}${bad && !locked() ? ` <b class="bad">(${bad} not satisfied)</b>` : ''}</td></tr><tr><td>Fixed</td><td class="n">${S.doc.items.filter(i => i.fixed).length}</td></tr>${locked() ? `<tr><td>Products fed</td><td class="n">${world.spawnN}</td></tr><tr><td>Products in the system</td><td class="n">${prods}</td></tr>` : ''}</tbody></table>`) : ''}
-    ${sec('Getting Started', `<ol class="steps"><li>Drag components from the library into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base and it is mounted there with a Coincident mate (SmartMate).</li><li>Drag a component to move it. Like SolidWorks, it moves in the plane that faces you: from above it slides on X and Y, from the front it moves on X and Z, from the side on Y and Z. Turn the view to reach the axis you need, or use the Move tool (W) for one axis at a time.</li><li>Right-click a component to <b>Fix</b> or <b>Float</b> it. A fixed product on a conveyor stays put and stops the products behind it.</li><li>Click <b>Mate</b> (M) and select faces or axes on two components. Under <b>Standard Mates</b> choose Coincident, Parallel, Perpendicular, Concentric, Distance, Angle or Lock. Under <b>Advanced Mates</b> choose Profile Center, Symmetric, Width, Linear/Linear Coupler, Limit Distance or Limit Angle. Click OK. The first selection moves to the second and moves with it in the simulation.</li><li>Set speeds, strokes and index angles in the Properties panel and press Enter after each value.</li><li>Click <b>Play</b> (Space) to simulate and <b>Reset</b> (Home) to go back.</li></ol>`)}
+    ${sec('Getting Started', `<ol class="steps"><li>Drag components from the library into the viewport. Drop one on the top of a conveyor, rotary table, carriage or base and it is mounted there with a Coincident mate (SmartMate).</li><li>Drag a component to move it. Like SolidWorks, it moves in the plane that faces you: from above it slides on X and Y, from the front it moves on X and Z, from the side on Y and Z. Turn the view to reach the axis you need, or use the Move tool (W) for one axis at a time.</li><li>Right-click a component to <b>Fix</b> or <b>Float</b> it. A fixed product on a conveyor stays put and stops the products behind it.</li><li>Click <b>Mate</b> (M) and select faces or axes on two components. Under <b>Standard Mates</b> choose Coincident, Parallel, Perpendicular, Concentric, Distance, Angle or Lock. Under <b>Advanced Mates</b> choose Profile Center, Symmetric, Width, Linear/Linear Coupler, Limit Distance or Limit Angle, and under <b>Mechanical Mates</b> Hinge, Slot, Gear, Rack Pinion or Screw. Click OK. The first selection moves to the second and moves with it in the simulation.</li><li>Set speeds, strokes and index angles in the Properties panel and press Enter after each value.</li><li>Click <b>Play</b> (Space) to simulate and <b>Reset</b> (Home) to go back.</li></ol>`)}
     ${sec('Shortcuts', `<div class="keys"><span><kbd>V</kbd> <kbd>W</kbd> <kbd>E</kbd></span><span>Select · Move · Rotate</span><span>Right-click</span><span>Menu: Fix, Float, Mate, Delete</span><span><kbd>M</kbd> <kbd>U</kbd></span><span>Mate · Detach from assembly</span><span><kbd>Enter</kbd> <kbd>Esc</kbd></span><span>OK · Cancel while creating a mate</span><span><kbd>Space</kbd> <kbd>Home</kbd></span><span>Play or pause · Reset</span><span><kbd>R</kbd></span><span>Rotate 15° about the vertical axis (Shift+R the other way)</span><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></span><span>Move 10 mm (Shift: 1 mm)</span><span><kbd>PgUp</kbd> <kbd>PgDn</kbd></span><span>Raise or lower 10 mm</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>Undo (Ctrl+Y to redo)</span><span><kbd>Ctrl</kbd>+<kbd>D</kbd> <kbd>Del</kbd></span><span>Copy · Delete the subassembly</span><span><kbd>F</kbd> <kbd>1</kbd>–<kbd>4</kbd></span><span>Zoom to Fit · standard views</span><span>Mouse</span><span>Drag empty space to orbit. Right-drag or middle-drag to pan: the point you grab stays under the cursor. Scroll to zoom toward the cursor</span></div>`)}`;
   }
   const Ty = T(it), dis = locked() ? ' disabled' : '';
@@ -193,11 +195,13 @@ export function init() {
     const fs = e.target.closest('details.feat > summary'); if (fs && S.design) { const fi = +fs.parentElement.dataset.fi; S.design.openFeat = fs.parentElement.open ? -1 : fi; }
   });
   $('#pane').addEventListener('click', e => {
-    const t = e.target.closest('[data-mt],[data-ms],[data-mx],[data-dm],[data-mate],[data-mtab]'); if (!t) return;
+    const t = e.target.closest('[data-mt],[data-ms],[data-mx],[data-dm],[data-mate],[data-mtab],[data-mlim],[data-mcon]'); if (!t) return;
     const M = S.mate;
     if (t.dataset.dm) { e.stopPropagation(); if (M) return toast('A mate is being created. Click OK or Cancel first.'); return delMate(t.dataset.dm); }
     if (t.dataset.mt && M) { M_setType(t.dataset.mt); return matePreview(); }
     if (t.dataset.ms && M) { M.s = +t.dataset.ms; return matePreview(); }
+    if (t.dataset.mlim && M) { M.lim = +t.dataset.mlim; return matePreview(); }
+    if (t.dataset.mcon && M) { M.con = t.dataset.mcon; return matePreview(); }
     if (t.dataset.mtab && M) { setMateTab(t.dataset.mtab); return matePreview(); }
     if (t.dataset.mx && M) { clearSlot(t.dataset.mx); return matePreview(); }
     if (t.dataset.mate && !M) { if (locked()) return lockMsg(); return openMate(null, t.dataset.mate); }

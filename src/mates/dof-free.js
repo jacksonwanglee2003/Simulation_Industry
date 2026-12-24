@@ -5,6 +5,7 @@
 // rotations about an axis (preferring world axes and the cylinder axes the part is mated to).
 import * as THREE from 'three';
 import { couplerState } from './advanced.js';
+import { isMech, mechEqs } from './mech.js';
 import { featWorld } from './features.js';
 import { D2R, M4, V3, rotateAbout, slotKeys, translate } from './geometry.js';
 import { refParts } from '../simulation/mechanism.js';
@@ -12,6 +13,7 @@ import { refParts } from '../simulation/mechanism.js';
 const cross = (a, b) => a.clone().cross(b);
 // Constraint equations of one mate: list of [value, kind]; kind 'dir' is unitless, 'pos' is in mm.
 function eqs(world, m) {
+  if (isMech(m.t)) return mechEqs(world, m, { dof: true });
   const F = k => m[k] && featWorld(world, m[k]);
   const out = [], D = v => out.push([v, 'dir']), P = v => out.push([v, 'pos']);
   const vD = v => { D(v.x); D(v.y); D(v.z); }, vP = v => { P(v.x); P(v.y); P(v.z); };
