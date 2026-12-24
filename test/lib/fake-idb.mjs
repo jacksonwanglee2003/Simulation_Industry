@@ -1,10 +1,11 @@
 // A tiny in-memory IndexedDB for the jsdom tests (jsdom has none): open, one object store, put, delete,
 // getAll, getAllKeys, transactions that complete or abort a moment later. data (a Map) is the browser's
 // disk: pass the same Map to the next page to reload. limit (characters of JSON) makes writes past it
-// fail with QuotaExceededError, as a full disk does.
-export function fakeIDB(w, { data = new Map(), limit = Infinity, log = [] } = {}) {
+// fail with QuotaExceededError, as a full disk does. delay (ms, default 1, or a function
+// giving it): how long a transaction takes, as a slow disk writing a big STEP file does.
+export function fakeIDB(w, { data = new Map(), limit = Infinity, log = [], delay = 1 } = {}) {
   const size = () => { let n = 0; for (const v of data.values()) n += JSON.stringify(v).length; return n; };
-  const later = fn => w.setTimeout(fn, 1);
+  const later = fn => w.setTimeout(fn, typeof delay === 'function' ? delay() : delay);
   const req = () => ({ result: undefined, error: null, onsuccess: null, onerror: null });
   const db = {
     objectStoreNames: { contains: () => true },
