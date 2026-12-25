@@ -110,14 +110,16 @@ function editPress(e, tc) {
 }
 
 // A field whose change (or Enter) was held shows the document's value again (C98): the name boxes their document's
-// name, a field the person focused the value it had then, any other its value as drawn (defaultValue).
+// name, a field the person focused the value it had then, any other its value as drawn (defaultValue; a select: the
+// option drawn selected, else its first).
 const was = new WeakMap();
 function restore(t) {
   if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || /^(checkbox|radio|file|button|submit)$/.test(t.type)) return;
   if (t.id === 'title') { t.value = (S.doc && S.doc.title) || ''; return; }
   if (t.id === 'pName') { if (S.part) t.value = S.part.name; return; }
   if (was.has(t)) { t.value = was.get(t); return; }
-  if (t.tagName === 'SELECT') { const o = [...t.options].find(x => x.defaultSelected); if (o) t.value = o.value; return; }
+  // a select drawn with no option marked selected shows its first option, as the browser does (C103)
+  if (t.tagName === 'SELECT') { const o = [...t.options].find(x => x.defaultSelected) || t.options[0]; if (o) t.value = o.value; return; }
   t.value = t.defaultValue;
 }
 // The "Agent working…" bar: shown while the person's edits are held (after a moment, so a short batch shows nothing).

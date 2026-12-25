@@ -232,7 +232,7 @@ async function storagePanel() {
   modal('Browser storage', `<p>Kept in ${where}.</p>
     <table class="lstab"><tr><td>Library components saved here</td><td>${ls.n} · ${fmtSize(ls.bytes)}</td></tr><tr><td>Part files (STEP text, part features)</td><td>${st.n} · ${fmtSize(st.bytes)}</td></tr><tr><td>Part files nothing uses any more</td><td id="mUnused">${un.keys.length} · ${fmtSize(un.bytes)}</td></tr></table>${bar}
     <p>Part files that no assembly, part, line, Undo step or library component uses can go. Export Library first if you want a copy of everything.</p>`,
-    [{ t: 'Close' }, { t: 'Export Library', fn: () => exportAll() }, { t: 'Clean up unused part files', pri: !!un.keys.length, keep: 1, fn: async () => {
+    [{ t: 'Close' }, { t: 'Export Library', safe: 1, fn: () => exportAll() }, { t: 'Clean up unused part files', pri: !!un.keys.length, keep: 1, fn: async () => {
       const r = await cleanSrcs(); renderLib(); toast(r.n ? `Removed ${plural(r.n, 'unused part file')} · ${fmtSize(r.bytes)} freed` : 'No unused part files'); const el = $('#mUnused'); if (el) el.textContent = '0 · 0 B';
     } }]);
 }
@@ -328,7 +328,7 @@ function storageFull(key) {
   if (!fullShown) {
     fullShown = true;
     modal('Browser storage is full', `<p>${esc(msg)}</p><p>To keep your work: click <b>Export Library</b> (the file carries every component with its part files), save open assemblies and parts as files, or delete library components you no longer use.</p>`,
-      [{ t: 'Close' }, { t: 'Export Library', pri: 1, fn: () => exportAll() }]);
+      [{ t: 'Close' }, { t: 'Export Library', pri: 1, safe: 1, fn: () => exportAll() }]);
   } else if (Date.now() - fullT > 15000) toast(msg);
   fullT = Date.now();
 }

@@ -143,12 +143,15 @@ export function nameArg(full, label, v) {
   return t;
 }
 // Checks the arguments against the params and returns them, names trimmed (a copy of an options object when one is).
+// null for an optional argument is taken as left out (C102: a JSON or Python bridge sends null / None for an option it
+// omits): the handler gets undefined, so its default applies; so does a field of opts given as null (dropped from the
+// copy). A field of a patch keeps its null (the handler decides what it means).
 export function check(full, meta, args) {
   const pos = (meta.params || []).filter(p => !p.name.includes('.'));
   const out = args.slice();
   pos.forEach((p, i) => {
     const v = args[i];
-    if (v === undefined || v === null) { if (p.required) fail('BAD_ARG', `${full}: ${p.name} is required (${p.type}). ${p.desc || ''}`.trim()); return; }
+    if (v === undefined || v === null) { if (p.required) fail('BAD_ARG', `${full}: ${p.name} is required (${p.type}). ${p.desc || ''}`.trim()); if (i < out.length) out[i] = undefined; return; }
     if (!p.type.split('|').some(t => fits(v, t))) fail('BAD_ARG', misfit(full, p.name, v, p.type));
     if (isName(p)) out[i] = nameArg(full, p.name, v);
     const subs = (meta.params || []).filter(q => q.name.startsWith(p.name + '.'));
@@ -157,7 +160,11 @@ export function check(full, meta, args) {
       for (const k of Object.keys(v)) if (!known.has(k)) fail('BAD_ARG', `${full}: unknown option ${p.name}.${k}. Options: ${[...known].join(', ')}`);
       for (const q of subs) {
         const k = q.name.slice(p.name.length + 1), x = v[k];
-        if (x === undefined || x === null) { if (q.required) fail('BAD_ARG', `${full}: ${q.name} is required (${q.type}). ${q.desc || ''}`.trim()); continue; }
+        if (x === undefined || x === null) {
+          if (q.required) fail('BAD_ARG', `${full}: ${q.name} is required (${q.type}). ${q.desc || ''}`.trim());
+          if (x === null && p.name === 'opts') { const o2 = { ...out[i] }; delete o2[k]; out[i] = o2; }
+          continue;
+        }
         if (!q.type.split('|').some(t => fits(x, t))) fail('BAD_ARG', misfit(full, q.name, x, q.type));
         if (!q.doc) finiteDeep(full, q.name, x);
         if (isName(q)) { const t = nameArg(full, q.name, x); if (t !== x) out[i] = { ...(out[i] === v ? v : out[i]), [k]: t }; }
@@ -192,7 +199,10 @@ export function guardMode(full, modes) {
 export const partQ = { pending: 0, rev: 0 };
 // A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
 // when it fails and its roll-back leaves the document as it was.
-export const batchQ = { n: 0, rev: 0, calls: null, subs: [], closing: false, signal: null };
+// epoch: goes up when an outermost batch starts and when it ends, so what is left of an older one (a nested batch whose
+// fn still works after the outermost ended) can tell it is stale. halt: a Promise that resolves when the outermost batch
+// ends (with its stop's error, ABORTED or TIMEOUT, when it was stopped): a nested batch still waiting then stops waiting.
+export const batchQ = { n: 0, rev: 0, calls: null, subs: [], closing: false, signal: null, epoch: 0, halt: null };
 // A batch that was stopped (Stop, its time limit: app.js) marks its list of calls dead (calls.dead: the SimError,
 // ABORTED or TIMEOUT). A call of that batch that settles later rejects with it (index.js wrap), a call made while the
 // batch is taken back is refused with it, and a Part call of it checks before it changes the part (part.js live).
