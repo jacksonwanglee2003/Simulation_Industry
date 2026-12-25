@@ -113,6 +113,13 @@ ok(onSide.every(i => near(sim.run.poses({ ids: [i.id] })[0].pos[2], 750, 1)), 's
 sim.run.reset();
 ok(!S.doc.items.some(i => i.spawned) && sim.run.sensors().pushers[0].fired === 0, 'Reset removes them');
 
+// ---- quality field and the API agree; an NG product placed by hand is rejected too
+const hand = sim.line.add({ preset: 'box', on: main.id, pos: [-500, 0, 0], params: { q: 'NG' } });
+sim.line.update(main.id, { params: { feed: 0 } });
+sim.run.advance(5);
+ok(sim.run.events({ kind: 'reject' }).some(e => e.product === hand.id), 'a product set NG by hand (Quality) is inspected NG and rejected');
+sim.run.reset();
+ok(sim.line.get(hand.id).params.q === 'NG' && sim.line.get(hand.id).world.pos[0] === -500, 'Reset: it is back where it was, still NG');
 // ---- a fast pusher (pneumatic kickers run 1–3 m/s) and small products: the paddle must not pass through the product
 // (it moves more than the product's width in one 1/60 s step) nor push it short (it took it only after passing its face)
 for (const [v, W] of [[2000, 30], [3000, 30], [6000, 30], [10000, 100], [20000, 100]]) {
@@ -126,11 +133,4 @@ for (const [v, W] of [[2000, 30], [3000, 30], [6000, 30], [10000, 100], [20000, 
   sim.run.reset();
 }
 
-// ---- quality field and the API agree; an NG product placed by hand is rejected too
-const hand = sim.line.add({ preset: 'box', on: main.id, pos: [-500, 0, 0], params: { q: 'NG' } });
-sim.line.update(main.id, { params: { feed: 0 } });
-sim.run.advance(5);
-ok(sim.run.events({ kind: 'reject' }).some(e => e.product === hand.id), 'a product set NG by hand (Quality) is inspected NG and rejected');
-sim.run.reset();
-ok(sim.line.get(hand.id).params.q === 'NG' && sim.line.get(hand.id).world.pos[0] === -500, 'Reset: it is back where it was, still NG');
 P.end();
