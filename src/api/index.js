@@ -5,6 +5,7 @@
 // (npm run docs). window.__app stays as the tests' handle on the internals.
 import { CODES, PassOn, REG, SimError, check, def, guardMode } from './core.js';
 import { describeAll, entryName } from './describe.js';
+import { S } from '../core/state.js';
 import { emitError } from './app.js';
 import './line.js';
 import './mates.js';
@@ -20,7 +21,7 @@ import './measure.js';
 
 def('', 'describe', {
   summary: "Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, async (true: it always returns a Promise; false: never), and an example. Plain JSON, the source of docs/API.md and the Help topic \"API cho agent\" (the one place the API describes itself). With a namespace ('logic' or 'sim.logic') only that namespace; with a function name ('logic.add' or 'sim.logic.add') a list of that one function. Always a list; a name that names nothing (also '') is NOT_FOUND.",
-  params: [{ name: 'name', type: 'string', desc: "A namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure', also 'sim.line') or one function ('line.add', 'sim.line.add', 'describe')" }],
+  params: [{ name: 'name', type: 'string', key: true, desc: "A namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure', also 'sim.line') or one function ('line.add', 'sim.line.add', 'describe')" }],
   returns: '[{ name, namespace, summary, modes, params, returns, async, example }]',
   example: "sim.describe('mates').map(f => f.name); sim.describe('line.add')[0].params",
 }, ns => {
@@ -42,14 +43,21 @@ const toSim = (full, err) => {
 function wrap(e) {
   const full = entryName(e), async = /^Promise/.test(e.meta.returns || '');
   const out = err => err instanceof PassOn ? err.err : toSim(full, err);
+  // A call that fails changes nothing, so it leaves rev (sim.app.state().rev) as it was and fires no 'change'
+  // (a refused command may have opened and cancelled a PropertyManager on the way). Synchronous failures only:
+  // while a Promise is pending the user or another call may change the document for real.
   const f = (...args) => {
+    const rev0 = S.rev;
     try {
-      check(full, e.meta, args);
+      args = check(full, e.meta, args);
       guardMode(full, e.meta.modes);
       const r = e.fn(...args);
       if (r && typeof r.then === 'function') return r.catch(err => { throw out(err); });
       return async ? Promise.resolve(r) : r;
-    } catch (err) { if (async) return Promise.reject(out(err)); throw out(err); }
+    } catch (err) {
+      if (!(err instanceof PassOn) && S.rev !== rev0) S.rev = rev0;
+      if (async) return Promise.reject(out(err)); throw out(err);
+    }
   };
   Object.defineProperty(f, 'name', { value: e.name });
   return Object.freeze(f);

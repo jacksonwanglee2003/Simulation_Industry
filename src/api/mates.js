@@ -14,7 +14,7 @@ import { MATE, SLOTCON, allowed, isAdv, slotsOf } from '../mates/types.js';
 import { M_setType, delMate, featShort, mateCancel, mateClick, mateOK, matePreview, openMate } from '../ui/mate-manager.js';
 import { defMap } from '../ui/properties.js';
 import { world } from '../viewport/scene.js';
-import { clone, def, fail, idle, listen, mode, oneOf, round, said, vec } from './core.js';
+import { clone, def, fail, idle, listen, mode, num, oneOf, round, said, vec } from './core.js';
 import { oneStep } from './line.js';
 import { defOf, need } from './items.js';
 
@@ -138,10 +138,8 @@ function setOptions(full, t, o) {
   if (o.value != null) { if (!keys.length) fail('BAD_ARG', `${full}: ${MATE[t].l} takes no value`); vals[keys[0] === 'sd' ? 'sd' : keys[0]] = o.value; }
   for (const [k, v] of Object.entries(vals)) {
     if (!keys.includes(k)) fail('BAD_ARG', `${full}: ${MATE[t].l} has no value ${k}. Values: ${keys.join(', ') || 'none'}`);
-    if (typeof v !== 'number' || !Number.isFinite(v)) fail('BAD_ARG', `${full}: values.${k} must be a number`);
     const f = (MATE[t].f || []).find(x => x.k === k);
-    if (f && f.min != null && v < f.min) fail('BAD_ARG', `${full}: values.${k} must be at least ${f.min}`);
-    if (f && f.max != null && v > f.max) fail('BAD_ARG', `${full}: values.${k} must be at most ${f.max}`);
+    num(full, `values.${k}`, v, { ...(f && f.min != null ? { min: f.min } : {}), ...(f && f.max != null ? { max: f.max } : {}) });
     P.v[k] = v;
   }
   if (o.align) { oneOf(full, 'opts.align', o.align, ['aligned', 'anti-aligned']); P.s = o.align === 'aligned' ? 1 : -1; }

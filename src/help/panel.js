@@ -34,11 +34,25 @@ export function apiBlocks() {
   const nss = [...new Set(REG.map(e => e.ns))];
   for (const ns of nss) {
     out.push({ h: ns ? `sim.${ns}` : 'sim (top level)' });
-    for (const e of REG.filter(x => x.ns === ns)) {
-      out.push({ fn: e, text: `${sig(e)}: ${e.meta.summary} Returns ${e.meta.returns || 'nothing'}.` });
-    }
+    for (const e of REG.filter(x => x.ns === ns)) out.push({ fn: e, text: fnText(e) });
   }
   return out;
+}
+// One function as the panel shows it (fnHTML draws these parts; fnText is the same in words, for
+// sim.help.topic('api').text and the search): signature, modes, summary, the parameter table, returns, example.
+const PARAM_HEAD = ['Tham số', 'Kiểu', 'Mô tả'];
+function fnParts(e) {
+  const m = e.meta;
+  return { sig: sig(e), modes: m.modes || null, summary: m.summary, rows: (m.params || []).map(p => ({ name: p.name, type: p.type, required: !!p.required, desc: p.desc || '', def: p.default != null ? String(p.default) : null })),
+    returns: m.returns || 'nothing', example: m.example || '' };
+}
+function fnText(e) {
+  const f = fnParts(e), L = [`${f.sig}: ${f.summary}`];
+  if (f.modes) L.push(f.modes.join(' · '));
+  if (f.rows.length) { L.push(PARAM_HEAD.join(' · ')); for (const r of f.rows) L.push(`${r.name} · ${r.type}${r.required ? ' *' : ''} · ${r.desc}${r.def != null ? ` (mặc định ${r.def})` : ''}`); }
+  L.push(`Trả về: ${f.returns}`);
+  if (f.example) L.push(f.example);
+  return L.join('\n');
 }
 
 // ---- rendering
@@ -46,13 +60,13 @@ const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`
   .replace(/\[\[([\w-]+)(?:\|([^\]]+))?\]\]/g, (_, id, l) => `<a href="#help-${id}" data-topic="${id}">${l || esc((TOPICS.find(t => t.id === id) || { title: id }).title)}</a>`);
 let copies = [];
 function fnHTML(e) {
-  const m = e.meta, params = m.params || [];
-  const rows = params.map(p => `<tr><td><code>${esc(p.name)}</code></td><td>${esc(p.type)}${p.required ? ' <b>*</b>' : ''}</td><td>${esc(p.desc || '')}${p.default != null ? ` <small>(mặc định ${esc(String(p.default))})</small>` : ''}</td></tr>`).join('');
-  const k = copies.push(m.example || '') - 1;
-  return `<div class="hfn" id="help-fn-${e.ns || 'sim'}-${e.name}"><div class="hsig"><code>${esc(sig(e))}</code>${m.modes ? `<span class="hmode">${m.modes.map(esc).join(' · ')}</span>` : ''}</div>
-    <p>${esc(m.summary)}</p>${rows ? `<table class="htab"><thead><tr><th>Tham số</th><th>Kiểu</th><th>Mô tả</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
-    <p class="hret"><b>Trả về:</b> <code>${esc(m.returns || 'nothing')}</code></p>
-    ${m.example ? `<div class="hcode"><pre><code>${esc(m.example)}</code></pre><button type="button" class="btn hcopy" data-copy="${k}" title="Copy">Copy</button></div>` : ''}</div>`;
+  const f = fnParts(e);
+  const rows = f.rows.map(r => `<tr><td><code>${esc(r.name)}</code></td><td>${esc(r.type)}${r.required ? ' <b>*</b>' : ''}</td><td>${esc(r.desc)}${r.def != null ? ` <small>(mặc định ${esc(r.def)})</small>` : ''}</td></tr>`).join('');
+  const k = copies.push(f.example) - 1;
+  return `<div class="hfn" id="help-fn-${e.ns || 'sim'}-${e.name}"><div class="hsig"><code>${esc(f.sig)}</code>${f.modes ? `<span class="hmode">${f.modes.map(esc).join(' · ')}</span>` : ''}</div>
+    <p>${esc(f.summary)}</p>${rows ? `<table class="htab"><thead><tr>${PARAM_HEAD.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>` : ''}
+    <p class="hret"><b>Trả về:</b> <code>${esc(f.returns)}</code></p>
+    ${f.example ? `<div class="hcode"><pre><code>${esc(f.example)}</code></pre><button type="button" class="btn hcopy" data-copy="${k}" title="Copy">Copy</button></div>` : ''}</div>`;
 }
 function blockHTML(b) {
   if (b.h) return `<h3>${inline(b.h)}</h3>`;

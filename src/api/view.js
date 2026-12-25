@@ -24,7 +24,7 @@ V('list', {
 const camJSON = () => ({ position: vec(camera.position), target: vec(controls.target), up: vec(camera.up), fov: camera.fov });
 V('set', {
   summary: 'Turn the camera to a standard view and fit the model, as the view toolbar buttons and the keys 1-4 do (in Part: Isometric and Normal To).',
-  params: [{ name: 'name', type: 'string', required: true, desc: "'iso', 'top', 'front', 'right' (Part: 'iso', 'normal')" }],
+  params: [{ name: 'name', type: 'string', required: true, key: true, desc: "'iso', 'top', 'front', 'right' (Part: 'iso', 'normal')" }],
   returns: 'the camera, as sim.view.camera()', example: "sim.view.set('top')",
 }, name => {
   if (mode() === 'part') {

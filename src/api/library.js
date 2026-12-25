@@ -16,7 +16,7 @@ import { renderLib } from '../ui/library.js';
 import { applyPartField, partAction } from '../ui/part-editor.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
-import { clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, round, said } from './core.js';
+import { clone, def, fail, idle, leaving, listen, listenAsync, mode, num, oneOf, partFree, round, said } from './core.js';
 import { itemJSON, need } from './items.js';
 import { addVia, oneStep } from './line.js';
 
@@ -118,7 +118,7 @@ L('export', {
 }, (o = {}) => { if (o.ids) for (const id of o.ids) needLib('sim.library.export', id); return clone(libFile(o.ids)); });
 L('import', {
   summary: "Import the components of a library file, a .component.json or a Pack and Go file: new ones are added, newer versions update, identical ones are skipped. A component here in another version is kept ('keep'), replaced ('replace') or both kept, the file's as \"… (imported)\" ('both').",
-  params: [{ name: 'file', type: 'object', required: true, desc: 'The file content: from sim.library.export(), a .component.json or a Pack and Go file (sim.library.packAndGo())' }, { name: 'opts', type: 'object' }, { name: 'opts.onConflict', type: 'string', default: "'keep'", desc: "'keep', 'replace' or 'both'" }],
+  params: [{ name: 'file', type: 'object', required: true, doc: true, desc: 'The file content: from sim.library.export(), a .component.json or a Pack and Go file (sim.library.packAndGo())' }, { name: 'opts', type: 'object' }, { name: 'opts.onConflict', type: 'string', default: "'keep'", desc: "'keep', 'replace' or 'both'" }],
   returns: '{ added: [ids], updated: [ids], copies: [ids], skipped, kept, failed }', example: "sim.library.import(file, { onConflict: 'replace' })",
 }, (f, o = {}) => {
   const full = 'sim.library.import', ch = oneOf(full, 'opts.onConflict', o.onConflict || 'keep', ['keep', 'replace', 'both']);
@@ -180,8 +180,7 @@ function setDrv(full, d, fields) {
   for (const [k, v] of Object.entries(fields || {})) {
     const f = defs.find(x => x.k === k); if (!f) fail('BAD_ARG', `${full}: a ${d.k === 'lin' ? 'linear' : 'rotary'} motion has no setting ${k}. Settings: ${defs.map(x => x.k).filter((x, i, a) => a.indexOf(x) === i).join(', ')}`);
     if (f.opts) { if (!f.opts.some(o => o[0] === v)) fail('BAD_ARG', `${full}: ${k} must be one of ${f.opts.map(o => JSON.stringify(o[0])).join(', ')}`); }
-    else if (typeof v !== 'number' || !Number.isFinite(v)) fail('BAD_ARG', `${full}: ${k} must be a number (${f.u})`);
-    else if (f.min != null && v < f.min) fail('BAD_ARG', `${full}: ${k} must be at least ${f.min}`);
+    else num(full, f.u ? `${k} (${f.u})` : k, v, f.min != null ? { min: f.min } : {});
   }
   const it = item(d.part); select(d.part);
   for (const [k, v] of Object.entries(fields || {})) { const el = { dataset: { k: `drv.${d.id}.${k}` }, value: String(v) }; listen(() => applyPartField(it, el)); }

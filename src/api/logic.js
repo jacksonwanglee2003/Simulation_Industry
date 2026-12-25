@@ -6,7 +6,7 @@ import { S } from '../core/state.js';
 import { addRule, removeRule, ruleById, rules, updateRule } from '../document/logic-doc.js';
 import { ACTIONS, ACTION_FIELDS, TRIGGERS, TRIGGER_FIELDS, fixRule, ruleProblems, ruleText } from '../simulation/logic.js';
 import { world } from '../viewport/scene.js';
-import { clone, def, fail, idle, oneOf } from './core.js';
+import { clone, def, fail, idle, nameArg, num, oneOf } from './core.js';
 
 const G = (name, meta, fn) => def('logic', name, { modes: ['line'], ...meta }, fn);
 const TYPE_NAME = { sensor: 'photo eye', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
@@ -39,8 +39,13 @@ function checkRule(full, r) {
   if (TRIGGERS[w.type].ref) ref('when', w.id, TRIGGERS[w.type].ref);
   if (w.type === 'sensor') { if (w.edge != null) oneOf(full, 'when.edge', w.edge, ['on', 'off']); if (w.result != null) oneOf(full, 'when.result', w.result, ['OK', 'NG']); }
   if (w.type === 'camera') oneOf(full, 'when.result', w.result, ['OK', 'NG']);
-  if (w.type === 'timer' && !(typeof w.every === 'number' && w.every >= 0.05)) fail('BAD_ARG', `${full}: when.every (s) is required for a timer, at least 0.05`);
-  if (r.delay != null && !(typeof r.delay === 'number' && r.delay >= 0)) fail('BAD_ARG', `${full}: delay must be a number of seconds ≥ 0`);
+  // numbers are checked, never replaced by a default (the Line Logic fields clamp what is typed; the API refuses)
+  if (w.type === 'timer') {
+    if (w.every == null) fail('BAD_ARG', `${full}: when.every (s) is required for a timer, at least 0.05`);
+    num(full, 'when.every (seconds)', w.every, { min: 0.05 });
+    if (w.start != null) num(full, 'when.start (seconds)', w.start, { min: 0 });
+  }
+  if (r.delay != null) num(full, 'delay (seconds)', r.delay, { min: 0 });
   if (!Array.isArray(r.then) || !r.then.length) fail('BAD_ARG', `${full}: then must be a list of at least one action: [{ do: ${Object.keys(ACTIONS).map(k => `'${k}'`).join(' | ')}, ... }]`);
   r.then.forEach((a, k) => {
     if (!a || typeof a !== 'object') fail('BAD_ARG', `${full}: then[${k}] must be an action object`);
@@ -49,9 +54,9 @@ function checkRule(full, r) {
     if (ACTIONS[a.do].ref) ref(`then[${k}]`, a.id, ACTIONS[a.do].ref);
     if (a.do === 'conveyor' && typeof a.run !== 'boolean') fail('BAD_ARG', `${full}: then[${k}].run must be true (Run) or false (Stop)`);
     if (a.do === 'axis') oneOf(full, `then[${k}].to`, a.to, ['A', 'B']);
-    if (a.do === 'wait' && !(typeof a.s === 'number' && a.s >= 0)) fail('BAD_ARG', `${full}: then[${k}].s (seconds to wait) must be a number ≥ 0`);
+    if (a.do === 'wait') { if (a.s == null) fail('BAD_ARG', `${full}: then[${k}].s (seconds to wait) is required`); num(full, `then[${k}].s (seconds to wait)`, a.s, { min: 0 }); }
   });
-  if (r.name != null && typeof r.name !== 'string') fail('BAD_ARG', `${full}: name must be a string`);
+  nameArg(full, 'name', r.name);
 }
 
 G('schema', {

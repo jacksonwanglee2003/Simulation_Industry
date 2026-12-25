@@ -37,7 +37,7 @@ ok(u() === u0 + 1, 'sketchRelate with a value: one step');
 u0 = u(); sim.part.setDimension(dia.id, 9);
 ok(u() === u0 + 1, 'setDimension: one step');
 u0 = u(); p0 = JSON.stringify(S.part); e = await err(() => sim.part.setDimension(dia.id, -5));
-ok(e && e.code === 'REFUSED' && u() === u0 && JSON.stringify(S.part) === p0, 'setDimension the sketch can\'t take: REFUSED, nothing changed');
+ok(e && e.code === 'BAD_ARG' && u() === u0 && JSON.stringify(S.part) === p0, 'setDimension out of range (−5): BAD_ARG (C71), nothing changed');
 u0 = u(); sim.part.sketchRemove([circles[1], dia.id]);
 ok(u() === u0 + 1, 'sketchDelete of an entity and a dimension: one step');
 u0 = u(); e = await err(() => sim.part.sketchRemove([circles[0], 'ZZ9']));

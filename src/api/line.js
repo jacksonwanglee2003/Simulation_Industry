@@ -11,7 +11,7 @@ import { PRESETS, TYPES } from '../equipment/catalog.js';
 import { applyField, defMap } from '../ui/properties.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
-import { def, fail, idle, listen, said } from './core.js';
+import { def, fail, idle, listen, said, shown } from './core.js';
 import { fieldsOf, itemJSON, need } from './items.js';
 
 const L = (name, meta, fn) => def('line', name, { modes: ['line'], ...meta }, fn);
@@ -37,10 +37,18 @@ export function checkParams(full, type, params) {
     if (!f) fail('BAD_ARG', `${full}: ${TYPES[type] ? TYPES[type].label : type} has no parameter ${k}. Parameters: ${fs.map(x => x.key).join(', ') || 'none'} (sim.line.types() describes them)`);
     if (f.options) { if (!f.options.some(o => o.value === v)) fail('BAD_ARG', `${full}: ${k} must be one of ${f.options.map(o => JSON.stringify(o.value)).join(', ')}`); }
     else if (f.color) { if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) fail('BAD_ARG', `${full}: ${k} is a color like '#b98b5e'`); }
-    else { if (typeof v !== 'number' || !Number.isFinite(v)) fail('BAD_ARG', `${full}: ${k} must be a number${f.unit ? ` (${f.unit})` : ''}`); if (f.min != null && v < f.min) fail('BAD_ARG', `${full}: ${k} (${f.label}) must be at least ${f.min}${f.unit ? ' ' + f.unit : ''}`); }
+    else { if (typeof v !== 'number' || !Number.isFinite(v)) fail('BAD_ARG', `${full}: params.${k} (${f.label}${f.unit ? ', ' + f.unit : ''}) must be a finite number, got ${shown(v)}`); if (f.min != null && v < f.min) fail('BAD_ARG', `${full}: params.${k} (${f.label}) must be at least ${f.min}${f.unit ? ' ' + f.unit : ''}, got ${v}`); }
     out[k] = v;
   }
   return out;
+}
+// A linear axis's positions A and B are on its travel: within ±(L − Lc)/2 of the body centre. The Properties panel
+// clamps a value typed beyond it (the carriage stops at the end); the API refuses it, naming the range.
+export function checkTravel(full, type, p, given) {
+  if (type !== 'linear') return;
+  const lim = Math.max(0, (p.L - p.Lc) / 2);
+  for (const k of ['A', 'B']) if (k in given && Math.abs(p[k]) > lim + 1e-9)
+    fail('BAD_ARG', `${full}: params.${k} (Position ${k}) must be within ±${+lim.toFixed(3)} mm, the travel of this axis ((L − Lc)/2 with L ${p.L}, Lc ${p.Lc}), got ${p[k]}`);
 }
 
 L('types', {
@@ -72,7 +80,7 @@ L('get', {
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
 L('add', {
-  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so lower it by a product\'s height to see that top in focus; sim.line.get(cam).aim is the point in focus); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2. One Undo step.',
+  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product\'s height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2. One Undo step.',
   params: [{ name: 'opts', type: 'object', required: true },
     { name: 'opts.preset', type: 'string', desc: 'Preset id from sim.line.presets() (or give opts.type)' },
     { name: 'opts.type', type: 'string', desc: 'Equipment type from sim.line.types(), with its default parameters' },
@@ -93,6 +101,7 @@ L('add', {
   if (o.preset) { pr = PRESETS.find(p => p.id === o.preset); if (!pr) fail('NOT_FOUND', `${full}: no preset ${o.preset}. Presets: ${PRESETS.map(p => p.id).join(', ')}`); }
   else { const t = TYPES[o.type]; if (!t || ['part', 'cad', 'custom'].includes(o.type)) fail('NOT_FOUND', `${full}: no equipment type ${o.type}. Types: ${Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)).join(', ')}`); pr = { type: o.type, name: t.label }; }
   const params = checkParams(full, pr.type, o.params);
+  checkTravel(full, pr.type, { ...TYPES[pr.type].p, ...(pr.p || {}), ...params }, params);
   if (o.color && !/^#[0-9a-f]{6}$/i.test(o.color)) fail('BAD_ARG', `${full}: opts.color is a color like '#56a7c8'`);
   let host = null;
   if (o.on) {
@@ -133,6 +142,7 @@ L('update', {
 export function updateItem(full, it, p, { place = false, fixedHolds = false } = {}) {
   idle(full); noMate(full);
   const params = checkParams(full, it.type, p.params);
+  checkTravel(full, it.type, { ...it.p, ...params }, params);
   if (p.name != null && !p.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);
   if (p.color != null && !/^#[0-9a-f]{6}$/i.test(p.color)) fail('BAD_ARG', `${full}: color is like '#56a7c8'`);
   const I = () => item(it.id);

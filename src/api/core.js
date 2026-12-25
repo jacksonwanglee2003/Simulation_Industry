@@ -28,12 +28,12 @@ export class SimError extends Error {
 // Every error code the API throws, with what it means (listed in describe() and the docs). Only BUSY is worth
 // retrying as it is (details.retry true); for the others change the call or do details.fix first.
 export const CODES = {
-  BAD_ARG: 'An argument is missing, of the wrong type or out of range. The message names it and says what it takes. Change the call; nothing was changed.',
+  BAD_ARG: 'An argument is missing, of the wrong type (a non-finite number, a number given as a string, a blank name) or out of its range (a depth or radius not above 0, an axis position past its travel, a timer under 0.05 s). The message names it and says what it takes. Change the call; nothing was changed.',
   NOT_FOUND: 'No item, mate, feature, rule, topic or library component has that id or name (or no function has that name). Change the call; nothing was changed.',
   WRONG_MODE: 'The function works in other modes. details.fix is the sim.app.setMode(...) call that switches. Nothing was changed.',
   RUNNING: 'The simulation is running or stands paused mid-run, and edits wait for the design: details.fix is sim.run.reset() (it ends the run and puts the design back). A paused run never ends by itself, so do not retry without it. Nothing was changed.',
   BUSY: 'Another command is still working (a Part command or a batch whose Promise has not settled, or the CAD kernel took too long). Retry the same call once that Promise has settled (details.retry is true). Nothing was changed.',
-  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed) or the mates do not allow it. Retrying the same call does not help; do details.fix (or what the message says) first. Nothing was changed.',
+  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed), the mates do not allow it, or the values, each in its range, do not work together on this geometry (the CAD kernel can not build the feature, the sketch can not take the dimension). Retrying the same call does not help; do details.fix (or what the message says) first. Nothing was changed.',
   UNSUPPORTED: 'This browser cannot do it (for example no video recording or no WebGL picture).',
   INTERNAL: 'Something unexpected failed inside the app. The message has the original error.',
 };
@@ -91,20 +91,57 @@ function fits(v, t) {
   if (t === 'object') return v && typeof v === 'object' && !Array.isArray(v);
   return typeOf(v) === t;
 }
+// A value as a message shows it: Infinity, NaN, "45" (a string in quotes), null, an object's type.
+export const shown = v => typeof v === 'number' ? String(v) : typeof v === 'string' ? JSON.stringify(v.length > 40 ? v.slice(0, 40) + '…' : v) : typeOf(v);
 // Why v does not fit any of the types: for an array of objects, which element is wrong.
 function misfit(full, name, v, type) {
   const ts = type.split('|');
+  if (ts.length === 1 && ts[0] === 'number') return `${full}: ${name} must be a finite number, got ${shown(v)}`;
   if (Array.isArray(v) && ts.includes('object[]')) { const i = v.findIndex(x => !(x && typeof x === 'object' && !Array.isArray(x))); if (i >= 0) return `${full}: ${name}[${i}] must be an object, not ${typeOf(v[i])}`; }
   if (Array.isArray(v) && ts.includes('string[]')) { const i = v.findIndex(x => typeof x !== 'string'); if (i >= 0) return `${full}: ${name}[${i}] must be a string, not ${typeOf(v[i])}`; }
-  if (Array.isArray(v) && ts.includes('number[3]')) return `${full}: ${name} must be number[3] ([x, y, z]: 3 finite numbers)`;
+  if (Array.isArray(v) && ts.includes('number[3]')) return `${full}: ${name} must be number[3] ([x, y, z]: 3 finite numbers), got [${v.slice(0, 4).map(shown).join(', ')}${v.length > 4 ? ', …' : ''}]`;
   return `${full}: ${name} must be ${type.replace(/\|/g, ' or ')}, not ${typeOf(v)}`;
 }
+// ---- numbers: every number an argument holds is finite, at any depth (an entity's r, a rule's wait s, a field of
+// params): NaN and ±Infinity are BAD_ARG ("must be a finite number, got Infinity"), as JSON can not carry them either.
+// Documents (a .part.json, an .asm.json, a library file: params marked doc) are read as Open reads a file.
+function finiteDeep(full, path, v, seen = new Set()) {
+  if (typeof v === 'number') { if (!Number.isFinite(v)) fail('BAD_ARG', `${full}: ${path} must be a finite number, got ${shown(v)}`); return; }
+  if (!v || typeof v !== 'object' || seen.has(v) || seen.size > 2000) return;
+  const proto = Object.getPrototypeOf(v); if (!Array.isArray(v) && proto !== Object.prototype && proto !== null) return;
+  seen.add(v);
+  if (Array.isArray(v)) v.forEach((x, i) => finiteDeep(full, `${path}[${i}]`, x, seen));
+  else for (const k of Object.keys(v)) finiteDeep(full, `${path}.${k}`, v[k], seen);
+}
+// A number field that the param table can not type (a field of an entity, a rule, a feature): a finite number, in range.
+// num(full, 'entities[0].r', v, { gt: 0 }) → v, or BAD_ARG "… must be a finite number above 0, got -5".
+export function num(full, name, v, { gt, min, max, lt, int } = {}) {
+  const range = [gt != null ? `above ${gt}` : min != null ? `at least ${min}` : '', lt != null ? `below ${lt}` : max != null ? `at most ${max}` : ''].filter(Boolean).join(' and ');
+  const what = `${int ? 'a whole number' : 'a finite number'}${range ? ' ' + range : ''}`;
+  if (typeof v !== 'number' || !Number.isFinite(v) || (int && !Number.isInteger(v)) || (gt != null && !(v > gt)) || (min != null && !(v >= min)) || (lt != null && !(v < lt)) || (max != null && !(v <= max)))
+    fail('BAD_ARG', `${full}: ${name} must be ${what}, got ${shown(v)}`);
+  return v;
+}
+// ---- names: one rule for every name or title an argument gives (a component, rule, sub-assembly, position, part,
+// sketch, feature, document...): it is trimmed; a blank one ('', '  ') is BAD_ARG; left out, the call's default is used.
+// A param named name / title (or x.name / x.title) is such a name unless marked key: true (a key looked up, as in
+// sim.describe(name) or sim.view.set(name)).
+const isName = p => p.type === 'string' && !p.key && /(^|\.)(name|title)$/.test(p.name);
+export function nameArg(full, label, v) {
+  if (v == null) return v;
+  if (typeof v !== 'string') fail('BAD_ARG', `${full}: ${label} must be a string, not ${typeOf(v)}`);
+  const t = v.trim(); if (!t) fail('BAD_ARG', `${full}: ${label} must not be blank (names are trimmed; leave it out for the default)`);
+  return t;
+}
+// Checks the arguments against the params and returns them, names trimmed (a copy of an options object when one is).
 export function check(full, meta, args) {
   const pos = (meta.params || []).filter(p => !p.name.includes('.'));
+  const out = args.slice();
   pos.forEach((p, i) => {
     const v = args[i];
     if (v === undefined || v === null) { if (p.required) fail('BAD_ARG', `${full}: ${p.name} is required (${p.type}). ${p.desc || ''}`.trim()); return; }
     if (!p.type.split('|').some(t => fits(v, t))) fail('BAD_ARG', misfit(full, p.name, v, p.type));
+    if (isName(p)) out[i] = nameArg(full, p.name, v);
     const subs = (meta.params || []).filter(q => q.name.startsWith(p.name + '.'));
     if (subs.length && fits(v, 'object')) {
       const known = new Set(subs.map(q => q.name.slice(p.name.length + 1)));
@@ -113,10 +150,13 @@ export function check(full, meta, args) {
         const k = q.name.slice(p.name.length + 1), x = v[k];
         if (x === undefined || x === null) { if (q.required) fail('BAD_ARG', `${full}: ${q.name} is required (${q.type}). ${q.desc || ''}`.trim()); continue; }
         if (!q.type.split('|').some(t => fits(x, t))) fail('BAD_ARG', misfit(full, q.name, x, q.type));
+        if (!q.doc) finiteDeep(full, q.name, x);
+        if (isName(q)) { const t = nameArg(full, q.name, x); if (t !== x) out[i] = { ...(out[i] === v ? v : out[i]), [k]: t }; }
       }
-    }
+    } else if (!p.doc) finiteDeep(full, p.name, v);
   });
   if (args.length > pos.length && args.slice(pos.length).some(a => a !== undefined)) fail('BAD_ARG', `${full} takes ${pos.length} argument${pos.length === 1 ? '' : 's'} (${pos.map(p => p.name).join(', ') || 'none'})`);
+  return out;
 }
 export const oneOf = (full, name, v, list) => { if (!list.includes(v)) fail('BAD_ARG', `${full}: ${name} must be one of ${list.map(x => JSON.stringify(x)).join(', ')}, not ${JSON.stringify(v)}`); return v; };
 

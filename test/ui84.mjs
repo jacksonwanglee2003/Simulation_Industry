@@ -98,7 +98,7 @@ for (let i = 0; i < 3 && sim.part.get().features.length !== 3; i++) { sim.app.un
 // failing features change nothing
 for (const [what, o] of [['an extrude of depth 0', { type: 'extrude', sketch: psk.id, d: 0 }], ['a fillet too big', { type: 'fillet', refs: [{ edge: 0 }], r: 500 }]]) {
   const u0 = u(), before = JSON.stringify(S.part), e = await err(() => sim.part.addFeature(o));
-  ok(e && e.code === 'REFUSED' && u() === u0 && JSON.stringify(S.part) === before && !sim.part.get().open, `${what}: REFUSED with the kernel's reason, nothing changed · ${e && e.message}`);
+  ok(e && e.code === (o.d === 0 ? 'BAD_ARG' : 'REFUSED') && u() === u0 && JSON.stringify(S.part) === before && !sim.part.get().open, `${what}: ${o.d === 0 ? 'BAD_ARG (out of range, C71)' : "REFUSED with the kernel's reason"}, nothing changed · ${e && e.message}`);
 }
 // no sketch open: not BUSY (BUSY means "wait": an agent would wait for ever)
 const nos = await err(() => sim.part.sketchAdd([{ type: 'point', p: [1, 1] }]));

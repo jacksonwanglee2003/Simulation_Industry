@@ -38,7 +38,7 @@ ok(sk2.editing && sk2.plane && sk2.plane.normal && close(sk2.plane.origin[2], 10
 const k = sim.part.sketchRelate({ type: 'diameter', refs: ['C1'], value: 12 });
 ok(k.id && sim.part.sketch().relations.some(r => r.type === 'diameter' && r.value === 12), 'sketchRelate: a Diameter dimension of 12');
 const kd = sim.part.setDimension(k.id, 10); ok(kd.value === 10 && sim.part.sketch().entities[0].r === 5, 'setDimension: back to Ø10');
-ok((await err(() => sim.part.setDimension(k.id, -3))).code === 'REFUSED', 'a negative diameter is refused');
+ok((await err(() => sim.part.setDimension(k.id, -3))).code === 'BAD_ARG', 'a negative diameter is refused (BAD_ARG: out of range, C71)');
 const add = sim.part.sketchAdd([{ type: 'point', p: [80, 40] }]); ok(add[0].type === 'point', 'sketchAdd: a point');
 sim.part.sketchRemove([add[0].id]); ok(!sim.part.sketch().entities.some(e => e.id === add[0].id), 'sketchDelete');
 await sim.part.exitSketch();

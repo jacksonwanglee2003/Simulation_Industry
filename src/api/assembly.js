@@ -34,7 +34,7 @@ const busy = full => { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate 
 A('open', {
   summary: 'Open the Assembly environment (Assembly on the toolbar): the assembly last worked on, or the given .asm.json document (as Open does with the file). From Part it goes back first.',
   modes: null,
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.doc', type: 'object', desc: 'An .asm.json document (from sim.app.getDocument() in Assembly, or a file)' }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.doc', type: 'object', doc: true, desc: 'An .asm.json document (from sim.app.getDocument() in Assembly, or a file)' }],
   returns: 'Promise<sim.app.state()>', example: 'await sim.assembly.open()',
 }, async (o = {}) => {
   const full = 'sim.assembly.open'; leaving(full);
@@ -62,8 +62,8 @@ A('insert', {
   summary: "Insert Components: a STEP file (its assembly structure kept: each part placed, named and colored as in the file), a part (.part.json object), an assembly (.asm.json object, comes in as a rigid sub-assembly when the assembly has components), the part open in the Part environment (current: true) or another copy of a part already in the assembly (source key). The first component of an empty assembly is fixed; later ones go beside the assembly (or around opts.at). Library components: sim.library.insert. One Undo step.",
   modes: DES,
   params: [{ name: 'opts', type: 'object', required: true },
-    { name: 'opts.step', type: 'string', desc: 'STEP file text' }, { name: 'opts.part', type: 'object', desc: 'A .part.json document (kind "part")' },
-    { name: 'opts.assembly', type: 'object', desc: 'An .asm.json document (kind "assembly")' }, { name: 'opts.current', type: 'boolean', desc: 'The part open in the Part environment' },
+    { name: 'opts.step', type: 'string', desc: 'STEP file text' }, { name: 'opts.part', type: 'object', doc: true, desc: 'A .part.json document (kind "part")' },
+    { name: 'opts.assembly', type: 'object', doc: true, desc: 'An .asm.json document (kind "assembly")' }, { name: 'opts.current', type: 'boolean', desc: 'The part open in the Part environment' },
     { name: 'opts.source', type: 'string', desc: 'Source key of a part already inserted (component.source)' },
     { name: 'opts.name', type: 'string', desc: 'File name / component name (e.g. "plate.step")' }, { name: 'opts.at', type: 'number[3]', desc: 'Where to put it (mm), as a file dropped on the view' }],
   returns: 'Promise<component[]> (the new components, as sim.assembly.list gives them)',
