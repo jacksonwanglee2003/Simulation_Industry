@@ -399,10 +399,12 @@ await reset();
   // C97: a batch whose fn never settles (an agent that waits for something that never comes, such as a 'change' event,
   // which the documentation says comes only when the batch ends) holds the person's edits for good
   const p = sim.app.batch(async () => { add('Waits'); await new Promise(r => { sim.app.on('change', () => r()); }); });
-  let settled = false; p.then(() => { settled = true; }, () => { settled = true; });
+  let settled = false, x97 = null; p.then(() => { settled = true; }, e => { settled = true; x97 = e; });
   await H.sleep(3000);
-  const st = holds();
-  H.log('C97', 'settled', settled, 'held', st, 'batch', sim.app.state().batch);
-  ok(settled || !st, `C97 a batch whose fn never settles (here it waits for a 'change' event, which comes only when the batch ends) holds the person's edits for good: after 3 s state().batch ${sim.app.state().batch}, Ctrl+Y held ${st}; there is no time limit and no way for the person to take the app back but reloading the page`);
+  const st = holds(), barOn = !d.querySelector('#agentBar').hidden;
+  // decided (round 14): the "Agent working…" bar's Stop takes the app back: the batch rejects ABORTED, all taken back
+  click(d.querySelector('#agentStop')); await tick(100);
+  H.log('C97', 'held', st, 'bar', barOn, 'settled', settled, x97 && x97.code, 'batch', sim.app.state().batch);
+  ok(st && barOn && settled && x97 && x97.code === 'ABORTED' && x97.details.retry === false && free() && !/Waits/.test(names()), `C97 a batch whose fn never settles holds the person's edits, with the "Agent working…" bar; its Stop rejects the batch with ABORTED, takes it back and frees the app · held ${st}, bar ${barOn}, ${x97 && x97.code}, batch ${sim.app.state().batch}, ${names()}`);
 }
 H.end();

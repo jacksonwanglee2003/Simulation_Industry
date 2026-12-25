@@ -1,13 +1,13 @@
 // sim.app: the app as a whole: version, mode, state, undo and redo, new, the open document as JSON, selection, events.
 import pkg from '../../package.json';
-import { S, agent, capUndo, hist, holdUndo, onPoke, poke, redoS, undoS } from '../core/state.js';
+import { S, agent, capUndo, hist, holdUndo, onPoke, poke, redoS, run as runS, undoS } from '../core/state.js';
 import { changed } from '../document/lifecycle.js';
 import { asmFile, inAsm, openAsmFile } from '../document/asm.js';
 import { closeDesigner, openDesigner } from '../document/designer.js';
 import { openLibFile } from '../document/lib-env.js';
 import { redo, undo } from '../document/lifecycle.js';
 import { closePart, editSketch, editing, exitSketch, openPart, partUndo, persistPart, sketchSolver } from '../document/part.js';
-import { openPartFile, rebuild } from '../document/part-features.js';
+import { cancelFeature, openPartFile, rebuild } from '../document/part-features.js';
 import { partHooks } from '../document/part-hooks.js';
 import { openAssembly } from '../document/asm.js';
 import { item, locked } from '../document/query.js';
@@ -18,7 +18,7 @@ import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
-import { MODES, batchQ, clone, def, fail, idle, leaving, listen, listenAsync, mode, noSwitch, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
+import { MODES, SimError, batchQ, clone, def, fail, idle, leaving, listen, listenAsync, mode, noSwitch, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
 import { resetSim } from '../document/playback.js';
 
 export const API_VERSION = '1.0';
@@ -239,7 +239,7 @@ onPoke(() => {
 // the run's events (photo eyes, inspections, rejects, rules, transfers), as they happen
 onRunEvents.push(evs => { if (subs.get('event').size) for (const e of evs) emit('event', { ...clone(e), t: round(e.t, 1000), ...(e.dur != null ? { dur: round(e.dur, 1e6) } : {}) }); });
 A('on', {
-  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'batch' (a sim.app.batch started: { state: 'start' }, or ended: { state: 'end', ok } (ok: false when it failed and was taken back); sent at once, from any client's batch: a client that wants to work waits for state 'end' (or sim.app.state().batch false)), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw (code: the SimError's code), { source: 'mates', mate, code: 'UNSATISFIED', message } when a mate stops being satisfied, { source: 'part', feature, name, code: 'BUILD_FAILED', message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, right after the simulation step that made it).",
+  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'batch' (a sim.app.batch started: { state: 'start' }, or ended: { state: 'end', ok } (ok: false when it failed and was taken back; a batch that was stopped also gives code: 'ABORTED' (the person pressed Stop) or 'TIMEOUT' (its time limit)); sent at once, from any client's batch: a client that wants to work waits for state 'end' (or sim.app.state().batch false)), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw (code: the SimError's code), { source: 'mates', mate, code: 'UNSATISFIED', message } when a mate stops being satisfied, { source: 'part', feature, name, code: 'BUILD_FAILED', message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, right after the simulation step that made it).",
   params: [{ name: 'event', type: 'string', required: true, desc: EVENTS.join(', ') }, { name: 'handler', type: 'function', required: true, desc: 'Called with one plain object' }],
   returns: 'a function that removes the handler',
   example: "const off = sim.app.on('change', e => console.log('rev', e.rev)); // later: off()",
@@ -265,12 +265,14 @@ A('off', {
 let batching = 0;
 export const inBatch = () => batching > 0;
 A('batch', {
-  summary: "Run several calls as one Undo step, all or nothing: fn is called (it may be async), and every change made while the batch works becomes one step, so one sim.app.undo() takes all of it back. When the batch fails, everything it changed is taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error comes out unchanged (fn's own error as it threw it). It fails when fn throws (or its Promise rejects), or when a call fn made without awaiting fails, unless a rejection handler was attached to that call's Promise. Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise; the batch waits for every such call made while it works, awaited or not, before it resolves. A handler is await, .catch(f), .then(f, g), Promise.all and the like, also on a Promise made from the call: then the failure is fn's to handle (a failed call changes nothing; an await fn does not catch makes fn throw). A Promise fn makes from a call with .then(f) or .finally(g) alone and leaves rejected is fn's own: the host reports it as an unhandled rejection, so end such a chain with .catch. Nested batches: only the outermost batch is a transaction. A batch started while another one works (a nested batch: from fn, before or after an await, or from elsewhere) joins it: its changes are part of the outer batch's one step and it never takes anything back by itself. A nested batch waits for the calls its fn makes before its first await, with the same handler rule, and its Promise resolves with fn's value or rejects with fn's error or with the first unhandled failure of those calls. An un-awaited call made after an await (also in a nested fn, or in a timer) is the outermost batch's: so in a nested fn, await or .catch every call after the first await. Leave a nested batch's rejection unhandled and the outer batch fails, all taken back; handle it (try / catch around await, .catch) and the outer batch goes on and keeps every change, the nested fn's too. An undo or redo fn makes is part of the batch: taken back when it fails; when it succeeds, one undo goes back to where the batch started. With a full Undo history (120 steps) all of this holds the same. A batch stays in one mode: setMode, open and close calls (and a loadDocument that would switch the mode) are REFUSED while a batch works; if fn left the mode anyway and then fails, nothing can be taken back: the batch rejects with REFUSED that says so (details.cause: the failure). While a batch works, sim.app.state().batch is true and the person's own editing commands in the app are held off (a toast says an agent is making changes); 'batch' events tell when a batch starts and ends, so another client waits for its end before starting one. A batch that fails after the person could see its changes says so in a toast. While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
-  params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise' }],
+  summary: "Run several calls as one Undo step, all or nothing: fn is called (it may be async), and every change made while the batch works becomes one step, so one sim.app.undo() takes all of it back. When the batch fails, everything it changed is taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error comes out unchanged (fn's own error as it threw it). It fails when fn throws (or its Promise rejects), or when a call fn made without awaiting fails, unless a rejection handler was attached to that call's Promise. Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise; the batch waits for every such call made while it works, awaited or not, before it resolves. A handler is await, .catch(f), .then(f, g), Promise.all and the like, also on a Promise made from the call: then the failure is fn's to handle (a failed call changes nothing; an await fn does not catch makes fn throw). A Promise fn makes from a call with .then(f) or .finally(g) alone and leaves rejected is fn's own: the host reports it as an unhandled rejection, so end such a chain with .catch. Nested batches: only the outermost batch is a transaction. A batch started while another one works (a nested batch: from fn, before or after an await, or from elsewhere) joins it: its changes are part of the outer batch's one step and it never takes anything back by itself. A nested batch waits for the calls its fn makes before its first await, with the same handler rule, and its Promise resolves with fn's value or rejects with fn's error or with the first unhandled failure of those calls. An un-awaited call made after an await (also in a nested fn, or in a timer) is the outermost batch's: so in a nested fn, await or .catch every call after the first await. Leave a nested batch's rejection unhandled and the outer batch fails, all taken back; handle it (try / catch around await, .catch) and the outer batch goes on and keeps every change, the nested fn's too. An undo or redo fn makes is part of the batch: taken back when it fails; when it succeeds, one undo goes back to where the batch started. With a full Undo history (120 steps) all of this holds the same. A batch stays in one mode: setMode, open and close calls (and a loadDocument that would switch the mode) are REFUSED while a batch works; if fn left the mode anyway and then fails, nothing can be taken back: the batch rejects with REFUSED that says so (details.cause: the failure). While a batch works, sim.app.state().batch is true and the person's own editing commands in the app are held off (a toast says an agent is making changes); 'batch' events tell when a batch starts and ends, so another client waits for its end before starting one. A batch that fails after the person could see its changes says so in a toast. While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back. So never await, inside fn, something that only comes after the batch ends (a 'change' or 'batch' event, sim.app.state().batch false, the person): fn would wait for good. Time limit and Stop: while the batch holds the person's edits the app shows a small \"Agent working…\" bar with a Stop button; when the person presses Stop the batch rejects with ABORTED, and when it works longer than opts.timeout (120 s by default) it rejects with TIMEOUT; either way everything it changed is taken back, as when it fails, and the person's edits are free again (details.retry false). fn is called with { signal }, an AbortSignal that aborts at that moment: JavaScript can not stop fn itself, so check signal.aborted after each await and return. A call fn made that settles after the stop rejects with the same code and changes nothing, and so does every call (but sim.app.state, sim.app.version, sim.describe, on and off) made while the batch is being taken back. The 'batch' event that ends a stopped batch is { state: 'end', ok: false, code }. Only the outermost batch's opts.timeout counts.",
+  params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise. It is called with { signal }: an AbortSignal that aborts when the batch is stopped (Stop, opts.timeout)' },
+    { name: 'opts', type: 'object' }, { name: 'opts.timeout', type: 'number', default: 120, desc: 'Seconds the batch may work (above 0, at most 3600): longer and it is stopped (TIMEOUT) and taken back. Only the outermost batch\'s counts' }],
   returns: 'Promise<the value fn returns>',
   example: "await sim.app.batch(() => { const c = sim.line.add({ preset: 'conv' }); sim.line.update(c.id, { params: { v: 300 } }); sim.line.add({ preset: 'box', on: c.id }); }); sim.app.undo(); // all three gone",
-}, async fn => {
+}, async (fn, o = {}) => {
   const full = 'sim.app.batch';
+  if (o.timeout != null && !(o.timeout > 0 && o.timeout <= 3600)) fail('BAD_ARG', `${full}: opts.timeout must be above 0 and at most 3600 (seconds), not ${o.timeout}`);
   if (batching > 0) {
     if (batchQ.closing) fail('BUSY', `${full}: the batch that is working is ending. Retry once its Promise has settled.`);
     return nestedBatch(fn);
@@ -290,32 +292,73 @@ A('batch', {
   // that fails and is taken back to where it started keeps rev as it was and fires none (a call that fails changes nothing)
   const docNow = () => part ? (S.part ? JSON.stringify(S.part) : null) : (S.doc ? JSON.stringify(S.doc) : null);
   const rev0 = S.rev, doc0 = docNow();
-  // the sketch open at the start (Part): a batch that fails opens it again, as a failed call does (C74)
-  const sk0 = part && editing() ? editing().id : null;
+  // the sketch open at the start (Part): a batch that fails opens it again, as a failed call does (C74), and closes
+  // one fn opened when none was open (C99); a feature PropertyManager it left open is cancelled
+  const sk0 = part && editing() ? editing().id : null, dlg0 = part && !!S.pe.dlg;
   batchQ.rev = publicRev(); batchQ.n++; batchQ.calls = []; batchQ.subs = []; batchQ.closing = false;
   const calls = batchQ.calls;
   batching++;
+  // Stop (the person, on the "Agent working…" bar) and the time limit (C97): the batch stops waiting for fn and its
+  // calls, and is taken back as a failed one. calls.dead (the stop's error) makes every call of this batch that settles
+  // later reject with it, and every call made while it is taken back refused (index.js wrap); Part calls still queued
+  // or working check it before they change the part (part.js live), and an insert still reading its files lands
+  // nowhere (run.gen). fn itself can not be stopped: its signal aborts, so a careful fn returns.
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  let stopErr = null, stopRes = null;
+  const stopped = new Promise(res => { stopRes = res; });
+  const secs = o.timeout != null ? o.timeout : 120;
+  const stop = code => {
+    if (stopErr || batchQ.closing) return false;
+    stopErr = code === 'TIMEOUT'
+      ? new SimError('TIMEOUT', `${full}: the batch worked longer than its time limit (${secs} s) and was stopped: everything it changed was taken back. Never await inside fn something that only comes after the batch ends (a 'change' or 'batch' event, the person); for long kernel work give a longer opts.timeout.`, { retry: false })
+      : new SimError('ABORTED', `${full}: the person at the app pressed Stop: the batch was stopped and everything it changed was taken back. Do not retry as it is: look at the document and ask or wait before working again.`, { retry: false });
+    calls.dead = stopErr; clearTimeout(timer);
+    try { if (ctl) ctl.abort(stopErr); } catch (_) { }
+    stopRes(); return true;
+  };
+  const timer = setTimeout(() => stop('TIMEOUT'), secs * 1000);
+  batchQ.signal = ctl ? ctl.signal : null;
+  // waits for q, or for the stop, whichever comes first
+  const orStop = q => Promise.race([q, stopped]);
   // While it works the person's own edits in the app are held off (ui/agent-hold.js); 'batch' tells every client.
   // seen: the batch outlived a turn of the event loop, so the person may have seen its changes on screen.
   let ended = false, seen = false; setTimeout(() => { seen = true; }, 0);
-  agent.batch++; for (const f of agent.onBatch) { try { f(true); } catch (_) { } }
+  agent.batch++; agent.stop = () => stop('ABORTED');
+  for (const f of agent.onBatch) { try { f(true); } catch (_) { } }
   emit('batch', { state: 'start' });
   try {
     let r, failed = false, err = null;
-    try { let p; batchQ.subs.push(null); try { p = fn(); } finally { batchQ.subs.pop(); } r = await p; }
+    try {
+      let p; batchQ.subs.push(null); try { p = fn({ signal: batchQ.signal }); } finally { batchQ.subs.pop(); }
+      if (p && typeof p.then === 'function') pthenQuiet(p);
+      r = await orStop(p);
+    }
     catch (e) { failed = true; err = e; }
     // It waits for every call made while it works (the list grows while it waits: a call or a batch started meanwhile
     // joins). The first of its own calls (owner null, core.js curSub) that fails with no rejection handler attached
     // fails it (core.js trackCall); a nested batch's calls are carried by that batch's Promise, itself a call here.
-    for (let i = 0; i < calls.length; i++) {
-      const c = calls[i], x = await c.settled;
+    for (let i = 0; i < calls.length && !stopErr; i++) {
+      const c = calls[i], x = await orStop(c.settled);
+      if (stopErr) break;
       if (x && !c.handled && !failed && c.owner === null) { failed = true; err = x.e; }
     }
+    if (stopErr) {
+      // the calls still working when it stopped: give them a moment to settle (they change nothing after it, and what
+      // they changed before is taken back with the rest), so the document is quiet when it is taken back
+      failed = true; err = stopErr;
+      const t1 = Date.now(), GRACE = 10000;
+      for (let i = 0; i < calls.length; i++) {
+        const rest = GRACE - (Date.now() - t1); if (rest <= 0) break;
+        let to; await Promise.race([calls[i].settled, new Promise(res => { to = setTimeout(res, rest); })]); clearTimeout(to);
+      }
+    }
+    clearTimeout(timer);
     batchQ.closing = true;
     if (failed) {
       // fn left the mode (the environment or the part changed under it): nothing can be taken back, so say so (C95)
       if (left()) fail('REFUSED', `${full}: fn left '${m0}' mode (now '${mode()}') and then failed, so its changes stay as separate Undo steps: nothing was taken back. Look at the document before you retry. Keep a batch in one mode. The failure: ${err && err.message ? err.message : String(err)}`, { cause: err && err.code ? { code: err.code, message: err.message } : { message: err && err.message ? err.message : String(err) } });
       {
+        if (stopErr) { runS.gen++; if (part && S.pe && S.pe.dlg && !dlg0) cancelFeature(); }
         const changedNow = docNow() !== doc0;
         if (!part && locked()) resetSim(); // a run started inside: back to the design first (Reset), then take the changes back
         if (stack.length !== n0 || moved()) { // fn made, undid or redid a step: the stacks and the document as they were
@@ -325,12 +368,16 @@ A('batch', {
             else { S.doc = JSON.parse(doc0); world.doc = S.doc; changed(); }
           }
         }
-        // the sketch that was open at the start is open again (C93), as everything is back where it started
+        // the sketch that was open at the start is open again (C93), as everything is back where it started; none was
+        // open: a sketch fn opened is closed (C99)
         if (part && sk0 && S.pe && S.part && !(editing() && editing().id === sk0)) { const i = S.part.feats.findIndex(x => x.id === sk0); if (i >= 0) { if (editing()) exitSketch(); editSketch(i); } }
+        if (part && !sk0 && S.pe && editing()) { exitSketch(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
         const rd = part ? S.pe && S.pe.redo : redoS; if (rd) { rd.length = 0; rd.push(...redo0); }
         if (S.rev !== rev0 && docNow() === doc0) S.rev = rev0;
         // the person may have seen the changes appear: tell them where they went
-        if (changedNow && seen) toast('An agent\'s changes were taken back: its batch failed.');
+        if (stopErr && stopErr.code === 'ABORTED') toast('Stopped the agent\'s batch: its changes were taken back.');
+        else if (stopErr) toast(`An agent's batch took longer than ${secs} s: it was stopped and its changes were taken back.`);
+        else if (changedNow && seen) toast('An agent\'s changes were taken back: its batch failed.');
       }
       throw passOn(err);
     }
@@ -345,11 +392,15 @@ A('batch', {
     ended = true;
     return r;
   } finally {
-    batching--; batchQ.n--; batchQ.calls = null; batchQ.subs = []; batchQ.closing = false; poke();
-    agent.batch--; for (const f of agent.onBatch) { try { f(false); } catch (_) { } }
-    emit('batch', { state: 'end', ok: ended });
+    clearTimeout(timer);
+    batching--; batchQ.n--; batchQ.calls = null; batchQ.subs = []; batchQ.closing = false; batchQ.signal = null; poke();
+    agent.batch--; agent.stop = null;
+    for (const f of agent.onBatch) { try { f(false); } catch (_) { } }
+    emit('batch', stopErr ? { state: 'end', ok: false, code: stopErr.code } : { state: 'end', ok: ended });
   }
 });
+// fn's Promise, left behind when the batch stops: a rejection it gets later is fn's, not the host's unhandled one
+function pthenQuiet(p) { try { Promise.prototype.then.call(p, null, () => { }); } catch (_) { } }
 // A batch started while another one works joins it (core.js batchQ): no snapshot, no roll-back, no step of its own.
 // It resolves with fn's value, or rejects with fn's error or with the first unhandled failure of a call its fn made
 // synchronously (its owner: sub). Its own Promise is a call of the batch it was started from, so the outer batch
@@ -359,7 +410,7 @@ async function nestedBatch(fn) {
   batching++;
   try {
     let r, failed = false, err = null;
-    try { let p; batchQ.subs.push(sub); try { p = fn(); } finally { const i = batchQ.subs.lastIndexOf(sub); if (i >= 0) batchQ.subs.splice(i, 1); } r = await p; }
+    try { let p; batchQ.subs.push(sub); try { p = fn({ signal: batchQ.signal }); } finally { const i = batchQ.subs.lastIndexOf(sub); if (i >= 0) batchQ.subs.splice(i, 1); } r = await p; }
     catch (e) { failed = true; err = e; }
     for (let i = 0; calls && i < calls.length; i++) {
       const c = calls[i]; if (c.owner !== sub) continue;

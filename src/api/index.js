@@ -3,7 +3,7 @@
 // sim.<ns>.<fn>, each call checked against its description (argument types, the mode) and any failure
 // turned into a SimError with a code. sim.describe() lists every function; docs/API.md is generated from it
 // (npm run docs). window.__app stays as the tests' handle on the internals.
-import { CODES, PassOn, REG, SimError, batchQ, check, curSub, def, guardMode, trackCall } from './core.js';
+import { CODES, PassOn, REG, SimError, batchQ, check, curSub, def, guardMode, stopErrOf, trackCall } from './core.js';
 import { describeAll, entryName } from './describe.js';
 import { S, agent, holdUndo, reapHolds } from '../core/state.js';
 import { emitError } from './app.js';
@@ -40,8 +40,11 @@ const toSim = (full, err) => {
 };
 // One function, one kind of result: a function described as returning a Promise always returns one (its
 // argument and mode errors reject it too); the others never return one.
+// The calls that only read (and listen): they work while a stopped batch is being taken back. Every other call made then
+// is refused with the stop's code (core.js stopErrOf), as it would join the batch that is being taken back.
+const READS = new Set(['sim.describe', 'sim.app.state', 'sim.app.version', 'sim.app.on', 'sim.app.off']);
 function wrap(e) {
-  const full = entryName(e), async = /^Promise/.test(e.meta.returns || '');
+  const full = entryName(e), async = /^Promise/.test(e.meta.returns || ''), reads = READS.has(full);
   const out = err => err instanceof PassOn ? err.err : toSim(full, err);
   // A call that fails changes nothing, so it leaves rev (sim.app.state().rev) as it was and fires no 'change'
   // (a refused command may have opened and cancelled a PropertyManager on the way). Synchronous failures only:
@@ -55,11 +58,13 @@ function wrap(e) {
     let working = false;
     agent.api++; // the UI events this call dispatches (a toolbar button it clicks) are the API's, not the person's
     try {
+      if (!reads) { const x = stopErrOf(calls, full); if (x) throw x; }
       args = check(full, e.meta, args);
       guardMode(full, e.meta.modes);
       const r = e.fn(...args);
       if (r && typeof r.then === 'function') {
-        const pr = r.then(v => { end(); return v; }, err => { end(); throw out(err); });
+        // a call of a batch that was stopped meanwhile: what it did was taken back, so it says so (whatever it found)
+        const pr = r.then(v => { end(); const x = stopErrOf(calls, full); if (x) throw toSim(full, x); return v; }, err => { end(); throw stopErrOf(calls, full) ? toSim(full, stopErrOf(calls, full)) : out(err); });
         working = true; return trackCall(pr, calls, owner);
       }
       return async ? Promise.resolve(r) : r;

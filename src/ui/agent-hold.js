@@ -8,6 +8,10 @@
 // pass it before any handler of the app. An event that comes while no API call is running (agent.api 0, core/state.js)
 // is the person's: the API dispatches its own clicks (sim.app.new clicks New) only inside a call. The few edits that no
 // event names on its own (dragging a component or sketch geometry in the 3D view, opening the Modify box) ask held().
+//
+// While edits are held, a small bar says "Agent working…" with a Stop button (C97): Stop fails the agent's batch with
+// ABORTED and takes back everything it changed (src/api/app.js), so the person always gets the app back. A field the
+// person typed in while held shows the document's value again (C98).
 import { S, agent } from '../core/state.js';
 import { $ } from '../core/util.js';
 import { editing } from '../document/part.js';
@@ -23,8 +27,10 @@ export function held() {
   return true;
 }
 
-// Controls that only view or export: they work while an agent's batch works.
-const VIEW = ['#bHelp', '#bSide', '#bLib', '#bTheme', '#bPng', '#bSave', '#pSave', '#pStep', '#bAsmStep', '#bFit', '#pNormal', '#pIso', '#pPlanes', '#pFit',
+// Controls that only view or export: they work while an agent's batch works. Also: the bar's Stop, a link that
+// downloads a file (Save, exports: download() in dialogs.js clicks one), a dialog button that only copies (data-safe),
+// opening Line Logic (its rules stay held), and the library's Favourites (kept in the library, not the document).
+const VIEW = ['#agentBar', 'a[download]', '[data-safe]', '#bLogic', '[data-lfav]', '#lSelFav', '#bHelp', '#bSide', '#bLib', '#bTheme', '#bPng', '#bSave', '#pSave', '#pStep', '#bAsmStep', '#bFit', '#pNormal', '#pIso', '#pPlanes', '#pFit',
   '#bMeasure', '#bStats', '#bInterf', '#bBom', '#bRec', '#recBadge', '#rate', '#lExport', '#lPack', '#lStorage', '#lView', '#lPick', '#lSelAll', '#lSelExp', '#lCat', '#lSort',
   '#q', '#mtTree', '#mtPm', '#ptFeat', '#ptSketch', '#ribTabs', '#pribTabs', '#help', '#toast', '[data-view]', '[data-tool]', '[data-set]', '[data-vm]', '[data-lsel]',
   '[data-mhelp]', '[data-help]', '[data-csys]', '[data-unsel]', '.eye', '.tabs', 'summary'].join(',');
@@ -46,6 +52,8 @@ function viewing(el) {
   if (S.mode === 'part' && el.closest('[data-sk]') && editing()) return true; // a sketch tool, in the open sketch: the tool only
   return false;
 }
+// A library entry in "Select several" mode (its check box shows): a press picks it, nothing is inserted.
+const pickEnt = t => { const en = t.closest('#libList .ent'); return !!(en && S.mode !== 'design' && en.querySelector('.lpick')); };
 const elOf = t => t && t.nodeType === 1 ? t : t && t.parentElement ? t.parentElement : null;
 
 // An editing key in the environment in use (keyboard.js, part-ui.js partKey): Ctrl+Z / Ctrl+Y / Ctrl+D, Delete, the
@@ -82,6 +90,7 @@ function editClick(e) {
   }
   if (e.type === 'change') return !viewing(t) && !t.closest('#mbox');
   if (e.type === 'drop') return !t.closest('input,textarea,#help');
+  if (pickEnt(t)) return false;
   const a = t.closest(ACT); if (!a) return false;
   if (a.closest('#mbox') && !a.closest('.mf')) return false; // a dialog's own fields; its buttons below
   return !viewing(a);
@@ -96,13 +105,38 @@ function editDbl(e) {
 // A press that starts an edit: a library entry dragged into the view, the move / rotate gizmo in the 3D view.
 function editPress(e, tc) {
   const t = elOf(e.target); if (!t || !t.closest) return false;
-  if (t.closest('#libList .ent') && !t.closest('button,input')) return true;
+  if (t.closest('#libList .ent') && !t.closest('button,input')) return !pickEnt(t);
   return !!(tc && tc.object && tc.axis && t.tagName === 'CANVAS');
 }
 
+// A field whose change (or Enter) was held shows the document's value again (C98): the name boxes their document's
+// name, a field the person focused the value it had then, any other its value as drawn (defaultValue).
+const was = new WeakMap();
+function restore(t) {
+  if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || /^(checkbox|radio|file|button|submit)$/.test(t.type)) return;
+  if (t.id === 'title') { t.value = (S.doc && S.doc.title) || ''; return; }
+  if (t.id === 'pName') { if (S.part) t.value = S.part.name; return; }
+  if (was.has(t)) { t.value = was.get(t); return; }
+  if (t.tagName === 'SELECT') { const o = [...t.options].find(x => x.defaultSelected); if (o) t.value = o.value; return; }
+  t.value = t.defaultValue;
+}
+// The "Agent working…" bar: shown while the person's edits are held (after a moment, so a short batch shows nothing).
+let barT = null;
+function bar(on) {
+  const b = $('#agentBar'); if (!b) return;
+  clearTimeout(barT);
+  if (!on) { b.hidden = true; b.classList.remove('stopping'); return; }
+  barT = setTimeout(() => { if (agent.batch > 0) b.hidden = false; }, 250);
+}
+
 export function init(tc) {
-  const stop = e => { e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); };
-  const guard = (type, test) => window.addEventListener(type, e => { if (agentWorking() && test(e) && held()) stop(e); }, true);
+  const stop = e => { agent.held++; e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); };
+  const guard = (type, test) => window.addEventListener(type, e => { if (agentWorking() && test(e) && held()) { if (type === 'change' || type === 'keydown') restore(elOf(e.target)); stop(e); } }, true);
+  window.addEventListener('focusin', e => { const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) was.set(t, t.value); }, true);
+  window.addEventListener('focusout', e => { if (e.target) was.delete(e.target); }, true);
+  agent.onBatch.push(bar);
+  const sb = $('#agentStop');
+  if (sb) sb.addEventListener('click', () => { if (!agent.stop) return; $('#agentBar').classList.add('stopping'); agent.stop(); });
   guard('keydown', editKey);
   guard('click', editClick);
   guard('change', editClick);

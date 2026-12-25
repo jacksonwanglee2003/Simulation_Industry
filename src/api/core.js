@@ -34,6 +34,8 @@ export const CODES = {
   RUNNING: 'The simulation is running or stands paused mid-run, and edits wait for the design: details.fix is sim.run.reset() (it ends the run and puts the design back). A paused run never ends by itself, so do not retry without it. Nothing was changed.',
   BUSY: 'Another command is still working (a Part command whose Promise has not settled, a batch that is ending, or the CAD kernel took too long). Retry the same call once that Promise has settled (details.retry is true). Nothing was changed.',
   REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed), the mates do not allow it, or the values, each in its range, do not work together on this geometry (the CAD kernel can not build the feature, the sketch can not take the dimension). Retrying the same call does not help; do details.fix (or what the message says) first. Nothing was changed.',
+  ABORTED: 'The person at the app pressed Stop on the "Agent working…" bar while your sim.app.batch worked: the batch was stopped and everything it changed was taken back (as when it fails). A call your fn made that settles after the stop rejects with ABORTED too, and so does any call made while the batch is being taken back. Do not retry as it is (details.retry is false): the person wants the app back, so look at the document (sim.app.state(), the lists) and ask or wait before working again.',
+  TIMEOUT: 'A sim.app.batch worked longer than its time limit (opts.timeout, 120 s by default): it was stopped and everything it changed was taken back (as when it fails). A call your fn made that settles after the stop rejects with TIMEOUT too. Usually fn waited for something that only comes after the batch ends (a \'change\' or \'batch\' event, the person): never await that inside fn. Fix fn (or give a longer opts.timeout for long kernel work) before you retry (details.retry is false).',
   UNSUPPORTED: 'This browser cannot do it (for example no video recording or no WebGL picture).',
   INTERNAL: 'Something unexpected failed inside the app. The message has the original error.',
 };
@@ -190,7 +192,12 @@ export function guardMode(full, modes) {
 export const partQ = { pending: 0, rev: 0 };
 // A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
 // when it fails and its roll-back leaves the document as it was.
-export const batchQ = { n: 0, rev: 0, calls: null, subs: [], closing: false };
+export const batchQ = { n: 0, rev: 0, calls: null, subs: [], closing: false, signal: null };
+// A batch that was stopped (Stop, its time limit: app.js) marks its list of calls dead (calls.dead: the SimError,
+// ABORTED or TIMEOUT). A call of that batch that settles later rejects with it (index.js wrap), a call made while the
+// batch is taken back is refused with it, and a Part call of it checks before it changes the part (part.js live).
+// stopErrOf(L, full): the error for one call of the list L (null when L is not dead).
+export const stopErrOf = (L, full) => L && L.dead ? new SimError(L.dead.code, `${full}: ${L.dead.code === 'TIMEOUT' ? 'the batch it was made in took longer than its time limit' : 'the person pressed Stop on the batch it was made in'}, so it was stopped and taken back: this call changed nothing that stays.`, { retry: false }) : null;
 // One batch at a time is a transaction: the outermost one. A batch started while it is open (from its fn, before or
 // after an await, or from anywhere else) joins it: its changes are part of the outermost batch's one Undo step and it
 // never takes anything back on its own. Every call made while the outermost batch is open is tracked in its list

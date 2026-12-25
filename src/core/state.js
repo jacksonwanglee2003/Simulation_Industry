@@ -18,7 +18,10 @@ export const S = {
 // outermost and the ones that joined it), api the API calls running synchronously right now (the JS call stack). While
 // a batch works, the person's own editing commands are held off: a UI event that comes when api is 0 is the person's.
 // onBatch: called with true when the outermost batch starts, false when it has ended.
-export const agent = { batch: 0, api: 0, onBatch: [] };
+// stop: while the outermost batch works, the function that stops it (the person's Stop on the "Agent working…" bar):
+// the batch rejects with ABORTED and everything it changed is taken back. null when no batch works.
+// held: counts the events the guard held (so the app's own download link knows its click did not go through).
+export const agent = { batch: 0, api: 0, onBatch: [], stop: null, held: 0 };
 export const run = { snap0: null, follow: null, gen: 0 }; // design before the simulation started, followers during it; gen counts documents opened (loadDoc)
 export const undoS = [], redoS = [];
 // The Undo history keeps the last UNDO_MAX steps (Layout, Assembly, Library and Part alike: every push goes through

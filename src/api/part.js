@@ -8,20 +8,27 @@ import { closeDesigner } from '../document/designer.js';
 import { addRelation, closePart, deleteFeature, editSketch, editing, exitSketch, newPart, openPart, persistPart, setDim, skEdit, sketchSolver, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { KINDS, bodySig, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, previewNow, rebuild, setDraft } from '../document/part-features.js';
-import { SimError, bool, def, fail, idle, listen, listenAsync, mode, nameArg, noSwitch, num, oneOf, shown, partFree, partQ, round, said, until, clone } from './core.js';
+import { SimError, batchQ, bool, def, fail, stopErrOf, idle, listen, listenAsync, mode, nameArg, noSwitch, num, oneOf, shown, partFree, partQ, round, said, until, clone } from './core.js';
 import { partStep } from './app.js';
 
 const P = (name, meta, fn) => def('part', name, { modes: ['part'], ...meta }, fn);
 // The Part calls that return a Promise run one after another (Promise.all on them is safe); a synchronous
 // call that changes the part while one of them is still working throws BUSY.
 let chain = Promise.resolve();
+// cur: the list of batch calls (core.js batchQ.calls) of the Part call working now (they run one at a time). A call of a
+// batch that was stopped (Stop, its time limit) does not start, and stops before it changes the part (live(), after
+// each wait), so nothing lands after the batch was taken back.
+let cur = { L: null, full: '' };
+const live = () => { const x = stopErrOf(cur.L, cur.full); if (x) throw x; };
 const serial = (full, fn, anyMode) => (...a) => {
   if (!partQ.pending++) partQ.rev = S.rev;
+  const L = batchQ.calls;
   const left = () => !anyMode && mode() !== 'part';
   const wm = () => new SimError('WRONG_MODE', `${full}: the app left the Part environment before this call could finish. Call sim.part.open() first.`);
   // a call that fails leaves the part as it was, and then rev too (no 'change' for a change that did not happen)
   let rev0 = null, part0 = null;
-  const run = chain.then(() => { if (left()) throw wm(); rev0 = S.rev; part0 = S.part ? JSON.stringify(S.part) : null; return fn(...a); })
+  const run = chain.then(() => { cur = { L, full }; live(); if (left()) throw wm(); rev0 = S.rev; part0 = S.part ? JSON.stringify(S.part) : null; return fn(...a); })
+    .finally(() => { cur = { L: null, full: '' }; })
     .catch(e => {
       if (rev0 != null && S.rev !== rev0 && (S.part ? JSON.stringify(S.part) : null) === part0) S.rev = rev0;
       throw (!(e instanceof SimError) && left()) || (e instanceof SimError && e.code === 'INTERNAL' && left()) ? wm() : e;
@@ -42,7 +49,7 @@ const featJSON = f => {
   return o;
 };
 const needFeat = (full, id) => { const i = S.part.feats.findIndex(f => f.id === id || f.name === id); if (i < 0) fail('NOT_FOUND', `${full}: no feature ${id}. sim.part.get().features lists them.`); return i; };
-const settle = () => until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild');
+const settle = async () => { await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); live(); };
 const noDlg = full => { if (S.pe.dlg) fail('REFUSED', `${full}: a feature PropertyManager is open. Call sim.part.cancel() first.`); };
 
 P('open', {
@@ -249,7 +256,7 @@ P('addSketch', {
 P('editSketch', {
   summary: 'Open a sketch for editing (Edit Sketch, double-click in the tree).', params: [{ name: 'id', type: 'string', required: true, desc: 'Sketch feature id or name' }],
   returns: 'Promise<the sketch, as sim.part.sketch>', example: "await sim.part.editSketch('Sketch1')",
-}, serial('sim.part.editSketch', async id => { const full = 'sim.part.editSketch'; noDlg(full); const i = needFeat(full, id); if (S.part.feats[i].t !== 'sketch') fail('BAD_ARG', `${full}: ${id} is not a sketch`); await sketchSolver(); if (editing()) exitSketch(); editSketch(i); return sketchJSON(editing()); }));
+}, serial('sim.part.editSketch', async id => { const full = 'sim.part.editSketch'; noDlg(full); const i = needFeat(full, id); if (S.part.feats[i].t !== 'sketch') fail('BAD_ARG', `${full}: ${id} is not a sketch`); await sketchSolver(); live(); if (editing()) exitSketch(); editSketch(i); return sketchJSON(editing()); }));
 P('sketch', {
   summary: 'The sketch being edited (or the one given): entities with coordinates, relations and dimensions, state (under, full, over) and degrees of freedom left.',
   params: [{ name: 'id', type: 'string', desc: 'Sketch id or name (default: the open sketch)' }], returns: "{ id, name, plane, editing, state, dof, entities: [{ id, type, a?, b?, c?, p?, r?, start?, end?, construction? }], relations: [{ id, type, refs, value? }], conflicting?, redundant? } (plane: 'XY' | 'XZ' | 'YZ' or { origin, x, y, normal } on a face; state: 'under' | 'full' | 'over'; dof: degrees of freedom left, null when the sketch is not open; value: dimensions; conflicting, redundant: relation ids that over-define it)", example: 'sim.part.sketch()',
@@ -334,6 +341,7 @@ function patchOf(full, kind, o, pre = 'opts') {
 async function finish(full, nameAfter) {
   await previewNow();
   const d = S.pe.dlg;
+  { const x = stopErrOf(cur.L, cur.full); if (x) { if (d) cancelFeature(); throw x; } }
   if (d.err) { const e = d.err; cancelFeature(); fail('REFUSED', `${full}: ${e}`); }
   const fid = d.f.id, edit = d.fi >= 0;
   if (!listen(() => okFeature())) { cancelFeature(); fail('REFUSED', `${full}: ${said() || 'the feature was not made'}`); }

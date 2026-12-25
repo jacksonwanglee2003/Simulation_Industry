@@ -71,7 +71,7 @@ await reset();
   await tryIt('Properties field', () => { f.value = '123'; f.dispatchEvent(new w.Event('change', { bubbles: true })); });
   const hold = Object.entries(R).filter(([, v]) => v !== 'held same');
   ok(!hold.length, `while an agent's batch works, each of the person's edits does nothing but show the toast · ${hold.length ? JSON.stringify(hold) : Object.keys(R).join(', ')}`);
-  ok(d.querySelector('#title').value === 'Renamed' && sim.app.state().title !== 'Renamed', 'the name box change is held off (the document title stays)');
+  ok(d.querySelector('#title').value === sim.app.state().title && sim.app.state().title !== 'Renamed', 'the name box change is held off (the document title stays, and the box shows it again: C98)');
   const x = await err(() => p); await tick();
   ok(code(x) === 'resolved' && names() === 'U,Agent' && steps() === 1 && sim.app.getMode() === 'line', `the batch ends as one step with only its own change · ${code(x)} [${names()}] ${steps()}`);
   // afterwards the same edit works again, with no hold
