@@ -75,6 +75,8 @@ const cp = await sim.part.addFeature({ type: 'cpattern', feats: [cut.id], axis: 
 ok(cp.ok || cp.warning, 'Circular Pattern of the cut about a hole axis');
 const mi = await sim.part.addFeature({ type: 'mirror', feats: [], plane: 'XZ' });
 ok(mi.ok && sim.part.get().bbox[0][1] < -50, 'Mirror of the whole body about the Front Plane (XZ)');
+const vm = vol(), cb = await sim.part.updateFeature(hw.id, { holeType: 'cbore', cbDia: 11, cbDepth: 3 });
+ok(cb.ok && vol() < vm - 2 * 3 * PI * (5.5 * 5.5 - 9) + 1 && S.part.feats.find(f => f.id === hw.id).type === 'cbore', 'Hole Wizard changed to a Counterbore (holeType) for the patterned holes');
 
 // ---- a revolved part in a second part
 sim.part.new({ name: 'Shaft' });

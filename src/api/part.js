@@ -230,7 +230,7 @@ const FIELDS = {
   extrude: ['sketch', 'end', 'd', 'flip', 'both', 'face'], cut: ['sketch', 'end', 'd', 'flip', 'both', 'face'],
   revolve: ['sketch', 'axis', 'ang', 'flip', 'mid'], rcut: ['sketch', 'axis', 'ang', 'flip', 'mid'],
   fillet: ['refs', 'r'], chamfer: ['refs', 'd', 'd2'],
-  hole: ['face', 'pts', 'type', 'dia', 'end', 'depth', 'tip', 'cbDia', 'cbDepth', 'csDia', 'csAng'],
+  hole: ['face', 'pts', 'holeType', 'dia', 'end', 'depth', 'tip', 'cbDia', 'cbDepth', 'csDia', 'csAng'],
   lpattern: ['feats', 'dir', 'flip', 'n', 'd', 'dir2', 'flip2', 'n2', 'd2'], cpattern: ['feats', 'axis', 'n', 'ang', 'equal'], mirror: ['feats', 'plane'],
 };
 function patchOf(full, kind, o) {
@@ -245,11 +245,11 @@ function patchOf(full, kind, o) {
     else if (k === 'face' || ((k === 'dir' || k === 'dir2' || k === 'axis' || k === 'plane') && typeof v === 'object')) p[k] = bodyRef(full, v, k === 'face' ? ['face'] : null);
     else if (k === 'feats') { if (!Array.isArray(v)) fail('BAD_ARG', `${full}: feats must list feature ids (empty: the whole body)`); p.feats = v.map(id => S.part.feats[needFeat(full, id)].id); }
     else if (k === 'pts') { if (!Array.isArray(v) || !v.every(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite))) fail('BAD_ARG', `${full}: pts must be [[x, y, z], ...] points on the hole face (mm)`); p.pts = v.map(q => q.slice()); }
+    else if (k === 'holeType') p.type = oneOf(full, 'holeType', v, ['simple', 'cbore', 'csink']);
     else p[k] = v;
   }
   if (kind === 'revolve' || kind === 'rcut') { if (p.ang != null && !(p.ang > 0 && p.ang <= 360)) fail('BAD_ARG', `${full}: ang must be above 0 and at most 360`); }
   if (p.end != null) oneOf(full, 'end', p.end, kind === 'hole' ? ['blind', 'through'] : ['blind', 'mid', 'through', 'upto']);
-  if (p.type != null && kind === 'hole') oneOf(full, 'type', p.type, ['simple', 'cbore', 'csink']);
   for (const k of ['d', 'r', 'dia', 'depth', 'n', 'n2', 'ang']) if (p[k] != null && !(typeof p[k] === 'number' && Number.isFinite(p[k]))) fail('BAD_ARG', `${full}: ${k} must be a number`);
   return p;
 }
@@ -265,7 +265,7 @@ async function finish(full, nameAfter) {
   return featJSON(f);
 }
 P('addFeature', {
-  summary: "Make a feature through its PropertyManager (the ribbon buttons): extrude (Extruded Boss/Base), cut (Extruded Cut), revolve, rcut (Revolved Cut), fillet, chamfer, hole (Hole Wizard), lpattern, cpattern, mirror. Options are the PropertyManager's fields: extrude/cut { sketch, end: 'blind'|'mid'|'through'|'upto', d (mm), flip, both, face }, revolve/rcut { sketch, axis: 'H'|'V'|line id, ang (°), flip, mid }, fillet { refs, r }, chamfer { refs, d, d2 }, hole { face, pts: [[x, y, z]], type: 'simple'|'cbore'|'csink', dia, end: 'blind'|'through', depth, tip, cbDia, cbDepth, csDia, csAng }, lpattern { feats, dir: 'X'|'Y'|'Z'|edge/face, flip, n, d, dir2, flip2, n2, d2 }, cpattern { feats, axis: 'X'|'Y'|'Z'|edge/face, n, ang, equal }, mirror { feats, plane: 'XY'|'XZ'|'YZ'|face }. Faces and edges: refs from sim.part.faces()/edges() (they are found again after a rebuild), or { face: i } / { edge: i } (an index into the current solid's faces() / edges(): indices change when the solid changes). The preview is built first; a feature that fails throws REFUSED with the kernel's reason and is not added.",
+  summary: "Make a feature through its PropertyManager (the ribbon buttons): extrude (Extruded Boss/Base), cut (Extruded Cut), revolve, rcut (Revolved Cut), fillet, chamfer, hole (Hole Wizard), lpattern, cpattern, mirror. Options are the PropertyManager's fields: extrude/cut { sketch, end: 'blind'|'mid'|'through'|'upto', d (mm), flip, both, face }, revolve/rcut { sketch, axis: 'H'|'V'|line id, ang (°), flip, mid }, fillet { refs, r }, chamfer { refs, d, d2 }, hole { face, pts: [[x, y, z]], holeType: 'simple'|'cbore'|'csink', dia, end: 'blind'|'through', depth, tip, cbDia, cbDepth, csDia, csAng }, lpattern { feats, dir: 'X'|'Y'|'Z'|edge/face, flip, n, d, dir2, flip2, n2, d2 }, cpattern { feats, axis: 'X'|'Y'|'Z'|edge/face, n, ang, equal }, mirror { feats, plane: 'XY'|'XZ'|'YZ'|face }. Faces and edges: refs from sim.part.faces()/edges() (they are found again after a rebuild), or { face: i } / { edge: i } (an index into the current solid's faces() / edges(): indices change when the solid changes). The preview is built first; a feature that fails throws REFUSED with the kernel's reason and is not added.",
   params: [{ name: 'opts', type: 'object', required: true, desc: 'type plus the options of that feature' }],
   returns: 'Promise<{ id, name, type, ok, error?, warning? }>',
   example: "await sim.part.addFeature({ type: 'extrude', sketch: sk.id, d: 10 });\nconst top = (await sim.part.faces({ normal: [0, 0, 1] }))[0];\nawait sim.part.addFeature({ type: 'hole', face: top.ref, pts: [[20, 20, 10]], dia: 6, end: 'through' });",
