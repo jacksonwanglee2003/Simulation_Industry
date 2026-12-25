@@ -79,7 +79,7 @@ F('pick', {
 F('remove', {
   summary: 'Remove one selection (by its index in selections, 0 or 1) from the open Measure PropertyManager.',
   params: [{ name: 'index', type: 'number', required: true, desc: '0 or 1' }],
-  returns: '{ open, selections, entities, between? }', example: 'sim.measure.remove(1)',
+  returns: '{ open, selections, entities, between? }', example: 'sim.measure.pick(faceA); sim.measure.pick(faceB); sim.measure.remove(1) // faceA stays selected',
 }, i => {
   const full = 'sim.measure.remove';
   if (!S.meas) fail('REFUSED', `${full}: Measure is not open. Call sim.measure.open() first.`);

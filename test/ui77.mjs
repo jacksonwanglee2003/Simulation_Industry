@@ -33,8 +33,8 @@ sim.line.update(cam.id, { params: { wd: 300, trig: 'every', period: 1 } });
 sim.run.advance(10);
 const ins = sim.run.events({ kind: 'inspect' });
 ok(ins.length === 10 && ins.every(e => e.result === 'OK' && e.products[0].full && e.products[0].focus), 'Trigger every 1 s: 10 inspect events in 10 s, each OK');
-const c = sim.run.sensors().cameras.find(x => x.id === cam.id);
-ok(c.inspections.triggers === 10 && c.inspections.full === 10 && c.inspections.ok === 10 && c.inspections.last === 'OK', 'sim.run.sensors().cameras: the inspections so far');
+const c = sim.run.sensors().inspections.find(x => x.id === cam.id);
+ok(c.triggers === 10 && c.full === 10 && c.ok === 10 && c.last === 'OK', 'sim.run.sensors().inspections: the inspections so far, per camera');
 A.select(cam.id);
 ok(/Inspections 10 \(whole 10, partly 0, missed 0; last OK\)/.test(d.getElementById('live').textContent), 'Properties: Inspections 10 (whole 10, partly 0, missed 0; last OK)');
 const tr = sim.run.trigger(cam.id);
@@ -42,7 +42,7 @@ ok(tr.result === 'OK' && sim.run.events({ kind: 'inspect' }).length === 11, 'sim
 const mats = A.world.rt.get(cam.id).mov.fovMats;
 ok(mats[0].color.getHex() === 0x30d158, 'its field of view flashes green (OK)');
 sim.run.reset();
-ok(sim.run.sensors().cameras[0].inspections.triggers === 0 && A.world.rt.get(cam.id).mov.fovMats[0].color.getHex() === 0x5aa2ff, 'Reset clears the counts (the field of view is blue)');
+ok(sim.run.sensors().inspections[0].triggers === 0 && A.world.rt.get(cam.id).mov.fovMats[0].color.getHex() === 0x5aa2ff, 'Reset clears the counts (the field of view is blue)');
 ok((await err(() => sim.run.trigger(cam.id))).code === 'REFUSED' && (await err(() => sim.run.inspect(conv.id))).code === 'BAD_ARG', 'trigger before a run: REFUSED; inspect on a conveyor: BAD_ARG');
 
 // ---- View Through Camera

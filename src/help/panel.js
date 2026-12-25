@@ -8,11 +8,13 @@ import { invalidate } from '../core/redraw.js';
 import { REG, CODES } from '../api/core.js';
 import { TOPICS, topicFor, topicText } from './content.js';
 
-const st = { open: false, topic: 'start', q: '' };
+// back / fwd: the topics shown before (Back) and after (Forward), as a browser's history
+const st = { open: false, topic: 'start', q: '', back: [], fwd: [] };
 export const helpOpen = () => st.open;
 export const helpTopic = () => st.topic;
 // The environment Help opens on: 'sketch' while a sketch is edited in Part.
 export function helpContext() {
+  if (S.mate && S.mode !== 'part') return 'mate';
   if (S.meas && S.mode !== 'part') return 'measure';
   if (S.mode === 'part') return S.pe && S.pe.fi >= 0 ? 'sketch' : 'part';
   if (S.mode === 'design') return S.design && S.design.env === 'asm' ? 'assembly' : 'library';
@@ -20,13 +22,13 @@ export function helpContext() {
 }
 
 // ---- the API topic, from the registry
-const sig = e => `sim.${e.ns}.${e.name}(${(e.meta.params || []).filter(p => !p.name.includes('.')).map(p => p.required ? p.name : p.name + '?').join(', ')})`;
+const sig = e => `${e.ns ? `sim.${e.ns}.` : 'sim.'}${e.name}(${(e.meta.params || []).filter(p => !p.name.includes('.')).map(p => p.required ? p.name : p.name + '?').join(', ')})`;
 export function apiBlocks() {
   const t = TOPICS.find(x => x.id === 'api'), out = [...t.blocks];
   out.push({ h: 'Mã lỗi (SimError.code)' }, { table: Object.entries(CODES).map(([k, v]) => [`\`${k}\``, v]), head: ['code', 'Nghĩa'] });
   const nss = [...new Set(REG.map(e => e.ns))];
   for (const ns of nss) {
-    out.push({ h: `sim.${ns}` });
+    out.push({ h: ns ? `sim.${ns}` : 'sim (top level)' });
     for (const e of REG.filter(x => x.ns === ns)) {
       out.push({ fn: e });
     }
@@ -42,7 +44,7 @@ function fnHTML(e) {
   const m = e.meta, params = m.params || [];
   const rows = params.map(p => `<tr><td><code>${esc(p.name)}</code></td><td>${esc(p.type)}${p.required ? ' <b>*</b>' : ''}</td><td>${esc(p.desc || '')}${p.default != null ? ` <small>(mặc định ${esc(String(p.default))})</small>` : ''}</td></tr>`).join('');
   const k = copies.push(m.example || '') - 1;
-  return `<div class="hfn" id="help-fn-${e.ns}-${e.name}"><div class="hsig"><code>${esc(sig(e))}</code>${m.modes ? `<span class="hmode">${m.modes.map(esc).join(' · ')}</span>` : ''}</div>
+  return `<div class="hfn" id="help-fn-${e.ns || 'sim'}-${e.name}"><div class="hsig"><code>${esc(sig(e))}</code>${m.modes ? `<span class="hmode">${m.modes.map(esc).join(' · ')}</span>` : ''}</div>
     <p>${esc(m.summary)}</p>${rows ? `<table class="htab"><thead><tr><th>Tham số</th><th>Kiểu</th><th>Mô tả</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
     <p class="hret"><b>Trả về:</b> <code>${esc(m.returns || 'nothing')}</code></p>
     ${m.example ? `<div class="hcode"><pre><code>${esc(m.example)}</code></pre><button type="button" class="btn hcopy" data-copy="${k}" title="Copy">Copy</button></div>` : ''}</div>`;
@@ -59,19 +61,52 @@ function blockHTML(b) {
   return '';
 }
 const blocksOf = id => id === 'api' ? apiBlocks() : (TOPICS.find(t => t.id === id) || TOPICS[0]).blocks;
-// Search: every word must appear in the topic (title, text; the API topic also its functions). Best first.
-export function searchTopics(q) {
-  const words = String(q || '').toLowerCase().normalize('NFC').split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const out = [];
-  for (const t of TOPICS) {
-    const text = (t.id === 'api' ? topicText(t) + '\n' + REG.map(e => `${sig(e)} ${e.meta.summary}`).join('\n') : topicText(t)).toLowerCase();
-    if (!words.every(w => text.includes(w))) continue;
-    const title = t.title.toLowerCase(), score = words.reduce((s, w) => s + (title.includes(w) ? 10 : 0) + text.split(w).length - 1, 0);
-    const i = text.indexOf(words[0]), line = text.slice(Math.max(0, text.lastIndexOf('\n', i) + 1), (text.indexOf('\n', i) + 1 || text.length + 1) - 1);
-    out.push({ id: t.id, title: t.title, score, snippet: line.length > 160 ? line.slice(Math.max(0, line.indexOf(words[0]) - 60), line.indexOf(words[0]) + 100) : line });
+// ---- search
+// Text folded for search: lower case, Vietnamese diacritics taken off (đ → d), so "lap rap" finds "lắp ráp".
+// map[i] is the index in the original text of folded character i (for snippets in the original case).
+export function fold(s) {
+  let out = ''; const map = [];
+  for (let i = 0; i < s.length; i++) {
+    const f = s[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+    for (const c of f) { out += c; map.push(i); }
   }
-  return out.sort((a, b) => b.score - a.score);
+  return { text: out, map };
+}
+const esc$ = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A word of the query matches at the start of a word of the text; a short one (up to 3 letters) only as a
+// whole word, so "bac" does not find "back" and "tu" does not find "tuning".
+const wordRe = w => new RegExp(`(?<![\\p{L}\\p{N}])${esc$(w)}${w.length <= 3 ? '(?![\\p{L}\\p{N}])' : ''}`, 'gu');
+const topicSearchText = t => t.id === 'api' ? topicText(t) + '\n' + REG.map(e => `${sig(e)} ${e.meta.summary}`).join('\n') : topicText(t);
+const index = new Map();
+const indexed = t => { let x = index.get(t.id); if (!x) { const raw = topicSearchText(t); x = { raw, ...fold(raw), title: fold(t.title).text, heads: t.blocks.filter(b => b.h).map(b => fold(b.h).text).join('\n') }; index.set(t.id, x); } return x; };
+// Search: every word must appear in the topic (title, text; the API topic also its functions). The user
+// topics come first: a word in the title or a heading counts most, then how often it appears (capped), and
+// the API reference ranks after them unless the query looks like code (sim.…, a call). Best first.
+export function searchTopics(q) {
+  const words = fold(String(q || '').normalize('NFC')).text.split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const code = /\bsim\.|\(|\w\.\w+\(/.test(String(q)), phrase = words.join(' '), out = [];
+  for (const t of TOPICS) {
+    const x = indexed(t), res = words.map(wordRe);
+    if (!res.every(re => { re.lastIndex = 0; return re.test(x.text); })) continue;
+    let score = 0;
+    words.forEach((w, k) => {
+      const re = res[k]; re.lastIndex = 0;
+      const n = (x.text.match(re) || []).length;
+      re.lastIndex = 0; const inTitle = re.test(x.title); re.lastIndex = 0; const inHead = re.test(x.heads);
+      score += (inTitle ? 20 : 0) + (inHead ? 6 : 0) + Math.min(n, 5);
+    });
+    if (words.length > 1 && x.text.includes(phrase)) score += 15; // the words together, as typed
+    if (t.id === 'api' && !code) score -= 100;
+    const re0 = wordRe(words.length > 1 && x.text.includes(phrase) ? phrase : words[0]); re0.lastIndex = 0;
+    const m = re0.exec(x.text), fi = m ? m.index : 0, i = x.map[fi] ?? 0, raw = x.raw;
+    const a = raw.lastIndexOf('\n', i) + 1, b = raw.indexOf('\n', i) < 0 ? raw.length : raw.indexOf('\n', i), line = raw.slice(a, b);
+    const at = i - a, snippet = line.length > 160 ? (at > 60 ? '…' : '') + line.slice(Math.max(0, at - 60), at + 100) + (at + 100 < line.length ? '…' : '') : line;
+    out.push({ id: t.id, title: t.title, score, snippet });
+  }
+  // when some topics have the words together (a phrase like "bậc tự do"), only those are shown
+  const together = words.length > 1 ? out.filter(h => indexed(TOPICS.find(t => t.id === h.id)).text.includes(phrase)) : [];
+  return (together.length ? together : out).sort((a, b) => b.score - a.score).map(({ id, title, snippet }) => ({ id, title, snippet }));
 }
 function render() {
   const el = $('#help'); if (!el) return;
@@ -80,7 +115,14 @@ function render() {
   $('#helpNav').innerHTML = TOPICS.map(t => `<a href="#help-${t.id}" data-topic="${t.id}" class="${t.id === st.topic && !hits ? 'on' : ''}"${ids && !ids.has(t.id) ? ' hidden' : ''}${t.id === st.topic ? ' aria-current="page"' : ''}>${esc(t.title)}</a>`).join('') + (hits && !hits.length ? '<p class="hnone">Không tìm thấy</p>' : '');
   const doc = $('#helpDoc');
   if (hits) {
-    const mark = s => { let h = esc(s); for (const w of st.q.toLowerCase().split(/\s+/).filter(Boolean)) h = h.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`); return h; };
+    // highlight the query words in the snippet, found on the folded text (so "lap" marks "lắp")
+    const mark = s => {
+      const f = fold(s), spans = [];
+      for (const w of fold(st.q).text.split(/\s+/).filter(Boolean)) { const re = wordRe(w); let m; while ((m = re.exec(f.text))) { spans.push([f.map[m.index], f.map[m.index + m[0].length - 1] + 1]); if (!m[0].length) re.lastIndex++; } }
+      spans.sort((a, b) => a[0] - b[0]); let h = '', at = 0;
+      for (const [a, b] of spans) { if (a < at) continue; h += esc(s.slice(at, a)) + `<mark>${esc(s.slice(a, b))}</mark>`; at = b; }
+      return h + esc(s.slice(at));
+    };
     doc.innerHTML = `<h2>Kết quả cho “${esc(st.q)}”</h2>` + (hits.length ? `<ul class="hres">${hits.map(h => `<li><a href="#help-${h.id}" data-topic="${h.id}">${esc(h.title)}</a><small>${mark(h.snippet)}</small></li>`).join('')}</ul>` : '<p>Không có chủ đề nào chứa các từ này. Thử từ khác, ví dụ tên một nút như <b>Mate</b>.</p>');
   } else {
     const t = TOPICS.find(x => x.id === st.topic) || TOPICS[0];
@@ -88,16 +130,34 @@ function render() {
   }
   doc.dataset.shown = hits ? '' : st.topic;
 }
+function navState() {
+  const b = $('#helpBack'), f = $('#helpFwd'); if (!b) return;
+  b.disabled = !st.back.length; f.disabled = !st.fwd.length;
+  b.title = st.back.length ? `Back to ${(TOPICS.find(t => t.id === st.back[st.back.length - 1]) || {}).title} (Alt+←)` : 'Back (Alt+←)';
+  f.title = st.fwd.length ? `Forward to ${(TOPICS.find(t => t.id === st.fwd[st.fwd.length - 1]) || {}).title} (Alt+→)` : 'Forward (Alt+→)';
+}
+// Back / Forward through the topics shown, as a browser does
+export function helpBack(fwd) {
+  const from = fwd ? st.fwd : st.back, to = fwd ? st.back : st.fwd;
+  if (!st.open || !from.length) return false;
+  to.push(st.topic); st.topic = from.pop(); st.q = ''; $('#helpQ').value = '';
+  render(); $('#helpDoc').scrollTop = 0; navState(); return true;
+}
+export const helpHistory = () => ({ back: st.back.slice(), forward: st.fwd.slice() });
 export function openHelp(topic) {
   const el = $('#help'); if (!el) return false;
   if (topic && !TOPICS.some(t => t.id === topic)) return false;
-  st.topic = topic || topicFor(helpContext()); st.q = ''; $('#helpQ').value = '';
+  st.topic = topic || topicFor(helpContext()); st.q = ''; $('#helpQ').value = ''; st.back = []; st.fwd = [];
   st.open = true; el.hidden = false; document.body.classList.add('helpOpen'); $('#bHelp').classList.add('on'); $('#bHelp').setAttribute('aria-expanded', 'true');
-  render(); $('#helpDoc').scrollTop = 0; invalidate();
+  render(); navState(); $('#helpDoc').scrollTop = 0; invalidate();
   try { $('#helpQ').focus({ preventScroll: true }); } catch (_) { }
   return true;
 }
-export function showTopic(id) { if (!TOPICS.some(t => t.id === id)) return false; st.topic = id; st.q = ''; $('#helpQ').value = ''; render(); $('#helpDoc').scrollTop = 0; return true; }
+export function showTopic(id) {
+  if (!TOPICS.some(t => t.id === id)) return false;
+  if (id !== st.topic || st.q) { if (id !== st.topic) { st.back.push(st.topic); if (st.back.length > 50) st.back.shift(); st.fwd = []; } }
+  st.topic = id; st.q = ''; $('#helpQ').value = ''; render(); navState(); $('#helpDoc').scrollTop = 0; return true;
+}
 export function searchHelp(q) { st.q = String(q || '').trim(); $('#helpQ').value = st.q; render(); return searchTopics(st.q); }
 export function closeHelp() {
   const el = $('#help'); if (!el || !st.open) return false;
@@ -111,11 +171,13 @@ export const toggleHelp = () => st.open ? closeHelp() : openHelp();
 
 export function init() {
   document.body.insertAdjacentHTML('beforeend', `<aside id="help" role="dialog" aria-modal="false" aria-labelledby="helpTitle" hidden>
-  <div class="hh"><b id="helpTitle">Help</b><input type="search" id="helpQ" placeholder="Search Help…" aria-label="Search Help" autocomplete="off"><button type="button" class="hx" id="helpClose" title="Close (Esc)" aria-label="Close Help">×</button></div>
+  <div class="hh"><button type="button" class="hx hnav" id="helpBack" title="Back (Alt+←)" aria-label="Back" disabled>‹</button><button type="button" class="hx hnav" id="helpFwd" title="Forward (Alt+→)" aria-label="Forward" disabled>›</button><b id="helpTitle">Help</b><input type="search" id="helpQ" placeholder="Search Help…" aria-label="Search Help" autocomplete="off"><button type="button" class="hx" id="helpClose" title="Close (Esc)" aria-label="Close Help">×</button></div>
   <div class="hbody"><nav id="helpNav" aria-label="Help topics"></nav><article id="helpDoc" tabindex="-1"></article></div></aside>`);
   const el = $('#help');
   $('#bHelp').onclick = () => toggleHelp();
   $('#helpClose').onclick = () => closeHelp();
+  $('#helpBack').onclick = () => helpBack(false);
+  $('#helpFwd').onclick = () => helpBack(true);
   $('#helpQ').addEventListener('input', e => { st.q = e.target.value.trim(); render(); });
   el.addEventListener('click', e => {
     const a = e.target.closest('[data-topic]'); if (a) { e.preventDefault(); showTopic(a.dataset.topic); $('#helpDoc').focus({ preventScroll: true }); return; }
@@ -127,5 +189,7 @@ export function init() {
     }
   });
   // Esc closes from inside the panel too (the search box and the links have the focus there)
-  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (st.q) { st.q = ''; $('#helpQ').value = ''; render(); } else closeHelp(); } });
+  el.addEventListener('keydown', e => {
+    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); helpBack(e.key === 'ArrowRight'); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (st.q) { st.q = ''; $('#helpQ').value = ''; render(); } else closeHelp(); } });
 }

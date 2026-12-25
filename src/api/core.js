@@ -22,8 +22,8 @@ export const CODES = {
   BAD_ARG: 'An argument is missing, of the wrong type or out of range. The message names it and says what it takes.',
   NOT_FOUND: 'No item, mate, feature, topic or library component has that id or name.',
   WRONG_MODE: 'The function works in other modes. The message names the sim.app.setMode(...) call that switches.',
-  BUSY: 'The simulation is running or paused mid-run (call sim.run.reset()), or another command is still working.',
-  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see).',
+  BUSY: 'Try again later: the simulation is running or paused mid-run (sim.run.reset() ends the run), or another command is still working (await its Promise first). Nothing was changed.',
+  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed) or the mates do not allow it. Retrying the same call does not help; the message says what to do first. Nothing was changed.',
   UNSUPPORTED: 'This browser cannot do it (for example no video recording or no WebGL picture).',
   INTERNAL: 'Something unexpected failed inside the app. The message has the original error.',
 };
@@ -66,12 +66,20 @@ function fits(v, t) {
   if (t === 'object') return v && typeof v === 'object' && !Array.isArray(v);
   return typeOf(v) === t;
 }
+// Why v does not fit any of the types: for an array of objects, which element is wrong.
+function misfit(full, name, v, type) {
+  const ts = type.split('|');
+  if (Array.isArray(v) && ts.includes('object[]')) { const i = v.findIndex(x => !(x && typeof x === 'object' && !Array.isArray(x))); if (i >= 0) return `${full}: ${name}[${i}] must be an object, not ${typeOf(v[i])}`; }
+  if (Array.isArray(v) && ts.includes('string[]')) { const i = v.findIndex(x => typeof x !== 'string'); if (i >= 0) return `${full}: ${name}[${i}] must be a string, not ${typeOf(v[i])}`; }
+  if (Array.isArray(v) && ts.includes('number[3]')) return `${full}: ${name} must be number[3] ([x, y, z]: 3 finite numbers)`;
+  return `${full}: ${name} must be ${type.replace(/\|/g, ' or ')}, not ${typeOf(v)}`;
+}
 export function check(full, meta, args) {
   const pos = (meta.params || []).filter(p => !p.name.includes('.'));
   pos.forEach((p, i) => {
     const v = args[i];
     if (v === undefined || v === null) { if (p.required) fail('BAD_ARG', `${full}: ${p.name} is required (${p.type}). ${p.desc || ''}`.trim()); return; }
-    if (!p.type.split('|').some(t => fits(v, t))) fail('BAD_ARG', `${full}: ${p.name} must be ${p.type.replace('|', ' or ')}, not ${typeOf(v)}`);
+    if (!p.type.split('|').some(t => fits(v, t))) fail('BAD_ARG', misfit(full, p.name, v, p.type));
     const subs = (meta.params || []).filter(q => q.name.startsWith(p.name + '.'));
     if (subs.length && fits(v, 'object')) {
       const known = new Set(subs.map(q => q.name.slice(p.name.length + 1)));
@@ -79,7 +87,7 @@ export function check(full, meta, args) {
       for (const q of subs) {
         const k = q.name.slice(p.name.length + 1), x = v[k];
         if (x === undefined || x === null) { if (q.required) fail('BAD_ARG', `${full}: ${q.name} is required (${q.type}). ${q.desc || ''}`.trim()); continue; }
-        if (!q.type.split('|').some(t => fits(x, t))) fail('BAD_ARG', `${full}: ${q.name} must be ${q.type.replace('|', ' or ')}, not ${typeOf(x)}`);
+        if (!q.type.split('|').some(t => fits(x, t))) fail('BAD_ARG', misfit(full, q.name, x, q.type));
       }
     }
   });

@@ -5,7 +5,7 @@
 // (npm run docs). window.__app stays as the tests' handle on the internals.
 import { CODES, REG, SimError, check, def, guardMode } from './core.js';
 import { describeAll, entryJSON, entryName } from './describe.js';
-import './app.js';
+import { API_VERSION, emitError } from './app.js';
 import './line.js';
 import './mates.js';
 import './run.js';
@@ -25,7 +25,11 @@ def('', 'describe', {
   example: "sim.describe('mates').map(f => f.name)",
 }, ns => { const all = describeAll(); if (ns == null) return all; if (!REG.some(e => e.ns === ns)) throw new SimError('NOT_FOUND', `sim.describe: no namespace ${ns}. Namespaces: ${[...new Set(REG.map(e => e.ns).filter(Boolean))].join(', ')}`); return all.filter(e => e.namespace === ns); });
 
-const toSim = (full, err) => err instanceof SimError ? err : new SimError('INTERNAL', `${full}: ${err && err.message ? err.message : String(err)}`);
+const toSim = (full, err) => {
+  const e = err instanceof SimError ? err : new SimError('INTERNAL', `${full}: ${err && err.message ? err.message : String(err)}`);
+  if (!e.reported) { Object.defineProperty(e, 'reported', { value: true }); try { emitError({ source: 'api', fn: full, code: e.code, message: e.message }); } catch (_) { } }
+  return e;
+};
 function wrap(e) {
   const full = entryName(e);
   const f = (...args) => {
@@ -40,7 +44,7 @@ function wrap(e) {
   f.help = () => entryJSON(e);
   return Object.freeze(f);
 }
-const sim = { SimError, errorCodes: { ...CODES } };
+const sim = { version: API_VERSION, SimError, errorCodes: { ...CODES } };
 for (const e of REG) {
   if (!e.ns) { sim[e.name] = wrap(e); continue; }
   (sim[e.ns] || (sim[e.ns] = {}))[e.name] = wrap(e);

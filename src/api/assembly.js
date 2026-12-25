@@ -25,10 +25,11 @@ import { clone, def, fail, idle, listen, listenAsync, mode, oneOf, round, said, 
 import { itemJSON, need } from './items.js';
 import { removeItem, updateItem } from './line.js';
 import { libJSON } from './library.js';
+import { stateOf } from './app.js';
 
 const ASM = ['assembly'], DES = ['assembly', 'library'];
 const A = (name, meta, fn) => def('assembly', name, { modes: ASM, ...meta }, fn);
-const busy = full => { idle(full); if (S.mate) fail('BUSY', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
+const busy = full => { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
 
 A('open', {
   summary: 'Open the Assembly environment (Assembly on the toolbar): the assembly last worked on, or the given .asm.json document (as Open does with the file). From Part it goes back first.',
@@ -40,17 +41,17 @@ A('open', {
   if (S.mode === 'part') closePart();
   if (o.doc) { if (o.doc.kind !== 'assembly') fail('BAD_ARG', `${full}: opts.doc must be an assembly document (kind 'assembly')`); const ok = await listenAsync(() => openAsmFile((o.doc.title || 'Assembly') + '.asm.json', JSON.stringify(o.doc))); if (!ok) fail('REFUSED', `${full}: ${said() || 'could not read the assembly'}`); }
   else if (!inAsm()) openAssembly();
-  return { mode: mode(), title: S.doc.title, items: S.doc.items.length, mates: S.doc.mates.length };
+  return stateOf();
 });
 A('close', {
   summary: 'Back to Line: close the Assembly environment (the assembly is kept as a draft in the browser).',
   modes: DES, params: [], returns: "'line'", example: 'sim.assembly.close()',
-}, () => { idle('sim.assembly.close'); if (S.mate) fail('BUSY', 'sim.assembly.close: a Mate PropertyManager is open. Call sim.mates.cancel() first.'); closeDesigner(); return mode(); });
+}, () => { idle('sim.assembly.close'); if (S.mate) fail('REFUSED', 'sim.assembly.close: a Mate PropertyManager is open. Call sim.mates.cancel() first.'); closeDesigner(); return mode(); });
 A('new', {
   summary: 'Start a new empty assembly (New in Assembly).',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.title', type: 'string', desc: 'Assembly name' }],
   returns: 'sim.app.state()', example: "sim.assembly.new({ title: 'Gripper' })",
-}, (o = {}) => { busy('sim.assembly.new'); newAssembly(); if (o.title) { S.doc.title = o.title; document.getElementById('title').value = o.title; } return { mode: mode(), title: S.doc.title, items: 0, mates: 0 }; });
+}, (o = {}) => { busy('sim.assembly.new'); newAssembly(); if (o.title) { S.doc.title = o.title; document.getElementById('title').value = o.title; } return stateOf(); });
 
 A('insert', {
   summary: "Insert Components: a STEP file (its assembly structure kept: each part placed, named and colored as in the file), a part (.part.json object), an assembly (.asm.json object, comes in as a rigid sub-assembly when the assembly has components), the part open in the Part environment (current: true) or another copy of a part already in the assembly (source key). The first component of an empty assembly is fixed; later ones go beside the assembly (or around opts.at). Library components: sim.library.insert. One Undo step.",
@@ -67,7 +68,7 @@ A('insert', {
   const given = ['step', 'part', 'assembly', 'current', 'source'].filter(k => o[k] != null && o[k] !== false);
   if (given.length !== 1) fail('BAD_ARG', `${full}: give exactly one of opts.step, opts.part, opts.assembly, opts.current, opts.source`);
   const at = o.at ? { x: o.at[0], y: o.at[1], z: o.at[2] } : null, opt = at ? { at } : {};
-  const before = new Set(S.doc.items.map(i => i.id));
+  const before = new Set(S.doc.items.map(i => i.id)), m0 = mode(), doc0 = S.doc;
   let made;
   if (o.step != null) { if (!/ISO-10303-21/.test(o.step.slice(0, 2000))) fail('BAD_ARG', `${full}: opts.step is not STEP text (it should start with ISO-10303-21)`); const nm = /\.(step|stp)$/i.test(o.name || '') ? o.name : (o.name || 'Part') + '.step'; made = await listenAsync(() => insertFile(nm, o.step, opt)); }
   else if (o.part) { if (o.part.kind !== 'part') fail('BAD_ARG', `${full}: opts.part must be a part document (kind 'part')`); made = await listenAsync(() => insertFile((o.name || o.part.name || 'Part').replace(/\.part\.json$/i, '') + '.part.json', JSON.stringify(o.part), opt)); }
@@ -75,6 +76,11 @@ A('insert', {
   else if (o.current) made = await listenAsync(() => insertCurrentPart());
   else made = await listenAsync(() => insertAgain(o.source));
   const msg = said();
+  // the user (or another call) left the environment while the files were read: say so, never an empty success
+  if (mode() !== m0 || S.doc !== doc0) {
+    const landed = (made || []).filter(i => doc0.items.some(x => x.id === i.id));
+    fail('REFUSED', `${full}: the app left the ${m0 === 'library' ? 'Library environment' : 'Assembly environment'} (or opened another document) before the insert finished, so ${landed.length ? 'the components were left in the document it was made for' : 'nothing was inserted'}. Call sim.${m0 === 'library' ? 'library.edit' : 'assembly.open'}() and insert again.`);
+  }
   made = (made || []).filter(i => item(i.id));
   if (!made.length && S.doc.items.every(i => before.has(i.id))) fail('REFUSED', `${full}: ${msg || 'nothing was inserted'}`);
   await built(made.map(i => i.id));

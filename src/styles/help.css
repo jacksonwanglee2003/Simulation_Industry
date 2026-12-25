@@ -43,3 +43,5 @@
 #helpDoc mark{background:color-mix(in srgb,var(--warn) 35%,transparent);color:inherit;border-radius:2px}
 #bHelp.on{background:var(--accbg)}
 @media (max-width:640px){#help .hbody{grid-template-columns:1fr;grid-template-rows:auto 1fr}#helpNav{display:flex;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--rule);padding:4px}#helpNav a{border-left:0;border-radius:var(--r)}}
+#help .hx:disabled{opacity:.35;cursor:default;background:transparent}
+#help .hnav{font-size:22px;width:24px}

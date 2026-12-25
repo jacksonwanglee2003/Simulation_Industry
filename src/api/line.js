@@ -2,7 +2,7 @@
 import { S, undoS } from '../core/state.js';
 import { $ } from '../core/util.js';
 import { attachTo, canHost, detach, setFixed } from '../document/assembly.js';
-import { addPreset, del, dup, nudge, rotZ } from '../document/edit.js';
+import { addPreset, del, dup, nudge, rotZ, toggleHidden } from '../document/edit.js';
 import { T, item } from '../document/query.js';
 import { changed } from '../document/lifecycle.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
@@ -13,7 +13,7 @@ import { def, fail, idle, listen, said } from './core.js';
 import { fieldsOf, itemJSON, need } from './items.js';
 
 const L = (name, meta, fn) => def('line', name, { modes: ['line'], ...meta }, fn);
-const noMate = full => { if (S.mate) fail('BUSY', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
+const noMate = full => { if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
 // Several field changes as one Undo step: the first snapshot stays, the ones after it go.
 // When fn throws, the document goes back to where it was before (the call is all or nothing).
 export function oneStep(fn) {
@@ -56,16 +56,16 @@ L('presets', {
 }, () => PRESETS.map(p => ({ id: p.id, type: p.type, name: p.name, summary: p.sub, params: { ...TYPES[p.type].p, ...(p.p || {}) } })));
 
 L('list', {
-  summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type, pose (pos/rot in the parent frame, world: in the line frame), parent mount, fixed and constraint state.',
+  summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent mount, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]).',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: 'Only this type (conveyor, rotary, linear, base, post, arm, camera, light, product, custom)' }],
-  returns: '[{ id, name, type, pos, rot, world: { pos, rot }, parent, fixed, state, dof }]',
+  returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent, fixed, state, dof, hidden?, spawned?, library?, parts? }]',
   example: "sim.line.list({ type: 'conveyor' })",
 }, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => ({ ...itemJSON(i, { D }), ...(i.spawned ? { spawned: true } : {}) })); });
 
 L('get', {
   summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }],
-  returns: '{ id, name, type, pos, rot, world, parent, fixed, state, dof, params, color, brand, model, mounts }',
+  returns: '{ id, name, type, label, pos, rot, world, parent, fixed, state, dof, hidden?, library?, parts?, params, color, brand, model, mounts, spawned? }',
   example: "sim.line.get(id).params.v // belt speed",
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
@@ -86,6 +86,7 @@ L('add', {
   const full = 'sim.line.add';
   idle(full); noMate(full);
   if (!o.preset === !o.type) fail('BAD_ARG', `${full}: give opts.preset (an id from sim.line.presets()) or opts.type (from sim.line.types()), one of the two`);
+  if (o.name != null && !o.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);
   let pr;
   if (o.preset) { pr = PRESETS.find(p => p.id === o.preset); if (!pr) fail('NOT_FOUND', `${full}: no preset ${o.preset}. Presets: ${PRESETS.map(p => p.id).join(', ')}`); }
   else { const t = TYPES[o.type]; if (!t || ['part', 'cad', 'custom'].includes(o.type)) fail('NOT_FOUND', `${full}: no equipment type ${o.type}. Types: ${Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)).join(', ')}`); pr = { type: o.type, name: t.label }; }
@@ -97,7 +98,7 @@ L('add', {
     if (!T(host).mount && host.type !== 'custom') fail('BAD_ARG', `${full}: ${host.name} (${T(host).label}) has no mount to put things on. Conveyors, rotary tables, linear axes, bases, posts and brackets have one.`);
     if (['conveyor', 'base'].includes(pr.type)) fail('BAD_ARG', `${full}: a ${TYPES[pr.type].label} stands on the floor; it can't be mounted on another component`);
   }
-  return addVia(full, { ...pr, ...(o.name ? { name: o.name } : {}), ...(o.color ? { color: o.color } : {}), p: { ...(pr.p || {}), ...params } }, host, o);
+  return addVia(full, { ...pr, ...(o.name ? { name: o.name.trim() } : {}), ...(o.color ? { color: o.color } : {}), p: { ...(pr.p || {}), ...params } }, host, o);
 });
 // Add a library preset (line equipment or a library component) the way a click on the library does, then
 // place it; one Undo step for all of it.
@@ -108,7 +109,7 @@ export function addVia(full, pr, host, o) {
     listen(() => addPreset(pr));
     if (S.doc.items.length === n0) fail('REFUSED', `${full}: ${said() || 'the app did not add it'}`);
     const id = S.sel;
-    if (o.pos || o.rot) updateItem(full, item(id), { ...(o.pos ? { pos: o.pos } : {}), ...(o.rot ? { rot: o.rot } : {}) });
+    if (o.pos || o.rot) updateItem(full, item(id), { ...(o.pos ? { pos: o.pos } : {}), ...(o.rot ? { rot: o.rot } : {}) }, { place: true });
     return itemJSON(item(id), { full: true });
   });
 }
@@ -119,24 +120,31 @@ L('update', {
     { name: 'patch.name', type: 'string', desc: 'New name' }, { name: 'patch.color', type: 'string', desc: "'#rrggbb'" },
     { name: 'patch.brand', type: 'string', desc: 'Manufacturer' }, { name: 'patch.model', type: 'string', desc: 'Model / part number' },
     { name: 'patch.pos', type: 'number[3]', desc: 'Position in mm (parent frame)' }, { name: 'patch.rot', type: 'number[3]', desc: 'Rotation in degrees (ZYX)' },
-    { name: 'patch.params', type: 'object', desc: 'Parameters, keys from sim.line.types()' }],
+    { name: 'patch.params', type: 'object', desc: 'Parameters, keys from sim.line.types()' },
+    { name: 'patch.hidden', type: 'boolean', desc: 'Hide (true) or show (false) it, as the eye in the Assembly Tree does. A hidden component still runs in the simulation.' }],
   returns: 'the component, as sim.line.get(id)',
   example: "sim.line.update(conv.id, { params: { v: 300, run: 1 }, pos: [0, 500, 0] })",
-}, (id, p) => updateItem('sim.line.update', need('sim.line.update', id), p));
-export function updateItem(full, it, p) {
+}, (id, p) => updateItem('sim.line.update', need('sim.line.update', id), p, { fixedHolds: true }));
+// place: positioning a component just added (it may be the fixed first one); fixedHolds: a fixed component
+// is not moved (as line.move refuses it), in the line.
+export function updateItem(full, it, p, { place = false, fixedHolds = false } = {}) {
   idle(full); noMate(full);
   const params = checkParams(full, it.type, p.params);
   if (p.name != null && !p.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);
   if (p.color != null && !/^#[0-9a-f]{6}$/i.test(p.color)) fail('BAD_ARG', `${full}: color is like '#56a7c8'`);
   const I = () => item(it.id);
-  oneStep(() => {
+  if (fixedHolds && !place && it.fixed && ['pos', 'rot'].some(a => p[a] && p[a].some((x, i) => Math.abs(it[a][i] - x) > 1e-9)))
+    fail('REFUSED', `${full}: ${it.name} is fixed, so its position and rotation stay. Call sim.line.float('${it.id}') first.`);
+  const sel0 = S.sel || null;
+  try { oneStep(() => {
     for (const k of ['name', 'brand', 'model', 'color']) if (p[k] != null && I()[k] !== p[k]) field(I(), k, p[k]);
     for (const [k, v] of Object.entries(params)) if (I().p[k] !== v) field(I(), 'p.' + k, v);
     for (const a of ['pos', 'rot']) if (p[a]) for (let i = 0; i < 3; i++) if (Math.abs(I()[a][i] - p[a][i]) > 1e-9) {
       field(I(), `${a}.${i}`, p[a][i]);
       if (Math.abs(I()[a][i] - p[a][i]) > 1e-6) fail('REFUSED', `${full}: ${said() || `${it.name} can't move there`}`);
     }
-  });
+    if (p.hidden != null && !!I().hidden !== p.hidden) listen(() => toggleHidden(it.id));
+  }); } catch (e) { if ((S.sel || null) !== sel0) select(sel0 && item(sel0) ? sel0 : null); throw e; }
   return itemJSON(item(it.id), { full: true });
 }
 
@@ -218,7 +226,11 @@ L('detach', {
   params: [{ name: 'id', type: 'string', required: true }],
   returns: 'the component, as sim.line.get(id)',
   example: 'sim.line.detach(id)',
-}, id => { const full = 'sim.line.detach', it = need(full, id); idle(full); noMate(full); listen(() => detach(it)); return itemJSON(item(id), { full: true }); });
+}, id => {
+  const full = 'sim.line.detach', it = need(full, id); idle(full); noMate(full);
+  listen(() => detach(it));
+  return itemJSON(item(id), { full: true });
+});
 for (const [nm, v] of [['fix', true], ['float', false]]) L(nm, {
   summary: v ? 'Fix a component in place (in the line a component standing on another is fixed on it and moves with it).' : 'Float a fixed component so it can be moved again.',
   params: [{ name: 'id', type: 'string', required: true }],

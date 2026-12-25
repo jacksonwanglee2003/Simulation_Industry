@@ -381,6 +381,8 @@ export function partKey(e) {
   const k = e.key, ctrl = e.ctrlKey || e.metaKey, P = S.pe, f = editing();
   if (ctrl && (k === 'z' || k === 'Z')) { e.preventDefault(); partUndo(e.shiftKey); return; }
   if (ctrl && (k === 'y' || k === 'Y')) { e.preventDefault(); partUndo(true); return; }
+  // Ctrl+S saves in every environment: here Save Part (.part.json), as in SolidWorks
+  if (ctrl && (k === 's' || k === 'S')) { e.preventDefault(); savePartFile(); return; }
   if (ctrl || e.altKey) return;
   switch (k) {
     case 'Escape':

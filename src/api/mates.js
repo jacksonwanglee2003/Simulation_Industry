@@ -96,6 +96,7 @@ function toRef(full, r, i) {
   if (r.item) { need(full, r.item); oneOf(full, `refs[${i}].face`, r.face, ['top', 'bottom']); f = { id: r.item, auto: r.face === 'top' ? 'up' : 'down' }; }
   else if (r.ref) f = r.ref;
   if (!f.id || !item(f.id)) fail('NOT_FOUND', `${full}: refs[${i}] is on component ${f.id}, which is not in the document`);
+  if (!f.auto && (f.mi == null || !f.k || !Array.isArray(f.n))) fail('BAD_ARG', `${full}: refs[${i}] is incomplete (it has ${Object.keys(f).join(', ') || 'nothing'}): give the whole ref object that sim.mates.features() returns, or { item, face: 'top' | 'bottom' }`);
   if (!featWorld(world, f)) fail('BAD_ARG', `${full}: refs[${i}] is not on ${item(f.id).name} any more (its geometry changed). Get it again with sim.mates.features().`);
   return clone(f);
 }
@@ -108,7 +109,7 @@ export function mateJSON(m) {
     values: vals, align: m.s === -1 ? 'anti-aligned' : 'aligned', ...(m.fl ? { flip: true } : {}), ...(m.t === 'hinge' ? { limit: !!m.lim } : {}),
     ok: r ? !!r.ok : null, ...(r && !r.ok ? { why: r.why || 'unsolved', over: !!r.over } : {}), ...(r ? { error: { mm: round(r.mm || 0, 1e4), deg: round(r.deg || 0, 1e4) } } : {}), ...(m.sup ? { suppressed: true } : {}) };
 }
-const busyMate = full => { if (S.mate) fail('BUSY', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
+const busyMate = full => { if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
 const needMate = (full, id) => { const m = S.doc.mates.find(x => x.id === id); if (!m) fail('NOT_FOUND', `${full}: no mate ${id}. sim.mates.list() lists them.`); return m; };
 
 M('list', {

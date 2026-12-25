@@ -279,13 +279,15 @@ export function init() {
   $('#title').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = S.doc.title || ''; e.target.blur(); } });
 }
 
-// Bring a placed library component (or every copy of it) up to the library's newest version.
-function libUpdate(it, all) {
-  const e = it && it.lib && libGet(it.lib); if (!e || locked()) return;
+// Bring a placed library component (or every copy of it) up to the library's newest version. Answers the
+// copies updated (none when it is not a library component or the run is on).
+export function libUpdate(it, all) {
+  const e = it && it.lib && libGet(it.lib); if (!e || locked()) return [];
   libUseSrcs(e);
   const list = all ? S.doc.items.filter(i => i.type === 'custom' && i.lib === it.lib && (i.libv || 0) < e.v) : [it];
   pushUndo();
   for (const i of list) { i.def = JSON.parse(JSON.stringify(e.def)); i.libv = e.v; }
   changed();
   toast(`Updated ${list.length === 1 ? it.name : list.length + ' copies'} to version ${e.v} of ${e.name} · Ctrl+Z to undo`);
+  return list;
 }

@@ -8,7 +8,9 @@ import { editing } from '../document/part.js';
 import { fitView, isoView, normalTo } from '../ui/part-ui.js';
 import { viewImage } from '../ui/ribbon.js';
 import { controls, fitClip } from '../viewport/camera-controls.js';
-import { camera } from '../viewport/scene.js';
+import { camera, renderer } from '../viewport/scene.js';
+import { resize } from '../viewport/render-loop.js';
+import { recording } from '../ui/recorder.js';
 import { throughCamera, view } from '../viewport/views.js';
 import { item } from '../document/query.js';
 import { def, fail, listen, mode, oneOf, vec } from './core.js';
@@ -65,14 +67,24 @@ V('throughCamera', {
   throughCamera(id); fitClip(); invalidate(); return camJSON();
 });
 V('screenshot', {
-  summary: 'A picture of the 3D view as a data: URL (what Export PNG saves, without the selection box and handles). Only the 3D canvas, not the toolbars or labels over it.',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', default: "'png'", desc: "'png' or 'jpeg'" }],
-  returns: '{ dataUrl, width, height, type }', example: "const { dataUrl } = sim.view.screenshot();",
+  summary: 'A picture of the 3D view as a data: URL (what Export PNG saves, without the selection box and handles). Only the 3D canvas, not the toolbars or labels over it. opts.width and opts.height render it at that size in pixels (one given: the other follows the view\'s proportions); the view on screen is not changed.',
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', default: "'png'", desc: "'png' or 'jpeg'" },
+    { name: 'opts.width', type: 'number', desc: 'Width in pixels (16 to 4096)' }, { name: 'opts.height', type: 'number', desc: 'Height in pixels (16 to 4096)' }],
+  returns: '{ dataUrl, width, height, type }', example: "const { dataUrl } = sim.view.screenshot({ width: 640, height: 480 });",
 }, (o = {}) => {
-  const t = oneOf('sim.view.screenshot', 'opts.type', o.type || 'png', ['png', 'jpeg']);
-  const url = viewImage('image/' + t), c = document.querySelector('#stage canvas');
-  if (!url) fail('UNSUPPORTED', 'sim.view.screenshot: this browser could not read the 3D view (no WebGL picture)');
-  return { dataUrl: url, width: c ? c.width : 0, height: c ? c.height : 0, type: 'image/' + t };
+  const full = 'sim.view.screenshot', t = oneOf(full, 'opts.type', o.type || 'png', ['png', 'jpeg']);
+  for (const k of ['width', 'height']) if (o[k] != null && !(Number.isInteger(o[k]) && o[k] >= 16 && o[k] <= 4096)) fail('BAD_ARG', `${full}: opts.${k} must be a whole number of pixels from 16 to 4096`);
+  const c = document.querySelector('#stage canvas');
+  let url, w = c ? c.width : 0, h = c ? c.height : 0;
+  if (o.width || o.height) {
+    if (recording()) fail('REFUSED', `${full}: a video is being recorded; a picture of another size would show in it. Call sim.record.stop() first, or leave out width and height.`);
+    const a = w && h ? w / h : 4 / 3;
+    w = o.width || Math.max(16, Math.round(o.height * a)); h = o.height || Math.max(16, Math.round(o.width / a));
+    try { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); url = viewImage('image/' + t); }
+    finally { resize(); }
+  } else url = viewImage('image/' + t);
+  if (!url) fail('UNSUPPORTED', `${full}: this browser could not read the 3D view (no WebGL picture)`);
+  return { dataUrl: url, width: w, height: h, type: 'image/' + t };
 });
 V('theme', {
   summary: "The interface theme: 'dark' or 'light'.",

@@ -140,6 +140,7 @@ export const TOPICS = [
       { h: 'My Components' },
       { ul: [
         'Ô tìm kiếm tìm theo tên, loại, hãng, mã, từ khóa, mô tả. Ô **All categories** lọc theo loại, **★ Favourites** chỉ hiện linh kiện yêu thích (ngôi sao trên mỗi dòng).',
+        '**New Component** (đầu danh sách) mở môi trường Library với một linh kiện trống: chèn part, mate, thêm chuyển động, rồi **Save to Library**.',
         'Mỗi dòng có nút **Edit** (mở trong Library) và **Delete**. Nút ⋯ hoặc chuột phải: **Edit in Library**, **Open in Assembly**, **Properties…**, **Rename…**, **Duplicate**, **Add to Favourites**, **Export Component…**, **Version History…**, **Delete…**.',
         '**Grid** / **List** đổi kiểu hiển thị; **Select** cho chọn nhiều linh kiện để **Export** hay **Delete** một lần.',
         'Kéo linh kiện vào dây chuyền: chuyển động của nó chạy cùng mô phỏng, các part của nó là điểm gắn cho thiết bị khác.',
@@ -153,8 +154,14 @@ export const TOPICS = [
       { ul: [
         '**Export Library** tải cả thư viện thành `components.json` (chép vào `library/` rồi build lại để làm thư viện mặc định).',
         '**Import** thêm linh kiện từ file thư viện, `.component.json` hoặc `.pack.json`. Linh kiện đã có ở phiên bản khác thì hỏi **Keep mine**, **Replace** hoặc **Keep both**.',
-        '**Pack and Go** đóng gói dây chuyền cùng linh kiện và file part. **Storage…** cho biết dung lượng và có **Clean up unused part files**.',
+        '**Storage…** cho biết dung lượng và có **Clean up unused part files**.',
         'Linh kiện thiếu file part ghi **⚠ Part files missing**: Import lại file linh kiện của nó.',
+      ] },
+      { h: 'Pack and Go' },
+      { ul: [
+        '**Pack and Go** (dưới Component Library, trong Layout) đóng gói dây chuyền cùng mọi linh kiện thư viện nó dùng và nội dung các file part thành một file `.pack.json`, để mở ở máy khác.',
+        '**Open** file `.pack.json`: linh kiện của nó vào My Components rồi dây chuyền mở ra. Linh kiện đã có ở phiên bản khác thì hỏi **Keep mine**, **Replace** hoặc **Keep both**.',
+        '**Export Component…** (nút ⋯ của một linh kiện) là Pack and Go cho một linh kiện: `.component.json` kèm file part.',
       ] },
     ],
   },
@@ -203,9 +210,10 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'mates', title: 'Mates reference', modes: [], summary: 'Từng kiểu mate: chọn gì, làm gì. Standard, Advanced, Mechanical.',
+    id: 'mates', title: 'Mates reference', modes: ['mate'], summary: 'Từng kiểu mate: chọn gì, làm gì. Standard, Advanced, Mechanical.',
     blocks: [
-      { p: 'Mở **Mate** (M hoặc chuột phải › **Mate…**). Mate tiêu chuẩn: chọn hai thực thể trên hai part, app gợi ý kiểu phù hợp (Coincident cho hai mặt, Concentric cho hai trục). Mate nâng cao và cơ khí: chọn kiểu trước trong tab **Advanced** hoặc **Mechanical**, rồi điền từng ô chọn. Lựa chọn đầu tiên là part di chuyển. **Aligned / Anti-Aligned** đổi chiều; ✓ OK (Enter) hoặc ✕ Cancel (Esc). Bấm lại một lựa chọn để bỏ nó.' },
+      { p: 'Mở **Mate** (M hoặc chuột phải › **Mate…**). Mate tiêu chuẩn: chọn hai thực thể trên hai part, app gợi ý kiểu phù hợp (Coincident cho hai mặt, Concentric cho hai trục). Mate nâng cao và cơ khí: chọn kiểu trước trong tab **Advanced** hoặc **Mechanical**, rồi điền từng ô chọn. Lựa chọn đầu tiên là part di chuyển. **Aligned / Anti-Aligned** đổi chiều; ✓ OK (Enter) hoặc ✕ Cancel (Esc). Bấm lại một lựa chọn để bỏ nó. F1 trong Mate PropertyManager mở chủ đề này.' },
+      { p: 'Bậc tự do (DOF, degrees of freedom): mỗi part tự do có 6 bậc (3 tịnh tiến, 3 quay); mỗi mate lấy bớt một số bậc. Trong Assembly và Library, cây ghi (-) khi part còn bậc tự do (di chuột để xem còn mấy), (f) khi đã xác định hoàn toàn, (+) khi thừa ràng buộc; mũi tên DOF trên part đang chọn chỉ các hướng nó còn chuyển động được.' },
       { p: 'Chọn được: mặt phẳng (là mặt), mặt trụ hoặc mặt côn (là trục của nó), cạnh thẳng (trục dọc theo cạnh), cạnh tròn (trục qua tâm), đỉnh (đầu cạnh thẳng, khi đang tạo mate).' },
       { h: 'Standard Mates' },
       { table: [
@@ -448,7 +456,8 @@ export const TOPICS = [
       { h: 'Chung' },
       { table: [
         ['F1', 'Mở Help (đúng chủ đề của môi trường đang làm)'], ['Esc', 'Đóng Help, hộp thoại, menu; bỏ chọn'],
-        ['Ctrl+Z', 'Undo'], ['Ctrl+Y, Ctrl+Shift+Z', 'Redo'], ['Ctrl+S', 'Save'],
+        ['Ctrl+Z', 'Undo'], ['Ctrl+Y, Ctrl+Shift+Z', 'Redo'], ['Ctrl+S', 'Save (Layout: dây chuyền `.json`; Assembly: `.asm.json`; Library: `.component.json`; Part: **Save Part**, `.part.json`)'],
+        ['Alt+← / Alt+→', 'Trong Help: **Back** / **Forward** (chủ đề trước / sau)'],
       ], head: ['Phím', 'Lệnh'] },
       { h: 'Layout, Assembly, Library' },
       { table: [

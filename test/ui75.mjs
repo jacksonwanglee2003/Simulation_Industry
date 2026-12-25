@@ -76,7 +76,7 @@ for (const i of old.items) { if (i.type === 'conveyor') delete i.p.ngEvery; if (
 await sim.app.loadDocument(old, { name: 'old.json' });
 sim.run.advance(20);
 const kinds = new Set(sim.run.events().map(e => e.kind));
-ok([...kinds].every(k => ['transfer', 'remove', 'unload'].includes(k)) && sim.run.sensors().cameras.every(c => c.inspections.triggers === 0), `an old line: only transfers/removes/unloads (${[...kinds].join(', ')}), no inspections`);
+ok([...kinds].every(k => ['transfer', 'remove', 'unload'].includes(k)) && sim.run.sensors().inspections.every(c => c.triggers === 0), `an old line: only transfers/removes/unloads (${[...kinds].join(', ')}), no inspections`);
 ok(!sim.app.getDocument().logic && S.doc.items.find(i => i.type === 'camera').p.trig === 'off', 'and it gets no logic and cameras that do not inspect');
 sim.run.reset();
 P.end();

@@ -70,23 +70,31 @@ export function startRec() {
   return true;
 }
 
+// The video saved last: { name, size, mime, seconds } (null before the first one).
+let lastVid = null;
+export const lastVideo = () => lastVid;
+// Stop: resolves with the saved video's { name, size, mime, seconds }, or null when nothing was recorded.
 export function stopRec() {
-  const r = rec; if (!r) return;
+  const r = rec; if (!r) return Promise.resolve(null);
+  const done = new Promise(res => { r.onDone = res; });
   rec = null; clearInterval(tick);
   try { if (r.mr.state !== 'inactive') r.mr.stop(); else finish(r); } catch (_) { finish(r); }
   // Back to normal drawing only after the recorder has its last frame.
   live.on = false; resize(); show();
+  return done;
 }
 
 function finish(r) {
   if (r.done) return; r.done = true;
   try { r.stream.getTracks().forEach(t => t.stop()); } catch (_) { }
-  const secs = (now() - r.t0) / 1000;
-  if (!r.chunks.length) { toast(r.err ? 'The recording stopped with an error and has no video' : 'The recording is empty'); return; }
+  const secs = (now() - r.t0) / 1000, end = v => { if (r.onDone) r.onDone(v); return v; };
+  if (!r.chunks.length) { toast(r.err ? 'The recording stopped with an error and has no video' : 'The recording is empty'); return end(null); }
   const type = r.type.split(';')[0];
-  const blob = new Blob(r.chunks, { type });
+  const blob = new Blob(r.chunks, { type }), name = fileName(slug(), type);
   if (r.err) toast('The recording stopped with an error. Saving what was recorded.');
-  return downloadBlob(fileName(slug(), type), blob).then(() => r.secs = secs);
+  lastVid = { name, size: blob.size, mime: type, seconds: Math.round(secs * 100) / 100 };
+  const info = lastVid;
+  return downloadBlob(name, blob).then(() => { r.secs = secs; return end(info); }, () => end(info));
 }
 
 export const toggleRec = () => rec ? (stopRec(), false) : startRec();

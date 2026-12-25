@@ -84,7 +84,7 @@ ok(sim.help.search('Pack and Go').some(r => r.id === 'library') && sim.help.sear
 // ---- the API topic, from the same descriptions as docs/API.md
 sim.help.open('api');
 const fns = d.querySelectorAll('#helpDoc .hfn'), all = sim.describe();
-ok(fns.length === all.length && all.every(f => d.getElementById(`help-fn-${f.namespace || ''}-${f.name.split('.').pop()}`)), `the API topic shows every function of sim.describe() (${fns.length})`);
+ok(fns.length === all.length && all.every(f => d.getElementById(`help-fn-${f.namespace || 'sim'}-${f.name.split('.').pop()}`)), `the API topic shows every function of sim.describe() (${fns.length})`);
 ok(d.getElementById('helpDoc').textContent.includes('BAD_ARG') && d.getElementById('helpDoc').textContent.includes('WRONG_MODE'), 'it lists the error codes');
 const copyBtns = d.querySelectorAll('#helpDoc [data-copy]');
 ok(copyBtns.length > all.length, `the examples have Copy buttons (${copyBtns.length})`);

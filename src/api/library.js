@@ -1,11 +1,14 @@
 // sim.library: the component library (My Components and the bundled components): list, get, search,
 // insert into the line or the assembly, properties, versions, delete, export and import; and the Library
 // environment, where a component's free degrees of freedom get motion: edit, motions, save.
-import { S } from '../core/state.js';
+import { S, run } from '../core/state.js';
+import { srcReady } from '../document/cad-src.js';
+import { libUpdate } from '../ui/properties.js';
+import { slug } from '../ui/dialogs.js';
 import { closeDesigner, openDesigner, saveToLibrary } from '../document/designer.js';
 import { inAsm } from '../document/asm.js';
 import { insertLibComponent, openEntryInAssembly } from '../document/lib-asm.js';
-import { libDelete, libDuplicate, libEditProps, libFav, libFile, libGet, libImportApply, libImportPlan, libList, libMissing, libRevert, libText, libToggleFav, libUseSrcs, libVersions } from '../document/library.js';
+import { libDelete, libDuplicate, libEditProps, libFav, libFile, libGet, libImportApply, libImportPlan, libList, libMissing, libRevert, libText, libToggleFav, libUseSrcs, libVersions, linePack } from '../document/library.js';
 import { closePart } from '../document/part.js';
 import { item } from '../document/query.js';
 import { DRV } from '../simulation/mechanism.js';
@@ -61,7 +64,7 @@ L('insert', {
   example: "sim.library.insert(sliderId, { on: base.id })",
 }, (id, o = {}) => {
   const full = 'sim.library.insert', c = needLib(full, id); idle(full);
-  if (S.mate) fail('BUSY', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
+  if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
   if (inAsm()) {
     if (o.on || o.pos || o.rot) fail('BAD_ARG', `${full}: in Assembly give opts.at (on, pos and rot are for Layout)`);
     return (async () => {
@@ -123,6 +126,34 @@ L('import', {
   const plan = libImportPlan(f); if (!plan) fail('BAD_ARG', `${full}: the object is not a library, component or Pack and Go file`);
   const r = libImportApply(plan, ch); renderLib();
   return { added: r.added.map(e => e.id), updated: r.updated.map(e => e.id), copies: r.copies.map(e => e.id), skipped: r.skipped, kept: r.kept, failed: r.failed };
+});
+L('packAndGo', {
+  summary: 'Pack and Go: the line as one self-contained file (what Pack and Go under the Component Library saves, as .pack.json): the line, the library components placed in it and every part file they use. It is the design as before a run. sim.app.loadDocument(file) or sim.library.import(file) reads it back, in this browser or another. No file is downloaded.',
+  modes: ['line'], params: [],
+  returns: 'Promise<{ name, file: { app, kind: "pack", v, title, line, components, parts? }, components, parts }> (name: the file name Pack and Go would use; components and parts: how many it holds)',
+  example: 'const { name, file } = await sim.library.packAndGo(); // later, elsewhere: await sim.app.loadDocument(file)',
+}, async () => {
+  const full = 'sim.library.packAndGo';
+  await srcReady();
+  if (mode() !== 'line') fail('WRONG_MODE', `${full}: the app left Layout before the part files were read. Call sim.app.setMode('line') first.`);
+  const d = run.snap0 ? JSON.parse(run.snap0) : S.doc, f = clone(linePack(d));
+  if (!f.line.items.length) fail('REFUSED', `${full}: the line is empty: nothing to pack`);
+  return { name: slug() + '.pack.json', file: f, components: f.components.length, parts: Object.keys(f.parts || {}).length };
+});
+L('updateCopies', {
+  summary: 'Update this copy / Update all copies: bring a library component placed in the line up to the newest version in the library (its parts, mates and motions are replaced by the library\'s; its place in the line stays). opts.all also updates every other older copy of the same component. One Undo step. Nothing to update (already the newest version): an empty list and no Undo step.',
+  modes: ['line'],
+  params: [{ name: 'id', type: 'string', required: true, desc: 'Id of the library component in the line (type custom)' }, { name: 'opts', type: 'object' }, { name: 'opts.all', type: 'boolean', default: false, desc: 'Update all copies of it in the line' }],
+  returns: '{ updated: [ids], version }', example: 'sim.library.updateCopies(copy.id, { all: true })',
+}, (id, o = {}) => {
+  const full = 'sim.library.updateCopies', it = need(full, id); idle(full);
+  if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
+  if (it.type !== 'custom' || !it.lib) fail('BAD_ARG', `${full}: ${it.name} is not a library component (type custom placed from the library)`);
+  const e = libGet(it.lib); if (!e) fail('NOT_FOUND', `${full}: the library has no component ${it.lib} any more (deleted), so ${it.name} can't be updated`);
+  const older = S.doc.items.filter(i => i.type === 'custom' && i.lib === it.lib && (i.libv || 0) < e.v && (o.all || i.id === id));
+  if (!older.length) return { updated: [], version: e.v };
+  const list = oneStep(() => listen(() => libUpdate(it, !!o.all)));
+  return { updated: (list || []).map(i => i.id), version: e.v };
 });
 L('openInAssembly', {
   summary: 'Open in Assembly: the component\'s parts and mates open in the Assembly environment, linked to it (sim.assembly.saveToLibrary({ update: true }) makes a new version).',
@@ -200,7 +231,7 @@ L('save', {
   returns: 'the component, as sim.library.list', example: "sim.library.save({ name: 'Pick and place' })",
 }, (o = {}) => {
   const full = 'sim.library.save'; idle(full);
-  if (S.mate) fail('BUSY', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
+  if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
   if (o.name) { if (!o.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`); S.doc.title = o.name.trim(); document.getElementById('title').value = S.doc.title; }
   const e = listen(() => saveToLibrary());
   if (!e) fail('REFUSED', `${full}: ${said() || 'not saved'}`);
