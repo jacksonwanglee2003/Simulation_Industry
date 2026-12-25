@@ -2,6 +2,7 @@
 // sim.assembly and sim.run.
 import { S } from '../core/state.js';
 import { TYPES } from '../equipment/catalog.js';
+import { mateAttach } from '../document/assembly.js';
 import { item } from '../document/query.js';
 import { defMap, defState } from '../ui/properties.js';
 import { subById, subLabel } from '../mates/sub.js';
@@ -14,12 +15,17 @@ export function defOf(D, it) {
   const st = defState(it, D[it.id]);
   return { state: st.k, dof: it.fixed ? 0 : D[it.id] && Number.isFinite(D[it.id].dof) ? D[it.id].dof : 6 };
 }
+// What a component moves with (Properties › Moves with), and the mate that made the attachment, if one did.
+function parentJSON(it) {
+  const m = S.doc.mates.find(x => x.att && mateAttach(x)?.mv === it);
+  return { id: it.parent.id, mount: it.parent.mount, ...(m ? { mate: m.id } : {}) };
+}
 export function itemJSON(it, { D, full = false } = {}) {
   const T = TYPES[it.type], w = worldPose(it.id), dm = D || defMap();
   const o = {
     id: it.id, name: it.name, type: it.type, ...(T ? { label: T.label } : {}),
     pos: it.pos.map(x => round(x)), rot: it.rot.map(x => round(x, 1e3)),
-    parent: it.parent ? { id: it.parent.id, mount: it.parent.mount } : null,
+    parent: it.parent ? parentJSON(it) : null,
     world: w, fixed: !!it.fixed, ...defOf(dm, it),
   };
   if (it.hidden) o.hidden = true;

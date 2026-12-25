@@ -339,6 +339,7 @@ export function fixMates(list, ids) {
     if (m.t === 'hinge' && m.lim) o.lim = 1;
     if ((m.t === 'dist' || m.t === 'coin') && m.fl) o.fl = 1; // Flip Dimension: the part on the other side of the face
     if (m.sup) o.sup = 1; // suppressed
+    if (m.att) o.att = 1; // this mate made the moving part move with the other part (Layout): deleting it frees the part
     if (m.t === 'slot') o.con = ['free', 'center', 'dist', 'pct'].includes(m.con) ? m.con : 'free';
     return o;
   });

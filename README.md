@@ -187,7 +187,7 @@ test/
   t40–t44.mjs           vòng 5, lõi trên Node: Photo Eye, Line Logic, camera kiểm tra, sản phẩm NG và Reject Pusher (tất định), số liệu và CSV; dây chuyền không có luật chạy y như engine cũ
   ui75–ui79.mjs         vòng 5 trong app: Photo Eye và Reject Pusher, PropertyManager Line Logic và sim.logic, Inspection và View Through Camera, trạm loại NG qua API, Statistics, Export CSV, chủ đề Help
   ui80–ui85.mjs         (agent C) window.sim như một agent dùng: ví dụ chạy đúng nguyên văn, kết quả khớp dòng returns, Layout (một bước Undo mỗi lệnh, lệnh hỏng không đổi gì, BUSY khi chạy), tham số sai hàng loạt, Help theo yêu cầu của A, Part/Assembly/Library trên lõi CAD, thư viện
-  ui86–ui87.mjs         sửa lỗi vòng 1 của C: sim.version, sim.app.batch, sự kiện error, ẩn/hiện trong Layout, component cố định, Help (tìm không dấu, Back/Forward, F1 trong Mate), screenshot theo kích thước, record.stop({ wait }), packAndGo; trên lõi CAD: một bước Undo cho addSketch/sketchRelate/app.new, Promise.all an toàn, BUSY và REFUSED, chuyển động của linh kiện thư viện trong dây chuyền đọc được, updateCopies; vòng 2 của C (C26–C34): cameras[k].inspections, cảm biến trên băng `loop` và qua tia trong một bước, pusher nhanh, id sản phẩm tất định, trường lạ trong luật, sim.describe một hàm
+  ui86–ui87.mjs         sửa lỗi vòng 1 của C: sim.version, sim.app.batch, sự kiện error, ẩn/hiện trong Layout, component cố định, Help (tìm không dấu, Back/Forward, F1 trong Mate), screenshot theo kích thước, record.stop({ wait }), packAndGo; trên lõi CAD: một bước Undo cho addSketch/sketchRelate/app.new, Promise.all an toàn, BUSY và REFUSED, chuyển động của linh kiện thư viện trong dây chuyền đọc được, updateCopies; vòng 2 của C (C26–C34): cameras[k].inspections, cảm biến trên băng `loop` và qua tia trong một bước, pusher nhanh, id sản phẩm tất định, trường lạ trong luật, sim.describe một hàm; C18: OK của mate trong Layout gắn part (parent.mate, attaches), xóa mate đó thì part thôi đi theo trong cùng một bước Undo
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -353,6 +353,7 @@ Nếu A được ràng buộc đủ 6 bậc tự do, và mọi ràng buộc đó
 
 - Nếu A được ràng buộc với hai chi tiết độc lập, A đứng yên.
 - Tính năng Moves with (lồng chi tiết dưới chi tiết khác) vẫn giữ nguyên.
+- Ở dây chuyền (Layout), OK của một ràng buộc đặt luôn Moves with của chi tiết di chuyển vào chi tiết kia nếu nó đang đứng trên sàn, và đánh dấu ràng buộc đó (`att: 1` trong tài liệu, được giữ qua Edit Feature, Save/Open). Xóa ràng buộc đó (nút ×, `sim.mates.remove`) thì trong cùng một bước Undo chi tiết thôi đi theo và đứng yên tại chỗ, nhưng chỉ khi nó vẫn đi theo đúng chi tiết mà ràng buộc đã gắn. Nếu còn ràng buộc khác nối nó với cùng chi tiết đó thì nó vẫn đi theo và dấu chuyển sang ràng buộc kia. Đổi Moves with bằng tay, `sim.line.attach` hay Detach thì bỏ dấu: chỗ gắn là của người dùng. Tài liệu cũ (không có `att`) giữ cách cũ. Trong API: `sim.line.get(id).parent` là `{ id, mount, mate? } | null` (`mate` là id ràng buộc đã gắn, `null` là đứng trên sàn), và `sim.mates.list()` ghi `attaches: true` cho ràng buộc đó. Mã ở `document/assembly.js` (`mateAttach`, `dropAtt`) và `ui/mate-manager.js` (`delMate`).
 
 ## Hệ tọa độ của từng chi tiết
 

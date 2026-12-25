@@ -129,7 +129,7 @@ sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'box', 'can']
 sim.line.list(opts?)
 ```
 
-Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent mount, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]).
+Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.
 
 Modes: `line`
 
@@ -138,7 +138,7 @@ Modes: `line`
 | `opts` | object |  |  |  |
 | `opts.type` | string |  |  | Only this type (conveyor, rotary, linear, base, post, arm, camera, light, product, custom) |
 
-Returns: `[{ id, name, type, label, pos, rot, world: { pos, rot }, parent, fixed, state, dof, hidden?, spawned?, library?, parts? }]`
+Returns: `[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } \| null, fixed, state, dof, hidden?, spawned?, library?, parts? }]`
 
 ```js
 sim.line.list({ type: 'conveyor' })
@@ -150,7 +150,7 @@ sim.line.list({ type: 'conveyor' })
 sim.line.get(id)
 ```
 
-One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state.
+One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.
 
 Modes: `line`
 
@@ -158,7 +158,7 @@ Modes: `line`
 |---|---|---|---|---|
 | `id` | string | yes |  | Component id |
 
-Returns: `{ id, name, type, label, pos, rot, world, parent, fixed, state, dof, hidden?, library?, parts?, params, color, brand, model, mounts, spawned? }`
+Returns: `{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } \| null, fixed, state, dof, hidden?, library?, parts?, params, color, brand, model, mounts, spawned? }`
 
 ```js
 sim.line.get(id).params.v // belt speed
@@ -740,7 +740,7 @@ Modes: `line`, `assembly`, `library`
 | `opts` | object |  |  |  |
 | `opts.item` | string |  |  | Only the mates of this component |
 
-Returns: `[{ id, type, label, group, refs: [{ slot, item, name, label, ref }], values, align, flip?, ok, why?, over?, error: { mm, deg }, suppressed? }]`
+Returns: `[{ id, type, label, group, refs: [{ slot, item, name, label, ref }], values, align, flip?, ok, why?, over?, error: { mm, deg }, suppressed?, attaches? }] · attaches: true when this mate made its moving part move with the other part (Layout: the OK set Moves with); deleting the mate frees that part`
 
 ```js
 sim.mates.list().filter(m => !m.ok)
@@ -772,7 +772,7 @@ sim.mates.get(id).ok
 sim.mates.add(opts)
 ```
 
-Make a mate, as the Mate PropertyManager does: the refs fill its selection boxes in order (standard mates: two; advanced and mechanical: the slots of sim.mates.types()), then the type, values and alignment, then OK. The solver moves the parts (the first selection moves). A mate the parts can not satisfy is still added and marked red (ok: false), as in SolidWorks; one that can not be made at all throws REFUSED with the reason. One Undo step.
+Make a mate, as the Mate PropertyManager does: the refs fill its selection boxes in order (standard mates: two; advanced and mechanical: the slots of sim.mates.types()), then the type, values and alignment, then OK. The solver moves the parts (the first selection moves). In Layout a moving part that stands on the ground then moves with the other part (Properties › Moves with; sim.line.get(id).parent.mate is this mate, and sim.mates.remove frees it again). A mate the parts can not satisfy is still added and marked red (ok: false), as in SolidWorks; one that can not be made at all throws REFUSED with the reason. One Undo step.
 
 Modes: `line`, `assembly`, `library`
 
@@ -829,7 +829,7 @@ sim.mates.update(id, { value: 25 })
 sim.mates.remove(id)
 ```
 
-Delete a mate (the parts stay where they are). One Undo step.
+Delete a mate. The parts stay where they are. A part that moved with the other part only because of this mate stops moving with it (its parent becomes null; Undo gives the mate and the attachment back). One Undo step.
 
 Modes: `line`, `assembly`, `library`
 

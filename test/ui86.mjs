@@ -4,7 +4,8 @@
 // - sim.app.batch: several calls are one Undo step; a throw inside takes them all back;
 // - 'error' events: a failed call, a mate that stops being satisfied;
 // - Layout: hide/show with line.update({ hidden }), fixed components keep their pose, names of spaces,
-//   detach of a free component adds no Undo step (and one attached by a mate is attached), a failed update
+//   detach of a free component adds no Undo step; C18: a mate's OK attaches the part (parent.mate, attaches),
+//   deleting that mate frees it in the same Undo step unless the attachment is not the mate's, a failed update
 //   keeps the selection, clear messages for wrong refs and refused loadDocument;
 // - run.sensors(): cameras and inspections, the returns line matches;
 // - view.screenshot({ width, height }) leaves the view as it was; record.stop({ wait }) gives the file;
@@ -84,10 +85,49 @@ ok(e && e.code === 'BAD_ARG', 'line.add: a name of spaces is BAD_ARG');
 ok(sim.line.add({ preset: 'post', name: '  Trimmed  ', pos: [3000, 3000, 0] }).name === 'Trimmed', 'line.add trims the name');
 const free = sim.line.add({ preset: 'post', pos: [-3000, 2000, 0] });
 u0 = u(); sim.line.detach(free.id); ok(u() === u0, 'detach of a component that is neither mounted nor mated: no Undo step');
-ok(sim.line.get(post.id).parent && sim.line.get(post.id).parent.id === conv.id, 'a component mated to another moves with it (parent set by the mate)');
-sim.mates.remove(dm.id);
-ok(sim.line.get(post.id).parent && sim.line.get(post.id).parent.id === conv.id, 'removing the mate leaves it moving with that component (as Properties › Moves with shows)');
-u0 = u(); sim.line.detach(post.id); ok(u() === u0 + 1 && !sim.line.get(post.id).parent, 'so detach has something to do: one Undo step, parent cleared');
+// C18 (A's decision): the mate's OK sets Moves with and marks the mate; deleting that mate frees the part again
+const par = id => sim.line.get(id).parent, wpos = id => JSON.stringify(sim.line.get(id).world.pos);
+ok(par(post.id) && par(post.id).id === conv.id && par(post.id).mate === dm.id && sim.mates.get(dm.id).attaches === true, 'a mate in Layout makes the part move with the other one: parent.mate names that mate, the mate says attaches · ' + JSON.stringify(par(post.id)));
+let wp0 = wpos(post.id); u0 = u();
+ok(sim.mates.remove(dm.id) === true && u() === u0 + 1 && par(post.id) === null && wpos(post.id) === wp0 && /^Deleted Distance mate; .+ no longer moves with .+ · Ctrl\+Z to undo$/.test(d.querySelector('#toast')?.textContent || ''), 'mates.remove of that mate frees the part in the same Undo step, where it stands · ' + (d.querySelector('#toast')?.textContent || ''));
+sim.app.undo();
+ok(sim.mates.list().some(m => m.id === dm.id) && par(post.id) && par(post.id).id === conv.id && par(post.id).mate === dm.id, 'one Undo gives back the mate and the attachment');
+sim.app.redo();
+u0 = u(); sim.line.detach(post.id); ok(u() === u0 && par(post.id) === null, 'after the mate is gone, detach has nothing to do: no Undo step');
+const pfeat = id => sim.mates.features(id, { normal: [0, 0, -1], limit: 1 })[0].ref, ctop = () => sim.mates.features(conv.id, { normal: [0, 0, 1], limit: 1 })[0].ref;
+// mounted first (on / attach), mated after: the attachment is not the mate's, deleting the mate leaves it
+const onP = sim.line.add({ preset: 'post', on: conv.id, pos: [-300, 0, 0] });
+const onM = sim.mates.add({ type: 'dist', refs: [pfeat(onP.id), ctop()], value: 50 });
+ok(par(onP.id).id === conv.id && !('mate' in par(onP.id)) && !onM.attaches, 'a part mounted with on and then mated: parent has no mate, the mate does not attach');
+sim.mates.remove(onM.id);
+ok(par(onP.id) && par(onP.id).id === conv.id, 'deleting that mate leaves it mounted (on) · ' + JSON.stringify(par(onP.id)));
+const atP = sim.line.add({ preset: 'post', pos: [2500, 1500, 0] });
+const atM = sim.mates.add({ type: 'dist', refs: [pfeat(atP.id), ctop()], value: 80 });
+ok(par(atP.id).mate === atM.id, 'mated from the ground: the mate attaches it');
+sim.line.attach(atP.id, { to: conv.id });
+ok(par(atP.id).id === conv.id && !('mate' in par(atP.id)) && !sim.mates.get(atM.id).attaches, 'line.attach takes the attachment over: parent.mate gone, the mate no longer attaches');
+sim.mates.remove(atM.id);
+ok(par(atP.id) && par(atP.id).id === conv.id, 'so deleting the mate leaves it attached');
+// Moves with changed by hand in Properties: the same
+const mwP = sim.line.add({ preset: 'post', pos: [2500, -1500, 0] });
+const mwM = sim.mates.add({ type: 'dist', refs: [pfeat(mwP.id), ctop()], value: 60 });
+sim.app.select(mwP.id); P.A.applyField({ dataset: { k: 'parent' }, value: conv.id + '|belt' });
+ok(par(mwP.id).id === conv.id && !('mate' in par(mwP.id)) && !sim.mates.get(mwM.id).attaches, 'Moves with picked by hand in Properties takes it over too · ' + JSON.stringify(par(mwP.id)));
+sim.mates.remove(mwM.id);
+ok(par(mwP.id) && par(mwP.id).id === conv.id, 'and deleting the mate leaves it on');
+// two mates to the same host: deleting the one that attached keeps the part on, the other one takes over
+const twoP = sim.line.add({ preset: 'post', pos: [-2500, -1500, 0] });
+const m1 = sim.mates.add({ type: 'dist', refs: [pfeat(twoP.id), ctop()], value: 120 });
+const m2 = sim.mates.add({ type: 'para', refs: [sim.mates.features(twoP.id, { normal: [1, 0, 0], limit: 1 })[0].ref, sim.mates.features(conv.id, { normal: [1, 0, 0], limit: 1 })[0].ref] });
+ok(par(twoP.id).mate === m1.id && !m2.attaches, 'the first mate attaches, the second does not');
+sim.mates.update(m1.id, { value: 140 });
+ok(sim.mates.get(m1.id).attaches === true && par(twoP.id).mate === m1.id, 'Edit Feature (mates.update) keeps the mark');
+const sv = sim.app.getDocument(); sim.app.loadDocument(sv);
+ok(par(twoP.id) && par(twoP.id).mate === m1.id, 'and so do save and load');
+u0 = u(); sim.mates.remove(m1.id);
+ok(u() === u0 + 1 && par(twoP.id) && par(twoP.id).id === conv.id && par(twoP.id).mate === m2.id && sim.mates.get(m2.id).attaches === true, 'two mates to the same host: deleting the one that attached keeps the part on, the other mate now owns it · ' + JSON.stringify(par(twoP.id)));
+sim.mates.remove(m2.id);
+ok(par(twoP.id) === null, 'deleting the last one frees it');
 const box = sim.line.list({ type: 'product' })[0];
 sim.mates.add({ type: 'coin', refs: [{ item: box.id, face: 'bottom' }, { item: conv.id, face: 'top' }] });
 sim.app.select(free.id); u0 = u(); before = doc();

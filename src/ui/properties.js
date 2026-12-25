@@ -1,7 +1,7 @@
 // Property panel: shows and edits the selected item, the assembly tree and the shortcuts list.
 import { S, undoS } from '../core/state.js';
 import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
-import { attachTo, canHost, detach, grpLabel, inMate, setFixed } from '../document/assembly.js';
+import { attachTo, canHost, detach, dropAtt, grpLabel, inMate, setFixed } from '../document/assembly.js';
 import { del, dup, toggleCsys, toggleHidden } from '../document/edit.js';
 import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
@@ -197,7 +197,7 @@ export function applyField(el) {
   }
   let v = el.value;
   if (!it) return;
-  if (k === 'parent') { if (v) { const [hid, g] = v.split('|'); attachTo(it, hid, g); } else if (it.parent) { pushUndo(); world.reparent(it, null); changed(false); toast(`${it.name} now stands on the ground and stays where it is`); } return; }
+  if (k === 'parent') { if (v) { const [hid, g] = v.split('|'); attachTo(it, hid, g); } else if (it.parent) { pushUndo(); dropAtt(it.id); world.reparent(it, null); changed(false); toast(`${it.name} now stands on the ground and stays where it is`); } return; }
   if (k === 'fixed') { setFixed(it, el.checked); return; }
   const num = s => { const x = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
   if (k === 'name' || k === 'brand' || k === 'model') {

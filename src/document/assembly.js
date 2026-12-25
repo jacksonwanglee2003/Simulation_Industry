@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { V3 } from '../core/util.js';
-import { slotKeys } from '../mates/geometry.js';
+import { groups, slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
 import { selBox, world } from '../viewport/scene.js';
 import { ownBox, tc } from '../viewport/selection.js';
@@ -21,6 +21,7 @@ export function attachTo(it, hostId, grp) {
   if (locked()) return lockMsg();
   if (!canHost(hostId, it)) { toast('A component can\'t be attached to itself or to something mounted on it'); return; }
   pushUndo();
+  dropAtt(it.id);
   world.reparent(it, hostId, grp);
   const h = item(hostId);
   changed(false);
@@ -36,6 +37,18 @@ export function detach(it) {
   changed(false);
   toast(`Detached ${it.name}${n ? ` and removed its ${n} mate${n > 1 ? 's' : ''}` : ''}. It stays where it is.`);
 }
+// A mate's OK in Layout sets "Moves with" on the moving part when it stands on the ground, and marks the mate
+// (att): deleting that mate frees the part again. mateAttach gives the part and its host while that still holds.
+export function mateAttach(m) {
+  if (!m || !m.att) return null;
+  const G = groups(m);
+  for (const [s, o] of [['a', 'b'], ['b', 'a']]) { const mv = G[s][0] && item(G[s][0].id), h = G[o][0] && item(G[o][0].id); if (mv && h && mv.parent && mv.parent.id === h.id) return { mv, h }; }
+  return null;
+}
+// Does the mate join these two components, one on each side?
+export function joins(m, a, b) { const G = groups(m), x = G.a[0] && G.a[0].id, y = G.b[0] && G.b[0].id; return (x === a && y === b) || (x === b && y === a); }
+// "Moves with" of this part is changed by hand (Properties, attach): its mates no longer own the attachment.
+export function dropAtt(id) { for (const m of S.doc.mates) if (m.att) { const at = mateAttach(m); if (!at || at.mv.id === id) delete m.att; } }
 export const inMate = (m, id) => slotKeys(m).some(k => m[k] && m[k].id === id);
 export const mateCount = id => S.doc.mates.filter(m => inMate(m, id)).length;
 // The component directly under an item's footprint, if it sits on one.

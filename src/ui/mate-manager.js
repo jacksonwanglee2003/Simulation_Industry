@@ -4,6 +4,7 @@ import { dofAll } from '../mates/dof-free.js';
 import { S, redoS, undoS } from '../core/state.js';
 import { invalidate } from '../core/redraw.js';
 import { r1 } from '../core/util.js';
+import { joins, mateAttach } from '../document/assembly.js';
 import { changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { item, locked } from '../document/query.js';
 import { uid } from '../equipment/catalog.js';
@@ -57,7 +58,7 @@ export function openMate(first, editId) {
   const M = { a: null, b: null, c: null, d: null, t: null, tab: 'std', v: { ...VDEF }, s: -1, fl: null, lim: 0, con: 'free', orig, base: orig, editId: null, id: 'm' + uid().slice(1), hov: null, res: null };
   if (editId) {
     const m = S.doc.mates.find(x => x.id === editId); if (!m) return;
-    Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: groupOf(m.t), s: m.s || 1, editId, id: m.id, rel: m.rel, ref: m.ref, rf: m.rf, fl: m.fl ? 1 : 0, lim: m.lim ? 1 : 0, con: m.con || 'free' });
+    Object.assign(M, { a: m.a, b: m.b, c: m.c || null, d: m.d || null, t: m.t, tab: groupOf(m.t), s: m.s || 1, editId, id: m.id, att: m.att ? 1 : 0, rel: m.rel, ref: m.ref, rf: m.rf, fl: m.fl ? 1 : 0, lim: m.lim ? 1 : 0, con: m.con || 'free' });
     for (const f of MATE[m.t].f || []) M.v[f.k] = +m[f.m] || 0;
     if (m.t === 'slot') M.v.sd = M.v.sp = +m.v || 0;
     // the edited mate keeps its place in the list, so the older mates still win over the newer ones
@@ -100,7 +101,8 @@ export function matePreview() {
     const info = moverInfo(world, m);
     if (info && !NOFOLLOW.has(m.t) && S.mode !== 'design') { // in the designer parts stay side by side; mates and drivers move them // the moving side follows the other one in the simulation
       const mv = item(info.id);
-      if (!mv.parent) { const L = featLocal(world, info.ref); world.reparent(mv, info.ref.id, L ? L.mesh.userData.grp : undefined); }
+      if (!mv.parent) { const L = featLocal(world, info.ref); world.reparent(mv, info.ref.id, L ? L.mesh.userData.grp : undefined); m.att = 1; }
+      else if (M.att && mv.parent.id === info.ref.id) m.att = 1; // Edit Feature keeps the attachment this mate made
     }
   }
   S.mres = solveMates(world, S.doc);
@@ -225,8 +227,16 @@ function mateClose() { S.mate = null; setOverlays(); changed(false); }
 export function delMate(id) {
   if (locked()) return lockMsg();
   const m = S.doc.mates.find(x => x.id === id); if (!m) return;
-  pushUndo(); S.doc.mates = S.doc.mates.filter(x => x.id !== id); changed(false);
-  toast(`Deleted ${MATE[m.t].l} mate · Ctrl+Z to undo`);
+  const at = mateAttach(m);
+  pushUndo(); S.doc.mates = S.doc.mates.filter(x => x.id !== id);
+  let freed = '';
+  if (at) { // the part moved with the other one only because of this mate: it is free now, unless another mate joins it to the same host
+    const keep = S.doc.mates.find(x => !NOFOLLOW.has(x.t) && joins(x, at.mv.id, at.h.id));
+    if (keep) keep.att = 1;
+    else { world.reparent(at.mv, null); freed = `; ${at.mv.name} no longer moves with ${at.h.name}`; }
+  }
+  changed(false);
+  toast(`Deleted ${MATE[m.t].l} mate${freed} · Ctrl+Z to undo`);
 }
 
 // highlight of picked features

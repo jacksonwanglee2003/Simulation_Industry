@@ -56,16 +56,16 @@ L('presets', {
 }, () => PRESETS.map(p => ({ id: p.id, type: p.type, name: p.name, summary: p.sub, params: { ...TYPES[p.type].p, ...(p.p || {}) } })));
 
 L('list', {
-  summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent mount, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]).',
+  summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: 'Only this type (conveyor, rotary, linear, base, post, arm, camera, light, product, custom)' }],
-  returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent, fixed, state, dof, hidden?, spawned?, library?, parts? }]',
+  returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } | null, fixed, state, dof, hidden?, spawned?, library?, parts? }]',
   example: "sim.line.list({ type: 'conveyor' })",
 }, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => ({ ...itemJSON(i, { D }), ...(i.spawned ? { spawned: true } : {}) })); });
 
 L('get', {
-  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state.',
+  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }],
-  returns: '{ id, name, type, label, pos, rot, world, parent, fixed, state, dof, hidden?, library?, parts?, params, color, brand, model, mounts, spawned? }',
+  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, state, dof, hidden?, library?, parts?, params, color, brand, model, mounts, spawned? }',
   example: "sim.line.get(id).params.v // belt speed",
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 

@@ -3,6 +3,7 @@
 // preview, solve, undo and the tree work as in the UI), degrees of freedom and measuring.
 import * as THREE from 'three';
 import { S } from '../core/state.js';
+import { mateAttach } from '../document/assembly.js';
 import { item } from '../document/query.js';
 import { toggleSupMate } from '../document/subasm.js';
 import { cadEdgeFeat } from '../equipment/builders/cad.js';
@@ -110,7 +111,7 @@ export function mateJSON(m) {
   return { id: m.id, type: m.t, label: T.l, group: GROUP[T.g] || 'standard',
     refs: slotKeys(m).map(k => ({ slot: k, item: m[k].id, name: item(m[k].id)?.name || null, label: featShort(m[k]), ref: clone(m[k]) })),
     values: vals, align: m.s === -1 ? 'anti-aligned' : 'aligned', ...(m.fl ? { flip: true } : {}), ...(m.t === 'hinge' ? { limit: !!m.lim } : {}),
-    ok: r ? !!r.ok : null, ...(r && !r.ok ? { why: r.why || 'unsolved', over: !!r.over } : {}), ...(r ? { error: { mm: round(r.mm || 0, 1e4), deg: round(r.deg || 0, 1e4) } } : {}), ...(m.sup ? { suppressed: true } : {}) };
+    ok: r ? !!r.ok : null, ...(r && !r.ok ? { why: r.why || 'unsolved', over: !!r.over } : {}), ...(r ? { error: { mm: round(r.mm || 0, 1e4), deg: round(r.deg || 0, 1e4) } } : {}), ...(m.sup ? { suppressed: true } : {}), ...(mateAttach(m) ? { attaches: true } : {}) };
 }
 const busyMate = full => { if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
 const needMate = (full, id) => { const m = S.doc.mates.find(x => x.id === id); if (!m) fail('NOT_FOUND', `${full}: no mate ${id}. sim.mates.list() lists them.`); return m; };
@@ -118,7 +119,7 @@ const needMate = (full, id) => { const m = S.doc.mates.find(x => x.id === id); i
 M('list', {
   summary: 'The mates of the open document, with their selections, values, alignment and whether the solver satisfies them (ok; why and error when not; over: it over-defines and is red in the tree).',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.item', type: 'string', desc: 'Only the mates of this component' }],
-  returns: '[{ id, type, label, group, refs: [{ slot, item, name, label, ref }], values, align, flip?, ok, why?, over?, error: { mm, deg }, suppressed? }]',
+  returns: '[{ id, type, label, group, refs: [{ slot, item, name, label, ref }], values, align, flip?, ok, why?, over?, error: { mm, deg }, suppressed?, attaches? }] · attaches: true when this mate made its moving part move with the other part (Layout: the OK set Moves with); deleting the mate frees that part',
   example: 'sim.mates.list().filter(m => !m.ok)',
 }, (o = {}) => S.doc.mates.filter(m => !o.item || slotKeys(m).some(k => m[k].id === o.item)).map(mateJSON));
 M('get', {
@@ -163,7 +164,7 @@ const OPTS = [
   { name: 'opts.slot', type: 'string', desc: "Slot: 'free', 'center', 'dist' (values.sd mm) or 'pct' (values.sp %)" },
 ];
 M('add', {
-  summary: 'Make a mate, as the Mate PropertyManager does: the refs fill its selection boxes in order (standard mates: two; advanced and mechanical: the slots of sim.mates.types()), then the type, values and alignment, then OK. The solver moves the parts (the first selection moves). A mate the parts can not satisfy is still added and marked red (ok: false), as in SolidWorks; one that can not be made at all throws REFUSED with the reason. One Undo step.',
+  summary: 'Make a mate, as the Mate PropertyManager does: the refs fill its selection boxes in order (standard mates: two; advanced and mechanical: the slots of sim.mates.types()), then the type, values and alignment, then OK. The solver moves the parts (the first selection moves). In Layout a moving part that stands on the ground then moves with the other part (Properties › Moves with; sim.line.get(id).parent.mate is this mate, and sim.mates.remove frees it again). A mate the parts can not satisfy is still added and marked red (ok: false), as in SolidWorks; one that can not be made at all throws REFUSED with the reason. One Undo step.',
   params: [{ name: 'opts', type: 'object', required: true },
     { name: 'opts.type', type: 'string', required: true, desc: 'Mate type key: coin, para, perp, conc, dist, angle, lock, tan, profile, sym, width, coupler, limdist, limang, hinge, slot, gear, rack, screw' },
     { name: 'opts.refs', type: 'object[]', required: true, desc: "Selections: refs from sim.mates.features(), or { item, face: 'top' | 'bottom' }" }, ...OPTS],
@@ -212,7 +213,7 @@ M('update', {
 });
 
 M('remove', {
-  summary: 'Delete a mate (the parts stay where they are). One Undo step.',
+  summary: 'Delete a mate. The parts stay where they are. A part that moved with the other part only because of this mate stops moving with it (its parent becomes null; Undo gives the mate and the attachment back). One Undo step.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Mate id' }],
   returns: 'true', example: 'sim.mates.remove(id)',
 }, id => { const full = 'sim.mates.remove'; idle(full); busyMate(full); needMate(full, id); listen(() => delMate(id)); if (S.doc.mates.some(m => m.id === id)) fail('REFUSED', `${full}: ${said()}`); return true; });
