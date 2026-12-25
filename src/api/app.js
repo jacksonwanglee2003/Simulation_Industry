@@ -1,6 +1,6 @@
 // sim.app: the app as a whole: version, mode, state, undo and redo, new, the open document as JSON, selection, events.
 import pkg from '../../package.json';
-import { S, onPoke, redoS, undoS } from '../core/state.js';
+import { S, onPoke, poke, redoS, undoS } from '../core/state.js';
 import { changed } from '../document/lifecycle.js';
 import { asmFile, inAsm, openAsmFile } from '../document/asm.js';
 import { closeDesigner, openDesigner } from '../document/designer.js';
@@ -18,7 +18,7 @@ import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
-import { MODES, clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
+import { MODES, batchQ, clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
 import { resetSim } from '../document/playback.js';
 
 export const API_VERSION = '1.0';
@@ -264,7 +264,7 @@ A('off', {
 let batching = 0, inFn = 0;
 export const inBatch = () => batching > 0;
 A('batch', {
-  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first) and the error fn threw comes out unchanged (all or nothing). fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first).",
+  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first) and the error fn threw comes out unchanged (all or nothing). fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first). While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
   params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise' }],
   returns: 'Promise<the value fn returns>',
   example: "await sim.app.batch(() => { const c = sim.line.add({ preset: 'conv' }); sim.line.update(c.id, { params: { v: 300 } }); sim.line.add({ preset: 'box', on: c.id }); }); sim.app.undo(); // all three gone",
@@ -275,6 +275,11 @@ A('batch', {
   if (!part) { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); }
   const stack = part ? S.pe.undo : undoS, n0 = stack.length;
   const left = () => mode() !== m0 || (part && (!S.pe || S.pe.undo !== stack));
+  // the published rev is held while fn works (as for pending Part calls): one 'change' when the batch ends; a batch
+  // that fails and is taken back to where it started keeps rev as it was and fires none (a call that fails changes nothing)
+  const docNow = () => part ? (S.part ? JSON.stringify(S.part) : null) : (S.doc ? JSON.stringify(S.doc) : null);
+  const rev0 = S.rev, doc0 = docNow();
+  if (!nested) { batchQ.rev = publicRev(); batchQ.n++; }
   batching++;
   try {
     let r;
@@ -287,11 +292,12 @@ A('batch', {
           if (part) { if (editing()) exitSketch(); S.part = JSON.parse(snap); S.pe.tsel = null; S.pe.redo.length = 0; persistPart(); await rebuild(); partHooks.redraw(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
           else { S.doc = JSON.parse(snap); world.doc = S.doc; changed(); }
         }
+        if (S.rev !== rev0 && docNow() === doc0) S.rev = rev0;
       }
       throw passOn(e);
     }
     if (mode() !== m0) fail('REFUSED', `${full}: fn left '${m0}' mode, so its changes stay as separate Undo steps. Keep a batch in one mode.`);
     if (stack.length > n0 + 1) stack.splice(n0 + 1);
     return r;
-  } finally { batching--; }
+  } finally { batching--; if (!nested) { batchQ.n--; poke(); } }
 });

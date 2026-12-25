@@ -44,15 +44,25 @@ export function checkParams(full, type, params) {
 }
 // A linear axis's positions A and B are on its travel: within ±(L − Lc)/2 of the body centre. The Properties panel
 // clamps a value typed beyond it (the carriage stops at the end); the API refuses it, naming the range. p is the
-// params after the whole patch: a call that gives any of A, B, L, Lc is checked on both A and B, so a shorter body
-// or a longer carriage that would leave A or B past the travel is refused too (give A / B on the new travel in the
-// same patch). A call that changes none of them (another field, a component of an old file) is not checked.
+// params after the whole patch, old the params before it (none for a new component: then every value is new). A patch
+// is refused only for what it makes invalid: an A or B it changes to a value past the travel, or an A or B left as it
+// was that a change of L or Lc moves past the travel (or further past it: give A / B on the new travel in the same
+// patch). A value it does not make worse is not checked: a field given with the value it already has (a get → update
+// round trip), another field, or B alone onto the travel of an old file whose A is already past it.
 const TRAVEL = ['A', 'B', 'L', 'Lc'];
-export function checkTravel(full, type, p, given) {
-  if (type !== 'linear' || !TRAVEL.some(k => k in given)) return;
-  const lim = Math.max(0, (p.L - p.Lc) / 2);
-  for (const k of ['A', 'B']) if (Math.abs(p[k]) > lim + 1e-9) {
-    const why = k in given ? '' : ` (it is ${p[k]} now: ${['L', 'Lc'].filter(x => x in given).map(x => `${x} ${p[x]}`).join(' and ')} would leave it past the travel; give ${k} on the new travel in the same patch)`;
+export function checkTravel(full, type, p, given, old) {
+  if (type !== 'linear') return;
+  const moved = k => k in given && (!old || given[k] !== old[k]);
+  if (!TRAVEL.some(moved)) return;
+  const lim = Math.max(0, (p.L - p.Lc) / 2), lim0 = old ? Math.max(0, (old.L - old.Lc) / 2) : null;
+  const over = (v, l) => Math.abs(v) - l;
+  for (const k of ['A', 'B']) {
+    if (!(over(p[k], lim) > 1e-9)) continue;
+    // left as it was: refused only when the new travel makes it invalid or worse than it was
+    if (!moved(k) && old && !(over(p[k], lim) > Math.max(0, over(old[k], lim0)) + 1e-9)) continue;
+    const by = ['L', 'Lc'].filter(moved).map(x => `${x} ${p[x]}`).join(' and ');
+    const past = old && over(old[k], lim0) > 1e-9 ? 'further past' : 'past';
+    const why = moved(k) || !by ? '' : ` (it is ${p[k]} now: ${by} would leave it ${past} the travel; give ${k} on the new travel in the same patch)`;
     fail('BAD_ARG', `${full}: params.${k} (Position ${k}) must be within ±${+lim.toFixed(3)} mm, the travel of this axis ((L − Lc)/2 with L ${p.L}, Lc ${p.Lc}), got ${p[k]}${why}`);
   }
 }
@@ -148,7 +158,7 @@ L('update', {
 export function updateItem(full, it, p, { place = false, fixedHolds = false } = {}) {
   idle(full); noMate(full);
   const params = checkParams(full, it.type, p.params);
-  checkTravel(full, it.type, { ...it.p, ...params }, params);
+  checkTravel(full, it.type, { ...it.p, ...params }, params, it.p);
   if (p.name != null && !p.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);
   if (p.color != null && !/^#[0-9a-f]{6}$/i.test(p.color)) fail('BAD_ARG', `${full}: color is like '#56a7c8'`);
   const I = () => item(it.id);

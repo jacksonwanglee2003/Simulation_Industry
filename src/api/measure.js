@@ -8,7 +8,7 @@ import { entityOf } from '../mates/measure.js';
 import { between, info } from '../mates/measure-core.js';
 import { closeMeasure, measClear, measPick, measRemove, measResult, openMeasure } from '../ui/measure-pm.js';
 import { world } from '../viewport/scene.js';
-import { clone, def, fail, oneOf } from './core.js';
+import { bool, clone, def, fail, oneOf } from './core.js';
 import { need } from './items.js';
 
 const MODES = ['line', 'assembly', 'library'];
@@ -25,6 +25,7 @@ function toFeat(full, r, name) {
     f = { pt: r.point.slice() };
   } else if (r.item != null) {
     need(full, r.item);
+    if (r.origin != null) bool(full, `${name}.origin`, r.origin);
     if (r.origin) f = { id: r.item, origin: true };
     else if (r.face != null) { oneOf(full, `${name}.face`, r.face, ['top', 'bottom']); f = { id: r.item, auto: r.face === 'top' ? 'up' : 'down' }; }
     else fail('BAD_ARG', `${full}: ${name} names a component; add face: 'top' | 'bottom' or origin: true, or give a ref from sim.mates.features()`);
@@ -34,6 +35,8 @@ function toFeat(full, r, name) {
     if (!item(f.id)) fail('NOT_FOUND', `${full}: ${name} is on component ${f.id}, which is not in the open document`);
     f = clone(f);
   }
+  if (r.ref && typeof r.ref === 'object' && r.ref.origin != null) bool(full, `${name}.ref.origin`, r.ref.origin);
+  else if (r.item == null && r.point == null && r.origin != null) bool(full, `${name}.origin`, r.origin);
   if (!entityOf(world, f)) fail('BAD_ARG', `${full}: ${name} can not be measured (it is not on ${f.id ? item(f.id).name : 'the document'} any more, or the part is still being built). Get it again with sim.mates.features().`);
   return f;
 }

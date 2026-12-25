@@ -225,6 +225,14 @@ const OLDCOL = {
   base: { '#8d969f': '#b9c0c7' }, post: { '#8d969f': '#b9c0c7' }, arm: { '#b7bfc8': '#b9c0c7' }, camera: { '#30363d': '#2b2e33' },
   light: { '#d9dde2': '#2b2e33' }, product: { '#e8833a': '#b98b5e', '#3aa36b': '#c0c6cc' },
 };
+// A parameter whose default is a number, saved as a numeric string by an old or hand-edited file ("300"), is read
+// as that number, so the document (and sim.line.get) gives numbers, as the Properties panel and the API write them.
+const NUMSTR = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i;
+function fixParams(T, p) {
+  const o = { ...T.p, ...(p && typeof p === 'object' && !Array.isArray(p) ? p : {}) };
+  for (const [k, d] of Object.entries(T.p)) if (typeof d === 'number' && typeof o[k] === 'string' && NUMSTR.test(o[k]) && Number.isFinite(+o[k])) o[k] = +o[k];
+  return o;
+}
 export function fixItem(i) {
   const T = TYPES[i && i.type];
   if (!T) return null;
@@ -235,7 +243,7 @@ export function fixItem(i) {
   return { id: String(i.id || uid()), type: i.type, name: String(i.name ?? T.label), brand: String(i.brand ?? ''), model: String(i.model ?? ''),
     color: /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : T.color, pos: num3(i.pos), rot: num3(i.rot),
     parent: i.parent && i.parent.id ? { id: String(i.parent.id), mount: T && i.parent.mount ? String(i.parent.mount) : '' } : null,
-    p: { ...T.p, ...(i.p && typeof i.p === 'object' ? i.p : {}) }, ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(i.hidden ? { hidden: 1 } : {}), ...(i.sup ? { sup: 1 } : {}), ...(i.sub ? { sub: String(i.sub) } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
+    p: fixParams(T, i.p), ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(i.hidden ? { hidden: 1 } : {}), ...(i.sup ? { sup: 1 } : {}), ...(i.sub ? { sub: String(i.sub) } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
     ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
     ...(i.type === 'custom' && i.lib ? { lib: String(i.lib), ...(Number.isFinite(+i.libv) && +i.libv > 0 ? { libv: +i.libv } : {}) } : {}),
     ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}),

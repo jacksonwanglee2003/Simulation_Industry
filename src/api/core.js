@@ -188,7 +188,10 @@ export function guardMode(full, modes) {
 // when the first of them started, and moves on (one 'change') when the last has settled. A call that fails and is
 // rolled back so never shows a rev that is then taken back: the published rev only goes up, and no value is used twice.
 export const partQ = { pending: 0, rev: 0 };
-export const publicRev = () => partQ.pending ? partQ.rev : S.rev;
+// A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
+// when it fails and its roll-back leaves the document as it was.
+export const batchQ = { n: 0, rev: 0 };
+export const publicRev = () => batchQ.n ? batchQ.rev : partQ.pending ? partQ.rev : S.rev;
 export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };
 // A call that leaves the open document for another environment (setMode, assembly.open, part.open, library.edit,
 // library.openInAssembly, close): refused during a run (RUNNING) and with a Mate PropertyManager open (REFUSED), as
