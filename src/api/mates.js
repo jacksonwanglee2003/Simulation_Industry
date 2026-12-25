@@ -8,6 +8,7 @@ import { toggleSupMate } from '../document/subasm.js';
 import { cadEdgeFeat } from '../equipment/builders/cad.js';
 import { featWorld } from '../mates/features.js';
 import { slotKeys } from '../mates/geometry.js';
+import { distToFeature } from '../mates/measure.js';
 import { measure } from '../mates/solver.js';
 import { MATE, SLOTCON, allowed, isAdv, slotsOf } from '../mates/types.js';
 import { M_setType, delMate, featShort, mateCancel, mateClick, mateOK, matePreview, openMate } from '../ui/mate-manager.js';
@@ -66,12 +67,12 @@ const distTo = (F, q) => {
   return p.distanceTo(Q);
 };
 M('features', {
-  summary: "The faces, cylinder axes, edges and vertices of a component that mates can use, in world coordinates. Each has a ref to give to sim.mates.add({ refs }). Filter by kind ('plane', 'axis', 'point'), entity ('face', 'cylinder', 'edge', 'vertex'), world normal (faces facing that way; axes along it either way), radius, and sort by distance to a point (near).",
+  summary: "The faces, cylinder axes, edges and vertices of a component that mates can use, in world coordinates. Each has a ref to give to sim.mates.add({ refs }). Filter by kind ('plane', 'axis', 'point'), entity ('face', 'cylinder', 'edge', 'vertex'), world normal (faces facing that way; axes along it either way), radius, and sort by distance to a point (near: the true distance from the point to the face, edge or vertex itself, measured on its B-rep face or mesh triangles, as Measure does; not to the sample point, so a point anywhere on a large face finds that face first).",
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }, { name: 'opts', type: 'object' },
     { name: 'opts.kind', type: 'string', desc: "'plane', 'axis' or 'point'" }, { name: 'opts.entity', type: 'string', desc: "'face', 'cylinder', 'edge' or 'vertex'" },
     { name: 'opts.normal', type: 'number[3]', desc: 'World direction the face faces (or the axis runs along)' },
     { name: 'opts.radius', type: 'number', desc: 'Only cylinders and circular edges of this radius (mm, ±0.01)' },
-    { name: 'opts.near', type: 'number[3]', desc: 'Sort by distance from this world point (mm)' },
+    { name: 'opts.near', type: 'number[3]', desc: 'Sort by the distance from this world point (mm) to each face / edge / vertex (its surface, not its sample point; nearest first)' },
     { name: 'opts.limit', type: 'number', desc: 'At most this many' }],
   returns: '[{ ref, kind, entity, label, point, normal, radius?, group? }]',
   example: "const top = sim.mates.features(conv.id, { kind: 'plane', normal: [0, 0, 1], near: [0, 0, 800], limit: 1 })[0];",
@@ -85,7 +86,9 @@ M('features', {
   if (o.entity) list = list.filter(f => f.entity === o.entity);
   if (o.normal) { const n = new THREE.Vector3(...o.normal).normalize(); list = list.filter(f => { const d = n.dot(new THREE.Vector3(...f.normal)); return f.kind === 'axis' ? Math.abs(d) > 0.99 : d > 0.99; }); }
   if (o.radius != null) list = list.filter(f => f.radius != null && Math.abs(f.radius - o.radius) <= 0.01);
-  if (o.near) list = list.map(f => [distTo(f, o.near), f]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  // near: by the true distance from the point to each face / edge / vertex (its B-rep face or mesh triangles, not its
+  // sample point), so a point on a large face finds that face; equal distances by the distance to the sample point
+  if (o.near) list = list.map(f => { const s = distTo(f, o.near), d = distToFeature(world, f.ref, o.near); return [d == null ? s : d, s, f]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   return o.limit > 0 ? list.slice(0, o.limit) : list;
 });
 

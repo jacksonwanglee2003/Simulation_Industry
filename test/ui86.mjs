@@ -11,6 +11,15 @@
 //   Pack and Go as an object, opened again with loadDocument;
 // - Help: F1 in the Mate PropertyManager, search without diacritics, whole words, ranking, snippets in the
 //   text's case, highlights, Back and Forward (buttons, Alt+arrows, sim.help.back/forward), the describe() row.
+// Round 2 (C26–C34), beyond C's own checks in ui88–ui95:
+// - sensors().cameras[k].inspections is its row of inspections, and stays out of JSON / Object.keys;
+// - a photo eye on a looping belt: the jump back to the start is not a swept crossing (same count at 3 m/s and
+//   0.3 m/s); a crossing inside one step gives an ON and an OFF event and fires an ON rule;
+// - a fast pusher leaves a product beyond its stroke or behind its paddle alone, and puts the one it pushes with
+//   its near side on the paddle face; a slow one still pushes;
+// - spawned product ids are <conveyor id>-p<k>, the same after Reset, never an id the document uses;
+// - sim.logic: every field sim.logic.schema() lists is accepted, a typo in update's then is refused;
+// - sim.describe('sim.logic.add') / ('describe') one function, an unknown name NOT_FOUND.
 import { simPage } from './lib/sim-page.mjs';
 
 const P = await simPage({ record: true }), { ok, sim, w, d, err, S, key } = P;
@@ -148,4 +157,90 @@ sim.help.open('api');
 ok(!!d.getElementById('help-fn-sim-describe') && [...d.querySelectorAll('#helpDoc h3')].some(h => h.textContent === 'sim (top level)'), 'sim.describe has its heading and id in the API topic');
 sim.help.close();
 ok(/Save Part/.test(sim.help.topic('keys').text) && /Alt\+←/.test(sim.help.topic('keys').text), 'the keys topic says what Ctrl+S saves in Part and lists Help Back/Forward');
+
+// ======== round 2 (in a block: its names stay its own)
+{
+// ---- sensors().cameras[k].inspections
+sim.app.new({ title: 'B86 r2' });
+const camR = sim.line.add({ preset: 'cam', pos: [0, 0, 600], params: { trig: 'every', period: 1 } });
+sim.run.advance(3);
+let sn2 = sim.run.sensors(), ce = sn2.cameras.find(c => c.id === camR.id);
+ok(ce.inspections === sn2.inspections.find(c => c.id === camR.id) && ce.inspections.triggers === 3 && Object.keys(ce).sort().join() === 'id,inView,name' && !('inspections' in JSON.parse(JSON.stringify(ce))), 'sensors().cameras[k].inspections is the camera\'s row of inspections (not enumerable: { id, name, inView } in JSON)');
+sim.run.reset();
+
+// ---- photo eye on a looping belt: the jump back is no crossing; same count fast and slow
+sim.app.new({ title: 'B86 loop' });
+const lc = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 1000, v: 300, end: 'loop' } });
+sim.line.add({ preset: 'box', on: lc.id, pos: [-300, 0, 0], params: { L: 40, W: 40, H: 60 } });
+const le = sim.line.add({ preset: 'eye', on: lc.id, pos: [0, 0, 0] });
+sim.run.advance(20);
+const slow = sim.run.sensors().photoEyes.find(x => x.id === le.id).count;
+sim.run.reset();
+sim.line.update(lc.id, { params: { v: 3000 } });
+sim.run.advance(2);
+const fast = sim.run.sensors().photoEyes.find(x => x.id === le.id).count;
+ok(slow >= 5 && Math.abs(fast - slow) <= 1, `a looping belt: ${slow} crossings at 0.3 m/s in 20 s, ${fast} at 3 m/s in 2 s (the jump back to the start is not a crossing)`);
+sim.run.reset();
+
+// ---- a crossing inside one step: ON and OFF events, an ON rule fires
+sim.app.new({ title: 'B86 swept' });
+const sc2 = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 3000, v: 6000, end: 'remove' } });
+sim.line.add({ preset: 'box', on: sc2.id, pos: [-1050, 0, 0], params: { L: 20, W: 20, H: 60 } });
+const se = sim.line.add({ preset: 'eye', on: sc2.id, pos: [0, 0, 0] });
+const spu = sim.line.add({ preset: 'pusher', pos: [0, 3000, 0] });
+sim.logic.add({ name: 'kick', when: { type: 'sensor', id: se.id, edge: 'on' }, then: [{ do: 'pusher', id: spu.id }] });
+sim.run.advance(1);
+const sev = sim.run.events({ kind: 'sensor' }).filter(e => e.id === se.id);
+ok(sev.length === 2 && sev[0].on === true && sev[1].on === false && sev[0].t === sev[1].t && sim.run.stats().pushers[0].fired === 1, `a 20 mm box at 6 m/s (100 mm per step) crosses the beam inside one step: ON and OFF (${sev.map(e => e.on + " " + e.t).join(", ")}), the ON rule fired the pusher (${sim.run.stats().pushers[0].fired})`);
+sim.run.reset();
+
+// ---- fast pusher: beyond the stroke / behind the paddle untouched; the pushed one against the face
+sim.app.new({ title: 'B86 pusher' });
+const pc = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 2000, W: 1200, v: 0 } });
+const near1 = sim.line.add({ preset: 'box', on: pc.id, pos: [0, -100, 0], params: { L: 60, W: 30, H: 50 } });
+const far1 = sim.line.add({ preset: 'box', on: pc.id, pos: [0, 400, 0], params: { L: 60, W: 30, H: 50 } });
+const back1 = sim.line.add({ preset: 'box', on: pc.id, pos: [0, -260, 0], params: { L: 60, W: 30, H: 50 } });
+const pp = sim.line.add({ preset: 'pusher', on: pc.id, pos: [0, -200, 0], params: { v: 6000 } });
+const Sx = sim.line.get(pp.id).params.S;
+sim.run.step(); sim.run.fire(pp.id);
+for (let k = 0; k < 4 && !S.doc.items.find(i => i.id === near1.id).parent?.id?.startsWith(pp.id); k++) sim.run.step();
+sim.run.advance(0.02 + Sx / 6000);
+const np = sim.run.poses().find(x => x.id === near1.id), fp = sim.run.poses().find(x => x.id === far1.id), bp = sim.run.poses().find(x => x.id === back1.id);
+ok(Math.abs(np.pos[1] - (-200 + Sx + 15)) < 0.01 && Math.abs(fp.pos[1] - 400) < 1e-6 && Math.abs(bp.pos[1] + 260) < 1e-6, `a 6000 mm/s pusher with a ${Sx} mm stroke: the box in front ends with its near side on the paddle face (y ${np.pos[1]}), the box beyond the stroke (y ${fp.pos[1]}) and the one behind the paddle (y ${bp.pos[1]}) stay`);
+sim.run.reset();
+sim.line.update(pp.id, { params: { v: 200 } });
+sim.run.step(); sim.run.fire(pp.id); sim.run.advance(Sx / 200 + 0.1);
+ok(Math.abs(sim.run.poses().find(x => x.id === near1.id).pos[1] - (-200 + Sx + 15)) < 0.01, 'a slow pusher (200 mm/s) pushes it to the same place');
+sim.run.reset();
+
+// ---- spawned product ids
+sim.app.new({ title: 'B86 ids' });
+await sim.app.loadDocument({ app: 'vsim3d', v: 2, title: 'ids', items: [
+  { id: 'cv', type: 'conveyor', pos: [0, 0, 0], rot: [0, 0, 0], p: { L: 2000, W: 300, H: 750, v: 500, feed: 1, fL: 100, fW: 80, fH: 60, end: 'remove' } },
+  { id: 'cv-p2', type: 'base', pos: [0, 2000, 0], rot: [0, 0, 0], p: {} }], mates: [] });
+sim.run.advance(3.5);
+const sp1 = S.doc.items.filter(i => i.spawned).map(i => i.id);
+sim.run.reset(); sim.run.advance(3.5);
+const sp2 = S.doc.items.filter(i => i.spawned).map(i => i.id);
+ok(sp1.join() === sp2.join() && sp1[0] === 'cv-p1' && sp1.includes('cv-p2-2') && new Set(sp1).size === sp1.length && !sp1.includes('cv-p2'), `feeder products are cv-p1, cv-p2-2 (cv-p2 is a base in the document), … the same after Reset (${sp1.join(' ')})`);
+sim.run.reset();
+
+// ---- sim.logic: the schema's fields are accepted; a typo in update is refused
+sim.app.new({ title: 'B86 logic' });
+const lcv = sim.line.add({ preset: 'conv', pos: [0, 0, 0] }), lse = sim.line.add({ preset: 'eye', on: lcv.id }), lcam = sim.line.add({ preset: 'cam', pos: [0, 0, 1200], params: { trig: 'logic' } });
+const full2 = sim.logic.add({ when: { type: 'sensor', id: lse.id, edge: 'off', result: 'NG' }, delay: 0.2, then: [{ do: 'conveyor', id: lcv.id, run: false }, { do: 'wait', s: 1 }, { do: 'camera', id: lcam.id }] });
+const t2 = sim.logic.add({ when: { type: 'timer', every: 2, start: 1 }, then: [{ do: 'camera', id: lcam.id }] });
+const sch2 = sim.logic.schema();
+ok(full2.when.result === 'NG' && t2.when.start === 1 && sch2.triggers.every(t => Object.keys(t.fields).length === { sensor: 3, camera: 2, timer: 2, start: 0 }[t.type]), 'every field sim.logic.schema() lists is accepted (sensor id / edge / result, timer every / start, wait s)');
+const uU = u(); e = await err(() => sim.logic.update(t2.id, { then: [{ do: 'camera', id: lcam.id, dealy: 1 }] }));
+ok(e && e.code === 'BAD_ARG' && /then\[0\]\.dealy/.test(e.message) && /then\[0\]\.id/.test(e.message) && u() === uU, 'update with a typo inside then: BAD_ARG naming the field and the fields it has · ' + (e && e.message));
+e = await err(() => sim.logic.add({ when: { type: 'start', id: lcv.id }, then: [] }));
+ok(e && e.code === 'BAD_ARG' && /when\.id/.test(e.message) && /no other field/.test(e.message), 'a start trigger with an id: BAD_ARG (it has no other field)');
+
+// ---- sim.describe of one function
+const dA = sim.describe('sim.logic.add'), dB = sim.describe('logic.add'), dD = sim.describe('describe');
+ok(Array.isArray(dA) && dA.length === 1 && JSON.stringify(dA) === JSON.stringify(dB) && dD.length === 1 && dD[0].name === 'sim.describe' && sim.describe('logic').length === Object.keys(sim.logic).length, "sim.describe('sim.logic.add') = describe('logic.add') = [that function]; describe('describe'); a namespace still lists it all");
+e = await err(() => sim.describe('logic.nope'));
+ok(e && e.code === 'NOT_FOUND' && /logic\.nope/.test(e.message), 'an unknown function: NOT_FOUND · ' + (e && e.message));
+}
 P.end();

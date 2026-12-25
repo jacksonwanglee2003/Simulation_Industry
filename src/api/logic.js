@@ -3,7 +3,7 @@
 //   { id, name, on, when: { type: 'sensor'|'camera'|'timer'|'start', ... }, delay, then: [{ do, ... }] }
 import { S } from '../core/state.js';
 import { addRule, removeRule, ruleById, rules, updateRule } from '../document/logic-doc.js';
-import { ACTIONS, TRIGGERS, fixRule, ruleProblems, ruleText } from '../simulation/logic.js';
+import { ACTIONS, ACTION_FIELDS, TRIGGERS, TRIGGER_FIELDS, fixRule, ruleProblems, ruleText } from '../simulation/logic.js';
 import { world } from '../viewport/scene.js';
 import { clone, def, fail, idle, oneOf } from './core.js';
 
@@ -21,6 +21,12 @@ function checkRule(full, r) {
   const w = r.when;
   if (!w || typeof w !== 'object') fail('BAD_ARG', `${full}: when is required: { type: ${Object.keys(TRIGGERS).map(k => `'${k}'`).join(' | ')}, ... } (sim.logic.schema())`);
   oneOf(full, 'when.type', w.type, Object.keys(TRIGGERS));
+  // a field the trigger / action does not have (a typo such as reslt or strat) is refused, never dropped
+  const known = (what, o, key, fields) => {
+    const bad = Object.keys(o).filter(k => k !== key && !fields.includes(k));
+    if (bad.length) fail('BAD_ARG', `${full}: unknown field ${bad.map(k => `${what}.${k}`).join(', ')}. ${what} of ${key} '${o[key]}' has ${fields.length ? fields.map(k => `${what}.${k}`).join(', ') : `no other field`} (sim.logic.schema())`);
+  };
+  known('when', w, 'type', TRIGGER_FIELDS[w.type]);
   const ref = (what, id, type) => {
     if (typeof id !== 'string' || !id) fail('BAD_ARG', `${full}: ${what}.id is required: the id of a ${TYPE_NAME[type]} (sim.line.list({ type: '${type}' }))`);
     const it = S.doc.items.find(i => i.id === id); if (!it) fail('NOT_FOUND', `${full}: ${what}.id: no component ${id}. sim.line.list({ type: '${type}' }) lists the ${TYPE_NAME[type]}s.`);
@@ -35,6 +41,7 @@ function checkRule(full, r) {
   r.then.forEach((a, k) => {
     if (!a || typeof a !== 'object') fail('BAD_ARG', `${full}: then[${k}] must be an action object`);
     oneOf(full, `then[${k}].do`, a.do, Object.keys(ACTIONS));
+    known(`then[${k}]`, a, 'do', ACTION_FIELDS[a.do]);
     if (ACTIONS[a.do].ref) ref(`then[${k}]`, a.id, ACTIONS[a.do].ref);
     if (a.do === 'conveyor' && typeof a.run !== 'boolean') fail('BAD_ARG', `${full}: then[${k}].run must be true (Run) or false (Stop)`);
     if (a.do === 'axis') oneOf(full, `then[${k}].to`, a.to, ['A', 'B']);
@@ -61,7 +68,7 @@ G('get', {
   example: 'sim.logic.get(ruleId).problems',
 }, id => ruleJSON(needRule('sim.logic.get', id)));
 G('add', {
-  summary: "Add a rule (Line Logic › + Add Rule). when: { type: 'sensor', id, edge: 'on'|'off', result?: 'OK'|'NG' } | { type: 'camera', id, result: 'OK'|'NG' } | { type: 'timer', every, start? } | { type: 'start' }; then: [{ do: 'conveyor', id, run: true|false } | { do: 'axis', id, to: 'A'|'B' } | { do: 'rotary', id } | { do: 'camera', id } | { do: 'pusher', id } | { do: 'wait', s }]. Axes and tables moved by rules need Motion type 'trig' (Triggered), a camera Trigger 'logic'. One Undo step; saved in the line file.",
+  summary: "Add a rule (Line Logic › + Add Rule). when: { type: 'sensor', id, edge: 'on'|'off', result?: 'OK'|'NG' } | { type: 'camera', id, result: 'OK'|'NG' } | { type: 'timer', every, start? } | { type: 'start' }; then: [{ do: 'conveyor', id, run: true|false } | { do: 'axis', id, to: 'A'|'B' } | { do: 'rotary', id } | { do: 'camera', id } | { do: 'pusher', id } | { do: 'wait', s }]. Axes and tables moved by rules need Motion type 'trig' (Triggered), a camera Trigger 'logic'. A field that the trigger or action does not have (a typo such as reslt) is refused with BAD_ARG, never dropped; sim.logic.schema() lists the fields. One Undo step; saved in the line file.",
   params: [{ name: 'rule', type: 'object', required: true }, { name: 'rule.name', type: 'string', desc: 'Name (default Rule N)' },
     { name: 'rule.on', type: 'boolean', default: true, desc: 'Enabled' }, { name: 'rule.when', type: 'object', required: true, desc: 'The trigger' },
     { name: 'rule.delay', type: 'number', default: 0, desc: 'Seconds before the first action' }, { name: 'rule.then', type: 'object[]', required: true, desc: 'The actions, in order' }],

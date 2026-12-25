@@ -17,7 +17,7 @@ App simulation-industry 0.5.0, API 1.0 (`sim.version`): 172 functions.
 - **Undo.** Each changing call is one Undo step (`sim.app.undo()`), as one command in the app. A call that fails changes nothing. `sim.app.batch(fn)` makes several calls one Undo step (all or nothing).
 - **Async.** Work on the CAD kernel (inserting STEP files, features, rebuilds, STEP export, interference) returns a Promise, which resolves only when the work is done (the part rebuilt, the parts read). Calls of the Part environment that return a Promise run one after another, so `Promise.all` is safe; a synchronous Part call made while one of them still works throws `BUSY`.
 - **Which code to retry.** Only `BUSY` means "try again later" (after `sim.run.reset()` or once the other Promise has resolved). `REFUSED` means the state is wrong for the call (no sketch open, a PropertyManager open, a fixed component, mates that hold it): do what the message says first. `WRONG_MODE` names the `sim.app.setMode(...)` call. `BAD_ARG` and `NOT_FOUND` mean the call itself must change.
-- **Self-describing.** `sim.describe()` returns every function with its params, returns and example (this file is made from it); `sim.help.api(name)` returns one; each function also has `.help()`.
+- **Self-describing.** `sim.describe()` returns every function with its params, returns and example (this file is made from it); `sim.describe('logic')` one namespace, `sim.describe('line.add')` one function; `sim.help.api(name)` returns one; each function also has `.help()`.
 - **Events.** `sim.app.on(event, handler)` for `change`, `mode`, `select`, `run`, `toast` (the messages the app shows the user), `event` (the events of a run) and `error` (a failed call, a mate no longer satisfied, a feature that fails to build).
 
 ## Errors
@@ -704,7 +704,7 @@ sim.mates.types().filter(t => t.group === 'mechanical').map(t => t.type) // → 
 sim.mates.features(id, opts?)
 ```
 
-The faces, cylinder axes, edges and vertices of a component that mates can use, in world coordinates. Each has a ref to give to sim.mates.add({ refs }). Filter by kind ('plane', 'axis', 'point'), entity ('face', 'cylinder', 'edge', 'vertex'), world normal (faces facing that way; axes along it either way), radius, and sort by distance to a point (near).
+The faces, cylinder axes, edges and vertices of a component that mates can use, in world coordinates. Each has a ref to give to sim.mates.add({ refs }). Filter by kind ('plane', 'axis', 'point'), entity ('face', 'cylinder', 'edge', 'vertex'), world normal (faces facing that way; axes along it either way), radius, and sort by distance to a point (near: the true distance from the point to the face, edge or vertex itself, measured on its B-rep face or mesh triangles, as Measure does; not to the sample point, so a point anywhere on a large face finds that face first).
 
 Modes: `line`, `assembly`, `library`
 
@@ -716,7 +716,7 @@ Modes: `line`, `assembly`, `library`
 | `opts.entity` | string |  |  | 'face', 'cylinder', 'edge' or 'vertex' |
 | `opts.normal` | number[3] |  |  | World direction the face faces (or the axis runs along) |
 | `opts.radius` | number |  |  | Only cylinders and circular edges of this radius (mm, ±0.01) |
-| `opts.near` | number[3] |  |  | Sort by distance from this world point (mm) |
+| `opts.near` | number[3] |  |  | Sort by the distance from this world point (mm) to each face / edge / vertex (its surface, not its sample point; nearest first) |
 | `opts.limit` | number |  |  | At most this many |
 
 Returns: `[{ ref, kind, entity, label, point, normal, radius?, group? }]`
@@ -1101,7 +1101,7 @@ sim.run.poses({ ids: [box.id] })[0].pos
 sim.run.sensors()
 ```
 
-The state of the moving equipment, sensors and cameras at the current time: linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view), inspections (per camera: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.
+The state of the moving equipment, sensors and cameras at the current time: linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view), inspections (per camera: triggers, products seen whole / partly, missed triggers, OK, NG, the last result; also reachable as cameras[k].inspections, a non-enumerable link to the same object) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.
 
 Modes: `line`, `assembly`, `library`
 
@@ -1295,7 +1295,7 @@ sim.logic.get(ruleId).problems
 sim.logic.add(rule)
 ```
 
-Add a rule (Line Logic › + Add Rule). when: { type: 'sensor', id, edge: 'on'|'off', result?: 'OK'|'NG' } | { type: 'camera', id, result: 'OK'|'NG' } | { type: 'timer', every, start? } | { type: 'start' }; then: [{ do: 'conveyor', id, run: true|false } | { do: 'axis', id, to: 'A'|'B' } | { do: 'rotary', id } | { do: 'camera', id } | { do: 'pusher', id } | { do: 'wait', s }]. Axes and tables moved by rules need Motion type 'trig' (Triggered), a camera Trigger 'logic'. One Undo step; saved in the line file.
+Add a rule (Line Logic › + Add Rule). when: { type: 'sensor', id, edge: 'on'|'off', result?: 'OK'|'NG' } | { type: 'camera', id, result: 'OK'|'NG' } | { type: 'timer', every, start? } | { type: 'start' }; then: [{ do: 'conveyor', id, run: true|false } | { do: 'axis', id, to: 'A'|'B' } | { do: 'rotary', id } | { do: 'camera', id } | { do: 'pusher', id } | { do: 'wait', s }]. Axes and tables moved by rules need Motion type 'trig' (Triggered), a camera Trigger 'logic'. A field that the trigger or action does not have (a typo such as reslt) is refused with BAD_ARG, never dropped; sim.logic.schema() lists the fields. One Undo step; saved in the line file.
 
 Modes: `line`
 
@@ -3566,19 +3566,19 @@ sim.measure.close()
 #### sim.describe
 
 ```js
-sim.describe(namespace?)
+sim.describe(name?)
 ```
 
-Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, whether it is async, and an example. Plain JSON, the source of docs/API.md and the Help topic "API cho agent".
+Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, whether it is async, and an example. Plain JSON, the source of docs/API.md and the Help topic "API cho agent". With a namespace ('logic') only that namespace; with a function name ('logic.add' or 'sim.logic.add') a list of that one function. Always a list.
 
 Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `namespace` | string |  |  | Only this namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure') |
+| `name` | string |  |  | A namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure') or one function ('line.add', 'sim.line.add', 'describe') |
 
 Returns: `[{ name, namespace, summary, modes, params, returns, async, example }]`
 
 ```js
-sim.describe('mates').map(f => f.name)
+sim.describe('mates').map(f => f.name); sim.describe('line.add')[0].params
 ```

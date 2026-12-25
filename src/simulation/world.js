@@ -76,6 +76,8 @@ export class World {
     // line logic, sensors and inspection (all runtime: Reset clears them, the document keeps the rules)
     this.sens = new Map();    // photo eye id -> { on, n, product, tOn, rises: [t] }
     this.cams = new Map();    // camera id -> { n, full, partial, missed, ok, ng, t, result }
+    this.camPer = new Map();  // camera id -> periodic shots so far (Trigger Every period; extra shots not counted)
+    this.eyePrev = null; this.jumped = null; // poses at the previous photo eye check (swept beam test): { prods: id -> inverse matrix, beams: id -> [a, b] }
     this.push = new Map();    // pusher id -> { t0, att: [product ids], released }
     this.pushN = new Map();   // pusher id -> times fired
     this.cmdRun = new Map();  // conveyor id -> 1 / 0 set by a rule (overrides its State)
@@ -135,6 +137,7 @@ export class World {
   }
   rebuild() {
     if (this.mech) this.mech = null;
+    this.eyePrev = null; // the scene is new: no swept beam test against the poses before
     this.disposeAll();
     const ids = new Set(this.doc.items.map(i => i.id));
     for (const it of this.doc.items) {
@@ -293,6 +296,11 @@ export class World {
     this.fedN.set(conv.id, k); if (q === 'NG') this.fedNG++;
     const it = newItem('product', { color: p.fColor, p: { shape: p.fShape, L: +p.fL, W: p.fShape === 'cyl' ? +p.fL : +p.fW, H: +p.fH, q } });
     it.spawned = 1; it.name = 'Product ' + (++this.spawnN);
+    // a deterministic id: <conveyor id>-p<k> (k-th product this conveyor fed in this run), so two identical runs give
+    // identical events; never one that the document already uses
+    let pid = `${conv.id}-p${k}`;
+    for (let j = 2; this.item(pid); j++) pid = `${conv.id}-p${k}-${j}`;
+    it.id = pid;
     const hx = halfXY(it)[0];
     it.pos = [r1(-sgn * (p.L / 2 - hx)), 0, 0];
     it.parent = { id: conv.id, mount: 'belt' };
@@ -303,7 +311,7 @@ export class World {
 
   // Advance simulation by dt seconds.
   step(dt) {
-    this.t += dt;
+    this.t += dt; this.jumped = null; // products a looping belt puts back to its start in this step
     const wp = new V3();
     for (const conv of this.doc.items.filter(i => i.type === 'conveyor')) {
       const p = conv.p, sgn = p.dir < 0 ? -1 : 1, L = +p.L;
@@ -346,7 +354,7 @@ export class World {
               gone = true;
             }
           } else if (p.end === 'remove') { if (x >= L / 2 + hx) { this.names.set(it.id, it.name); this.qual.set(it.id, it.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(it); this.emit({ t: this.t, kind: 'remove', id: it.id, from: conv.id }); gone = true; } }
-          else if (p.end === 'loop') { x = -L / 2 + hx; looped = true; }
+          else if (p.end === 'loop') { x = -L / 2 + hx; looped = true; (this.jumped || (this.jumped = new Set())).add(it.id); }
           else x = L / 2 - hx;
         }
         if (gone) continue;
@@ -429,16 +437,23 @@ export class World {
     for (const [id, st] of [...this.push]) {
       const it = this.item(id), r = this.rt.get(id); if (!it || !r) { this.push.delete(id); continue; }
       const p = it.p, S = +p.S, v = Math.max(1, +p.v), Te = S / v, dw = Math.max(0, +p.dwell || 0), u = this.t - st.t0, y = this.pushY(it);
+      if (!st.released) {
+        // the paddle face swept from where it was at the last step to where it is now (full stroke once the stroke
+        // time is over, even when the stroke takes less than one step): every product in that sweep goes along
+        const yc = u < Te ? y : S;
+        r.mov.rod.position.y = yc;
+        this.pushContact(it, r, st.yp || 0, yc, st); st.yp = yc;
+        if (u >= Te) { st.released = true; this.pushRelease(it, r, st); }
+      }
       r.mov.rod.position.y = y;
-      if (u < Te) this.pushContact(it, r, y, st);
-      else if (!st.released) { st.released = true; this.pushRelease(it, r, st); }
       if (u >= 2 * Te + dw) this.push.delete(id);
     }
   }
-  // Products the paddle reaches (in the pusher's frame: across the paddle's width and height, the paddle face past
-  // their near side) go along with the paddle.
-  pushContact(it, r, y, st) {
-    const p = it.p, hw = +p.Wp / 2, z0 = +p.H + 5, z1 = z0 + +p.Hp;
+  // Products the paddle reaches go along with the paddle. In the pusher's frame: across the paddle's width and
+  // height, and the paddle face swept over the product's near side in this step (from yp to y), so a fast paddle
+  // never passes through a small product. Each one is put with its near side on the paddle face.
+  pushContact(it, r, yp, y, st) {
+    const p = it.p, hw = +p.Wp / 2, z0 = +p.H + 5, z1 = z0 + +p.Hp, rod = r.mov.rod;
     r.g.updateWorldMatrix(true, false);
     const inv = r.g.matrixWorld.clone().invert(), M = new THREE.Matrix4(), c = new V3();
     for (const pr of this.doc.items) {
@@ -451,9 +466,13 @@ export class World {
         c.set(sx * hx, sy * hy, z).applyMatrix4(M);
         x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); zl = Math.min(zl, c.z); zh = Math.max(zh, c.z);
       }
-      if (x1 < -hw || x0 > hw || zh < z0 || zl > z1 || y0 > y || y1 < y) continue;
+      // the near side of a cylinder is its circle, not the corner of its bounding square
+      if (P.shape === 'cyl') { c.set(0, 0, 0).applyMatrix4(M); y0 = c.y - P.L / 2; y1 = c.y + P.L / 2; }
+      if (x1 < -hw || x0 > hw || zh < z0 || zl > z1 || y0 > y || y1 < yp) continue;
       st.att.push(pr.id); pr.from = pr.parent ? pr.parent.id : null;
-      r.mov.rod.attach(q.g); pr.parent = { id: it.id, mount: 'rod' }; this.readBack(pr, true);
+      rod.attach(q.g); pr.parent = { id: it.id, mount: 'rod' };
+      if (y0 < y) q.g.position.y += y - y0; // against the paddle face (the rod's frame is the pusher's, moved along Y)
+      this.readBack(pr, true);
     }
   }
   // At full stroke: each product pushed goes to the carrier under it on that side (another conveyor, a table), back on
@@ -482,42 +501,67 @@ export class World {
     st.att = [];
   }
   // Photo eyes: ON while a product's body crosses the beam. Rising and falling edges are events and signals.
+  // The beam is also tested over the move since the last check (beam and product poses then and now, in the
+  // product's frame, at sub-steps finer than the product): a product that crossed the beam within one step (a fast
+  // belt, a small product) is counted, with an ON and an OFF edge at this step.
   updateSensors() {
     const sig = [], prods = this.doc.items.filter(i => i.type === 'product' && !i.sup && this.rt.get(i.id));
-    if (!this.doc.items.some(i => i.type === 'sensor')) return sig;
-    const inv = new Map(), a = new V3(), b = new V3(), la = new V3(), lb = new V3(), wpos = new V3();
-    const invOf = pr => { let m = inv.get(pr.id); if (!m) { const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); m = g.matrixWorld.clone().invert(); inv.set(pr.id, m); } return m; };
+    if (!this.doc.items.some(i => i.type === 'sensor')) { this.eyePrev = null; return sig; }
+    const prev = this.eyePrev, now = { prods: new Map(), pos: new Map(), beams: new Map() }, jumped = this.jumped || new Set();
+    const inv = new Map(), a = new V3(), b = new V3(), la = new V3(), lb = new V3(), pa = new V3(), pb = new V3(), sa = new V3(), sb = new V3(), wpos = new V3();
+    const invOf = pr => { let m = inv.get(pr.id); if (!m) { const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); m = g.matrixWorld.clone().invert(); inv.set(pr.id, m); now.prods.set(pr.id, m); now.pos.set(pr.id, new V3().setFromMatrixPosition(g.matrixWorld)); } return m; };
+    for (const pr of prods) invOf(pr);
     for (const s of this.doc.items) {
       if (s.type !== 'sensor' || s.sup) continue;
       const r = this.rt.get(s.id); if (!r) continue;
       r.g.updateWorldMatrix(true, false);
       const [ea, eb] = beamEnds(s.p); a.set(...ea).applyMatrix4(r.g.matrixWorld); b.set(...eb).applyMatrix4(r.g.matrixWorld);
-      let hit = null;
+      now.beams.set(s.id, [a.clone(), b.clone()]);
+      const st = this.sens.get(s.id) || { on: false, n: 0, product: null, tOn: 0, rises: [] };
+      let hit = null, swept = null;
       for (const pr of prods) {
-        const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); wpos.setFromMatrixPosition(g.matrixWorld);
+        const g = this.rt.get(pr.id).g; wpos.setFromMatrixPosition(g.matrixWorld);
         const rad = Math.hypot(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H);
-        if (segPointDist(a, b, wpos) > rad) continue;
+        // the poses at the last check (none for a product just made, or one a belt end looped back to its start)
+        const pm = prev && !jumped.has(pr.id) && prev.prods.get(pr.id), pbm = prev && prev.beams.get(s.id);
+        const move = pm && pbm ? wpos.distanceTo(prev.pos.get(pr.id)) + pbm[0].distanceTo(a) + pbm[1].distanceTo(b) : 0;
+        if (segPointDist(a, b, wpos) > rad + move) continue;
         const m = invOf(pr); la.copy(a).applyMatrix4(m); lb.copy(b).applyMatrix4(m);
         if (segHitsProduct(la, lb, pr.p)) { hit = pr; break; }
+        // swept: only for an eye that is clear, a product it did not see at the last check
+        if (st.on || swept || !pm || !pbm) continue;
+        pa.copy(pbm[0]).applyMatrix4(pm); pb.copy(pbm[1]).applyMatrix4(pm);
+        const d = Math.max(pa.distanceTo(la), pb.distanceTo(lb)), size = Math.max(1, Math.min(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H) / 4);
+        const N = Math.min(400, Math.ceil(d / size));
+        for (let k = 1; k < N; k++) {
+          const u = k / N; sa.lerpVectors(pa, la, u); sb.lerpVectors(pb, lb, u);
+          if (segHitsProduct(sa, sb, pr.p)) { swept = pr; break; }
+        }
       }
-      const st = this.sens.get(s.id) || { on: false, n: 0, product: null, tOn: 0, rises: [] };
       if (hit && !st.on) {
         st.on = true; st.n++; st.product = hit.id; st.tOn = this.t; st.rises.push(this.t); if (st.rises.length > 1000) st.rises.shift();
         this.emit({ t: this.t, kind: 'sensor', id: s.id, on: true, product: hit.id }); sig.push({ type: 'sensor', id: s.id, on: true, product: hit.id });
       } else if (!hit && st.on) {
         st.on = false; this.emit({ t: this.t, kind: 'sensor', id: s.id, on: false, product: st.product, dur: this.t - st.tOn }); sig.push({ type: 'sensor', id: s.id, on: false, product: st.product });
+      } else if (!hit && swept) { // in and out of the beam within this step
+        st.n++; st.product = swept.id; st.tOn = this.t; st.rises.push(this.t); if (st.rises.length > 1000) st.rises.shift();
+        this.emit({ t: this.t, kind: 'sensor', id: s.id, on: true, product: swept.id }); sig.push({ type: 'sensor', id: s.id, on: true, product: swept.id });
+        this.emit({ t: this.t, kind: 'sensor', id: s.id, on: false, product: swept.id, dur: 0 }); sig.push({ type: 'sensor', id: s.id, on: false, product: swept.id });
       }
       this.sens.set(s.id, st);
     }
+    this.eyePrev = now;
     return sig;
   }
-  // Cameras whose Trigger is Every period fire at period, 2·period... seconds.
+  // Cameras whose Trigger is Every period fire at period, 2·period... seconds, whatever extra shots rules or
+  // sim.run.trigger take in between.
   updateCameras() {
     const sig = [];
     for (const c of this.doc.items) {
       if (c.type !== 'camera' || c.p.trig !== 'every' || c.sup) continue;
-      const st = this.cams.get(c.id), per = Math.max(0.05, +c.p.period || 1), n = st ? st.n : 0;
-      if (this.t >= (n + 1) * per - 1e-6) sig.push(this.triggerCamera(c));
+      // the periodic shots keep their own count, so an extra shot (a rule, sim.run.trigger) never shifts the schedule
+      const per = Math.max(0.05, +c.p.period || 1), n = this.camPer.get(c.id) || 0;
+      if (this.t >= (n + 1) * per - 1e-6) { this.camPer.set(c.id, n + 1); sig.push(this.triggerCamera(c)); }
     }
     return sig;
   }

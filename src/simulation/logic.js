@@ -33,6 +33,10 @@ export const ACTIONS = {
   pusher: { label: 'Pusher Fire', ref: 'pusher', summary: 'The reject pusher extends, pushes the product in front of it off the belt, and returns' },
   wait: { label: 'Wait', ref: null, summary: 'Wait a number of seconds before the next action' },
 };
+// The fields each trigger type and each action may have (besides type / do). A script's rule with any other field is
+// refused (sim.logic.add / update), so a misspelt field never silently changes what the rule does.
+export const TRIGGER_FIELDS = { sensor: ['id', 'edge', 'result'], camera: ['id', 'result'], timer: ['every', 'start'], start: [] };
+export const ACTION_FIELDS = { conveyor: ['id', 'run'], axis: ['id', 'to'], rotary: ['id'], camera: ['id'], pusher: ['id'], wait: ['s'] };
 const TYPE_LABEL = { sensor: 'photo eye', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
 
 const num = (v, d, min = 0) => { const x = +v; return Number.isFinite(x) ? Math.max(min, x) : d; };

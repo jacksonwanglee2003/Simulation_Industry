@@ -12,7 +12,7 @@
 //   { pt: [x, y, z] }             a point in the assembly's frame
 import * as THREE from 'three';
 import { featWorld } from './features.js';
-import { V, between, info } from './measure-core.js';
+import { V, between, closest, info } from './measure-core.js';
 
 const D = 180 / Math.PI;
 // The matrix from a mesh (or group) into the assembly's frame.
@@ -42,10 +42,16 @@ function areaCentre(tris) {
 // The extent of points along an axis (o, u): [tmin, tmax].
 function span(pts, o, u) { let a = Infinity, b = -Infinity; for (const p of pts) { const t = V.dot(V.sub(p, o), u); if (t < a) a = t; if (t > b) b = t; } return [a, b]; }
 // How far the facets of a round face or edge lie inside the true surface (mm): the largest gap between the
-// radius and a facet's (or a chord's) middle.
+// radius and the middle of a chord (a triangle's edge, or a segment of an edge). A flat facet lies deepest under
+// the surface along the middle of its chords around the axis, r·(1 − cos(Δ/2)) for a chord over the angle Δ, so this
+// is the exact sag (a triangle's centroid lies only about 2/3 as deep).
 function sagOf(prims, o, u, r) {
   let s = 0;
-  for (const t of prims) { const c = t.length === 3 ? centroid(t) : V.mul(V.add(t[0], t[1]), 0.5), f = V.add(o, V.mul(u, V.dot(V.sub(c, o), u))); s = Math.max(s, r - V.dist(c, f)); }
+  const gap = c => { const f = V.add(o, V.mul(u, V.dot(V.sub(c, o), u))); s = Math.max(s, r - V.dist(c, f)); };
+  for (const t of prims) {
+    if (t.length === 3) for (let k = 0; k < 3; k++) gap(V.mul(V.add(t[k], t[(k + 1) % 3]), 0.5));
+    else gap(V.mul(V.add(t[0], t[1]), 0.5));
+  }
   return s;
 }
 
@@ -134,4 +140,15 @@ export function measureFeats(world, feats) {
   const E = feats.map(f => entityOf(world, f));
   if (E.some(e => !e)) return null;
   return { entities: E.map(info), ...(E.length === 2 ? { between: between(E[0], E[1]) } : {}), E };
+}
+
+// The true distance (world mm) from a world point to a feature: to its face's triangles (B-rep face of a CAD part,
+// or the triangles of the picked face), its edge's segments, its cylinder's side or its vertex; null when the
+// feature has no geometry here. sim.mates.features({ near }) sorts by it.
+export function distToFeature(world, f, q) {
+  const E = entityOf(world, f); if (!E) return null;
+  world.root.updateMatrixWorld(true);
+  const M = world.root.matrixWorld, p = new THREE.Vector3(q[0], q[1], q[2]).applyMatrix4(M.clone().invert()).toArray();
+  const c = closest(E, { kind: 'point', center: p, pts: [p] });
+  return c ? c.d * M.getMaxScaleOnAxis() : null;
 }

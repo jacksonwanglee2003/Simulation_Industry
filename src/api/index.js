@@ -19,11 +19,17 @@ import './help.js';
 import './measure.js';
 
 def('', 'describe', {
-  summary: 'Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, whether it is async, and an example. Plain JSON, the source of docs/API.md and the Help topic "API cho agent".',
-  params: [{ name: 'namespace', type: 'string', desc: "Only this namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure')" }],
+  summary: "Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, whether it is async, and an example. Plain JSON, the source of docs/API.md and the Help topic \"API cho agent\". With a namespace ('logic') only that namespace; with a function name ('logic.add' or 'sim.logic.add') a list of that one function. Always a list.",
+  params: [{ name: 'name', type: 'string', desc: "A namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure') or one function ('line.add', 'sim.line.add', 'describe')" }],
   returns: '[{ name, namespace, summary, modes, params, returns, async, example }]',
-  example: "sim.describe('mates').map(f => f.name)",
-}, ns => { const all = describeAll(); if (ns == null) return all; if (!REG.some(e => e.ns === ns)) throw new SimError('NOT_FOUND', `sim.describe: no namespace ${ns}. Namespaces: ${[...new Set(REG.map(e => e.ns).filter(Boolean))].join(', ')}`); return all.filter(e => e.namespace === ns); });
+  example: "sim.describe('mates').map(f => f.name); sim.describe('line.add')[0].params",
+}, ns => {
+  const all = describeAll(); if (ns == null) return all;
+  if (REG.some(e => e.ns === ns)) return all.filter(e => e.namespace === ns);
+  const full = 'sim.' + String(ns).replace(/^sim\./, ''), one = all.filter(e => e.name === full);
+  if (one.length) return one;
+  throw new SimError('NOT_FOUND', `sim.describe: no namespace or function ${ns}. Namespaces: ${[...new Set(REG.map(e => e.ns).filter(Boolean))].join(', ')}; a function: '<namespace>.<name>', e.g. 'line.add'`);
+});
 
 const toSim = (full, err) => {
   const e = err instanceof SimError ? err : new SimError('INTERNAL', `${full}: ${err && err.message ? err.message : String(err)}`);

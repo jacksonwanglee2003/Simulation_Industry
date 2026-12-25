@@ -115,7 +115,7 @@ function inView(cam) {
   return out;
 }
 R('sensors', {
-  summary: 'The state of the moving equipment, sensors and cameras at the current time: linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view), inspections (per camera: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.',
+  summary: 'The state of the moving equipment, sensors and cameras at the current time: linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view), inspections (per camera: triggers, products seen whole / partly, missed triggers, OK, NG, the last result; also reachable as cameras[k].inspections, a non-enumerable link to the same object) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.',
   params: [], returns: '{ time, axes: [{ id, name, position }], tables: [{ id, name, angle }], conveyors: [{ id, name, running, speed, direction, products }], photoEyes: [{ id, name, on, count, product }], pushers: [{ id, name, position, fired }], cameras: [{ id, name, inView: [ids] }], inspections: [{ id, name, triggers, full, partial, missed, ok, ng, last }], motions: [{ id, part, name, kind, value, item? }] }',
   example: 'sim.run.advance(3); sim.run.sensors().cameras[0].inView',
 }, () => {
@@ -128,7 +128,13 @@ R('sensors', {
     else if (it.type === 'conveyor') out.conveyors.push({ id: it.id, name: it.name, running: !!(world.cmdRun.has(it.id) ? world.cmdRun.get(it.id) : +it.p.run), speed: +it.p.v, direction: +it.p.dir || 1, products: its.filter(x => x.type === 'product' && x.parent && x.parent.id === it.id).map(x => x.id) });
     else if (it.type === 'sensor') { const st = world.sens.get(it.id); out.photoEyes.push({ id: it.id, name: it.name, on: !!(st && st.on), count: st ? st.n : 0, product: st && st.on ? st.product : null }); }
     else if (it.type === 'pusher') out.pushers.push({ id: it.id, name: it.name, position: round(world.pushY(it), 1000), fired: world.pushN.get(it.id) || 0 });
-    else if (it.type === 'camera') { const st = world.cams.get(it.id); out.cameras.push({ id: it.id, name: it.name, inView: inView(it) }); out.inspections.push({ id: it.id, name: it.name, triggers: st ? st.n : 0, full: st ? st.full : 0, partial: st ? st.partial : 0, missed: st ? st.missed : 0, ok: st ? st.ok : 0, ng: st ? st.ng : 0, last: st && st.n ? st.result : null }); }
+    else if (it.type === 'camera') {
+      const st = world.cams.get(it.id), ins = { id: it.id, name: it.name, triggers: st ? st.n : 0, full: st ? st.full : 0, partial: st ? st.partial : 0, missed: st ? st.missed : 0, ok: st ? st.ok : 0, ng: st ? st.ng : 0, last: st && st.n ? st.result : null };
+      // each camera entry also reaches its inspection counts (cameras[k].inspections, the same object as its row in
+      // inspections); not enumerable, so the entry stays { id, name, inView } in JSON and Object.keys
+      const cam = { id: it.id, name: it.name, inView: inView(it) }; Object.defineProperty(cam, 'inspections', { value: ins, enumerable: false });
+      out.cameras.push(cam); out.inspections.push(ins);
+    }
     else if (it.type === 'custom') { const sub = world.rt.get(it.id)?.mov?.sub; if (sub) for (const d of sub.doc.drivers || []) { const p = sub.item(d.part); if (p && !p.fixed) out.motions.push(mot(d, `${it.name} / ${p.name}`, { item: it.id })); } }
   }
   for (const d of S.doc.drivers || []) { const p = item(d.part); if (p && !p.fixed) out.motions.push(mot(d, p.name)); }
