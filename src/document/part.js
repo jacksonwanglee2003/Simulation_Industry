@@ -86,7 +86,7 @@ export function persistPart(now) {
   if (now) w(); else saveT = setTimeout(w, 300);
 }
 // Undo and redo inside the Part environment keep snapshots of the whole part.
-export function pushPartUndo() { const P = S.pe; P.undo.push(JSON.stringify(S.part)); capUndo(P.undo); P.redo.length = 0; }
+export function pushPartUndo() { partHooks.beforePush(); const P = S.pe; P.undo.push(JSON.stringify(S.part)); capUndo(P.undo); P.redo.length = 0; }
 export function partUndo(redo) {
   const P = S.pe, from = redo ? P.redo : P.undo, to = redo ? P.undo : P.redo;
   if (!from.length) return;

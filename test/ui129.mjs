@@ -1,5 +1,5 @@
 // Agent C round 11 — C91: API calls made in the sketch while the user's Modify box is open on one of its dimensions
-// (the box stays open for them by design, round 10). Cancel in the box must put back only the box's own dimension,
+// (round 11 fix: the API call closes the box first; the C91 checks below were rewritten to that rule by B). Cancel in the box must put back only the box's own dimension,
 // not what the API changed meanwhile (the calls reported success), and a later try in the box (Rebuild, arrows, OK)
 // must not fold the API's change into the box's one Undo step. S1 (docs) and S3 (trim) checked as well.
 import { asmHarness } from './lib/asm-harness.mjs';
@@ -32,37 +32,39 @@ async function setup() {
   press('cancel'); await tick(); await settle();
   ok(v(d1) === 10 && S.pe.undo.length === u0, `control: Cancel puts the box's value back (${v(d1)}) and leaves no step (${S.pe.undo.length - u0})`);
 }
-// ---- C91a: Cancel after the API set another dimension
+// ---- C91 (rewritten round 11 to the lead's rule: an API call that changes the part closes the Modify box first;
+// a value typed but not applied is dropped, a value applied with Rebuild stays as its own Undo step)
+// C91a: the API sets another dimension while the box is open
 {
   const [d1, d2] = await setup();
   A.editDim(d1); await tick();
   box().querySelector('.dimed').value = '12'; press('rebuild'); await tick(); await settle();
   const r = sim.part.setDimension(d2, 9); await settle();
-  press('cancel'); await tick(); await settle();
-  ok(r.value === 9 && v(d1) === 10 && v(d2) === 9, `C91: Cancel in the box puts back only its own dimension (D1 ${v(d1)}), not the API's sim.part.setDimension done meanwhile (D2 ${v(d2)}, the call returned ${r.value})`);
+  const gone = !box(), now = `${v(d1)},${v(d2)}`;
+  sim.app.undo(); await settle(); const u1 = `${v(d1)},${v(d2)}`;
+  sim.app.undo(); await settle(); const u2 = `${v(d1)},${v(d2)}`;
+  ok(r.value === 9 && gone && now === '12,9' && u1 === '12,8' && u2 === '10,8', `C91: sim.part.setDimension closes the box first: the box's applied 12 stays as its own step, the API's 9 is a step of its own (box gone ${gone}; ${now}; one undo ${u1}; two ${u2})`);
 }
-// ---- C91b: Cancel after the API added an entity to the sketch
+// C91b: the API adds an entity while the box is open; nothing the box can do afterwards takes it back
 {
   const [d1] = await setup();
   A.editDim(d1); await tick();
   box().querySelector('.dimed').value = '12'; press('rebuild'); await tick(); await settle();
   const [c] = sim.part.sketchAdd([{ type: 'circle', c: [30, 30], r: 3 }]); await settle();
-  press('cancel'); await tick(); await settle();
   const has = sim.part.sketch().entities.some(e => e.id === c.id);
-  ok(has && v(d1) === 10, `C91: Cancel in the box keeps the circle the API added meanwhile (${c.id} there: ${has}; D1 ${v(d1)})`);
+  ok(!box() && has && v(d1) === 12, `C91: sim.part.sketchAdd closes the box first and keeps the circle (${c.id} there: ${has}); the value applied with Rebuild stays (D1 ${v(d1)})`);
 }
-// ---- C91c: a Rebuild after an API change does not fold the API's change into the box's step
+// C91c: a value typed in the box but not applied is dropped when an API call closes it
 {
   const [d1, d2] = await setup();
   A.editDim(d1); await tick();
   box().querySelector('.dimed').value = '13'; press('rebuild'); await tick(); await settle();
+  box().querySelector('.dimed').value = '14'; // typed, not applied
   sim.part.setDimension(d2, 7); await settle();
-  box().querySelector('.dimed').value = '14'; press('rebuild'); await tick(); await settle();
-  press('ok'); await tick(); await settle();
   const after = `${v(d1)},${v(d2)}`;
   sim.app.undo(); await settle();
   const one = `${v(d1)},${v(d2)}`;
-  ok(after === '14,7' && one !== '10,8', `C91: the API's change stays its own Undo step: after OK ${after}, one undo gives ${one} (not both taken back at once)`);
+  ok(!box() && after === '13,7' && one === '13,8', `C91: the typed 14 is dropped, the applied 13 and the API's 7 are separate steps: ${after}, one undo gives ${one}`);
 }
 
 // ---- S1: the batch description and CONVENTIONS carry the nested-batch rule and the .catch note

@@ -114,7 +114,7 @@ await settle(); await tick();
   const two = await err(() => sim.app.batch(async () => { await sim.part.updateFeature(ex.id, { d: 28 }); }));
   await p1; await settle(); await tick();
   const ev4 = since(n0);
-  ok(mine.message === 'mine' && !mine.code && two.code === 'BUSY' && S.part.feats.find(f => f.id === ex.id).d === 26 && ev4.every((x, i) => x > (i ? ev4[i - 1] : r0)), `a batch that throws its own Error: it comes out unchanged, the change taken back; a second batch while one works: BUSY; d ${S.part.feats.find(f => f.id === ex.id).d}; 'change' ${JSON.stringify(ev4)}`);
+  ok(mine.message === 'mine' && !mine.code && !two.code && S.part.feats.find(f => f.id === ex.id).d === 28 && ev4.every((x, i) => x > (i ? ev4[i - 1] : r0)), `(rewritten round 11 to the one-transaction rule: a batch started while one works joins it) a batch that throws its own Error: it comes out unchanged, the change taken back; a second batch while one works joins it (resolves, its d 28 lands after the first's 26); d ${S.part.feats.find(f => f.id === ex.id).d}; 'change' ${JSON.stringify(ev4)}`);
   // undo with nothing to undo
   const u = S.pe.undo.length; for (let i = 0; i < u + 2; i++) sim.app.undo(); await settle(); await tick();
   n0 = ALL.length; r0 = look();

@@ -69,11 +69,12 @@ const conv = sim.line.list().find(i => i.type === 'conveyor');
 {
   const errs = []; const onErr = e => errs.push(e); sim.app.on('error', onErr);
   const mine = new TypeError('mine');
+  const nItems = sim.line.list().length;
   const p1 = sim.app.batch(async () => { sim.line.add({ preset: 'box' }); await H.sleep(30); throw mine; });
   const p2 = await err(() => sim.app.batch(() => { sim.line.add({ preset: 'post' }); }));
   const r1 = await err(() => p1);
   sim.app.off('error', onErr);
-  ok(p2.code === 'BUSY' && p2.details.retry === true && r1 === mine && !errs.some(e => e.fn === 'sim.app.batch' && e.code !== 'BUSY'), `C38 / C40 a second batch while one works: BUSY (retry); the first's own TypeError comes out as the same object, no INTERNAL 'error' (${p2.code}, same ${r1 === mine}, errors ${JSON.stringify(errs.map(e => e.code))})`);
+  ok(!p2.code && r1 === mine && !errs.some(e => e.fn === 'sim.app.batch' && e.code !== 'BUSY') && sim.line.list().length === nItems, `(rewritten round 11 to the one-transaction rule: a batch started while one works joins it) C38 / C40 a second batch while one works joins it (resolves); the first's own TypeError comes out as the same object, no INTERNAL 'error', and the first's failure takes back everything, the joined batch's post too (all or nothing at the outermost level) (${p2.code}, same ${r1 === mine}, errors ${JSON.stringify(errs.map(e => e.code))})`);
 }
 // C39: a batch that started a run and throws, then reset: the taken-back changes stay gone
 {

@@ -100,7 +100,7 @@ await note(() => sim.line.get(1));
 await note(() => sim.line.get('nope'));
 await note(() => sim.assembly.list());
 sim.run.advance(1); await note(() => sim.line.add({ preset: 'box' })); sim.run.reset();
-await note(async () => { const first = sim.app.batch(() => new Promise(r => setTimeout(r, 5))); try { await sim.app.batch(() => 1); } finally { await first; } }); // BUSY: another batch still working
+await note(async () => { const p = sim.part.open(); try { sim.app.new(); } finally { await p; sim.part.close(); } }); // BUSY: a Part command still working (round 11: a second batch joins the first, no longer BUSY)
 const fixedOne = sim.line.list().find(i => i.fixed); await note(() => sim.line.move(fixedOne.id, { by: [1, 0, 0] }));
 const noRec = await note(() => sim.record.start());
 ok(noRec && noRec.code === 'UNSUPPORTED' && !sim.record.status().recording, 'record.start where the browser has no video recorder: UNSUPPORTED · ' + (noRec && noRec.message));

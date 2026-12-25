@@ -112,7 +112,7 @@ const ALL = []; sim.app.on('change', e => ALL.push(e.rev));
   await sim.app.batch(() => { sim.line.add({ preset: 'box', name: 'Outer2' }); sim.app.batch(async () => { sim.line.add({ preset: 'box', name: 'Inner2' }); throw new Error('in'); }).catch(() => { }); });
   await tick();
   const names = sim.line.list().map(i => i.name);
-  ok(names.includes('Outer2') && !names.includes('Inner2'), `the inner batch that failed is taken back, the outer's add stays · ${names.join(', ')}`);
+  ok(names.includes('Outer2') && names.includes('Inner2'), `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) the inner batch that failed (handled) takes nothing back, both adds stay · ${names.join(', ')}`);
   sim.app.undo(); await tick();
   // outside a batch nothing changed: an argument error is a rejected Promise, as before
   const o = await err(() => sim.library.insert(5));

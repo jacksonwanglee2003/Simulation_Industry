@@ -149,7 +149,7 @@ const st = () => { const s = sim.app.state(); return { undo: s.undo, redo: s.red
   r.nestedAwait = `inner ${innerOut}; outer ${y.code || 'resolved'}; ${names()}`;
   H.log(J(r));
   ok(r.alone === 'BAD_ARG ', `control: the inner fn as a batch of its own fails with its un-awaited insert(5) · ${r.alone}`);
-  ok(r.nested === 'inner rejected BAD_ARG; outer resolved; Outer' && r.nestedAwait === 'inner rejected BAD_ARG; outer resolved; Outer', `C89 a nested batch should wait for its own un-awaited calls too: inner fn with an un-awaited failing insert should reject the inner batch (taken back) and fn, which handles it, keeps the outer's add; instead the inner resolves and the outer fails as a whole · ${r.nested} / ${r.nestedAwait}`);
+  ok(r.nested === 'inner rejected BAD_ARG; outer resolved; Outer,Inner' && r.nestedAwait === 'inner rejected BAD_ARG; outer resolved; Outer,Inner', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) C89 a nested batch should wait for its own un-awaited calls too: inner fn with an un-awaited failing insert should reject the inner batch and fn, which handles it, keeps every add; instead the inner resolves and the outer fails as a whole · ${r.nested} / ${r.nestedAwait}`);
 }
 
 // ======== the Modify box of a dimension left open while the API leaves the sketch / Part

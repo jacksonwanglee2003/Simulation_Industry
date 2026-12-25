@@ -232,7 +232,7 @@ const redoCheck = async (env, mkUndo, fails) => {
   // leaving the mode by an un-awaited call is REFUSED as documented
   const lm = await err(() => sim.app.batch(() => { sim.assembly.move(c.id, { by: [0, 5, 0] }); sim.part.open(); }));
   await settle(); await tick();
-  ok(lm.code === 'REFUSED' && /fn left 'assembly' mode/.test(lm.message) && sim.app.getMode() === 'part', `C85 an un-awaited sim.part.open() inside an Assembly batch: REFUSED "fn left 'assembly' mode" as the summary says (${lm.code})`);
+  ok(lm.code === 'REFUSED' && /one mode/.test(lm.message) && sim.app.getMode() === 'assembly', `(rewritten round 11, S6: a switch inside a batch is refused at once) C85 an un-awaited sim.part.open() inside an Assembly batch: REFUSED (a batch stays in one mode), the batch fails, the app stays in Assembly (${lm.code}: ${lm.message})`);
   // C87: an un-awaited call that fails its argument check (rejects at once)
   await sim.assembly.open(); await tick();
   s0 = st(); d0 = docNow(); n0 = ALL.length; const un0 = unhandled.length;

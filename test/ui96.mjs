@@ -37,7 +37,7 @@ await sim.app.batch(async () => {
   try { await sim.app.batch(() => { sim.line.add({ preset: 'box', name: 'Drop' }); throw new Error('inner'); }); } catch (e) { inner = e; }
   sim.line.add({ preset: 'post', name: 'Keep B' });
 });
-ok(inner && u() === u0 + 1 && names() === 'Keep A,Keep B', `an inner batch that throws (caught by the outer one): only its own change is taken back, the outer batch is one step (${names()})`);
+ok(inner && u() === u0 + 1 && names() === 'Keep A,Drop,Keep B', `(rewritten round 11 to the one-transaction rule: only the outermost batch is a transaction, a batch started while it works joins it and takes nothing back by itself) an inner batch that throws (caught by the outer one): it rejects, nothing is taken back, the outer batch is one step (${names()})`);
 sim.app.undo();
 
 u0 = u(); n0 = sim.line.list().length;
@@ -56,7 +56,7 @@ const two = await Promise.allSettled([
   sim.app.batch(async () => { sim.line.add({ preset: 'box', name: 'B1' }); await tick(); await tick(); await tick(); throw new Error('B fails'); }),
 ]);
 const after2 = names();
-ok(two[1].status === 'rejected' && !/B1/.test(after2), `two batches at once, the second throws after the first finished: the second's change (B1) is taken back (all or nothing), or the second batch is refused (now: ${after2}, ${two.map(x => x.status).join('/')})`);
+ok(two[0].status === 'fulfilled' && two[1].status === 'rejected' && after2 === 'A1,B1,A2' && u() === u0 + 1, `(rewritten round 11 to the one-transaction rule: only the outermost batch is a transaction, a batch started while it works joins it and takes nothing back by itself) two batches at once, the second throws after the first finished: the second joined the first, so it rejects and the first (whose step it is part of) keeps B1, one step (now: ${after2}, ${two.map(x => x.status).join('/')}, steps ${u() - u0})`);
 sim.app.new({ title: 'C96 two batches ok' }); u0 = u();
 const two2 = await Promise.allSettled([
   sim.app.batch(async () => { sim.line.add({ preset: 'conv', name: 'A1' }); await tick(); sim.line.add({ preset: 'conv', name: 'A2' }); }),
@@ -64,7 +64,7 @@ const two2 = await Promise.allSettled([
 ]);
 const ok2 = two2.filter(x => x.status === 'fulfilled').length, busy2 = two2.filter(x => x.status === 'rejected' && x.reason.code === 'BUSY').length;
 sim.app.undo(); const afterUndo = names();
-ok((ok2 === 2 && afterUndo === 'A1,A2') || (ok2 === 2 && afterUndo === 'B1,B2') || (ok2 === 1 && busy2 === 1 && afterUndo === ''), `two batches at once that both succeed: one Undo takes back one batch, not both (or the second is BUSY) (after one Undo: '${afterUndo}')`);
+ok(ok2 === 2 && busy2 === 0 && afterUndo === '', `(rewritten round 11 to the one-transaction rule: only the outermost batch is a transaction, a batch started while it works joins it and takes nothing back by itself) two batches at once that both succeed: the second joined the first, so they are one step and one Undo takes both back (after one Undo: '${afterUndo}')`);
 
 // a run started inside a batch that then throws
 sim.app.new({ title: 'C96 run in batch' }); n0 = sim.line.list().length;

@@ -298,8 +298,13 @@ export function parseValue(str, angle) {
 // Reverse (flips a horizontal or vertical distance to the other side), the dimension's name (D1@Sketch1), and the
 // value with spin arrows. The arrows, the arrow keys and the mouse wheel step it by 1 (0.1 with Shift) and rebuild
 // at once. Enter is OK, Esc is Cancel; a click outside the box is OK. Cancel puts back the value from before.
-let modify = null;
+let modify = null, boxApplying = 0;
 export function closeModify(ok) { if (modify) modify(ok); }
+// C91: anything other than the box's own tries that changes the part (an API call, another command) closes the box
+// first, as 'outside': a value typed but not applied is dropped, a value applied with Rebuild (or the arrows) stays
+// as the box's own Undo step. So such a change is its own step, never folded into the box's step, and the box's
+// Cancel never takes it back.
+partHooks.beforePush = () => { if (modify && !boxApplying) modify('outside'); };
 export function editDim(cid) {
   const f = editing(); if (!f) return;
   const k = f.sk.cons.find(x => x.id === cid); if (!k) return;
@@ -341,7 +346,7 @@ export function editDim(cid) {
   const apply = v => {
     const c = f.sk.cons.find(x => x.id === cid); if (!c || v == null) return false;
     if (Math.abs(c.v - v) < 1e-12) return true;
-    const ok = setDim(cid, v);
+    let ok; boxApplying++; try { ok = setDim(cid, v); } finally { boxApplying--; }
     if (ok) { if (applied && P.undo.length > undo0 + 1) P.undo.splice(undo0 + 1); applied = true; }
     return ok;
   };
@@ -354,8 +359,9 @@ export function editDim(cid) {
     document.removeEventListener('pointerdown', off, true);
     let v = null; if (ok === true && editing() === f) v = read();
     dlg.remove();
-    // 'stale': its sketch is no longer edited; what was applied stays, nothing more is tried
-    if (ok === 'stale' || editing() !== f) return;
+    // 'stale': its sketch is no longer edited; 'outside': something else is about to change the part (C91). What was
+    // applied stays (its own step), nothing more is tried.
+    if (ok === 'stale' || ok === 'outside' || editing() !== f) return;
     if (ok) { if (v != null) apply(v); return; }
     if (applied) { const c = f.sk.cons.find(x => x.id === cid); if (c && c.v !== orig) { partUndoTo(undo0); } }
   }

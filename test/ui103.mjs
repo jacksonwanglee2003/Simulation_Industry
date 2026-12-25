@@ -102,11 +102,11 @@ ok(!x && got37.length === 1 && sim.assembly.list().some(c => c.id === got37[0].i
 sim.app.setMode('line'); sim.app.new({ title: 'C38' });
 let ub = u(), inner = null;
 await sim.app.batch(async () => { sim.line.add({ preset: 'conv' }); await H.sleep(5); inner = await err(() => sim.app.batch(() => sim.line.add({ preset: 'post' }))); sim.line.add({ preset: 'base' }); });
-ok(inner && inner.code === 'BUSY' && inner.details.retry === true && sim.app.state().items === 2 && u() === ub + 1, `C38: a batch started inside fn after its first await: BUSY; the outer batch keeps its two components, one Undo step (${inner && inner.code}, ${sim.app.state().items})`);
+ok(!(inner && inner.code) && sim.app.state().items === 3 && u() === ub + 1, `(rewritten round 11 to the one-transaction rule: only the outermost batch is a transaction, a batch started while it works joins it and takes nothing back by itself) C38: a batch started inside fn after its first await joins the outer one: three components, one Undo step (${inner && inner.code}, ${sim.app.state().items})`);
 ub = u();
 const v7 = await sim.app.batch(() => { sim.line.add({ preset: 'conv' }); return sim.app.batch(() => { sim.line.add({ preset: 'post' }); return 7; }); });
-ok(v7 === 7 && u() === ub + 1 && sim.app.state().items === 4, 'C38: a batch nested before the first await: part of the outer one (one Undo step), its value comes out');
-sim.app.undo(); ok(sim.app.state().items === 2, 'C38: one Undo takes both back');
+ok(v7 === 7 && u() === ub + 1 && sim.app.state().items === 5, 'C38: a batch nested before the first await: part of the outer one (one Undo step), its value comes out (round 11: one more component from the check above)');
+sim.app.undo(); ok(sim.app.state().items === 3, 'C38: one Undo takes both back');
 sim.line.add({ preset: 'convFeed' }); ub = u(); const it0 = sim.app.state().items;
 x = await err(() => sim.app.batch(() => { sim.line.add({ preset: 'post' }); sim.run.play(); throw new Error('stop'); }));
 ok(x && x.message === 'stop' && sim.run.time().state === 'ready' && sim.app.state().items === it0 && u() === ub, 'C39: a batch that pressed Play and throws: the run is reset, the post is gone, no Undo step');

@@ -18,7 +18,7 @@ import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
-import { MODES, batchQ, clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
+import { MODES, batchQ, clone, def, fail, idle, leaving, listen, listenAsync, mode, noSwitch, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
 import { resetSim } from '../document/playback.js';
 
 export const API_VERSION = '1.0';
@@ -165,6 +165,8 @@ A('loadDocument', {
     list(doc.items, 'doc.items'); list(doc.mates, 'doc.mates');
   }
   if (kind === 'pack' && !(doc.line && typeof doc.line === 'object' && Array.isArray(doc.line.items))) fail('BAD_ARG', `${LD}: a Pack and Go file (kind 'pack') has line: { items: [...] } (sim.library.packAndGo() gives one)`);
+  const to = { part: 'part', assembly: 'assembly', component: 'library', line: 'line', pack: 'line' }[kind];
+  if (to && to !== mode()) noSwitch(LD);
   const text = JSON.stringify(doc);
   if (kind === 'part') {
     if (mode() !== 'part') { if (S.mode === 'design') closeDesigner(); openPart(); }
@@ -258,20 +260,23 @@ A('off', {
 }, (e, fn) => { oneOf('sim.app.off', 'event', e, EVENTS); return subs.get(e).delete(fn); });
 
 // ---- batch: several calls as one Undo step
-// batching: batches open now; inFn: a batch's fn is running synchronously (a batch started there is nested in it).
-// A second batch started from outside while one is open (both awaited at once) is BUSY: two batches can not
-// share one Undo stack and each stay all or nothing.
-let batching = 0, inFn = 0;
+// batching: batches open now (the outermost and the ones that joined it). Only the outermost batch is a transaction
+// (core.js batchQ): a batch started while it is open joins it, whenever and wherever it starts.
+let batching = 0;
 export const inBatch = () => batching > 0;
 A('batch', {
-  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error fn threw comes out unchanged (all or nothing). Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise. Every such call fn starts (a nested batch too) is waited for before the batch resolves and is part of the same one step, awaited or not. One that fails (also at its argument check) fails the batch with its error and all of it is taken back, unless a rejection handler was attached to its Promise (await, .catch(f), .then(f, g), Promise.all, also on a Promise made from it): then the failure is fn's to handle (a failed call changes nothing; an await fn does not catch makes fn throw, which fails the batch). A nested batch waits for the calls started while its own fn works with the same rule: one that fails unhandled fails the nested batch (taken back), and its Promise carries the failure, so a handler fn attached to the nested batch contains it. A Promise fn makes from a call with .then(f) or .finally(g) alone and leaves rejected is fn's own: the host reports it as an unhandled rejection, so end such a chain with .catch. An undo or redo fn makes is part of the batch too: taken back when it fails; when it succeeds, one undo goes back to where the batch started. With a full Undo history (120 steps) all of this holds the same. fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first). While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
+  summary: "Run several calls as one Undo step, all or nothing: fn is called (it may be async), and every change made while the batch works becomes one step, so one sim.app.undo() takes all of it back. When the batch fails, everything it changed is taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error comes out unchanged (fn's own error as it threw it). It fails when fn throws (or its Promise rejects), or when a call fn made without awaiting fails, unless a rejection handler was attached to that call's Promise. Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise; the batch waits for every such call made while it works, awaited or not, before it resolves. A handler is await, .catch(f), .then(f, g), Promise.all and the like, also on a Promise made from the call: then the failure is fn's to handle (a failed call changes nothing; an await fn does not catch makes fn throw). A Promise fn makes from a call with .then(f) or .finally(g) alone and leaves rejected is fn's own: the host reports it as an unhandled rejection, so end such a chain with .catch. Nested batches: only the outermost batch is a transaction. A batch started while another one works (a nested batch: from fn, before or after an await, or from elsewhere) joins it: its changes are part of the outer batch's one step and it never takes anything back by itself. A nested batch waits for the calls its fn makes before its first await, with the same handler rule, and its Promise resolves with fn's value or rejects with fn's error or with the first unhandled failure of those calls. An un-awaited call made after an await (also in a nested fn, or in a timer) is the outermost batch's: so in a nested fn, await or .catch every call after the first await. Leave a nested batch's rejection unhandled and the outer batch fails, all taken back; handle it (try / catch around await, .catch) and the outer batch goes on and keeps every change, the nested fn's too. An undo or redo fn makes is part of the batch: taken back when it fails; when it succeeds, one undo goes back to where the batch started. With a full Undo history (120 steps) all of this holds the same. A batch stays in one mode: setMode, open and close calls (and a loadDocument that would switch the mode) are REFUSED while a batch works. While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
   params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise' }],
   returns: 'Promise<the value fn returns>',
   example: "await sim.app.batch(() => { const c = sim.line.add({ preset: 'conv' }); sim.line.update(c.id, { params: { v: 300 } }); sim.line.add({ preset: 'box', on: c.id }); }); sim.app.undo(); // all three gone",
 }, async fn => {
-  const full = 'sim.app.batch', m0 = mode(), part = S.mode === 'part', nested = batching > 0 && inFn > 0;
-  if (batching > 0 && !nested) fail('BUSY', `${full}: another batch is still working. Await it first (a batch inside a batch must start before the outer fn's first await).`);
-  if (!nested) partFree(full);
+  const full = 'sim.app.batch';
+  if (batching > 0) {
+    if (batchQ.closing) fail('BUSY', `${full}: the batch that is working is ending. Retry once its Promise has settled.`);
+    return nestedBatch(fn);
+  }
+  const m0 = mode(), part = S.mode === 'part';
+  partFree(full);
   if (!part) { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); }
   // The Undo cap is held while the batch works (its wrap in index.js holds it until the batch's Promise settles), so n0
   // stays the index of its first step however long the history is. A batch that fails is taken back from what it saw
@@ -285,29 +290,21 @@ A('batch', {
   // that fails and is taken back to where it started keeps rev as it was and fires none (a call that fails changes nothing)
   const docNow = () => part ? (S.part ? JSON.stringify(S.part) : null) : (S.doc ? JSON.stringify(S.doc) : null);
   const rev0 = S.rev, doc0 = docNow();
-  if (!nested) { batchQ.rev = publicRev(); batchQ.n++; batchQ.calls = []; batchQ.subs = []; }
-  const calls = batchQ.calls, sub = nested ? {} : null;
+  batchQ.rev = publicRev(); batchQ.n++; batchQ.calls = []; batchQ.subs = []; batchQ.closing = false;
+  const calls = batchQ.calls;
   batching++;
   try {
     let r, failed = false, err = null;
-    // a nested batch owns the calls started while its fn works (core.js curSub)
-    if (sub) batchQ.subs.push(sub);
-    try { let p; inFn++; try { p = fn(); } finally { inFn--; } r = await p; }
+    try { let p; batchQ.subs.push(null); try { p = fn(); } finally { batchQ.subs.pop(); } r = await p; }
     catch (e) { failed = true; err = e; }
-    finally { if (sub) { const i = batchQ.subs.indexOf(sub); if (i >= 0) batchQ.subs.splice(i, 1); } }
-    // A batch waits for the API calls it owns (awaited or not, a nested batch too): the outermost batch for every call
-    // made while it works but those a nested batch owns (it waits for those too, as they are part of its one step),
-    // a nested batch for the calls started while its fn worked. The first of its own calls that fails fails the batch,
-    // unless a rejection handler was attached to its Promise (await, .catch, .then(f, g), Promise.all: then it is fn's
-    // to handle; core.js trackCall). A nested batch's failure is carried by its own Promise, the outer batch's call.
-    if (calls) {
-      for (let i = 0; i < calls.length; i++) {
-        const c = calls[i];
-        if (nested ? c.owner !== sub : false) continue;
-        const x = await c.settled;
-        if (x && !c.handled && !failed && c.owner === sub) { failed = true; err = x.e; }
-      }
+    // It waits for every call made while it works (the list grows while it waits: a call or a batch started meanwhile
+    // joins). The first of its own calls (owner null, core.js curSub) that fails with no rejection handler attached
+    // fails it (core.js trackCall); a nested batch's calls are carried by that batch's Promise, itself a call here.
+    for (let i = 0; i < calls.length; i++) {
+      const c = calls[i], x = await c.settled;
+      if (x && !c.handled && !failed && c.owner === null) { failed = true; err = x.e; }
     }
+    batchQ.closing = true;
     if (failed) {
       if (!left()) {
         if (!part && locked()) resetSim(); // a run started inside: back to the design first (Reset), then take the changes back
@@ -332,5 +329,25 @@ A('batch', {
       if (docNow() !== doc0) { stack.push(doc0); capUndo(stack); } else redoStack.push(...redo0);
     }
     return r;
-  } finally { batching--; if (!nested) { batchQ.n--; batchQ.calls = null; poke(); } }
+  } finally { batching--; batchQ.n--; batchQ.calls = null; batchQ.subs = []; batchQ.closing = false; poke(); }
 });
+// A batch started while another one works joins it (core.js batchQ): no snapshot, no roll-back, no step of its own.
+// It resolves with fn's value, or rejects with fn's error or with the first unhandled failure of a call its fn made
+// synchronously (its owner: sub). Its own Promise is a call of the batch it was started from, so the outer batch
+// fails with it unless a handler is attached to it.
+async function nestedBatch(fn) {
+  const calls = batchQ.calls, sub = { batch: true };
+  batching++;
+  try {
+    let r, failed = false, err = null;
+    try { let p; batchQ.subs.push(sub); try { p = fn(); } finally { const i = batchQ.subs.lastIndexOf(sub); if (i >= 0) batchQ.subs.splice(i, 1); } r = await p; }
+    catch (e) { failed = true; err = e; }
+    for (let i = 0; calls && i < calls.length; i++) {
+      const c = calls[i]; if (c.owner !== sub) continue;
+      const x = await c.settled;
+      if (x && !c.handled && !failed) { failed = true; err = x.e; }
+    }
+    if (failed) throw passOn(err);
+    return r;
+  } finally { batching--; }
+}

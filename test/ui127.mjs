@@ -182,7 +182,7 @@ for (const [name, act] of leave) {
     if (way === 0) await sim.part.exitSketch();
     else if (way === 1) sim.part.close();
     else if (way === 2) { box().remove(); sim.app.state(); }
-    else if (way === 3) { sim.part.setDimension(dim, 11); await settle(); press('ok'); }
+    else if (way === 3) { sim.part.setDimension(dim, 11); await settle(); if (box()) press('ok'); } // round 11 (C91): the API call closes the box first
     else if (way === 4) await err(() => sim.app.loadDocument({ title: 'S' + round, items: [], mates: [] }));
     else { if ((await err(() => sim.part.setDimension('nope', 3))).code) fails++; sim.app.undo(); }
     await tick(); await settle();

@@ -8,7 +8,7 @@ import { closeDesigner } from '../document/designer.js';
 import { addRelation, closePart, deleteFeature, editSketch, editing, exitSketch, newPart, openPart, persistPart, setDim, skEdit, sketchSolver, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { KINDS, bodySig, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, previewNow, rebuild, setDraft } from '../document/part-features.js';
-import { SimError, bool, def, fail, idle, listen, listenAsync, mode, nameArg, num, oneOf, shown, partFree, partQ, round, said, until, clone } from './core.js';
+import { SimError, bool, def, fail, idle, listen, listenAsync, mode, nameArg, noSwitch, num, oneOf, shown, partFree, partQ, round, said, until, clone } from './core.js';
 import { partStep } from './app.js';
 
 const P = (name, meta, fn) => def('part', name, { modes: ['part'], ...meta }, fn);
@@ -50,7 +50,8 @@ P('open', {
   modes: null,
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.doc', type: 'object', doc: true, desc: 'A .part.json document (kind "part")' }],
   returns: 'Promise<sim.part.get()>', example: 'await sim.part.open()',
-}, serial('sim.part.open', async (o = {}) => {
+}, (o = {}, ...rest) => { if (S.mode !== 'part' || (o && o.doc)) noSwitch('sim.part.open'); return openSerial(o, ...rest); });
+const openSerial = serial('sim.part.open', async (o = {}) => {
   if (o.doc && o.doc.kind !== 'part') fail('BAD_ARG', "sim.part.open: opts.doc must be a part document (kind 'part')");
   if (S.mode !== 'part') { idle('sim.part.open'); if (S.mate) fail('REFUSED', 'sim.part.open: a Mate PropertyManager is open. Call sim.mates.cancel() first.'); }
   if (S.mode === 'design') closeDesigner();
@@ -58,11 +59,11 @@ P('open', {
   else if (o.doc) { if (!listen(() => openPartFile((o.doc.name || 'Part') + '.part.json', JSON.stringify(o.doc)))) fail('REFUSED', `sim.part.open: ${said()}`); }
   await sketchSolver(); await settle();
   return get();
-}, true));
+}, true);
 P('close', {
   summary: 'Close the Part environment (Back to Line, or Back to the assembly or library component the part was opened from with Edit Part). The part stays in this browser.',
   params: [], returns: 'the new mode', example: 'sim.part.close()',
-}, () => { notBusy('sim.part.close'); closePart(); return mode(); });
+}, () => { notBusy('sim.part.close'); if (S.mode === 'part') noSwitch('sim.part.close'); closePart(); return mode(); });
 P('new', {
   summary: 'Start a new empty part (New Part). Undo brings the last one back.',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.name', type: 'string', desc: 'Part name' }], returns: 'sim.part.get()', example: "sim.part.new({ name: 'Bracket' })",

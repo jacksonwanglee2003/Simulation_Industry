@@ -35,7 +35,7 @@ x = await err(() => sim.app.batch(() => {
 }));
 await tick();
 R.outerHandlesMid = `mid ${mid}; ${code(x)} [${names()}] steps ${steps()}`;
-ok(R.outerHandlesMid === 'mid BAD_ARG; resolved [O] steps 1', `three levels, the outer handles the middle batch: middle and innermost are taken back, the outer keeps its own · ${R.outerHandlesMid}`);
+ok(R.outerHandlesMid === 'mid BAD_ARG; resolved [O,M,I] steps 1', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) three levels, the outer handles the middle batch: the middle carries the innermost's failure, the outer goes on and keeps every change, one step · ${R.outerHandlesMid}`);
 
 // 3. three levels, the failing call comes after an await (and a timer) in the innermost, handled at the middle
 await reset();
@@ -50,7 +50,7 @@ x = await err(() => sim.app.batch(async () => {
 }));
 await tick();
 R.timerInnermost = `inn ${inn}; mid ${mid}; ${code(x)} [${names()}] steps ${steps()}`;
-ok(R.timerInnermost === 'inn BAD_ARG; mid resolved; resolved [O,M,M2] steps 1', `three levels, a failure after a timer in the innermost, handled by the middle: only the innermost is taken back · ${R.timerInnermost}`);
+ok(R.timerInnermost === 'inn ; mid resolved; BAD_ARG [] steps 0', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) three levels, an un-awaited failing call after an await (a timer) in the innermost fn is the outermost batch's: unhandled, it fails the outer, all taken back (the .catch on the innermost does not see it) · ${R.timerInnermost}`);
 
 // 4. a nested batch that fails after the outer fn has returned (a timer): the outer waits for it and fails
 await reset();
@@ -65,14 +65,14 @@ inn = '';
 x = await err(() => sim.app.batch(() => { add('O'); sim.app.batch(async () => { add('I'); await H.sleep(30); bad(); }).catch(e => { inn = e.code; }); }));
 await tick();
 R.afterOuterReturnedHandled = `inn ${inn}; ${code(x)} [${names()}] steps ${steps()}`;
-ok(R.afterOuterReturnedHandled === 'inn BAD_ARG; resolved [O] steps 1', `the same nested batch with a handler: it is taken back, the outer keeps its add · ${R.afterOuterReturnedHandled}`);
+ok(R.afterOuterReturnedHandled === 'inn ; BAD_ARG [] steps 0', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) the same with a handler on the nested batch: the call after its await is the outer batch's, so the outer still fails, all taken back · ${R.afterOuterReturnedHandled}`);
 
 // 6. a nested batch started after the outer fn's first await is BUSY (as documented): the outer fails, all taken back
 await reset();
 x = await err(() => sim.app.batch(async () => { add('O'); await null; await sim.app.batch(() => { add('B'); }); }));
 await tick();
 R.lateNested = `${code(x)} [${names()}] steps ${steps()}`;
-ok(R.lateNested === 'BUSY [] steps 0', `a nested batch started after the outer fn's first await is BUSY and the outer (which awaits it) is taken back · ${R.lateNested}`);
+ok(R.lateNested === 'resolved [O,B] steps 1', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) a nested batch started after the outer fn's first await joins it (no BUSY): one step with both adds · ${R.lateNested}`);
 
 // 7. Promise.all in the inner handles its calls; a sync throw in the inner fn caught by the outer
 await reset();
@@ -83,7 +83,7 @@ x = await err(() => sim.app.batch(async () => {
 }));
 await tick();
 R.allAndThrow = `${code(x)} [${names()}]`;
-ok(R.allAndThrow === 'resolved [O,I]', `Promise.all handles the inner's calls; an inner fn that throws is taken back, the outer goes on · ${R.allAndThrow}`);
+ok(R.allAndThrow === 'resolved [O,I,T]', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) Promise.all handles the inner's calls; an inner fn that throws rejects its batch, the outer catches it, goes on and keeps T · ${R.allAndThrow}`);
 
 // 8. a call of another mode (WRONG_MODE, a rejected Promise) un-awaited in a nested batch
 await reset();
@@ -91,7 +91,7 @@ inn = '';
 x = await err(() => sim.app.batch(() => { add('O'); sim.app.batch(() => { add('I'); sim.part.addSketch({ plane: 'XY', entities: [] }); }).catch(e => { inn = e.code; }); }));
 await tick();
 R.wrongMode = `inn ${inn}; ${code(x)} [${names()}]`;
-ok(R.wrongMode === 'inn WRONG_MODE; resolved [O]', `an un-awaited call of another mode fails the nested batch with WRONG_MODE, the outer handles it · ${R.wrongMode}`);
+ok(R.wrongMode === 'inn WRONG_MODE; resolved [O,I]', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) an un-awaited call of another mode rejects the nested batch with WRONG_MODE, the outer handles it and keeps both adds · ${R.wrongMode}`);
 await reset();
 x = await err(() => sim.app.batch(() => { add('O'); sim.app.batch(() => { add('I'); sim.part.addSketch({ plane: 'XY', entities: [] }); }); }));
 await tick();
@@ -117,7 +117,21 @@ ok(R.wrongModeUnhandled === 'WRONG_MODE []', `... unhandled, it fails the outer 
   const feats = sim.part.get().features.map(f => f.type + ':' + (f.plane || '')).join(',');
   R.part = `inn ${pin}; ${code(x)}; ${sim.part.get().features.length} features; steps ${S.pe.undo.length - n0}`;
   H.log(feats);
-  ok(R.part === 'inn BAD_ARG; resolved; 1 features; steps 1' && feats === 'sketch:XY', `Part: a nested batch failing after an await (un-awaited call) is taken back, the outer keeps its sketch, one step · ${R.part}`);
+  ok(R.part === 'inn ; BAD_ARG; 0 features; steps 0' && feats === '', `(rewritten round 11 to the one-transaction rule) Part: the un-awaited failing call after an await of the nested fn is the outer batch's: the outer fails, every sketch taken back, no step · ${R.part}`);
+  // the same un-awaited call made before the nested fn's first await is the nested batch's: its .catch contains it
+  pin = '';
+  x = await err(() => sim.app.batch(async () => {
+    const inner = sim.app.batch(async () => {
+      sim.part.addSketch({ plane: 'QQ', entities: [] }); // un-awaited, before the first await: the nested batch's
+      await sim.part.addSketch({ plane: 'XZ', entities: [{ type: 'line', a: [0, 0], b: [5, 0] }] });
+    }).catch(e => { pin = e.code; });
+    await inner;
+    await sim.part.addSketch({ plane: 'XY', entities: [{ type: 'rect', p1: [0, 0], p2: [20, 10] }] });
+  }));
+  await settle();
+  const feats2 = sim.part.get().features.map(f => f.type + ':' + (f.plane || '')).join(',');
+  R.part2 = `inn ${pin}; ${code(x)}; ${sim.part.get().features.length} features; steps ${S.pe.undo.length - n0}`;
+  ok(R.part2 === 'inn BAD_ARG; resolved; 2 features; steps 1' && feats2 === 'sketch:XZ,sketch:XY', `(rewritten round 11) Part: made before the nested fn's first await, the failing call rejects the nested batch; the outer handles it and keeps both sketches, one step · ${R.part2} ${feats2}`);
   sim.app.undo(); await settle();
   ok(sim.part.get().features.length === 0, `one undo takes the Part batch back (${sim.part.get().features.length} features)`);
   sim.part.close(); await tick();
@@ -144,7 +158,7 @@ inn = '';
 x = await err(() => sim.app.batch(() => { add('O'); sim.app.batch(() => { add('I'); bad(); }).catch(e => { inn = e.code; }); add('After'); }));
 await tick();
 R.c90c = `inn ${inn}; ${code(x)} [${names()}]`;
-ok(R.c90c === 'inn BAD_ARG; resolved [O,After]', `C90: a handled nested batch that fails takes back only its own change, not the outer's add made after it started (sim.line.add returned it) · ${R.c90c}`);
+ok(R.c90c === 'inn BAD_ARG; resolved [O,I,After]', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) C90: a handled nested batch that fails takes nothing back: the outer keeps O, I and After · ${R.c90c}`);
 // d. the same with an async nested fn
 await reset();
 inn = '';
@@ -155,7 +169,7 @@ x = await err(() => sim.app.batch(async () => {
 }));
 await tick();
 R.c90d = `inn ${inn}; ${code(x)} [${names()}]`;
-ok(R.c90d === 'inn BAD_ARG; resolved [O,After,Later]', `C90: the same with an async nested fn · ${R.c90d}`);
+ok(R.c90d === 'inn ; BAD_ARG []', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) C90: with an async nested fn, its un-awaited call after an await is the outer batch's: unhandled, the outer fails, all taken back (loud, nothing reported as done is lost) · ${R.c90d}`);
 // e. sibling nested batches: the first fails (handled), the second works; the second must stay
 await reset();
 inn = '';
@@ -168,7 +182,7 @@ x = await err(() => sim.app.batch(async () => {
 }));
 await tick();
 R.c90e = `b1 ${inn}; b2 ${sib}; ${code(x)} [${names()}]`;
-ok(R.c90e === 'b1 BAD_ARG; b2 resolved; resolved [O,B2]', `C90: of two sibling nested batches the failing one (handled) takes back only its own change, the second keeps its add · ${R.c90e}`);
+ok(R.c90e === 'b1 BAD_ARG; b2 resolved; resolved [O,B1,B2]', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) C90: of two sibling nested batches the failing one (handled) takes nothing back; the second keeps its add · ${R.c90e}`);
 H.log(JSON.stringify(R));
 
 H.end();

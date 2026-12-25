@@ -196,10 +196,10 @@ ok(await layoutCapFree() === 120, 'after every case above nothing holds the cap 
   r.first = `${code}; ${x.code || 'resolved'} ${names()}`;
   H.log(J(r));
   ok(r.handledInInner === 'resolved Outer,Inner steps 1' && r.handledUndo === '', `a failing call the inner fn handles: both batches resolve, one step · ${r.handledInInner} / after undo [${r.handledUndo}]`);
-  ok(r.afterAwait === 'BAD_ARG; resolved Outer', `an un-awaited failing call after an await of the inner fn fails the inner batch; the outer, which handles it, keeps its add · ${r.afterAwait}`);
+  ok(r.afterAwait === 'resolved; BAD_ARG ', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) an un-awaited failing call after an await of the inner fn is the outer batch's: the inner resolves, the outer fails, all taken back · ${r.afterAwait}`);
   ok(r.unhandledInner === 'BAD_ARG [] steps 0', `a nested batch fn does not handle fails the outer batch, all taken back · ${r.unhandledInner}`);
   ok(r.outerOwn === 'BAD_ARG []', `the outer's own un-awaited failing call still fails it next to a nested batch that works · ${r.outerOwn}`);
-  ok(r.three === 'inn BAD_ARG; mid resolved; resolved Outer,Mid steps 1' && r.threeUndo === '', `three levels: the innermost fails and is taken back, the middle and the outer keep theirs, one step · ${r.three} / [${r.threeUndo}]`);
+  ok(r.three === 'inn BAD_ARG; mid resolved; resolved Outer,Mid,Inn steps 1' && r.threeUndo === '', `(rewritten round 11 to the one-transaction rule: a nested batch never takes anything back by itself) three levels: the innermost rejects, the middle handles it, every change is kept, one step · ${r.three} / [${r.threeUndo}]`);
   ok(r.first === 'BAD_ARG; resolved Outer', `the inner's first failing call gives its error · ${r.first}`);
 }
 

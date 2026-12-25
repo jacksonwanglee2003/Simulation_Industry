@@ -32,7 +32,7 @@ export const CODES = {
   NOT_FOUND: 'No item, mate, feature, rule, topic or library component has that id or name (or no function has that name). Change the call; nothing was changed.',
   WRONG_MODE: 'The function works in other modes. details.fix is the sim.app.setMode(...) call that switches. Nothing was changed.',
   RUNNING: 'The simulation is running or stands paused mid-run, and edits wait for the design: details.fix is sim.run.reset() (it ends the run and puts the design back). A paused run never ends by itself, so do not retry without it. Nothing was changed.',
-  BUSY: 'Another command is still working (a Part command or a batch whose Promise has not settled, or the CAD kernel took too long). Retry the same call once that Promise has settled (details.retry is true). Nothing was changed.',
+  BUSY: 'Another command is still working (a Part command whose Promise has not settled, a batch that is ending, or the CAD kernel took too long). Retry the same call once that Promise has settled (details.retry is true). Nothing was changed.',
   REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed), the mates do not allow it, or the values, each in its range, do not work together on this geometry (the CAD kernel can not build the feature, the sketch can not take the dimension). Retrying the same call does not help; do details.fix (or what the message says) first. Nothing was changed.',
   UNSUPPORTED: 'This browser cannot do it (for example no video recording or no WebGL picture).',
   INTERNAL: 'Something unexpected failed inside the app. The message has the original error.',
@@ -190,10 +190,17 @@ export function guardMode(full, modes) {
 export const partQ = { pending: 0, rev: 0 };
 // A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
 // when it fails and its roll-back leaves the document as it was.
-export const batchQ = { n: 0, rev: 0, calls: null, subs: [] };
-// subs: the nested batches whose fn is working, innermost last. A call belongs to the innermost one that was working
-// when the call started (its owner; null: the outermost batch). A nested batch waits for the calls it owns with the
-// same rule as the outermost batch; its own Promise then carries their failure (the outer one only waits for them).
+export const batchQ = { n: 0, rev: 0, calls: null, subs: [], closing: false };
+// One batch at a time is a transaction: the outermost one. A batch started while it is open (from its fn, before or
+// after an await, or from anywhere else) joins it: its changes are part of the outermost batch's one Undo step and it
+// never takes anything back on its own. Every call made while the outermost batch is open is tracked in its list
+// (batchQ.calls), and it waits for all of them. Who answers for a call's failure (its owner):
+// subs: the batches whose fn is running synchronously right now (the JS call stack), innermost last; null stands for
+// the outermost batch. A call made while a nested batch's fn runs synchronously (before fn's first await) is that
+// nested batch's: its unhandled failure rejects the nested batch's Promise (which is itself a call of the batch that
+// started it, so a handler on it contains the failure). Every other call is the outermost batch's (owner null): a
+// call made after an await, in a timer or from outside. Plain JS has no async context, so nothing finer is guessed.
+// closing: the outermost batch has stopped waiting (it is ending or being taken back): a batch started now is BUSY.
 export const curSub = () => batchQ.subs.length ? batchQ.subs[batchQ.subs.length - 1] : null;
 // The calls that return a Promise made while a batch is open (index.js wrap tracks them in batchQ.calls, its argument
 // and mode errors included): the outermost batch waits for every one of them before it ends (they are part of its one
@@ -230,11 +237,17 @@ export function trackCall(p, L, owner = null) {
 }
 export const publicRev = () => batchQ.n ? batchQ.rev : partQ.pending ? partQ.rev : S.rev;
 export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };
+// A batch stays in one mode (S6): while a batch is working (sim.app.batch, also when the call comes from outside
+// its fn), a call that switches the environment or opens another document there is REFUSED, so the batch's changes
+// stay one Undo step. Nothing is changed.
+export function noSwitch(full) {
+  if (batchQ.n) fail('REFUSED', `${full}: a batch is working, and a batch stays in one mode (no setMode, open or close inside it: its changes are one Undo step). Call it after the batch has ended.`);
+}
 // A call that leaves the open document for another environment (setMode, assembly.open, part.open, library.edit,
 // library.openInAssembly, close): refused during a run (RUNNING) and with a Mate PropertyManager open (REFUSED), as
 // the calls that open another document are. The app's own buttons end the run / cancel the PropertyManager instead.
 export function leaving(full) {
-  partFree(full); idle(full);
+  noSwitch(full); partFree(full); idle(full);
   if (S.mode !== 'part' && S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
 }
 export function idle(full) { if (S.mode !== 'part' && S.doc && locked()) fail('RUNNING', `${full}: the simulation is running or paused at ${r(world.t, 100)} s. Call sim.run.reset() first (edits are not allowed during a run).`); }

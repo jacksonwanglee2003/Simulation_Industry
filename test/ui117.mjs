@@ -144,7 +144,7 @@ const undoN = () => sim.app.state().undo;
   n0 = ALL.length; r0 = look(); u0 = undoN(); const len0 = sim.line.list().length;
   await sim.app.batch(async () => { sim.line.add({ preset: 'conv' }); const p = sim.app.batch(() => { sim.line.add({ preset: 'box' }); throw new Error('inner'); }); try { await p; } catch { } sim.line.add({ preset: 'post' }); });
   await tick();
-  ok(ALL.length === n0 + 1 && undoN() === u0 + 1 && sim.line.list().length === len0 + 2 && !sim.line.list().some(i => i.type === 'product' && !i.parent && i.name === 'Box Product' && false), `nested batch whose inner fails and is caught: the inner's add taken back, the outer's two kept (${sim.line.list().length - len0}), one 'change' ${JSON.stringify(ALL.slice(n0))}, one Undo step`);
+  ok(ALL.length === n0 + 1 && undoN() === u0 + 1 && sim.line.list().length === len0 + 3 && !sim.line.list().some(i => i.type === 'product' && !i.parent && i.name === 'Box Product' && false), `(rewritten round 11 to the one-transaction rule: only the outermost batch is a transaction, a batch started while it works joins it and takes nothing back by itself) nested batch whose inner fails and is caught: nothing taken back, all three kept (${sim.line.list().length - len0}), one 'change' ${JSON.stringify(ALL.slice(n0))}, one Undo step`);
   n0 = ALL.length; r0 = look(); u0 = undoN(); const d0 = JSON.stringify(sim.app.getDocument());
   const ne = await err(() => sim.app.batch(() => { sim.line.add({ preset: 'conv' }); return sim.app.batch(() => { sim.line.add({ preset: 'box' }); throw new Error('inner2'); }); }));
   await tick();
