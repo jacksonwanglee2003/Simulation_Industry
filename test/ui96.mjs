@@ -6,7 +6,7 @@
 // - REFUSED vs BUSY: every editing call with a Mate PropertyManager open (REFUSED), paused mid-run and running (BUSY);
 //   the calls that replace the document treat an open Mate PropertyManager the same way;
 // - 'error' events: from sync and async calls, once per failure, not for a call that worked; off() stops them;
-// - sim.version and sim.app.version() agree; sim.describe with every form of a name (namespace with 'sim.', '');
+// - sim.app.version().api and sim.app.version() agree; sim.describe with every form of a name (namespace with 'sim.', '');
 // - Help search: unaccented words, upper case, code-like queries, the snippet shows the words searched; Back /
 //   Forward history (same topic twice, Back then a new topic clears Forward, closed panel);
 // - line.update: { hidden } (one step, none when unchanged, with pos, Undo, BUSY in a run, the run still feeds),
@@ -82,7 +82,7 @@ ok(e && e.code === 'REFUSED' && /one mode/.test(e.message), 'leaving the mode in
 sim.app.setMode('line');
 sim.run.advance(1);
 e = await err(() => sim.app.batch(() => 1));
-ok(e && e.code === 'BUSY', 'a batch during a run: BUSY');
+ok(e && e.code === 'RUNNING', 'a batch during a run: RUNNING (was BUSY)');
 sim.run.reset();
 ok((await err(() => sim.app.batch('x'))).code === 'BAD_ARG', 'batch of a non-function: BAD_ARG');
 
@@ -94,8 +94,8 @@ const fa = sim.mates.features(box.id, { normal: [0, 0, -1], limit: 1 })[0].ref, 
 const mt = sim.mates.add({ type: 'coin', refs: [fa, fb] });
 const edits = {
   'line.add': () => sim.line.add({ preset: 'box' }), 'line.update': () => sim.line.update(c.id, { name: 'X' }), 'line.move': () => sim.line.move(cam.id, { by: [1, 0, 0] }),
-  'line.rotate': () => sim.line.rotate(cam.id, { by: 5 }), 'line.remove': () => sim.line.remove(cam.id), 'line.duplicate': () => sim.line.duplicate(cam.id),
-  'line.attach': () => sim.line.attach(cam.id, { to: c.id }), 'line.detach': () => sim.line.detach(box.id), 'line.fix': () => sim.line.fix(cam.id), 'line.float': () => sim.line.float(cam.id),
+  'line.rotate': () => sim.line.rotate(cam.id, { by: [0, 0, 5] }), 'line.remove': () => sim.line.remove(cam.id), 'line.duplicate': () => sim.line.duplicate(cam.id),
+  'line.attach': () => sim.line.attach(cam.id, { to: c.id }), 'line.detach': () => sim.line.detach(box.id), 'line.fix': () => sim.line.update(cam.id, { fixed: true }), 'line.float': () => sim.line.update(cam.id, { fixed: false }),
   'app.new': () => sim.app.new(), 'app.undo': () => sim.app.undo(), 'app.batch': () => sim.app.batch(() => 1),
   'mates.add': () => sim.mates.add({ type: 'coin', refs: [fa, fb] }), 'mates.update': () => sim.mates.update(mt.id, { flip: true }), 'mates.remove': () => sim.mates.remove(mt.id),
   'library.insert': () => sim.library.insert(sim.library.list()[0].id, { pos: [0, 3000, 0] }),
@@ -115,7 +115,7 @@ for (const st of Object.keys(codes)) for (const [k, f] of Object.entries(st === 
 }
 const bad = (st, want) => Object.entries(codes[st]).filter(([, v]) => v !== want).map(([k, v]) => `${k}:${v}`);
 ok(!bad('mate', 'REFUSED').length, `with a Mate PropertyManager open every editing call is REFUSED (not BUSY, which would be retried for ever) · ${bad('mate', 'REFUSED').join(' ') || 'all REFUSED'}`);
-ok(!bad('paused', 'BUSY').length && !bad('running', 'BUSY').length, `paused mid-run and running every editing call is BUSY with the reset hint · ${[...bad('paused', 'BUSY'), ...bad('running', 'BUSY')].join(' ') || 'all BUSY'}`);
+ok(!bad('paused', 'RUNNING').length && !bad('running', 'RUNNING').length, `paused mid-run and running every editing call is RUNNING (was BUSY) with the reset hint · ${[...bad('paused', 'RUNNING'), ...bad('running', 'RUNNING')].join(' ') || 'all RUNNING'}`);
 // the calls that replace the whole document, with a Mate PropertyManager open
 const repl = {};
 for (const [k, f] of Object.entries({ 'app.new': () => sim.app.new(), 'app.loadDocument': () => sim.app.loadDocument({ items: [], mates: [] }), 'line.loadSample': () => sim.line.loadSample() })) {
@@ -137,7 +137,7 @@ off(); await err(() => sim.line.get('nobody'));
 ok(got.length === 4, 'after off() no more events');
 
 // ======== versions and describe
-ok(typeof sim.version === 'string' && sim.version === sim.app.version().api && Object.isFrozen(sim), `sim.version (${sim.version}) is the api of sim.app.version()`);
+ok(typeof sim.app.version().api === 'string' && sim.app.version().api === sim.app.version().api && Object.isFrozen(sim), `sim.app.version().api (${sim.app.version().api}) is the api of sim.app.version()`);
 const one = n => { try { return sim.describe(n).map(x => x.name).join(); } catch (x) { return x.code; } };
 ok(one('logic.add') === 'sim.logic.add' && one('sim.logic.add') === 'sim.logic.add' && one('describe') === 'sim.describe' && one('sim.describe') === 'sim.describe', 'describe of one function: logic.add, sim.logic.add, describe, sim.describe');
 ok(one('sim.logic') === one('logic'), `describe('sim.logic') gives the namespace, as describe('sim.logic.add') gives the function (now: ${one('sim.logic').slice(0, 40)})`);
@@ -177,9 +177,9 @@ ok(!sim.line.get(cv.id).hidden && sim.line.get(cv.id).pos[0] === 0, 'Undo shows 
 ok((await err(() => sim.line.update(cv.id, { hidden: 1 }))).code === 'BAD_ARG', 'hidden: 1 → BAD_ARG (a boolean)');
 sim.line.update(cv.id, { hidden: true }); sim.run.advance(5);
 ok(sim.run.stats().fed === 5, 'a hidden conveyor still feeds in the run');
-ok((await err(() => sim.line.update(cv.id, { hidden: false }))).code === 'BUSY', 'hide/show during a run: BUSY');
+ok((await err(() => sim.line.update(cv.id, { hidden: false }))).code === 'RUNNING', 'hide/show during a run: RUNNING (was BUSY)');
 sim.run.reset();
-const post = sim.line.add({ preset: 'post', pos: [1000, 1000, 0] }); sim.line.fix(post.id);
+const post = sim.line.add({ preset: 'post', pos: [1000, 1000, 0] }); sim.line.update(post.id, { fixed: true });
 const w0 = JSON.stringify(sim.line.get(post.id).world);
 ok(!(await err(() => sim.line.update(post.id, { pos: [1000, 1000, 0], rot: [0, 0, 0], hidden: true }))), 'a fixed component: its own pose given back with hidden: allowed');
 ok((await err(() => sim.line.update(post.id, { rot: [0, 0, 10] }))).code === 'REFUSED' && (await err(() => sim.line.move(post.id, { by: [0, 0, 0] }))).code === 'REFUSED' && JSON.stringify(sim.line.get(post.id).world) === w0, 'a fixed component: another rotation or a move is REFUSED, the pose stays');

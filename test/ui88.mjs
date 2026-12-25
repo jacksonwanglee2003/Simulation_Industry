@@ -3,7 +3,7 @@
 // ≈ 0.8 s, ON/OFF alternating), then other geometry: a conveyor turned 90° and 45°, a beam along the belt, a
 // cylinder product, a beam above the products, an eye on the floor away from any belt, an eye on a moving linear
 // carriage, a hidden eye, two products of different lengths; Save → Open, Undo / Redo, Reset; beam colours; the
-// Properties live line and the Statistics count agree with sim.run.sensors().
+// Properties live line and the Statistics count agree with sim.run.equipment().
 import { simPage } from './lib/sim-page.mjs';
 
 const P = await simPage(), { ok, sim, d, w, err, S, A } = P;
@@ -22,36 +22,36 @@ ok(eye.type === 'sensor' && eye.parent.id === inf.id && eye.params.L === 400 && 
 const cross = k => 3 * k + 1180 / 150; // k-th box (spawned at 3k s)
 sim.run.advance(10);
 let ev = onOff(eye.id), exp10 = [0, 1, 2, 3, 4].filter(k => cross(k) <= 10).length;
-ok(sim.run.sensors().photoEyes.find(x => x.id === eye.id).count === exp10 && ev.filter(e => e.on).length === exp10, `after 10 s the count is ${exp10} (${sim.run.sensors().photoEyes[0].count})`);
+ok(sim.run.equipment().photoEyes.find(x => x.id === eye.id).count === exp10 && ev.filter(e => e.on).length === exp10, `after 10 s the count is ${exp10} (${sim.run.equipment().photoEyes[0].count})`);
 ok(near(ev[0].t, cross(0), 2 * FR), `the first box breaks the beam at ${ev[0].t} s (front at the beam: ${cross(0).toFixed(3)} s)`);
 sim.run.advance(20);
 ev = onOff(eye.id);
 const exp30 = [...Array(12).keys()].filter(k => cross(k) <= 30).length;
-ok(ev.filter(e => e.on).length === exp30 && sim.run.sensors().photoEyes[0].count === exp30, `after 30 s: ${exp30} boxes counted (${ev.filter(e => e.on).length})`);
+ok(ev.filter(e => e.on).length === exp30 && sim.run.equipment().photoEyes[0].count === exp30, `after 30 s: ${exp30} boxes counted (${ev.filter(e => e.on).length})`);
 ok(alternates(ev), 'the events alternate ON, OFF, ON, OFF…');
 ok(durs(ev).length >= exp30 - 1 && durs(ev).every(x => near(x, 0.8, FR)), `each ON lasts 120/150 = 0.8 s ± 1 frame (${durs(ev).map(x => x.toFixed(3)).join(' ')})`);
 ok(ev.filter(e => e.on).every((e, k) => near(e.t, cross(k), 2 * FR)), 'every box is seen when its front reaches the beam');
 ok(ev.filter(e => e.on).every(e => e.product) && new Set(ev.filter(e => e.on).map(e => e.product)).size === exp30, 'each ON names a different product');
-const st0 = sim.run.stats().sensors.find(x => x.id === eye.id);
+const st0 = sim.run.stats().photoEyes.find(x => x.id === eye.id);
 ok(st0.count === exp30 && near(st0.cycle, 3, 0.02), `Statistics: the same count and a cycle time of 3 s (the feed period): ${st0.cycle}`);
 sim.run.reset();
-ok(sim.run.sensors().photoEyes[0].count === 0 && !sim.run.sensors().photoEyes[0].on && !sim.run.events().length, 'Reset clears the count, the state and the events');
+ok(sim.run.equipment().photoEyes[0].count === 0 && !sim.run.equipment().photoEyes[0].on && !sim.run.events().length, 'Reset clears the count, the state and the events');
 
 // ---- an eye on the floor, nowhere near a belt
 const lone = sim.line.add({ preset: 'eye', pos: [0, 2500, 0] });
 sim.run.advance(15);
-ok(sim.run.sensors().photoEyes.find(x => x.id === lone.id).count === 0 && !onOff(lone.id).length, 'an eye not over any belt never fires');
+ok(sim.run.equipment().photoEyes.find(x => x.id === lone.id).count === 0 && !onOff(lone.id).length, 'an eye not over any belt never fires');
 sim.run.reset();
 sim.line.remove(lone.id);
 
 // ---- the beam above the products (h above the box height) never fires; just below the top it does
 sim.line.update(eye.id, { params: { h: 85 } });
 sim.run.advance(12);
-ok(sim.run.sensors().photoEyes[0].count === 0, 'a beam 85 mm above the belt misses 80 mm boxes');
+ok(sim.run.equipment().photoEyes[0].count === 0, 'a beam 85 mm above the belt misses 80 mm boxes');
 sim.run.reset();
 sim.line.update(eye.id, { params: { h: 78 } });
 sim.run.advance(12);
-ok(sim.run.sensors().photoEyes[0].count === 2, `a beam at 78 mm sees them (${sim.run.sensors().photoEyes[0].count})`);
+ok(sim.run.equipment().photoEyes[0].count === 2, `a beam at 78 mm sees them (${sim.run.equipment().photoEyes[0].count})`);
 sim.run.reset();
 
 // ---- beam along the belt (dir x): ON while any part of the box overlaps the beam: (beam length + box length) / v
@@ -79,7 +79,7 @@ const back = sim.line.get(e2.id);
 ok(back && back.params.L === 333 && back.params.h === 25 && back.params.show === 0 && back.parent.id === inf.id && sim.line.get(eye.id), 'Open: both eyes come back with their parameters');
 ok(!A.world.rt.get(e2.id).mov.beam.visible, 'Show beam No: the beam is not drawn');
 sim.run.advance(10);
-const c2 = sim.run.sensors().photoEyes.find(x => x.id === e2.id).count, ex2 = [0, 1, 2, 3].filter(k => 3 * k + (680 - 200 + 0) / 150 <= 10).length;
+const c2 = sim.run.equipment().photoEyes.find(x => x.id === e2.id).count, ex2 = [0, 1, 2, 3].filter(k => 3 * k + (680 - 200 + 0) / 150 <= 10).length;
 ok(c2 === ex2, `a hidden beam (Show beam No) still counts: ${c2} (expected ${ex2})`);
 sim.run.reset(); sim.line.remove(e2.id);
 
@@ -87,7 +87,7 @@ sim.run.reset(); sim.line.remove(e2.id);
 const beam = () => A.world.rt.get(eye.id).mov.beam.material.color.getHex();
 ok(beam() === 0x2bd46a, 'the beam is green when clear');
 sim.run.advance(cross(0) + 0.3);
-ok(beam() === 0xff3b30 && sim.run.sensors().photoEyes[0].on, 'red while a box breaks it');
+ok(beam() === 0xff3b30 && sim.run.equipment().photoEyes[0].on, 'red while a box breaks it');
 A.select(eye.id);
 ok(/Beam ON \(blocked\) · Count 1/.test(d.getElementById('live').textContent), 'the Properties live line says Beam ON (blocked) · Count 1');
 sim.run.reset();
@@ -165,7 +165,7 @@ sim.app.new({ title: 'Fast' });
 const cfast = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 4000, v: 3000, feed: 0.5, fL: 40, fW: 40, fShape: 'cyl', fH: 60, end: 'remove' } });
 const fe = []; for (let k = 0; k < 7; k++) fe.push(sim.line.add({ preset: 'eye', on: cfast.id, pos: [-1000 + k * 7, 0, 0] }));
 sim.run.advance(10);
-const fc = sim.run.stats().sensors.map(x => x.count);
+const fc = sim.run.stats().photoEyes.map(x => x.count);
 ok(fc.every(c => c === fc[0]) && fc[0] >= 19, `7 photo eyes 7 mm apart on a 3 m/s belt all count every Ø40 product (${fc.join(' ')})`);
 sim.run.reset();
 

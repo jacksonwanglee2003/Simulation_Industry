@@ -58,7 +58,7 @@ V('setCamera', {
 });
 V('throughCamera', {
   summary: "View Through Camera: the 3D view looks out of a line camera, from its origin along its axis, with the field of view that frames its field of view height at the working distance (right-click a camera › View Through Camera). While the simulation plays the view follows the camera; sim.view.set(...) or sim.view.fit() leave it.",
-  modes: ['line'], params: [{ name: 'cameraId', type: 'string', required: true, desc: 'Camera id (sim.line.list({ type: \'camera\' }))' }],
+  modes: ['line'], params: [{ name: 'id', type: 'string', required: true, desc: 'Camera id (sim.line.list({ type: \'camera\' }))' }],
   returns: 'the camera, as sim.view.camera()', example: "sim.view.throughCamera(cam.id); const shot = sim.view.screenshot(); sim.view.set('iso')",
 }, id => {
   const it = typeof id === 'string' && item(id);

@@ -30,10 +30,10 @@ const u1 = u();
 const upd = sim.line.update(conv2.id, { name: 'Out', params: { v: 300, dir: -1, end: 'remove' }, pos: [2600, 100, 0], color: '#336699' });
 ok(u() === u1 + 1 && upd.name === 'Out' && upd.params.v === 300 && upd.params.dir === -1 && upd.params.end === 'remove' && near(upd.pos, [2600, 100, 0]) && upd.color === '#336699', 'update of name, parameters, position and color: one Undo step');
 const mv = sim.line.move(conv2.id, { by: [0, -100, 0] }); ok(near(mv.world.pos, [2600, 0, 0]) && u() === u1 + 2, 'move by a world offset (as the arrow keys)');
-const rt = sim.line.rotate(conv2.id, { by: 90 }); ok(rt.rot[2] === 180 || rt.rot[2] === -180, 'rotate by 90° about Z (as Rotate 90°)');
+const rt = sim.line.rotate(conv2.id, { by: [0, 0, 90] }); ok(rt.rot[2] === 180 || rt.rot[2] === -180, 'rotate by 90° about Z (as Rotate 90°)');
 sim.line.rotate(conv2.id, { to: [0, 0, 45] }); ok(sim.line.get(conv2.id).rot[2] === 45, 'rotate to angles');
 const cp = sim.line.duplicate(conv2.id); ok(cp.id !== conv2.id && cp.name === 'Out (copy)' && cp.params.v === 300, 'duplicate (Copy) keeps the parameters');
-const gone = sim.line.remove(cp.id); ok(gone.length === 1 && gone[0] === cp.id && !S.doc.items.some(i => i.id === cp.id), 'remove (Delete)');
+const gone = sim.line.remove(cp.id).removed; ok(gone.length === 1 && gone[0] === cp.id && !S.doc.items.some(i => i.id === cp.id), 'remove (Delete)');
 // attach / detach / fix / float
 const base = sim.line.add({ preset: 'base', pos: [0, 1500, 0] });
 const z = sim.line.add({ preset: 'linZ', on: base.id, pos: [0, 0, 0] });
@@ -44,8 +44,8 @@ ok(pa.parent.id === z.id && pa.parent.mount === 'car' && near(pa.world.pos, [0, 
 ok((await err(() => sim.line.attach(z.id, { to: prod.id }))).code === 'BAD_ARG', 'attach to something mounted on it: BAD_ARG');
 ok((await err(() => sim.line.attach(prod.id, { to: base.id, mount: 'belt' }))).message.includes('Mounts: body, top'), 'an unknown mount name lists the mounts');
 sim.line.detach(prod.id); ok(!sim.line.get(prod.id).parent, 'detach');
-sim.line.fix(prod.id); ok(sim.line.get(prod.id).fixed && sim.line.get(prod.id).state === 'fixed', 'fix');
-sim.line.float(prod.id); ok(!sim.line.get(prod.id).fixed, 'float');
+sim.line.update(prod.id, { fixed: true }); ok(sim.line.get(prod.id).fixed && sim.line.get(prod.id).state === 'fixed', 'fix');
+sim.line.update(prod.id, { fixed: false }); ok(!sim.line.get(prod.id).fixed, 'float');
 ok(sim.line.list({ type: 'conveyor' }).length === 2 && sim.line.types().find(t => t.type === 'rotary').params.some(p => p.key === 'step' && p.unit === '°'), 'list by type; types describe the parameters with units');
 
 // ---- events
@@ -56,7 +56,7 @@ sim.line.update(base.id, { params: { H: 650 } }); await P.sleep(10);
 ok(seen.some(x => x[0] === 'change') && seen.some(x => x[0] === 'select' && x[1] === base.id), 'events: change and select');
 sim.run.play(); await P.sleep(10); sim.run.pause(); await P.sleep(10); sim.run.reset(); await P.sleep(10);
 ok(['running', 'paused', 'ready'].every(s => seen.some(x => x[0] === 'run' && x[1] === s)), 'events: run running, paused, ready');
-sim.line.fix(base.id); await P.sleep(10); ok(seen.some(x => x[0] === 'toast' && /Fixed/.test(x[1])), 'events: toast (what the app says: Fixed …)'); sim.line.float(base.id);
+sim.line.update(base.id, { fixed: true }); await P.sleep(10); ok(seen.some(x => x[0] === 'toast' && /Fixed/.test(x[1])), 'events: toast (what the app says: Fixed …)'); sim.line.update(base.id, { fixed: false });
 offC(); offT(); const n = seen.length; sim.line.update(base.id, { name: 'B2' }); await P.sleep(10);
 ok(!seen.slice(n).some(x => x[0] === 'change' || x[0] === 'toast'), 'off() stops a handler');
 
@@ -71,7 +71,7 @@ sim.app.setTitle('Line X'); ok(S.doc.title === 'Line X' && d.getElementById('tit
 // ---- the sample line: sensors at a time
 ok(sim.line.loadSample() === 9 && sim.app.state().sample, 'loadSample: the sample line');
 sim.run.advance(3.5);
-const sn = sim.run.sensors();
+const sn = sim.run.equipment();
 ok(sn.time === 3.5 && sn.tables.length === 1 && sn.axes.length >= 1 && sn.conveyors.length >= 1 && sn.cameras.length >= 1, `sensors at 3.5 s: ${sn.tables.length} table, ${sn.axes.length} axes, ${sn.conveyors.length} conveyors, ${sn.cameras.length} cameras`);
 const rot = S.doc.items.find(i => i.type === 'rotary'), r = A.world.rt.get(rot.id);
 ok(Math.abs((((r.mov.rot.rotation.z * 180 / Math.PI) - sn.tables[0].angle) % 360 + 540) % 360 - 180) < 1e-6, `the table angle is the one drawn (${sn.tables[0].angle}°)`);
@@ -101,7 +101,7 @@ sim.view.setSettings({ building: s0.building, grid: s0.grid });
 const st0 = sim.record.start();
 ok(st0.recording && /webm/.test(st0.type) && d.getElementById('bRec').classList.contains('on'), 'record.start: recording (the Record button shows it)');
 sim.run.advance(1); await P.sleep(60);
-const st1 = sim.record.stop(); await P.sleep(40);
+const st1 = await sim.record.stop(); await P.sleep(40);
 ok(!st1.recording && st1.seconds >= 0 && !sim.record.status().recording && !d.getElementById('bRec').classList.contains('on'), 'record.stop: the video is saved');
 ok(P.saved.some(b => /webm/.test(b.type)), 'the video file was handed to the browser');
 sim.run.reset();
@@ -110,5 +110,5 @@ sim.run.reset();
 ok(sim.app.setMode('assembly') === 'assembly' && sim.app.getMode() === 'assembly' && d.body.classList.contains('asm'), 'setMode assembly (as the Assembly button)');
 ok(sim.app.setMode('library') === 'library' && !d.body.classList.contains('asm') && d.body.classList.contains('design'), 'setMode library');
 ok(sim.app.setMode('line') === 'line' && S.doc.items.length === 9, 'back to the line: it is as it was');
-ok((await err(() => sim.mates.suppress('x'))).code === 'WRONG_MODE', 'mates.suppress is for Assembly and Library');
+ok((await err(() => sim.mates.update('x', { suppressed: true }))).code === 'WRONG_MODE', 'mates.suppress is for Assembly and Library');
 P.end();

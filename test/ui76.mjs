@@ -43,7 +43,7 @@ sim.app.undo(); ok(S.doc.logic[0].name !== 'Stop at the eye', 'Undo takes the la
 sim.run.advance(7.95);
 const belt0 = A.world.belt.get(conv.id);
 sim.run.advance(1.5);
-ok(Math.abs(A.world.belt.get(conv.id) - belt0) < 1e-9 && sim.run.sensors().conveyors.find(c => c.id === conv.id).running === false, 'Play: the box reached the eye and the conveyor stands (sim.run.sensors says not running)');
+ok(Math.abs(A.world.belt.get(conv.id) - belt0) < 1e-9 && sim.run.equipment().conveyors.find(c => c.id === conv.id).running === false, 'Play: the box reached the eye and the conveyor stands (sim.run.sensors says not running)');
 ok(box().querySelector('[data-lw=type]').disabled && !d.getElementById('lAdd') === false && d.getElementById('lAdd').disabled && /locked/.test(pane().textContent), 'during the run the rules are locked');
 ok(box().querySelector('.lfired') && box().querySelector('.lfired').textContent === '1×', 'and the rule shows it fired once');
 sim.run.advance(1);
@@ -88,14 +88,14 @@ ok(r2.problems.length === 1 && r2.problems[0].level === 'warn' && /Triggered/.te
 sim.line.update(ax.id, { params: { mode: 'trig' } });
 ok(!sim.logic.get(r2.id).problems.length, 'with Motion type Triggered the warning goes');
 sim.run.advance(12);
-ok(sim.run.sensors().axes.find(a => a.id === ax.id).position === 350, 'the run moved the axis to B (350) at the eye');
+ok(sim.run.equipment().axes.find(a => a.id === ax.id).position === 350, 'the run moved the axis to B (350) at the eye');
 ok(sim.logic.get(r2.id).fired === 1 && sim.logic.list().length === 2, 'sim.logic.get during a run: fired 1');
-ok((await err(() => sim.logic.add({ when: { type: 'start' }, then: [] }))).code === 'BUSY', 'adding a rule during a run: BUSY');
+ok((await err(() => sim.logic.add({ when: { type: 'start' }, then: [] }))).code === 'RUNNING', 'adding a rule during a run: RUNNING (was BUSY)');
 sim.run.reset();
 const r3 = sim.logic.update(r2.id, { delay: 0.5, then: [{ do: 'axis', id: ax.id, to: 'A' }] });
 ok(r3.delay === 0.5 && r3.then[0].to === 'A' && r3.name === 'Scan', 'sim.logic.update replaces the fields given');
-ok(sim.logic.enable(r2.id, false).on === false && !S.doc.logic.find(x => x.id === r2.id).on, 'sim.logic.enable(id, false)');
-ok(sim.logic.remove(r2.id) === r2.id && sim.logic.list().length === 1, 'sim.logic.remove');
+ok(sim.logic.update(r2.id, { enabled: false }).enabled === false && !S.doc.logic.find(x => x.id === r2.id).on, 'sim.logic.update(id, { enabled: false })');
+ok(sim.logic.remove(r2.id).removed[0] === r2.id && sim.logic.list().length === 1, 'sim.logic.remove');
 const cases = [
   [() => sim.logic.add({ when: { type: 'bogus' }, then: [] }), 'BAD_ARG', /when\.type must be one of/],
   [() => sim.logic.add({ when: { type: 'sensor', id: 'nope' }, then: [] }), 'NOT_FOUND', /no component nope/],
@@ -109,5 +109,5 @@ const cases = [
 for (const [fn, code, re] of cases) { const e = await err(fn); ok(e && e.code === code && re.test(e.message), `sim.logic error ${code}: ${e && e.message}`); }
 ok(sim.logic.list().length === 1, 'failed calls changed nothing');
 sim.app.setMode('assembly'); ok((await err(() => sim.logic.list())).code === 'WRONG_MODE', 'sim.logic in Assembly: WRONG_MODE'); sim.app.setMode('line');
-ok(sim.describe('logic').length === 8 && sim.describe('logic').every(e => e.example.includes('sim.logic.')), 'describe(logic): 8 functions with examples');
+ok(sim.describe('logic').length === 7 && sim.describe('logic').every(e => e.example.includes('sim.logic.')), 'describe(logic): 7 functions with examples (logic.enable is now update { enabled })');
 P.end();

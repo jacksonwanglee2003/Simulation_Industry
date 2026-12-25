@@ -5,7 +5,7 @@
 //   the open PropertyManagers as they were;
 // - WRONG_MODE names a sim.app.setMode(...) call, and making that call is enough: the function no longer
 //   throws WRONG_MODE;
-// - every documented code can be met: BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED (no video
+// - every documented code can be met: BAD_ARG, NOT_FOUND, WRONG_MODE, RUNNING, BUSY, REFUSED, UNSUPPORTED (no video
 //   recorder, no WebGL picture); messages name the argument that is wrong (refs[i], not "opts.refs ... array").
 import { simPage } from './lib/sim-page.mjs';
 
@@ -98,15 +98,16 @@ const seen = new Set();
 const note = async fn => { const e = await err(fn); if (e && e.code) seen.add(e.code); return e; };
 await note(() => sim.line.get(1));
 await note(() => sim.line.get('nope'));
-await note(() => sim.assembly.components());
+await note(() => sim.assembly.list());
 sim.run.advance(1); await note(() => sim.line.add({ preset: 'box' })); sim.run.reset();
+await note(async () => { const first = sim.app.batch(() => new Promise(r => setTimeout(r, 5))); try { await sim.app.batch(() => 1); } finally { await first; } }); // BUSY: another batch still working
 const fixedOne = sim.line.list().find(i => i.fixed); await note(() => sim.line.move(fixedOne.id, { by: [1, 0, 0] }));
 const noRec = await note(() => sim.record.start());
 ok(noRec && noRec.code === 'UNSUPPORTED' && !sim.record.status().recording, 'record.start where the browser has no video recorder: UNSUPPORTED · ' + (noRec && noRec.message));
 const cv = d.querySelector('#stage canvas'), keep = cv.toDataURL; cv.toDataURL = () => { throw new Error('no WebGL picture'); };
 const noPic = await note(() => sim.view.screenshot()); cv.toDataURL = keep;
 ok(noPic && noPic.code === 'UNSUPPORTED', 'screenshot when the 3D canvas gives no picture: UNSUPPORTED · ' + (noPic && noPic.code + ' ' + noPic.message));
-ok(['BAD_ARG', 'NOT_FOUND', 'WRONG_MODE', 'BUSY', 'REFUSED', 'UNSUPPORTED'].every(c => seen.has(c)), 'every documented code but INTERNAL was met · ' + [...seen].join(', '));
+ok(['BAD_ARG', 'NOT_FOUND', 'WRONG_MODE', 'RUNNING', 'BUSY', 'REFUSED', 'UNSUPPORTED'].every(c => seen.has(c)), 'every documented code but INTERNAL was met · ' + [...seen].join(', '));
 
 // ---- messages name what is wrong
 const conv = sim.line.list({ type: 'conveyor' })[0];

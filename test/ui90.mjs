@@ -19,7 +19,7 @@ const box = sim.line.add({ preset: 'box', pos: [0, 0, 0], params: { L: 120, W: 1
 const cam = sim.line.add({ preset: 'cam', pos: [0, 0, 80 + 300 + 100], params: { wd: 300, fw: 200, fh: 150, dof: 40, trig: 'logic' } });
 let r = ins(cam.id);
 ok(r.products.length === 1 && r.products[0].full && r.products[0].focus && r.result === 'OK', `a box centred under the camera, FOV larger than the box: whole and in focus, OK (${JSON.stringify(r)})`);
-ok(sim.run.events().length === 0 && sim.run.stats().inspections.triggers === 0, 'sim.run.inspect fires nothing (no event, no count)');
+ok(sim.run.events().length === 0 && sim.run.stats().inspectionTotals.triggers === 0, 'sim.run.inspect fires nothing (no event, no count)');
 sim.line.update(box.id, { pos: [100, 0, 0] });
 r = ins(cam.id);
 ok(r.products.length === 1 && !r.products[0].full && r.result === 'none', `shifted half out: full false, result none (a missed image) (${JSON.stringify(r.products[0])})`);
@@ -86,7 +86,7 @@ sim.run.advance(10);
 let ie = sim.run.events({ kind: 'inspect' }).filter(e => e.id === cam.id);
 ok(ie.length === 10 && ie.every((e, k) => near(e.t, k + 1, 1 / 60 + 1e-6)), `Every 1 s: 10 inspections in 10 s at 1, 2 … 10 s (${ie.map(e => e.t).join(' ')})`);
 ok(!sim.run.events({ kind: 'inspect' }).some(e => e.id === cam2.id), 'a camera with Trigger Off never inspects');
-const sc = sim.run.sensors().cameras.find(c => c.id === cam.id).inspections, st = sim.run.stats().cameras.find(c => c.id === cam.id);
+const sc = sim.run.equipment().inspections.find(c => c.id === cam.id), st = sim.run.stats().cameras.find(c => c.id === cam.id);
 ok(sc.triggers === 10 && st.triggers === 10 && sc.full === st.full && st.full === 10 && st.ok === 10 && st.missed === 0 && sc.last === 'OK', `the counts agree (sensors: ${JSON.stringify(sc)}; stats: ${st.triggers}/${st.full}/${st.ok})`);
 sim.run.reset();
 // a period of 0.25 s

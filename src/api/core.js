@@ -13,21 +13,34 @@ import { locked } from '../document/query.js';
 import { onToast } from '../ui/dialogs.js';
 import { world } from '../viewport/scene.js';
 
+// Every SimError has details: { retry, fix? }. retry: true only for BUSY (the same call can work once the other
+// command has finished); fix: the call that makes the state right first, when there is one (from the message's
+// "Call sim.x(...)" or given). details may hold more (for example the code's own facts).
+const fixIn = msg => { const m = /\bCall (sim\.[\w.]+\((?:[^()]|\([^()]*\))*\))/.exec(String(msg || '')); return m ? m[1] : null; };
 export class SimError extends Error {
-  constructor(code, message, details) { super(message); this.name = 'SimError'; this.code = code; if (details !== undefined) this.details = details; }
-  toJSON() { return { name: 'SimError', code: this.code, message: this.message, ...(this.details !== undefined ? { details: this.details } : {}) }; }
+  constructor(code, message, details) {
+    super(message); this.name = 'SimError'; this.code = code;
+    const fix = (details && details.fix) || fixIn(message);
+    this.details = { retry: code === 'BUSY', ...(fix ? { fix } : {}), ...(details || {}) };
+  }
+  toJSON() { return { name: 'SimError', code: this.code, message: this.message, details: this.details }; }
 }
-// Every error code the API throws, with what it means (listed in describe() and the docs).
+// Every error code the API throws, with what it means (listed in describe() and the docs). Only BUSY is worth
+// retrying as it is (details.retry true); for the others change the call or do details.fix first.
 export const CODES = {
-  BAD_ARG: 'An argument is missing, of the wrong type or out of range. The message names it and says what it takes.',
-  NOT_FOUND: 'No item, mate, feature, topic or library component has that id or name.',
-  WRONG_MODE: 'The function works in other modes. The message names the sim.app.setMode(...) call that switches.',
-  BUSY: 'Try again later: the simulation is running or paused mid-run (sim.run.reset() ends the run), or another command is still working (await its Promise first). Nothing was changed.',
-  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed) or the mates do not allow it. Retrying the same call does not help; the message says what to do first. Nothing was changed.',
+  BAD_ARG: 'An argument is missing, of the wrong type or out of range. The message names it and says what it takes. Change the call; nothing was changed.',
+  NOT_FOUND: 'No item, mate, feature, rule, topic or library component has that id or name (or no function has that name). Change the call; nothing was changed.',
+  WRONG_MODE: 'The function works in other modes. details.fix is the sim.app.setMode(...) call that switches. Nothing was changed.',
+  RUNNING: 'The simulation is running or stands paused mid-run, and edits wait for the design: details.fix is sim.run.reset() (it ends the run and puts the design back). A paused run never ends by itself, so do not retry without it. Nothing was changed.',
+  BUSY: 'Another command is still working (a Part command or a batch whose Promise has not settled, or the CAD kernel took too long). Retry the same call once that Promise has settled (details.retry is true). Nothing was changed.',
+  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see): the state is not right for it (for example no sketch is open, a PropertyManager is open, the component is fixed) or the mates do not allow it. Retrying the same call does not help; do details.fix (or what the message says) first. Nothing was changed.',
   UNSUPPORTED: 'This browser cannot do it (for example no video recording or no WebGL picture).',
   INTERNAL: 'Something unexpected failed inside the app. The message has the original error.',
 };
 export const fail = (code, msg, details) => { throw new SimError(code, msg, details); };
+// An error the caller's own code threw (inside sim.app.batch): the wrapper passes it on unchanged.
+export class PassOn { constructor(err) { this.err = err; } }
+export const passOn = e => e instanceof SimError ? e : new PassOn(e);
 
 // ---- the registry
 export const REG = [];
@@ -108,9 +121,13 @@ export function guardMode(full, modes) {
   if (!modes || modes.includes(mode())) return;
   fail('WRONG_MODE', `${full} works in ${modes.map(m => `'${m}'`).join(' or ')} mode, and the app is in '${mode()}' mode. Call sim.app.setMode('${modes[0]}') first.`);
 }
-// Edits are refused while a simulation runs or stands paused mid-run, as the app refuses them (the run's
-// poses are not the design's). sim.run.reset() puts the design back.
-export function idle(full) { if (S.mode !== 'part' && S.doc && locked()) fail('BUSY', `${full}: the simulation is running or paused at ${r(world.t, 100)} s. Call sim.run.reset() first (edits are not allowed during a run).`); }
+// Edits are refused (RUNNING) while a simulation runs or stands paused mid-run, as the app refuses them (the
+// run's poses are not the design's). sim.run.reset() puts the design back.
+// The Part calls that return a Promise run one after another (part.js); while one of them is still working,
+// a call that changes the part or leaves the Part environment throws BUSY.
+export const partQ = { pending: 0 };
+export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };
+export function idle(full) { if (S.mode !== 'part' && S.doc && locked()) fail('RUNNING', `${full}: the simulation is running or paused at ${r(world.t, 100)} s. Call sim.run.reset() first (edits are not allowed during a run).`); }
 
 // ---- what the app said: the toasts during a call, for error messages and results
 const heard = [];

@@ -21,8 +21,8 @@ ok(!mine.builtIn && mine.name === 'My slide' && mine.version === 1 && mine.parts
 ok(sim.library.duplicate(slide.id, 'My slide').name === 'My slide 2', 'a taken name gets a number');
 const up = sim.library.update(mine.id, { category: 'Mine', tags: 'pneumatic slide', maker: 'ACME', partNumber: 'S-1', description: 'test' });
 ok(up.category === 'Mine' && up.maker === 'ACME' && up.partNumber === 'S-1' && up.version === 1, 'update: properties, same version');
-ok(sim.library.search('acme s-1').map(c => c.id).join() === mine.id && sim.library.list({ category: 'Mine' }).length === 1 && sim.library.list({ search: 'PNEUMATIC' })[0].id === mine.id, 'search by maker and part number, any case; list by category');
-ok(sim.library.favourite(mine.id) === true && sim.library.list({ favourites: true }).map(c => c.id).join() === mine.id && sim.library.favourite(mine.id, false) === false, 'favourites on and off');
+ok(sim.library.list({ search: 'acme s-1' }).map(c => c.id).join() === mine.id && sim.library.list({ category: 'Mine' }).length === 1 && sim.library.list({ search: 'PNEUMATIC' })[0].id === mine.id, 'search by maker and part number, any case; list by category');
+ok(sim.library.update(mine.id, { favourite: true }).favourite === true && sim.library.list({ favourite: true }).map(c => c.id).join() === mine.id && sim.library.update(mine.id, { favourite: false }).favourite === false, 'favourites on and off');
 let e = await err(() => sim.library.update(mine.id, { name: '  ' }));
 ok(e && e.code === 'BAD_ARG' && sim.library.get(mine.id).name === 'My slide', 'a blank name is refused');
 // export / import with the three choices
@@ -37,7 +37,7 @@ ok(both.copies.length === 1 && sim.library.get(both.copies[0]).name.includes('im
 const rep = sim.library.import(file, { onConflict: 'replace' });
 ok(rep.updated.includes(mine.id) && sim.library.get(mine.id).name === 'My slide', "onConflict 'replace': the file's version replaces ours");
 // a bundled component removed is hidden; a line copy stays after a delete
-const copy = sim.library.insert(mine.id, { pos: [0, -2500, 0] });
+const [copy] = await sim.library.insert(mine.id, { pos: [0, -2500, 0] });
 ok(copy.type === 'custom' && copy.library.id === mine.id && copy.parts.length === slide.parts, 'insert in Layout: a custom component with its parts');
 sim.library.remove(mine.id);
 ok(!sim.library.list().some(c => c.id === mine.id) && sim.line.get(copy.id).library.id === mine.id, 'remove: gone from the library, the copy in the line stays');
@@ -62,7 +62,7 @@ ok(sim.app.getMode() === 'line', 'library.close: back to the line');
 sim.app.new({ title: 'Packed line' });
 const base = sim.line.add({ preset: 'base' });
 const comp = sim.library.duplicate(slide.id, 'Packed slide');
-const inLine = sim.library.insert(comp.id, { on: base.id });
+const [inLine] = await sim.library.insert(comp.id, { on: base.id });
 const line = sim.app.getDocument();
 const pack = { app: 'vsim3d', kind: 'pack', v: 1, title: 'Packed line', line: { ...line }, components: sim.library.export({ ids: [comp.id] }).components };
 sim.library.update(comp.id, { name: 'Changed locally' });
@@ -107,9 +107,9 @@ e = await err(() => sim.view.set('bottom')); ok(e && e.code === 'BAD_ARG' && /is
 const r1 = sim.record.start(), r2 = sim.record.start();
 ok(r1.recording && r2.recording && sim.record.status().recording, 'record.start twice: still one recording');
 sim.run.advance(1); await P.sleep(60);
-const n0 = P.saved.length, r3 = sim.record.stop(); await P.sleep(40);
+const n0 = P.saved.length, r3 = await sim.record.stop(); await P.sleep(40);
 ok(!r3.recording && P.saved.length === n0 + 1 && /video\//.test(P.saved[P.saved.length - 1].type), 'record.stop: the video file is handed to the browser');
-ok(JSON.stringify(sim.record.stop()) === JSON.stringify({ recording: false }), 'stop with nothing recording: { recording: false }');
+ok(JSON.stringify(await sim.record.stop()) === JSON.stringify({ recording: false, seconds: null, type: null, name: null, size: null, mime: null }), 'stop with nothing recording: { recording: false } (the other fields null)');
 sim.run.reset();
 
 await P.sleep(50);

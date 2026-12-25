@@ -104,7 +104,7 @@ ok(sim.measure.open().open, 'after Cancel it opens');
 sim.measure.close();
 
 // ---- the Library environment: Add Motion, results follow the moving part
-sim.assembly.fix(blk.id, true);
+sim.assembly.update(blk.id, { fixed: true });
 const env = sim.assembly.addMotion();
 ok(env === 'library' && sim.app.getMode() === 'library', 'Add Motion: the Library environment');
 const items = S.doc.items, pS = items.find(i => i.name && /shaft$|^shaft/.test(i.name)) || items[1];

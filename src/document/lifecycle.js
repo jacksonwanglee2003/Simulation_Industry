@@ -133,6 +133,7 @@ export function carry(id, fn, quiet = false) {
 export const onLoad = [];
 export function loadDoc(doc, { fit = true } = {}) {
   for (const f of onLoad) f();
+  run.gen++;
   if (!Array.isArray(doc.mates)) doc.mates = [];
   if (S.mode === 'design' && !Array.isArray(doc.drivers)) doc.drivers = [];
   S.doc = doc; world.doc = doc; bump(); world.resetSim(); run.snap0 = null; run.follow = null; S.play = false; S.mate = null; S.mc = null;

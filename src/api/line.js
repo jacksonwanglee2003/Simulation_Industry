@@ -1,7 +1,9 @@
-// sim.line: the production line in Layout: presets, items, add, update, move, rotate, remove, attach and fix.
+// sim.line: the production line in Layout: presets, items, add, update (fixed, hidden too), move, rotate, remove, attach.
 import { S, undoS } from '../core/state.js';
 import { $ } from '../core/util.js';
+import * as THREE from 'three';
 import { attachTo, canHost, detach, setFixed } from '../document/assembly.js';
+import { toggleSupItem } from '../document/subasm.js';
 import { addPreset, del, dup, nudge, rotZ, toggleHidden } from '../document/edit.js';
 import { T, item } from '../document/query.js';
 import { changed } from '../document/lifecycle.js';
@@ -58,14 +60,14 @@ L('presets', {
 L('list', {
   summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: 'Only this type (conveyor, rotary, linear, base, post, arm, camera, light, product, custom)' }],
-  returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } | null, fixed, state, dof, hidden?, spawned?, library?, parts? }]',
+  returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts? }] (library and parts: library components only)',
   example: "sim.line.list({ type: 'conveyor' })",
-}, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => ({ ...itemJSON(i, { D }), ...(i.spawned ? { spawned: true } : {}) })); });
+}, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => itemJSON(i, { D })); });
 
 L('get', {
   summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }],
-  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, state, dof, hidden?, library?, parts?, params, color, brand, model, mounts, spawned? }',
+  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts }',
   example: "sim.line.get(id).params.v // belt speed",
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
@@ -115,15 +117,16 @@ export function addVia(full, pr, host, o) {
 }
 
 L('update', {
-  summary: 'Change a component as its Properties panel does: name, color, brand, model, position, rotation, parameters (belt speed, index angle, strokes...). Position and rotation are in the frame of what it is mounted on. Mated components move with it; a move the mates do not allow is refused. One Undo step.',
+  summary: 'Change a component as its Properties panel does: name, color, brand, model, position, rotation, parameters (belt speed, index angle, strokes...), and its on/off states: fixed (Fix / Float) and hidden (the eye in the tree). Position and rotation are in the frame of what it is mounted on. Mated components move with it; a move the mates do not allow is refused. A fixed component keeps its place: give fixed: false in the same patch to move it. One Undo step.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }, { name: 'patch', type: 'object', required: true },
     { name: 'patch.name', type: 'string', desc: 'New name' }, { name: 'patch.color', type: 'string', desc: "'#rrggbb'" },
     { name: 'patch.brand', type: 'string', desc: 'Manufacturer' }, { name: 'patch.model', type: 'string', desc: 'Model / part number' },
     { name: 'patch.pos', type: 'number[3]', desc: 'Position in mm (parent frame)' }, { name: 'patch.rot', type: 'number[3]', desc: 'Rotation in degrees (ZYX)' },
     { name: 'patch.params', type: 'object', desc: 'Parameters, keys from sim.line.types()' },
+    { name: 'patch.fixed', type: 'boolean', desc: 'Fix it in place (true) or float it (false). In the line a component standing on another is fixed on it and moves with it.' },
     { name: 'patch.hidden', type: 'boolean', desc: 'Hide (true) or show (false) it, as the eye in the Assembly Tree does. A hidden component still runs in the simulation.' }],
   returns: 'the component, as sim.line.get(id)',
-  example: "sim.line.update(conv.id, { params: { v: 300, run: 1 }, pos: [0, 500, 0] })",
+  example: "sim.line.update(conv.id, { params: { v: 300, run: 1 }, pos: [0, 500, 0] }); sim.line.update(conv.id, { fixed: true })",
 }, (id, p) => updateItem('sim.line.update', need('sim.line.update', id), p, { fixedHolds: true }));
 // place: positioning a component just added (it may be the fixed first one); fixedHolds: a fixed component
 // is not moved (as line.move refuses it), in the line.
@@ -133,10 +136,11 @@ export function updateItem(full, it, p, { place = false, fixedHolds = false } = 
   if (p.name != null && !p.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);
   if (p.color != null && !/^#[0-9a-f]{6}$/i.test(p.color)) fail('BAD_ARG', `${full}: color is like '#56a7c8'`);
   const I = () => item(it.id);
-  if (fixedHolds && !place && it.fixed && ['pos', 'rot'].some(a => p[a] && p[a].some((x, i) => Math.abs(it[a][i] - x) > 1e-9)))
-    fail('REFUSED', `${full}: ${it.name} is fixed, so its position and rotation stay. Call sim.line.float('${it.id}') first.`);
+  if (fixedHolds && !place && it.fixed && p.fixed !== false && ['pos', 'rot'].some(a => p[a] && p[a].some((x, i) => Math.abs(it[a][i] - x) > 1e-9)))
+    fail('REFUSED', `${full}: ${it.name} is fixed, so its position and rotation stay. Call ${full}('${it.id}', { fixed: false }) first, or give fixed: false in this patch.`);
   const sel0 = S.sel || null;
   try { oneStep(() => {
+    if (p.fixed === false && I().fixed) listen(() => setFixed(I(), false));
     for (const k of ['name', 'brand', 'model', 'color']) if (p[k] != null && I()[k] !== p[k]) field(I(), k, p[k]);
     for (const [k, v] of Object.entries(params)) if (I().p[k] !== v) field(I(), 'p.' + k, v);
     for (const a of ['pos', 'rot']) if (p[a]) for (let i = 0; i < 3; i++) if (Math.abs(I()[a][i] - p[a][i]) > 1e-9) {
@@ -144,54 +148,67 @@ export function updateItem(full, it, p, { place = false, fixedHolds = false } = 
       if (Math.abs(I()[a][i] - p[a][i]) > 1e-6) fail('REFUSED', `${full}: ${said() || `${it.name} can't move there`}`);
     }
     if (p.hidden != null && !!I().hidden !== p.hidden) listen(() => toggleHidden(it.id));
+    if (p.suppressed != null && !!I().sup !== p.suppressed) { listen(() => toggleSupItem(it.id)); if (!!I().sup !== p.suppressed) fail('REFUSED', `${full}: ${said() || `${it.name} could not be ${p.suppressed ? 'suppressed' : 'unsuppressed'}`}`); }
+    if (p.fixed === true && !I().fixed) { listen(() => setFixed(I(), true)); if (!I().fixed) fail('REFUSED', `${full}: ${said() || `${it.name} could not be fixed`}`); }
   }); } catch (e) { if ((S.sel || null) !== sel0) select(sel0 && item(sel0) ? sel0 : null); throw e; }
   return itemJSON(item(it.id), { full: true });
 }
 
+// The result of a move or a rotation, the same in the line and the assembly: where it is now (pos/rot in the
+// parent frame, world in the line or assembly frame), whether a limit mate stopped it, and what the app said.
+export function placed(id, limited = false, note = null) { const j = itemJSON(item(id)); return { id, pos: j.pos, rot: j.rot, world: j.world, limited, note: note || null }; }
+const MOVED = '{ id, pos, rot, world: { pos, rot }, limited, note } (pos/rot in the parent frame, world in the line frame; limited: a limit mate stopped it; note: what the app said, or null)';
 L('move', {
-  summary: 'Move a component: by a world offset (as the arrow keys nudge it) or to a position in its parent frame (as typing X, Y, Z does). Fixed components do not move; mated components come along.',
+  summary: 'Move a component: by an offset along the line X, Y, Z (as the arrow keys nudge it) or to a position in its parent frame (as typing X, Y, Z does). Fixed components do not move (REFUSED); mated components come along. One Undo step.',
   params: [{ name: 'id', type: 'string', required: true }, { name: 'opts', type: 'object', required: true },
-    { name: 'opts.by', type: 'number[3]', desc: 'Offset in mm along the world X, Y, Z' }, { name: 'opts.to', type: 'number[3]', desc: 'Position in mm in the parent frame' }],
-  returns: '{ id, pos, world }',
+    { name: 'opts.by', type: 'number[3]', desc: 'Offset in mm along the line X, Y, Z' }, { name: 'opts.to', type: 'number[3]', desc: 'Position in mm in the parent frame' }],
+  returns: MOVED,
   example: "sim.line.move(id, { by: [100, 0, 0] })",
 }, (id, o) => {
   const full = 'sim.line.move', it = need(full, id);
   idle(full); noMate(full);
   if (!o.by === !o.to) fail('BAD_ARG', `${full}: give opts.by or opts.to`);
-  if (it.fixed) fail('REFUSED', `${full}: ${it.name} is fixed. Call sim.line.float('${id}') first.`);
+  if (it.fixed) fail('REFUSED', `${full}: ${it.name} is fixed. Call sim.line.update('${id}', { fixed: false }) first.`);
   if (o.to) updateItem(full, it, { pos: o.to });
   else { select(id); const w0 = JSON.stringify(itemJSON(it).world); listen(() => nudge(...o.by)); if (JSON.stringify(itemJSON(item(id)).world) === w0 && o.by.some(x => x)) fail('REFUSED', `${full}: ${said() || `${it.name} can't move that way`}`); }
-  const j = itemJSON(item(id)); return { id, pos: j.pos, world: j.world };
+  return placed(id);
 });
 
+const D2R = Math.PI / 180;
 L('rotate', {
-  summary: 'Turn a component: by an angle about the vertical axis (as Rotate 90° and the R key do), or to rotation angles in its parent frame.',
+  summary: 'Turn a component: by angles about the X, Y and Z axes of its parent frame through its origin (X first, then Y, then Z; [0, 0, 90] is Rotate 90° and the R key), or to rotation angles in its parent frame. Fixed components do not turn (REFUSED); mated components come along. One Undo step.',
   params: [{ name: 'id', type: 'string', required: true }, { name: 'opts', type: 'object', required: true },
-    { name: 'opts.by', type: 'number', desc: 'Degrees about Z (counterclockwise seen from above)' }, { name: 'opts.to', type: 'number[3]', desc: 'Rotation in degrees about X, Y, Z (ZYX order)' }],
-  returns: '{ id, rot, world }',
-  example: "sim.line.rotate(id, { by: 90 })",
+    { name: 'opts.by', type: 'number[3]', desc: 'Degrees about X, Y, Z (counterclockwise seen from the + side of each axis)' }, { name: 'opts.to', type: 'number[3]', desc: 'Rotation in degrees about X, Y, Z (ZYX order)' }],
+  returns: MOVED,
+  example: "sim.line.rotate(id, { by: [0, 0, 90] })",
 }, (id, o) => {
   const full = 'sim.line.rotate', it = need(full, id);
   idle(full); noMate(full);
-  if ((o.by == null) === !o.to) fail('BAD_ARG', `${full}: give opts.by or opts.to`);
-  if (it.fixed) fail('REFUSED', `${full}: ${it.name} is fixed. Call sim.line.float('${id}') first.`);
+  if (!o.by === !o.to) fail('BAD_ARG', `${full}: give opts.by or opts.to`);
+  if (it.fixed) fail('REFUSED', `${full}: ${it.name} is fixed. Call sim.line.update('${id}', { fixed: false }) first.`);
   if (o.to) updateItem(full, it, { rot: o.to });
-  else { select(id); listen(() => rotZ(o.by)); }
-  const j = itemJSON(item(id)); return { id, rot: j.rot, world: j.world };
+  else if (!o.by[0] && !o.by[1]) { if (o.by[2]) { select(id); listen(() => rotZ(o.by[2])); } }
+  else {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(it.rot[0] * D2R, it.rot[1] * D2R, it.rot[2] * D2R, 'ZYX'));
+    const d = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.by[0] * D2R, o.by[1] * D2R, o.by[2] * D2R, 'ZYX'));
+    const e = new THREE.Euler().setFromQuaternion(d.multiply(q), 'ZYX'), r3 = x => Math.round(x / D2R * 1e6) / 1e6;
+    updateItem(full, it, { rot: [r3(e.x), r3(e.y), r3(e.z)] });
+  }
+  return placed(id);
 });
 
 L('remove', {
   summary: 'Delete a component, with the components mounted on it and its mates, as Delete does (Undo brings them back).',
   params: [{ name: 'id', type: 'string', required: true }],
-  returns: 'string[]: the ids deleted',
-  example: 'sim.line.remove(id)',
+  returns: '{ removed: [ids] } (the component and the components mounted on it)',
+  example: 'sim.line.remove(id).removed',
 }, id => removeItem('sim.line.remove', id));
 export function removeItem(full, id) {
   const it = need(full, id); idle(full); noMate(full);
   const before = new Set(S.doc.items.map(i => i.id));
   select(id); listen(() => del());
   if (item(id)) fail('REFUSED', `${full}: ${said() || 'not deleted'}`);
-  return [...before].filter(x => !item(x));
+  return { removed: [...before].filter(x => !item(x)) };
 }
 
 L('duplicate', {
@@ -231,15 +248,8 @@ L('detach', {
   listen(() => detach(it));
   return itemJSON(item(id), { full: true });
 });
-for (const [nm, v] of [['fix', true], ['float', false]]) L(nm, {
-  summary: v ? 'Fix a component in place (in the line a component standing on another is fixed on it and moves with it).' : 'Float a fixed component so it can be moved again.',
-  params: [{ name: 'id', type: 'string', required: true }],
-  returns: 'the component, as sim.line.get(id)',
-  example: `sim.line.${nm}(id)`,
-}, id => { const full = 'sim.line.' + nm, it = need(full, id); idle(full); noMate(full); listen(() => setFixed(it, v)); return itemJSON(item(id), { full: true }); });
-
 L('loadSample', {
   summary: 'Load the sample line (Sample on the toolbar). Undo goes back to the line before.',
   params: [], returns: 'number of components',
   example: 'sim.line.loadSample()',
-}, () => { idle('sim.line.loadSample'); listen(() => $('#bDemo').click()); return S.doc.items.length; });
+}, () => { idle('sim.line.loadSample'); noMate('sim.line.loadSample'); listen(() => $('#bDemo').click()); return S.doc.items.length; });

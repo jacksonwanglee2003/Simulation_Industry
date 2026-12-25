@@ -1,4 +1,4 @@
-// Agent C round 3 — the gaps B closed (view.screenshot sizes, record.stop({ wait }) / record.last(), library.packAndGo)
+// Agent C round 3 — the gaps B closed (view.screenshot sizes, record.stop() (a Promise) / record.last(), library.packAndGo)
 // and the API as an AI agent reads it:
 // - screenshot: width only / height only keep the view's proportions, both, the limits (16–4096, whole numbers), the
 //   view keeps its size, REFUSED with a size while recording (a plain one still works);
@@ -33,20 +33,20 @@ ok(sim.record.last() === null, 'record.last() before any video: null');
 sim.record.start();
 ok((await err(() => sim.view.screenshot({ width: 300 }))).code === 'REFUSED' && !(await err(() => sim.view.screenshot())), 'while recording: a screenshot with a size is REFUSED, one without works');
 await sleep(120);
-const st = sim.record.stop({ wait: true });
-ok(st && typeof st.then === 'function', 'stop({ wait: true }) returns a Promise');
+const st = sim.record.stop();
+ok(st && typeof st.then === 'function', 'stop() returns a Promise');
 const v = await st;
 ok(v.recording === false && /\.webm$/.test(v.name) && v.size > 0 && v.mime === 'video/webm' && v.seconds > 0, `it resolves once saved: ${v.name}, ${v.size} bytes, ${v.mime}, ${v.seconds} s`);
 const last = sim.record.last();
 ok(last && last.name === v.name && last.size === v.size && last.mime === v.mime, 'record.last() gives the same file');
-const again = sim.record.stop(), again2 = await sim.record.stop({ wait: true });
-ok(again.recording === false && !('name' in again) && again2.recording === false && !('name' in again2), 'stopping when nothing records: { recording: false } (sync and with wait)');
+const again = await sim.record.stop(), again2 = await sim.record.stop();
+ok(again.recording === false && again.name === null && again2.recording === false && again2.name === null, 'stopping when nothing records: { recording: false } with no file (name null), twice');
 sim.record.start(); await sleep(60);
-const sync = sim.record.stop();
-ok(sync && typeof sync.then !== 'function' && sync.recording === false && sync.seconds > 0, 'stop() without opts stays synchronous');
+const sync = sim.record.stop(), syncV = await sync;
+ok(sync && typeof sync.then === 'function' && syncV.recording === false && syncV.seconds > 0, 'stop() is always a Promise (one function, one kind of result; was: stays synchronous without opts)');
 await sleep(60);
 ok(sim.record.last() && sim.record.last().size > 0 && sim.record.last().size !== last.size, 'record.last() is the newest file after a plain stop()');
-ok((await err(() => sim.record.stop({ wait: 1 }))).code === 'BAD_ARG', 'stop({ wait: 1 }): BAD_ARG');
+ok((await err(() => sim.record.stop({ wait: 1 }))).code === 'BAD_ARG', 'stop({ wait: 1 }): BAD_ARG (stop takes no options any more)');
 
 // ======== packAndGo
 sim.app.new({ title: 'Dây chuyền / A:B' });
@@ -75,7 +75,7 @@ ok(!noEx.length, `every function has a summary, returns and an example (${all.le
 const mixed = all.filter(f => /Promise/.test(f.returns) && !f.async).map(f => f.name);
 ok(!mixed.length, `async is true for every function that can return a Promise (else an agent that goes by async does not await it) · now false for: ${mixed.join(', ')}`);
 const codes = Object.keys(sim.errorCodes);
-ok(['BAD_ARG', 'NOT_FOUND', 'WRONG_MODE', 'BUSY', 'REFUSED', 'UNSUPPORTED', 'INTERNAL'].every(c => codes.includes(c)) && /Retrying/.test(sim.errorCodes.REFUSED) && /Try again later/.test(sim.errorCodes.BUSY), 'sim.errorCodes lists the 7 codes and says which to retry');
+ok(['BAD_ARG', 'NOT_FOUND', 'WRONG_MODE', 'RUNNING', 'BUSY', 'REFUSED', 'UNSUPPORTED', 'INTERNAL'].every(c => codes.includes(c)) && /Retrying/.test(sim.errorCodes.REFUSED) && /Retry the same call/.test(sim.errorCodes.BUSY) && /do not retry/.test(sim.errorCodes.RUNNING), 'sim.errorCodes lists the 8 codes (RUNNING added) and says which to retry');
 const badNames = all.flatMap(f => f.params.filter(p => !/^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)?$/.test(p.name)).map(p => f.name + ':' + p.name));
 ok(!badNames.length, `parameter names are camelCase identifiers (opts.x for options) · ${badNames.join(' ') || 'all'}`);
 P.end();

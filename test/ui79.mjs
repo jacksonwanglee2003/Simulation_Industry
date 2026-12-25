@@ -24,7 +24,7 @@ const s = sim.run.stats(), cell = id => pane().querySelector(`[data-stat="${id}"
 ok(s.fed === S.doc.items.filter(i => i.spawned).length + s.removed + s.unloaded + s.rejected && s.fed === A.world.spawnN, `products fed = products spawned (${s.fed})`);
 ok(cell('fed').startsWith(String(s.fed)) && cell('time') === '30 s', `the panel shows them: fed ${cell('fed')}, run time ${cell('time')}`);
 const row = pane().querySelector(`[data-eye="${eye.id}"]`);
-ok(row && row.children[2].textContent === String(s.sensors[0].count) && s.sensors[0].count === sim.run.sensors().photoEyes[0].count && s.sensors[0].count === sim.run.events({ kind: 'sensor' }).filter(e => e.on).length, `the photo eye count (${s.sensors[0].count}) equals the eye's count`);
+ok(row && row.children[2].textContent === String(s.photoEyes[0].count) && s.photoEyes[0].count === sim.run.equipment().photoEyes[0].count && s.photoEyes[0].count === sim.run.events({ kind: 'sensor' }).filter(e => e.on).length, `the photo eye count (${s.photoEyes[0].count}) equals the eye's count`);
 ok(/3 s/.test(row.children[3].textContent), 'cycle time at the eye: 3 s (the feed period)');
 ok(Math.abs(s.throughput - (s.removed + s.unloaded) / 0.5) < 1e-6 && cell('throughput') === `${s.throughput.toLocaleString('en-US', { maximumFractionDigits: 2 })} /min`, `throughput = products leaving / run minutes (${s.throughput} /min)`);
 const logRows = pane().querySelectorAll('#sLog tbody tr');
@@ -64,5 +64,5 @@ ok(d.getElementById('help-fn-logic-add') && d.getElementById('help-fn-run-stats'
 sim.help.close();
 const md = fs.readFileSync('docs/API.md', 'utf8');
 ok(['#### sim.logic.add\n', '#### sim.run.stats\n', '#### sim.run.exportCsv\n', '#### sim.view.throughCamera\n', '#### sim.run.fire\n', '#### sim.run.trigger\n', '#### sim.run.inspect\n'].every(h => md.includes(h)) && /Line Logic: IF-THEN rules/.test(md), 'docs/API.md documents the new functions and the logic namespace');
-ok(sim.describe().filter(e => e.namespace === 'logic').length === 8 && sim.describe('run').some(e => e.name === 'sim.run.exportCsv'), 'sim.describe() lists them');
+ok(sim.describe().filter(e => e.namespace === 'logic').length === 7 && /* logic.enable is now logic.update({ enabled }) */ sim.describe('run').some(e => e.name === 'sim.run.exportCsv'), 'sim.describe() lists them');
 P.end();

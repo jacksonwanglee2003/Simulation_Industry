@@ -50,7 +50,7 @@ ok(sim.assembly.addMotion() === 'library', 'Add Motion opens the Library environ
 const mot = sim.library.addMotion(b.id, { settings: { mode: 'cont', v: 90 } });
 ok(mot.kind === 'rotary' && mot.mode === 'cont' && mot.v === 90, 'a continuous rotary motion on the free DOF');
 sim.run.advance(1);
-const sm = sim.run.sensors().motions;
+const sm = sim.run.equipment().motions;
 ok(sm.length === 1 && sm[0].id === mot.id && sm[0].part === b.id && sm[0].kind === 'rotary' && typeof sm[0].value === 'number' && sm[0].value > 10, 'run.sensors().motions[i] has { id, part, kind, value } as documented (value: the angle driven so far) · ' + JSON.stringify(sm[0]));
 sim.run.reset();
 const saved = sim.library.save();
@@ -58,10 +58,10 @@ ok(saved.id === lib.id && saved.name === 'Block pair' && saved.motions === 1, 'S
 ok(sim.app.getMode() === 'line', 'and the app is back in the line');
 sim.app.new({ title: 'With pair' });
 const base = sim.line.add({ preset: 'base' });
-const placed = sim.library.insert(saved.id, { on: base.id });
+const [placed] = await sim.library.insert(saved.id, { on: base.id });
 ok(placed.type === 'custom' && placed.library.id === saved.id && placed.parent.id === base.id, 'acceptance: the library component placed in the line, on a base');
 sim.run.advance(10);
-const sl = sim.run.sensors();
+const sl = sim.run.equipment();
 ok(sl.motions.some(x => x.part === b.id || (x.id === mot.id)), 'in the line, run.sensors() reports the library component\'s motion (its summary: "Library motions (driven parts)") · motions ' + JSON.stringify(sl.motions));
 const poses = sim.run.poses();
 ok(poses.length >= 2 && poses.every(p => Array.isArray(p.pos)), 'run.poses() after 10 s answers for every component');
@@ -89,7 +89,7 @@ await sim.part.addSketch({ plane: 'XY', keepOpen: true, entities: [{ type: 'circ
 await undoOne('sketchAdd', () => sim.part.sketchAdd([{ type: 'line', a: [0, 40], b: [20, 40] }]));
 const rel = await undoOne('sketchRelate with a value', () => sim.part.sketchRelate({ type: 'diameter', refs: ['C1'], value: 8 }));
 await undoOne('setDimension', () => sim.part.setDimension(rel.id, 9));
-await undoOne('sketchDelete', () => sim.part.sketchDelete(['L2']));
+await undoOne('sketchDelete', () => sim.part.sketchRemove(['L2']));
 await sim.part.exitSketch();
 await undoOne('app.new with a title', () => sim.app.new({ title: 'Fresh' }));
 sim.app.undo(); await sim.part.rebuild();
@@ -137,10 +137,10 @@ const aOps = [
   ['update', () => sim.assembly.update(p3.id, { name: 'Third', color: '#aa3344' })],
   ['move by', () => sim.assembly.move(p3.id, { by: [10, 0, 0] })],
   ['rotate about an axis', () => sim.assembly.rotate(p2.id, { about: axis(p1.id).ref, angle: 30 })],
-  ['hide', () => sim.assembly.hide(p3.id, true)],
-  ['fix', () => sim.assembly.fix(p3.id, true)],
-  ['suppress', () => sim.assembly.suppress(p3.id, true)],
-  ['mates.suppress', () => sim.mates.suppress(cm.id, true)],
+  ['hide', () => sim.assembly.update(p3.id, { hidden: true })],
+  ['fix', () => sim.assembly.update(p3.id, { fixed: true })],
+  ['suppress', () => sim.assembly.update(p3.id, { suppressed: true })],
+  ['mates.suppress', () => sim.mates.update(cm.id, { suppressed: true })],
   ['savePosition', () => sim.assembly.savePosition('P1')],
   ['addExplodeStep', () => sim.assembly.addExplodeStep({ ids: [p2.id], distance: 50 })],
   ['pattern', async () => sim.assembly.pattern({ type: 'linear', ids: [p3.id], ref: sim.mates.features(p3.id, { entity: 'edge', limit: 1 })[0].ref, count: 2, spacing: 120 })],
@@ -162,12 +162,12 @@ let u0 = u(); sim.assembly.dissolve(subs[0].id); ok(u() === u0 + 1 && !sim.assem
 const pos = sim.assembly.positions()[0]; u0 = u(); sim.assembly.removePosition(pos.id); ok(u() === u0 + 1, 'removePosition: one Undo step');
 const st = sim.assembly.explodeSteps()[0]; u0 = u(); sim.assembly.removeExplodeStep(st.id); ok(u() === u0 + 1, 'removeExplodeStep: one Undo step');
 // a move the mates refuse changes nothing
-sim.mates.suppress(cm.id, false);
+sim.mates.update(cm.id, { suppressed: false });
 u0 = u(); let before = ad();
 const mv = await err(() => sim.assembly.move(p2.id, { by: [0, 0, 40] }));
 ok(mv && mv.code === 'REFUSED' && u() === u0 && ad() === before, 'a Move Component the mates refuse: REFUSED, nothing changed · ' + (mv && mv.message));
 // ids across save/load
-const ids = () => sim.assembly.components().map(c => c.id).join() + '|' + sim.mates.list().map(m => m.id).join();
+const ids = () => sim.assembly.list().map(c => c.id).join() + '|' + sim.mates.list().map(m => m.id).join();
 const i0 = ids(), adoc = sim.app.getDocument();
 await sim.app.loadDocument(JSON.parse(JSON.stringify(adoc)));
 ok(ids() === i0, 'component and mate ids kept across getDocument → loadDocument (as JSON text)');
@@ -178,9 +178,9 @@ sim.run.advance(0.5);
 const busy = [];
 for (const [nm, fn] of [['update', () => sim.assembly.update(p1.id, { name: 'x' })], ['insert', () => sim.assembly.insert({ part: partDoc })], ['remove', () => sim.assembly.remove(p1.id)], ['mates.add', () => sim.mates.add({ type: 'para', refs: [fx1, fx2] })],
   ['exportStep', () => sim.assembly.exportStep()], ['interference', () => sim.assembly.interference()], ['saveToLibrary', () => sim.assembly.saveToLibrary()], ['fixAll', () => sim.assembly.fixAll(false)], ['new', () => sim.assembly.new()]]) {
-  const b0 = ad(), e = await err(fn); if (!(e && e.code === 'BUSY' && ad() === b0)) busy.push(`${nm}: ${e ? e.code : 'ran'}`);
+  const b0 = ad(), e = await err(fn); if (!(e && e.code === 'RUNNING' && ad() === b0)) busy.push(`${nm}: ${e ? e.code : 'ran'}`);
 }
-ok(!busy.length, 'Assembly during a run: editing and kernel calls throw BUSY, nothing changed · ' + busy.join(', '));
+ok(!busy.length, 'Assembly during a run: editing and kernel calls throw RUNNING (was BUSY), nothing changed · ' + busy.join(', '));
 sim.run.reset();
 const bom = sim.assembly.bom(), csv = sim.assembly.bom({ csv: true });
 ok(bom.length >= 1 && bom[0].qty >= 2 && typeof csv === 'string' && csv.split('\n')[0].includes('Quantity'), 'BOM rows and CSV');
@@ -198,12 +198,12 @@ ok(par[0].status === 'fulfilled' && (par[1].status === 'fulfilled' || par[1].rea
 const pdoc = sim.app.getDocument();
 await sim.assembly.open(); sim.assembly.new({ title: 'Race' });
 await sim.assembly.insert({ part: pdoc });
-const n1 = sim.assembly.components().length;
+const n1 = sim.assembly.list().length;
 const pend = sim.assembly.insert({ part: pdoc });
 sim.app.setMode('line');
 const res = await pend.then(v => ({ ok: true, v }), x => ({ ok: false, x }));
 await sim.assembly.open();
-ok(res.ok ? res.v.length === 1 && sim.assembly.components().length === n1 + 1 : ['BUSY', 'REFUSED'].includes(res.x.code), 'an insert that the user leaves Assembly during: it either lands in the assembly or the Promise rejects (not an empty success) · ' + (res.ok ? `resolved with ${res.v.length} components, the assembly has ${sim.assembly.components().length - n1} more` : res.x.code));
+ok(res.ok ? res.v.length === 1 && sim.assembly.list().length === n1 + 1 : ['BUSY', 'REFUSED'].includes(res.x.code), 'an insert that the user leaves Assembly during: it either lands in the assembly or the Promise rejects (not an empty success) · ' + (res.ok ? `resolved with ${res.v.length} components, the assembly has ${sim.assembly.list().length - n1} more` : res.x.code));
 
 await H.sleep(50);
 ok(!unhandled.length, 'no unhandled Promise rejection · ' + unhandled.slice(0, 3).join(' | '));

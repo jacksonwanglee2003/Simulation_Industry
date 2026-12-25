@@ -113,11 +113,13 @@ function addItems(items, { at, keep, sub, groups } = {}) {
 export async function insertSrc(src, opt = {}) {
   if (S.mode !== 'design') return [];
   if (locked()) resetSim();
+  const gen = run.gen;
   const label = src.file || src.name || 'the part', big = src.kind === 'step' && String(src.text || '').length > 3e6;
   if (src.kind === 'step') toast(`Reading ${label}…${big ? ' It is a large file, this can take a while.' : ''}`);
   const key = addSrc(src), bodies = await loadSrc(key);
   if (!bodies || !bodies.length) { toast(`Could not read ${label}: ${errorOf(key) || 'no solid body'}`); return []; }
-  if (S.mode !== 'design') return [];
+  // the user opened another document (or left the environment) while the file was read: nothing lands there
+  if (S.mode !== 'design' || run.gen !== gen) return [];
   const inst = instOf(key);
   const items = (inst || bodies.map((b, i) => ({ body: i, name: bodies.length === 1 && src.name ? src.name : b.name, m: null, color: b.color }))).map(x => {
     const it = newItem('cad', { name: x.name || src.name || 'Part', src: key, body: x.body, color: hex(x.color || (bodies[x.body] || {}).color) || undefined });
@@ -144,10 +146,10 @@ export async function insertAsm(o, name, opt = {}) {
   if (S.mode !== 'design') return [];
   if (locked()) resetSim();
   addSrcs(o.parts);
-  const d = asmDoc(o), ids = new Map();
+  const d = asmDoc(o), ids = new Map(), gen = run.gen;
   if (!d.items.length) { toast(`${name || 'That assembly'} has no parts`); return []; }
   await Promise.all([...new Set(d.items.map(i => i.src))].map(k => getSrc(k) ? loadSrc(k) : null));
-  if (S.mode !== 'design') return [];
+  if (S.mode !== 'design' || run.gen !== gen) return [];
   const items = d.items.map(i => { const it = { ...JSON.parse(JSON.stringify(i)), id: uid(), parent: null }; ids.set(i.id, it.id); return it; });
   const mates = d.mates.map(m => { const c = JSON.parse(JSON.stringify(m)); c.id = 'm' + uid().slice(1); for (const k of slotKeys(c)) c[k].id = ids.get(c[k].id); return c; });
   const empty = !S.doc.items.length;

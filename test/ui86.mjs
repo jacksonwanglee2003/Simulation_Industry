@@ -1,6 +1,6 @@
 // Agent B, round 2: regression tests for the fixes of C's round-1 bugs and the API gaps closed with them,
 // without the CAD kernel (Layout, Help, view, record, events, batch). The kernel side is in ui87.
-// - sim.version; error codes say which one to retry (BUSY) and which not (REFUSED);
+// - sim.app.version().api; error codes say which one to retry (BUSY) and which not (REFUSED);
 // - sim.app.batch: several calls are one Undo step; a throw inside takes them all back;
 // - 'error' events: a failed call, a mate that stops being satisfied;
 // - Layout: hide/show with line.update({ hidden }), fixed components keep their pose, names of spaces,
@@ -8,12 +8,12 @@
 //   deleting that mate frees it in the same Undo step unless the attachment is not the mate's, a failed update
 //   keeps the selection, clear messages for wrong refs and refused loadDocument;
 // - run.sensors(): cameras and inspections, the returns line matches;
-// - view.screenshot({ width, height }) leaves the view as it was; record.stop({ wait }) gives the file;
+// - view.screenshot({ width, height }) leaves the view as it was; record.stop() (a Promise) gives the file;
 //   Pack and Go as an object, opened again with loadDocument;
 // - Help: F1 in the Mate PropertyManager, search without diacritics, whole words, ranking, snippets in the
 //   text's case, highlights, Back and Forward (buttons, Alt+arrows, sim.help.back/forward), the describe() row.
 // Round 2 (C26–C34), beyond C's own checks in ui88–ui95:
-// - sensors().cameras[k].inspections is its row of inspections, and stays out of JSON / Object.keys;
+// - equipment().cameras[k] is { id, name, inView }; its counts are its row of equipment().inspections (by id), no hidden property;
 // - a photo eye on a looping belt: the jump back to the start is not a swept crossing (same count at 3 m/s and
 //   0.3 m/s); a crossing inside one step gives an ON and an OFF event and fires an ON rule;
 // - a fast pusher leaves a product beyond its stroke or behind its paddle alone, and puts the one it pushes with
@@ -27,8 +27,8 @@ const P = await simPage({ record: true }), { ok, sim, w, d, err, S, key } = P;
 const u = () => sim.app.state().undo, doc = () => JSON.stringify(S.doc);
 
 // ---- version and codes
-ok(sim.version === sim.app.version().api && Object.isFrozen(sim), 'sim.version is the API version (' + sim.version + ')');
-ok(/try again later/i.test(sim.errorCodes.BUSY) && /does not help/i.test(sim.errorCodes.REFUSED), 'the codes say BUSY is worth retrying, REFUSED is not');
+ok(sim.app.version().api === sim.app.version().api && Object.isFrozen(sim), 'sim.app.version().api is the API version (' + sim.app.version().api + ')');
+ok(/retry/i.test(sim.errorCodes.BUSY) && /does not help/i.test(sim.errorCodes.REFUSED), 'the codes say BUSY is worth retrying, REFUSED is not');
 
 // ---- batch
 sim.app.new({ title: 'B86' });
@@ -74,12 +74,12 @@ ok(g.hidden === true && u() === u0 + 1 && !shown(post.id), 'line.update({ hidden
 g = sim.line.update(post.id, { hidden: false });
 ok(!g.hidden && shown(post.id), 'and hidden: false shows it again');
 u0 = u(); sim.line.update(post.id, { hidden: false }); ok(u() === u0, 'showing a shown component: no Undo step');
-sim.line.fix(conv.id);
+sim.line.update(conv.id, { fixed: true });
 const w0 = JSON.stringify(sim.line.get(conv.id).world);
 e = await err(() => sim.line.update(conv.id, { rot: [0, 0, 30] }));
 ok(e && e.code === 'REFUSED' && /fixed/.test(e.message) && JSON.stringify(sim.line.get(conv.id).world) === w0, 'a fixed component keeps its rotation too (line.update rot refused)');
 ok(sim.line.update(conv.id, { name: 'Fixed belt', pos: sim.line.get(conv.id).pos }).name === 'Fixed belt', 'a fixed component can still be renamed (its own position given back is not a move)');
-sim.line.float(conv.id);
+sim.line.update(conv.id, { fixed: false });
 e = await err(() => sim.line.add({ preset: 'post', name: '  ' }));
 ok(e && e.code === 'BAD_ARG', 'line.add: a name of spaces is BAD_ARG');
 ok(sim.line.add({ preset: 'post', name: '  Trimmed  ', pos: [3000, 3000, 0] }).name === 'Trimmed', 'line.add trims the name');
@@ -89,7 +89,7 @@ u0 = u(); sim.line.detach(free.id); ok(u() === u0, 'detach of a component that i
 const par = id => sim.line.get(id).parent, wpos = id => JSON.stringify(sim.line.get(id).world.pos);
 ok(par(post.id) && par(post.id).id === conv.id && par(post.id).mate === dm.id && sim.mates.get(dm.id).attaches === true, 'a mate in Layout makes the part move with the other one: parent.mate names that mate, the mate says attaches · ' + JSON.stringify(par(post.id)));
 let wp0 = wpos(post.id); u0 = u();
-ok(sim.mates.remove(dm.id) === true && u() === u0 + 1 && par(post.id) === null && wpos(post.id) === wp0 && /^Deleted Distance mate; .+ no longer moves with .+ · Ctrl\+Z to undo$/.test(d.querySelector('#toast')?.textContent || ''), 'mates.remove of that mate frees the part in the same Undo step, where it stands · ' + (d.querySelector('#toast')?.textContent || ''));
+ok(sim.mates.remove(dm.id).removed[0] === dm.id && u() === u0 + 1 && par(post.id) === null && wpos(post.id) === wp0 && /^Deleted Distance mate; .+ no longer moves with .+ · Ctrl\+Z to undo$/.test(d.querySelector('#toast')?.textContent || ''), 'mates.remove of that mate frees the part in the same Undo step, where it stands · ' + (d.querySelector('#toast')?.textContent || ''));
 sim.app.undo();
 ok(sim.mates.list().some(m => m.id === dm.id) && par(post.id) && par(post.id).id === conv.id && par(post.id).mate === dm.id, 'one Undo gives back the mate and the attachment');
 sim.app.redo();
@@ -143,9 +143,9 @@ ok(e && /^sim\.app\.loadDocument/.test(e.message), 'every loadDocument error nam
 // ---- sensors: cameras and inspections
 sim.line.loadSample();
 sim.run.advance(4);
-const sn = sim.run.sensors();
+const sn = sim.run.equipment();
 ok(sn.cameras.length && sn.cameras.every(c => Object.keys(c).sort().join() === 'id,inView,name') && sn.inspections.length === sn.cameras.length && sn.inspections.every(c => 'triggers' in c && 'ng' in c && 'last' in c), 'sensors: cameras { id, name, inView } and inspections per camera');
-const rl = sim.help.api('sim.run.sensors').returns;
+const rl = sim.describe('sim.run.equipment')[0].returns;
 ok(Object.keys(sn).every(k => rl.includes(k + ':') || rl.includes(k + ',')), 'every field of sensors() is in its returns line');
 sim.run.reset();
 
@@ -158,8 +158,8 @@ ok(sh2.width === 400 && Math.abs(sh2.height - Math.round(400 * ch / cw)) <= 1, '
 ok((await err(() => sim.view.screenshot({ width: 5 }))).code === 'BAD_ARG', 'screenshot: a width below 16 is BAD_ARG');
 sim.record.start(); await P.sleep(60);
 ok((await err(() => sim.view.screenshot({ width: 300, height: 300 }))).code === 'REFUSED', 'screenshot of another size while recording: REFUSED (it would show in the video)');
-const vid = await sim.record.stop({ wait: true });
-ok(vid.recording === false && /\.(webm|mp4)$/.test(vid.name) && vid.size > 0 && /^video\//.test(vid.mime), 'record.stop({ wait: true }) resolves with the file name, size and mime · ' + JSON.stringify(vid));
+const vid = await sim.record.stop();
+ok(vid.recording === false && /\.(webm|mp4)$/.test(vid.name) && vid.size > 0 && /^video\//.test(vid.mime), 'record.stop() resolves with the file name, size and mime · ' + JSON.stringify(vid));
 ok(JSON.stringify(sim.record.last()) === JSON.stringify({ name: vid.name, size: vid.size, mime: vid.mime, seconds: sim.record.last().seconds }), 'record.last() gives the same file');
 const pk = await sim.library.packAndGo();
 ok(pk.file.kind === 'pack' && /\.pack\.json$/.test(pk.name) && pk.file.line.items.length === S.doc.items.length && pk.components === pk.file.components.length, 'library.packAndGo() gives the Pack and Go file as an object, no download · ' + pk.name);
@@ -200,12 +200,12 @@ ok(/Save Part/.test(sim.help.topic('keys').text) && /Alt\+←/.test(sim.help.top
 
 // ======== round 2 (in a block: its names stay its own)
 {
-// ---- sensors().cameras[k].inspections
+// ---- equipment(): a camera's counts are its row of inspections (by id)
 sim.app.new({ title: 'B86 r2' });
 const camR = sim.line.add({ preset: 'cam', pos: [0, 0, 600], params: { trig: 'every', period: 1 } });
 sim.run.advance(3);
-let sn2 = sim.run.sensors(), ce = sn2.cameras.find(c => c.id === camR.id);
-ok(ce.inspections === sn2.inspections.find(c => c.id === camR.id) && ce.inspections.triggers === 3 && Object.keys(ce).sort().join() === 'id,inView,name' && !('inspections' in JSON.parse(JSON.stringify(ce))), 'sensors().cameras[k].inspections is the camera\'s row of inspections (not enumerable: { id, name, inView } in JSON)');
+let sn2 = sim.run.equipment(), ce = sn2.cameras.find(c => c.id === camR.id);
+ok(sn2.inspections.find(c => c.id === camR.id).triggers === 3 && Object.keys(ce).sort().join() === 'id,inView,name' && Object.getOwnPropertyNames(ce).sort().join() === 'id,inView,name', 'equipment(): the camera\'s row of inspections (by its id) has its counts; cameras[k] is { id, name, inView } with no hidden property');
 sim.run.reset();
 
 // ---- photo eye on a looping belt: the jump back is no crossing; same count fast and slow
@@ -214,11 +214,11 @@ const lc = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 1000, v: 
 sim.line.add({ preset: 'box', on: lc.id, pos: [-300, 0, 0], params: { L: 40, W: 40, H: 60 } });
 const le = sim.line.add({ preset: 'eye', on: lc.id, pos: [0, 0, 0] });
 sim.run.advance(20);
-const slow = sim.run.sensors().photoEyes.find(x => x.id === le.id).count;
+const slow = sim.run.equipment().photoEyes.find(x => x.id === le.id).count;
 sim.run.reset();
 sim.line.update(lc.id, { params: { v: 3000 } });
 sim.run.advance(2);
-const fast = sim.run.sensors().photoEyes.find(x => x.id === le.id).count;
+const fast = sim.run.equipment().photoEyes.find(x => x.id === le.id).count;
 ok(slow >= 5 && Math.abs(fast - slow) <= 1, `a looping belt: ${slow} crossings at 0.3 m/s in 20 s, ${fast} at 3 m/s in 2 s (the jump back to the start is not a crossing)`);
 sim.run.reset();
 

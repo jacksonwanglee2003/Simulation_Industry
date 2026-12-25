@@ -82,11 +82,11 @@ const ao = await sim.assembly.open();
 ok(JSON.stringify(Object.keys(ao).sort()) === JSON.stringify(Object.keys(sim.app.state()).sort()), 'assembly.open resolves with sim.app.state()');
 ok(JSON.stringify(Object.keys(sim.assembly.new({ title: 'B87' })).sort()) === JSON.stringify(Object.keys(sim.app.state()).sort()), 'assembly.new returns sim.app.state()');
 await sim.assembly.insert({ part: partDoc });
-const n1 = sim.assembly.components().length, race = sim.assembly.insert({ part: partDoc });
+const n1 = sim.assembly.list().length, race = sim.assembly.insert({ part: partDoc });
 sim.app.setMode('line');
 e = await err(() => race);
 ok(e && e.code === 'REFUSED' && /left the Assembly environment/.test(e.message), 'an insert interrupted by leaving Assembly rejects with REFUSED and says why');
-await sim.assembly.open(); ok(sim.assembly.components().length === n1, 'and the assembly is as it was');
+await sim.assembly.open(); ok(sim.assembly.list().length === n1, 'and the assembly is as it was');
 
 // ======== a library component with motion in the line
 sim.assembly.new({ title: 'Turner' });
@@ -101,15 +101,15 @@ sim.assembly.addMotion();
 const mo = sim.library.addMotion(b.id, { settings: { mode: 'cont', v: 30 } });
 const saved = sim.library.save();
 sim.app.new({ title: 'B87 line' });
-const c1 = sim.library.insert(saved.id, { pos: [0, 0, 0] }), c2 = sim.library.insert(saved.id, { pos: [600, 0, 0] });
+const [c1] = await sim.library.insert(saved.id, { pos: [0, 0, 0] }), [c2] = await sim.library.insert(saved.id, { pos: [600, 0, 0] });
 sim.run.advance(2);
-const m2 = sim.run.sensors().motions.filter(m => m.item === c1.id);
+const m2 = sim.run.equipment().motions.filter(m => m.item === c1.id);
 ok(m2.length === 1 && m2[0].id === mo.id && m2[0].part === b.id && m2[0].kind === 'rotary' && Math.abs(m2[0].value - 60) < 1e-6, 'in the line, sensors().motions has the library component\'s motion: item, part, kind, value (30°/s × 2 s) · ' + JSON.stringify(m2[0]));
 const ps = sim.run.poses(), inner = ps.find(p => p.of === c1.id && p.part === b.id);
 ok(inner && inner.id === `${c1.id}/${b.id}` && inner.type === 'part' && Math.abs(Math.abs(inner.rot[2]) - 60) < 0.5, 'run.poses() has the turning part inside it, turned 60° · ' + JSON.stringify(inner));
 ok(sim.run.poses({ parts: false }).every(p => !p.of) && sim.run.poses({ ids: [c2.id] }).every(p => p.id === c2.id || p.of === c2.id), 'poses({ parts: false }) leaves the parts out; poses({ ids }) keeps those of the ids');
 sim.run.reset();
-ok(sim.run.sensors().motions.every(m => m.value === 0), 'after Reset the motions read their start value');
+ok(sim.run.equipment().motions.every(m => m.value === 0), 'after Reset the motions read their start value');
 
 // ======== Update this copy / all copies
 sim.library.edit(saved.id);
@@ -120,7 +120,7 @@ u0 = u();
 let up = sim.library.updateCopies(c1.id);
 ok(up.updated.join() === c1.id && up.version === v2.version && u() === u0 + 1 && sim.line.get(c1.id).library.version === v2.version && sim.line.get(c2.id).library.version === saved.version, 'updateCopies(id): this copy only, one Undo step');
 sim.run.advance(1);
-ok(Math.abs(sim.run.sensors().motions.find(m => m.item === c1.id).value - 45) < 1e-6 && Math.abs(sim.run.sensors().motions.find(m => m.item === c2.id).value - 30) < 1e-6, 'the updated copy runs the new motion (45°/s), the other the old (30°/s)');
+ok(Math.abs(sim.run.equipment().motions.find(m => m.item === c1.id).value - 45) < 1e-6 && Math.abs(sim.run.equipment().motions.find(m => m.item === c2.id).value - 30) < 1e-6, 'the updated copy runs the new motion (45°/s), the other the old (30°/s)');
 sim.run.reset();
 up = sim.library.updateCopies(c2.id, { all: true });
 ok(up.updated.join() === c2.id && sim.line.get(c2.id).library.version === v2.version, 'updateCopies(id, { all: true }): the older copies');

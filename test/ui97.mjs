@@ -7,7 +7,7 @@
 // - camera Every (C26): Every 0.4 s with a start rule, a timer rule and sim.run.trigger on top, a second run, a period
 //   change; product ids (C30): two feeders, Reset, Save → Open, Pack and Go, Undo, a duplicated conveyor;
 // - Line Logic (C28): more misspelt or misplaced fields;
-// - sim.run.sensors() as an agent reads it (JSON): the inspection counts of each camera.
+// - sim.run.equipment() as an agent reads it (JSON): the inspection counts of each camera.
 import { simPage } from './lib/sim-page.mjs';
 
 const P = await simPage(), { ok, sim, S, err } = P;
@@ -46,7 +46,7 @@ function eyes({ crot = 0, v = 3000, fL = 40, fW = 40, shape = 'box', dir = 1, er
   sim.run.advance(10);
   const st = sim.run.stats(), evs = sim.run.events({ kind: 'sensor' });
   const paired = es.every(e => { const l = evs.filter(x => x.id === e.id), on = l.filter(x => x.on).length, offs = l.length - on; return on === offs || on === offs + 1; });
-  const out = { counts: st.sensors.map(s => s.count), paired };
+  const out = { counts: st.photoEyes.map(s => s.count), paired };
   sim.run.reset(); return out;
 }
 for (const [nm, o] of [['a conveyor turned 45°', { crot: 45 }], ['turned −120° at 5 m/s', { crot: -120, v: 5000 }], ['a reversed belt (dir −1)', { dir: -1 }], ['Ø20 cylinders at 4 m/s', { shape: 'cyl', fL: 20, fW: 20, v: 4000 }],
@@ -119,7 +119,7 @@ sim.app.new({ title: 'C97 sensors' });
 const sc = sim.line.add({ preset: 'conv', params: { feed: 1, v: 300 } });
 const scam = sim.line.add({ preset: 'cam', on: sc.id, pos: [0, 0, 480], params: { trig: 'every', period: 0.5, fw: 250, fh: 200 } });
 sim.run.advance(6);
-const live = sim.run.sensors(), json = JSON.parse(JSON.stringify(live));
+const live = sim.run.equipment(), json = JSON.parse(JSON.stringify(live));
 const row = json.inspections.find(r => r.id === scam.id);
 ok(row && row.triggers === 12 && json.cameras[0].id === scam.id, `JSON of sensors(): the camera's counts are in inspections[] by its id (triggers ${row && row.triggers})`);
 const hidden = Object.getOwnPropertyNames(live.cameras[0]).filter(k => !Object.keys(live.cameras[0]).includes(k));

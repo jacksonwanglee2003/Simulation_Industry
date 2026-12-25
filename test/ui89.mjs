@@ -27,7 +27,7 @@ const box1 = sim.run.events({ kind: 'sensor' })[0].product;
 const p0 = posOf(box1), belt0 = W.belt.get(inf.id);
 const front = p0[0] - (-1100) + 60; // box front in the conveyor's frame
 ok(near(front, 500, 150 / 60 + 0.01), `the box stopped with its front at the beam (${front.toFixed(2)} mm, beam at 500 ± v·dt)`);
-ok(sim.run.sensors().conveyors.find(c => c.id === inf.id).running === false, 'sim.run.sensors() says the conveyor is stopped');
+ok(sim.run.equipment().conveyors.find(c => c.id === inf.id).running === false, 'sim.run.equipment() says the conveyor is stopped');
 sim.run.advance(1.4);
 ok(posOf(box1)[0] === p0[0] && W.belt.get(inf.id) === belt0, 'the box and the belt stand still while the rule waits');
 const rs = sim.run.events({ kind: 'rule' });
@@ -41,35 +41,35 @@ sim.run.advance(10);
 const evs = sim.run.events({ kind: 'rule' });
 ok(evs.length >= 2 && evs.every((e, k) => !k || e.t - evs[k - 1].t >= 2), `each box held 2 s (rule fired at ${evs.map(e => e.t).join(', ')})`);
 sim.run.reset();
-ok(sim.logic.list().length === 1 && !sim.run.events().length && sim.run.sensors().conveyors.find(c => c.id === inf.id).running, 'Reset: the rule is kept, the run state is cleared, the conveyor runs again');
+ok(sim.logic.list().length === 1 && !sim.run.events().length && sim.run.equipment().conveyors.find(c => c.id === inf.id).running, 'Reset: the rule is kept, the run state is cleared, the conveyor runs again');
 
 // ---- 2. eye ON → X Scan Axis Go to B (Triggered)
 const ax = byName('X Scan Axis');
-sim.logic.enable(r1.id, false);
+sim.logic.update(r1.id, { enabled: false });
 sim.line.update(ax.id, { params: { mode: 'trig' } });
 const r2 = sim.logic.add({ name: 'Scan', when: { type: 'sensor', id: eye.id, edge: 'on' }, then: [{ do: 'axis', id: ax.id, to: 'B' }] });
 ok(r2.problems.length === 0, 'a Triggered axis action has no warning');
 sim.run.advance(tOn - 0.2);
-ok(sim.run.sensors().axes.find(a => a.id === ax.id).position === -350, 'the Triggered axis stays at A until the first box reaches the beam');
+ok(sim.run.equipment().axes.find(a => a.id === ax.id).position === -350, 'the Triggered axis stays at A until the first box reaches the beam');
 // 700 mm at 300 mm/s with 1500 mm/s²: 0.2 s up, 0.2 s down, 640 mm at 300 → 2.5333 s
 const T = 300 / 1500 * 2 + (700 - 300 * 300 / 1500) / 300;
 sim.run.advance(0.2 + T - 0.05);
-let px = sim.run.sensors().axes.find(a => a.id === ax.id).position;
+let px = sim.run.equipment().axes.find(a => a.id === ax.id).position;
 ok(px < 350 && px > 340, `just before ${T.toFixed(3)} s it is nearly at B (${px})`);
 sim.run.advance(0.1);
-ok(sim.run.sensors().axes.find(a => a.id === ax.id).position === 350, 'and at B after its trapezoid time');
+ok(sim.run.equipment().axes.find(a => a.id === ax.id).position === 350, 'and at B after its trapezoid time');
 sim.run.reset();
-ok(sim.run.sensors().axes.find(a => a.id === ax.id).position === -350, 'Reset: back at A');
+ok(sim.run.equipment().axes.find(a => a.id === ax.id).position === -350, 'Reset: back at A');
 
 // Go to A while it is still moving to B: it turns back from where it is, without a jump
 const r2b = sim.logic.add({ name: 'Back', when: { type: 'sensor', id: eye.id, edge: 'off' }, then: [{ do: 'axis', id: ax.id, to: 'A' }] });
 sim.run.advance(tOn + 0.8 - 1 / 60);
-const before = sim.run.sensors().axes.find(a => a.id === ax.id).position;
+const before = sim.run.equipment().axes.find(a => a.id === ax.id).position;
 sim.run.step(); // the OFF edge falls in this step
-const after = sim.run.sensors().axes.find(a => a.id === ax.id).position;
+const after = sim.run.equipment().axes.find(a => a.id === ax.id).position;
 ok(before > -350 && before < 350 && Math.abs(after - before) < 300 * 0.1 + 1, `Go to A mid-move turns back without a jump (${before} → ${after})`);
 sim.run.advance(4);
-ok(sim.run.sensors().axes.find(a => a.id === ax.id).position === -350, 'and ends at A');
+ok(sim.run.equipment().axes.find(a => a.id === ax.id).position === -350, 'and ends at A');
 sim.run.reset();
 sim.logic.remove(r2b.id); sim.logic.remove(r2.id);
 sim.line.update(ax.id, { params: { mode: 'recip' } });
@@ -79,13 +79,13 @@ const tb = byName('Indexing Rotary Table');
 sim.line.update(tb.id, { params: { mode: 'trig' } });
 const r3 = sim.logic.add({ name: 'Index', when: { type: 'timer', every: 5 }, then: [{ do: 'rotary', id: tb.id }] });
 sim.run.advance(4.9);
-ok(sim.run.sensors().tables[0].angle === 0, 'the Triggered table waits for the timer');
+ok(sim.run.equipment().tables[0].angle === 0, 'the Triggered table waits for the timer');
 sim.run.advance(5.1 + 3);
 const fired = sim.run.events({ kind: 'rule' }).filter(e => e.id === r3.id);
 ok(fired.length === 2 && near(fired[0].t, 5, FR) && near(fired[1].t, 10, FR), `the timer fired twice in 10 s, at ${fired.map(e => e.t).join(' and ')} s`);
-ok(sim.run.sensors().tables[0].angle === 180, `2 index steps of 90°: ${sim.run.sensors().tables[0].angle}°`);
+ok(sim.run.equipment().tables[0].angle === 180, `2 index steps of 90°: ${sim.run.equipment().tables[0].angle}°`);
 sim.run.advance(1.9);
-ok(sim.run.sensors().tables[0].angle === 180, 'nothing more until 15 s');
+ok(sim.run.equipment().tables[0].angle === 180, 'nothing more until 15 s');
 sim.run.reset();
 // a timer with a start offset
 sim.logic.update(r3.id, { when: { type: 'timer', every: 2, start: 3 } });
@@ -95,7 +95,7 @@ sim.run.reset();
 // three indexes at once are queued and all done
 sim.logic.update(r3.id, { when: { type: 'start' }, then: [{ do: 'rotary', id: tb.id }, { do: 'rotary', id: tb.id }, { do: 'rotary', id: tb.id }] });
 sim.run.advance(8);
-ok(sim.run.sensors().tables[0].angle === 270, `three index actions at once: queued, 270° after 8 s (${sim.run.sensors().tables[0].angle})`);
+ok(sim.run.equipment().tables[0].angle === 270, `three index actions at once: queued, 270° after 8 s (${sim.run.equipment().tables[0].angle})`);
 sim.run.reset();
 sim.logic.remove(r3.id);
 sim.line.update(tb.id, { params: { mode: 'index' } });
@@ -124,19 +124,19 @@ const re = sim.run.events({ kind: ['rule', 'sensor'] });
 ok(re.map(e => e.kind === 'rule' ? e.name : (e.on ? 'ON' : 'OFF')).slice(0, 6).join(' ') === 'first second OFF off'.replace('first second', 'ON first second'), `order: ${re.map(e => e.kind === 'rule' ? e.name : (e.on ? 'ON' : 'OFF')).join(' ')}`);
 const offT = re.find(e => e.kind === 'sensor' && !e.on).t;
 const stopAt = posOf(bx.id)[0];
-ok(sim.run.sensors().conveyors[0].running === false, 'the OFF rule stopped the conveyor');
+ok(sim.run.equipment().conveyors[0].running === false, 'the OFF rule stopped the conveyor');
 // box: front from -940 to beam at -800 ... it stopped 0.5 s after the OFF edge
 const offPos = -800 + 60; // centre when its back leaves the beam
 ok(near(stopAt - offPos, 100 * 0.5, 100 / 60 + 0.5), `stopped 0.5 s after the OFF edge (${(stopAt - offPos).toFixed(1)} mm past it, 50 expected; OFF at ${offT} s)`);
 sim.run.reset();
 
 // ---- a disabled rule does nothing, enabled again it runs
-sim.logic.enable(rc.id, false);
+sim.logic.update(rc.id, { enabled: false });
 sim.run.advance(6);
-ok(!sim.run.events({ kind: 'rule' }).some(e => e.id === rc.id) && sim.run.sensors().conveyors[0].running, 'a disabled rule does not fire');
+ok(!sim.run.events({ kind: 'rule' }).some(e => e.id === rc.id) && sim.run.equipment().conveyors[0].running, 'a disabled rule does not fire');
 ok(sim.logic.get(rc.id).fired === 0 && sim.run.stats().rules.find(r => r.id === rc.id).fired === 0, 'fired 0 for the disabled rule (sim.logic.get and stats)');
 sim.run.reset();
-sim.logic.enable(rc.id, true);
+sim.logic.update(rc.id, { enabled: true });
 sim.run.advance(6);
 ok(sim.run.events({ kind: 'rule' }).some(e => e.id === rc.id), 'enabled again, it fires');
 sim.run.reset();
@@ -210,7 +210,7 @@ const s0 = snap(), un0 = sim.app.state().undo;
 const ru = sim.logic.add({ when: { type: 'sensor', id: e4.id, edge: 'on' }, then: [{ do: 'conveyor', id: c4.id, run: false }] });
 const s1 = snap();
 sim.logic.update(ru.id, { name: 'Renamed', delay: 1.5 }); const s2 = snap();
-sim.logic.enable(ru.id, false); const s3 = snap();
+sim.logic.update(ru.id, { enabled: false }); const s3 = snap();
 sim.logic.update(ru.id, { then: [{ do: 'wait', s: 1 }, { do: 'conveyor', id: c4.id, run: true }] }); const s4 = snap();
 sim.logic.remove(ru.id); const s5 = snap();
 ok(sim.app.state().undo === un0 + 5, 'add, update, enable, update then, remove: 5 Undo steps');
@@ -225,11 +225,11 @@ ok(sim.logic.list().length === 0 && JSON.stringify(sim.app.getDocument().logic) 
 sim.logic.add({ when: { type: 'start' }, then: [{ do: 'conveyor', id: c4.id, run: false }] });
 sim.run.step();
 const rid = sim.logic.list()[0].id;
-ok((await err(() => sim.logic.remove(rid))).code === 'BUSY' && (await err(() => sim.logic.update(rid, { name: 'x' }))).code === 'BUSY' && (await err(() => sim.logic.enable(rid, false))).code === 'BUSY', 'rule edits while running: BUSY');
+ok((await err(() => sim.logic.remove(rid))).code === 'RUNNING' && (await err(() => sim.logic.update(rid, { name: 'x' }))).code === 'RUNNING' && (await err(() => sim.logic.update(rid, { enabled: false }))).code === 'RUNNING', 'rule edits while running: RUNNING (was BUSY)');
 sim.run.reset();
 
 // ---- Save → Open keeps the rules exactly
-sim.logic.add({ name: 'Two', on: false, when: { type: 'timer', every: 1.25, start: 0.5 }, delay: 0.3, then: [{ do: 'wait', s: 0.7 }, { do: 'conveyor', id: c4.id, run: true }] });
+sim.logic.add({ name: 'Two', enabled: false, when: { type: 'timer', every: 1.25, start: 0.5 }, delay: 0.3, then: [{ do: 'wait', s: 0.7 }, { do: 'conveyor', id: c4.id, run: true }] });
 const before2 = snap(), saved = sim.app.getDocument();
 ok(Array.isArray(saved.logic) && saved.logic.length === 2, 'the saved line has its two rules');
 sim.app.new({ title: 'Other' });
@@ -264,7 +264,7 @@ const nT = sim.logic.list().length; let refusedT = 0;
 for (const t of typo) { const e = await err(() => sim.logic.add(t)); if (e && e.code === 'BAD_ARG') refusedT++; }
 ok(refusedT === typo.length && sim.logic.list().length === nT, `unknown fields in when / then (reslt, strat, an action's delay) are refused with BAD_ARG, like unknown rule fields (${refusedT} of ${typo.length} refused; the rest were added without them)`);
 while (sim.logic.list().length > nT) sim.app.undo();
-// a rule with no actions: added (the UI allows it) but reported as an error and skipped
-const empty = sim.logic.add({ when: { type: 'start' }, then: [] });
-ok(empty.problems.some(p => p.level === 'error' && /no actions/.test(p.msg)), 'a rule with no actions is an error (skipped in the run)');
+// a rule with no actions: BAD_ARG through the API (C's API review item 10; the UI still lets a rule be empty while it is made)
+const empty = await err(() => sim.logic.add({ when: { type: 'start' }, then: [] }));
+ok(empty && empty.code === 'BAD_ARG' && /at least one action/.test(empty.message) && sim.logic.list().length === nT, 'a rule with no actions is BAD_ARG (was: added, with an error problem)');
 P.end();

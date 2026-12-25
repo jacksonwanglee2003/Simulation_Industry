@@ -1,9 +1,7 @@
-// sim.help: the Help panel (the usage guide) and the API's own reference.
+// sim.help: the Help panel (the usage guide). The API's own reference is sim.describe().
 import { closeHelp, helpBack, helpContext, helpHistory, helpOpen, helpTopic, openHelp, searchHelp, searchTopics, showTopic } from '../help/panel.js';
 import { TOPICS, topicFor, topicText } from '../help/content.js';
-import { REG } from './core.js';
 import { def, fail } from './core.js';
-import { entryJSON } from './describe.js';
 
 const H = (name, meta, fn) => def('help', name, meta, fn);
 const ids = () => TOPICS.map(t => t.id);
@@ -39,11 +37,3 @@ H('search', {
   summary: 'Search the Help (titles and text, every word must appear), best match first. With the panel open, the results show there too.',
   params: [{ name: 'text', type: 'string', required: true }], returns: '[{ id, title, snippet }]', example: "sim.help.search('Hinge')",
 }, q => (helpOpen() ? searchHelp(q) : searchTopics(q)).map(({ id, title, snippet }) => ({ id, title, snippet })));
-H('api', {
-  summary: "The description of one API function, by its full name ('sim.line.add' or 'line.add'), as sim.describe() lists it.",
-  params: [{ name: 'name', type: 'string', required: true }], returns: '{ name, namespace, summary, modes, params, returns, async, example }', example: "sim.help.api('sim.mates.add')",
-}, name => {
-  const n = name.replace(/^sim\./, ''), e = REG.find(x => `${x.ns}.${x.name}` === n || (x.ns === '' && x.name === n));
-  if (!e) fail('NOT_FOUND', `sim.help.api: no function ${name}. sim.describe() lists them all.`);
-  return entryJSON(e);
-});

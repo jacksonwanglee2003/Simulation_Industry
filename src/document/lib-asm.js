@@ -116,12 +116,13 @@ export async function insertLibComponent(id, at) {
   if (!asmReady(c)) { toast(`${c.name} has parts from Part Templates. Open it with Edit and Convert them first.`); return []; }
   if (locked()) resetSim();
   libUseSrcs(c);
-  await srcReady(); if (!inAsm()) return [];
+  const gen = run.gen;
+  await srcReady(); if (!inAsm() || run.gen !== gen) return [];
   const miss = libMissing(c);
   if (miss.length) { toast(`Could not insert ${c.name}: ${missingNote(miss, c)} ${miss.length === 1 ? 'is' : 'are'} not in this browser (they were not kept, as when the storage was full). Import its component or library file again.`); return []; }
   const keys = [...new Set(c.def.items.map(i => i.src))], built = await Promise.all(keys.map(loadSrc)), bodies = new Map(keys.map((k, i) => [k, built[i]]));
   if (built.some(b => !b || !b.length)) { toast(`Could not build the parts of ${c.name}`); return []; }
-  if (!inAsm()) return [];
+  if (!inAsm() || run.gen !== gen) return [];
   const src = JSON.parse(JSON.stringify(c.def)), empty = !S.doc.items.length;
   for (const it of src.items) { const b = bodies.get(it.src)[it.body || 0]; it.bb = b && b.bbox; }
   const gb = boxOf(src.items);

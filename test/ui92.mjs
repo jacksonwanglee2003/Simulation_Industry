@@ -46,7 +46,7 @@ ok(rows.slice(1).every((r, k) => k === 0 || +r[0] >= +rows[k][0]), 'rows are in 
 // counts per kind: CSV = events = stats
 const cnt = k => rows.slice(1).filter(r => r[1] === k).length;
 const s = sim.run.stats();
-ok(cnt('remove') === s.removed && cnt('reject') === s.rejected && cnt('rule') === s.rules.reduce((a, r) => a + r.fired, 0) && cnt('inspect') === s.inspections.triggers && cnt('sensor') === s.sensors[0].count * 2 - (s.sensors[0].on ? 1 : 0), `the CSV's rows per kind match sim.run.stats() (remove ${s.removed}, reject ${s.rejected}, inspect ${s.inspections.triggers}, sensor ${cnt('sensor')})`);
+ok(cnt('remove') === s.removed && cnt('reject') === s.rejected && cnt('rule') === s.rules.reduce((a, r) => a + r.fired, 0) && cnt('inspect') === s.inspectionTotals.triggers && cnt('sensor') === s.photoEyes[0].count * 2 - (s.photoEyes[0].on ? 1 : 0), `the CSV's rows per kind match sim.run.stats() (remove ${s.removed}, reject ${s.rejected}, inspect ${s.inspectionTotals.triggers}, sensor ${cnt('sensor')})`);
 ok(s.fed === s.removed + s.rejected + s.inLine && s.fedNG === Math.floor(s.fed / 3), `fed ${s.fed} = left ${s.removed} + rejected ${s.rejected} + in the line ${s.inLine}`);
 ok(near(s.throughput, s.removed / (40 / 60), 1e-3) && near(s.rejectRate, s.rejected / (40 / 60), 1e-3), `throughput ${s.throughput} /min and reject rate ${s.rejectRate} /min`);
 ok(s.rejected >= 4 && s.rejectedNG === s.rejected, `rejected ${s.rejected}, all NG`);
@@ -132,7 +132,7 @@ ok(sim.logic.list()[2].then.length === 1 && sim.logic.list()[2].then[0].do === '
 const nameIn = B().querySelector('input[data-lr="name"]'); change(nameIn, 'Pulse, every 2.5 s');
 ok(sim.logic.list()[2].name === 'Pulse, every 2.5 s', 'the rule name');
 B().querySelector('input[data-lr="on"]').checked = false; B().querySelector('input[data-lr="on"]').dispatchEvent(new w.Event('change', { bubbles: true }));
-ok(sim.logic.list()[2].on === false && B().classList.contains('off'), 'unticking the box disables the rule (shown off)');
+ok(sim.logic.list()[2].enabled === false && B().classList.contains('off'), 'unticking the box disables the rule (shown off)');
 boxes()[0].querySelector('[data-lmove="1"]').click();
 ok(sim.logic.list()[1].id === r1.id, 'rule ↓ moves the first rule down');
 const uEdits = sim.app.state().undo - u0;
@@ -140,9 +140,9 @@ ok(uEdits === 12, `each of the 12 edits was one Undo step (${uEdits})`);
 for (let i = 0; i < uEdits; i++) sim.app.undo();
 ok(sim.logic.list().length === 2 && sim.logic.list()[0].id === r1.id && boxes().length === 2, 'undoing all of them gives the two rules back in order, and the panel follows');
 for (let i = 0; i < uEdits; i++) sim.app.redo();
-ok(sim.logic.list().length === 3 && sim.logic.list()[2].name === 'Pulse, every 2.5 s' && !sim.logic.list()[2].on, 'Redo brings every edit back');
+ok(sim.logic.list().length === 3 && sim.logic.list()[2].name === 'Pulse, every 2.5 s' && !sim.logic.list()[2].enabled, 'Redo brings every edit back');
 // locked while running, with fired counts
-sim.logic.enable(sim.logic.list()[2].id, true);
+sim.logic.update(sim.logic.list()[2].id, { enabled: true });
 sim.run.advance(10);
 ok(pane().querySelector('.lock') && [...pane().querySelectorAll('.lrule input, .lrule select, .lrule button, #lAdd')].every(e => e.disabled), 'while the run is paused mid-way every field and button is disabled, with the lock message');
 const fired = [...pane().querySelectorAll('.lfired')].map(e => e.textContent);

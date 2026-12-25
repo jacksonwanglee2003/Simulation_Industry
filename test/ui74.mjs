@@ -40,7 +40,7 @@ ok(k.id && sim.part.sketch().relations.some(r => r.type === 'diameter' && r.valu
 const kd = sim.part.setDimension(k.id, 10); ok(kd.value === 10 && sim.part.sketch().entities[0].r === 5, 'setDimension: back to Ø10');
 ok((await err(() => sim.part.setDimension(k.id, -3))).code === 'REFUSED', 'a negative diameter is refused');
 const add = sim.part.sketchAdd([{ type: 'point', p: [80, 40] }]); ok(add[0].type === 'point', 'sketchAdd: a point');
-sim.part.sketchDelete([add[0].id]); ok(!sim.part.sketch().entities.some(e => e.id === add[0].id), 'sketchDelete');
+sim.part.sketchRemove([add[0].id]); ok(!sim.part.sketch().entities.some(e => e.id === add[0].id), 'sketchDelete');
 await sim.part.exitSketch();
 const cut = await sim.part.addFeature({ type: 'cut', sketch: sk2.id, end: 'through' });
 ok(cut.ok && close(vol(), 60000 - PI * 25 * 10, 1), 'Extruded Cut Through All of a Ø10 circle: the volume goes down by π·5²·10');
@@ -87,7 +87,7 @@ const groove = await sim.part.addSketch({ plane: 'XZ', entities: [{ type: 'rect'
 const rc = await sim.part.addFeature({ type: 'rcut', sketch: groove.id, axis: 'V' });
 ok(rc.ok && close(vol(), PI * 100 * 50 - PI * (100 - 64) * 4, 2), 'Revolved Cut: a groove 2 mm deep, 4 mm wide');
 const del = await sim.part.removeFeature(groove.id, { children: true });
-ok(!del.features.some(f => f.id === rc.id || f.id === groove.id) && close(vol(), PI * 100 * 50, 2), 'removeFeature with children: the sketch and its cut go');
+ok(del.removed.includes(rc.id) && del.removed.includes(groove.id) && !sim.part.get().features.some(f => f.id === rc.id || f.id === groove.id) && close(vol(), PI * 100 * 50, 2), 'removeFeature with children: the sketch and its cut go');
 
 // ---- files
 const stp = await sim.part.exportStep(); ok(/^ISO-10303-21/.test(stp.text) && stp.bad === 0, 'Export STEP: STEP text of the solid');

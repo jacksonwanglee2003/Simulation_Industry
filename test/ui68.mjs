@@ -25,7 +25,7 @@ const [PB] = await sim.assembly.insert({ part: H.part('plateB', H.rect(0, 0, 100
 sim.assembly.update(PB.id, { pos: [0, 0, 60], rot: [0, 0, 0] });
 A.view('iso');
 sim.view.setCamera({ position: [-130, -250, 170], target: [50, 30, 35] }); // close in, so a face is many pixels across
-const pa = sim.assembly.component(PA.id).world.pos, pb = sim.assembly.component(PB.id).world.pos;
+const pa = sim.assembly.get(PA.id).world.pos, pb = sim.assembly.get(PB.id).world.pos;
 ok(near3(pb, [pa[0], pa[1], pa[2] + 60]), `plate B stands 60 mm over block A (${pa} / ${pb})`);
 const doc0 = JSON.stringify(S.doc), undo0 = sim.app.state().undo;
 
@@ -107,7 +107,7 @@ ok(near(sim.measure.between({ a: { point: [0, 0, 0] }, b: { point: [3, 4, 0] } }
 // ---- picking: a third pick starts over, remove, clear, Add Origin
 sim.measure.clear(); sim.measure.pick(vA); sim.measure.pick(vB); st = sim.measure.pick(ring);
 ok(st.selections.length === 1 && st.entities[0].kind === 'circle', 'a third pick starts a new measurement');
-sim.measure.pick(vB); st = sim.measure.remove(0);
+sim.measure.pick(vB); st = sim.measure.unpick(0);
 ok(st.selections.length === 1 && st.entities[0].kind === 'vertex', 'remove(0) drops the first selection');
 d.getElementById('msOrg').value = PA.id; d.getElementById('msOrgAdd').click();
 st = sim.measure.state();

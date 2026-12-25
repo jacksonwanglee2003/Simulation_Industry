@@ -91,7 +91,7 @@ pane().querySelector('[data-mdel="0"]').click();
 ok(sim.measure.state().selections.length === 1, '× removes a selection');
 d.getElementById('msClear').click();
 ok(sim.measure.state().selections.length === 0, 'Clear Selections');
-ok(((await err(() => sim.measure.remove(3))) || {}).code === 'BAD_ARG', 'remove with an index past the selections (none picked): BAD_ARG');
+ok(((await err(() => sim.measure.unpick(3))) || {}).code === 'BAD_ARG', 'remove with an index past the selections (none picked): BAD_ARG');
 
 // results follow a box carried by a belt; Reset puts them back
 sim.measure.pick({ item: onBelt.id, origin: true }); sim.measure.pick({ point: [0, 1500, 750] });

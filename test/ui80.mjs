@@ -4,7 +4,7 @@
 // - the Errors example of docs/API.md runs as written;
 // - every result has the fields its "returns" line promises, and nothing the line leaves out (a contract an
 //   agent can code against): app, line, mates, run, view, record, library, help, assembly open/new;
-// - A's Section 4 general rules: sim.version, the namespaces of every area, a describe entry per function.
+// - A's Section 4 general rules: sim.app.version().api, the namespaces of every area, a describe entry per function.
 import fs from 'fs';
 import vm from 'vm';
 import { simPage } from './lib/sim-page.mjs';
@@ -13,7 +13,7 @@ const P = await simPage({ record: true }), { ok, sim, w, err, S } = P;
 const md = fs.readFileSync('docs/API.md', 'utf8');
 
 // ---- A's general rules
-ok(typeof sim.version === 'string' && /^\d+\.\d+/.test(sim.version), 'sim.version is a version string (A: "Versioned: sim.version") · ' + String(sim.version));
+ok(typeof sim.app.version().api === 'string' && /^\d+\.\d+/.test(sim.app.version().api), 'sim.app.version().api is a version string (A: "Versioned: sim.app.version().api") · ' + String(sim.app.version().api));
 ok(['app', 'line', 'mates', 'run', 'view', 'record', 'assembly', 'part', 'library', 'help'].every(n => sim.describe(n).length > 0), 'every area of A\'s list has a namespace with functions');
 ok(sim.describe().every(e => md.includes('#### ' + e.name + '\n')), 'docs/API.md has a section per function');
 ok(sim.describe().every(e => e.async === /^Promise/.test(e.returns) || /Promise/.test(e.returns)), 'async in describe() and "Promise" in the returns line agree');
@@ -70,7 +70,7 @@ function keysOf(ret) {
   return { arr, keys: out.map(k => k.trim().split(/[:\s]/)[0]).filter(k => k && !k.startsWith('...')).map(k => ({ k: k.replace(/\?$/, ''), opt: k.endsWith('?') })) };
 }
 function contract(name, r, sub) {
-  const ret = sub ? sub : sim.help.api(name).returns;
+  const ret = sub ? sub : sim.describe(name)[0].returns;
   const ks = keysOf(ret); if (!ks) return ok(false, `${name}: its returns line can be read (${ret})`);
   const o = ks.arr ? (Array.isArray(r) ? r[0] : null) : r;
   if (!o || typeof o !== 'object') return ok(false, `${name}: returns ${ks.arr ? 'a non-empty array of objects' : 'an object'} as documented · got ${JSON.stringify(r)}`);
@@ -85,17 +85,17 @@ contract('sim.line.types', sim.line.types());
 contract('sim.line.presets', sim.line.presets());
 contract('sim.line.list', sim.line.list());
 contract('sim.line.get', sim.line.get(conv));
-contract('sim.line.add', sim.line.add({ preset: 'box', on: conv }), sim.help.api('sim.line.get').returns);
+contract('sim.line.add', sim.line.add({ preset: 'box', on: conv }), sim.describe('sim.line.get')[0].returns);
 contract('sim.mates.types', sim.mates.types());
 contract('sim.mates.features', sim.mates.features(conv));
 contract('sim.mates.list', sim.mates.list());
 contract('sim.mates.dof', sim.mates.dof());
-contract('sim.mates.measure', sim.mates.measure(sim.mates.features(conv)[0].ref, sim.mates.features(conv)[1].ref));
+contract('sim.measure.between', sim.measure.between({ a: sim.mates.features(conv)[0], b: sim.mates.features(conv)[1] }));
 sim.run.advance(6);
 contract('sim.run.time', sim.run.time());
 contract('sim.run.poses', sim.run.poses());
-const sens = sim.run.sensors();
-contract('sim.run.sensors', sens);
+const sens = sim.run.equipment();
+contract('sim.run.equipment', sens);
 contract('sim.run.sensors axes', sens.axes, '[{ id, name, position }]');
 contract('sim.run.sensors tables', sens.tables, '[{ id, name, angle }]');
 contract('sim.run.sensors conveyors', sens.conveyors, '[{ id, name, running, speed, direction, products }]');
@@ -109,7 +109,7 @@ contract('sim.view.screenshot', sim.view.screenshot());
 contract('sim.view.settings', sim.view.settings());
 contract('sim.record.start', sim.record.start());
 contract('sim.record.status', sim.record.status());
-contract('sim.record.stop', sim.record.stop());
+contract('sim.record.stop', await sim.record.stop());
 const lib = sim.library.list();
 contract('sim.library.list', lib);
 const lg = sim.library.get(lib[0].id);
@@ -122,7 +122,7 @@ contract('sim.help.topics', sim.help.topics());
 contract('sim.help.topic', sim.help.topic('keys'));
 contract('sim.help.state', sim.help.state());
 contract('sim.help.search', sim.help.search('Mate'));
-contract('sim.help.api', sim.help.api('sim.line.add'));
+contract('sim.describe', sim.describe('sim.line.add')); // sim.help.api is gone: describe(name) is the one reference
 contract('sim.describe', sim.describe());
 // sim.assembly.open and .new say they return sim.app.state()
 const ao = await sim.assembly.open();
@@ -136,6 +136,6 @@ sim.app.setMode('line');
 // ---- plain JSON: results survive JSON and are copies, not live state
 const g = sim.line.get(conv); g.params.v = 99999; g.pos[0] = 12345;
 ok(sim.line.get(conv).params.v !== 99999 && sim.line.get(conv).pos[0] !== 12345, 'a result is a copy: changing it changes nothing in the app');
-const all = { a: sim.line.list(), b: sim.mates.list(), c: sim.run.sensors(), d: sim.library.list(), e: sim.describe() };
+const all = { a: sim.line.list(), b: sim.mates.list(), c: sim.run.equipment(), d: sim.library.list(), e: sim.describe() };
 ok(JSON.stringify(JSON.parse(JSON.stringify(all))) === JSON.stringify(all), 'results are plain JSON');
 P.end();

@@ -38,13 +38,13 @@ u0 = u(); sim.part.setDimension(dia.id, 9);
 ok(u() === u0 + 1, 'setDimension: one step');
 u0 = u(); p0 = JSON.stringify(S.part); e = await err(() => sim.part.setDimension(dia.id, -5));
 ok(e && e.code === 'REFUSED' && u() === u0 && JSON.stringify(S.part) === p0, 'setDimension the sketch can\'t take: REFUSED, nothing changed');
-u0 = u(); sim.part.sketchDelete([circles[1], dia.id]);
+u0 = u(); sim.part.sketchRemove([circles[1], dia.id]);
 ok(u() === u0 + 1, 'sketchDelete of an entity and a dimension: one step');
-u0 = u(); e = await err(() => sim.part.sketchDelete([circles[0], 'ZZ9']));
+u0 = u(); e = await err(() => sim.part.sketchRemove([circles[0], 'ZZ9']));
 ok(e && e.code === 'NOT_FOUND' && u() === u0 && sim.part.sketch().entities.some(x => x.id === circles[0]), 'sketchDelete with one unknown id: NOT_FOUND, the other one stays');
 await sim.part.exitSketch();
 const noSk = {};
-for (const [k, f] of Object.entries({ sketch: () => sim.part.sketch(), sketchAdd: () => sim.part.sketchAdd([{ type: 'point', p: [1, 1] }]), sketchRelate: () => sim.part.sketchRelate({ type: 'horizontal', refs: ['L1'] }), setDimension: () => sim.part.setDimension('K1', 5), sketchDelete: () => sim.part.sketchDelete(['L1']) })) { const x = await err(f); noSk[k] = x ? x.code : 'ok'; }
+for (const [k, f] of Object.entries({ sketch: () => sim.part.sketch(), sketchAdd: () => sim.part.sketchAdd([{ type: 'point', p: [1, 1] }]), sketchRelate: () => sim.part.sketchRelate({ type: 'horizontal', refs: ['L1'] }), setDimension: () => sim.part.setDimension('K1', 5), sketchDelete: () => sim.part.sketchRemove(['L1']) })) { const x = await err(f); noSk[k] = x ? x.code : 'ok'; }
 ok(Object.values(noSk).every(c => c === 'REFUSED'), `no sketch open: every sketch call is REFUSED · ${JSON.stringify(noSk)}`);
 
 sim.part.new({ name: 'C98 block' });
@@ -138,7 +138,7 @@ await sim.assembly.open(); sim.assembly.new({ title: 'C98 asm' });
 const ins = sim.assembly.insert({ part: H.part('blk', H.rect(0, 0, 50, 50), 20) });
 sim.assembly.new({ title: 'C98 fresh' });
 const ie = await err(() => ins);
-ok(ie && ie.code === 'REFUSED' && sim.assembly.components().length === 0 && sim.app.state().title === 'C98 fresh', `an insert interrupted by sim.assembly.new(): REFUSED, the new assembly stays empty (${ie && ie.code}, ${sim.assembly.components().length} components)`);
+ok(ie && ie.code === 'REFUSED' && sim.assembly.list().length === 0 && sim.app.state().title === 'C98 fresh', `an insert interrupted by sim.assembly.new(): REFUSED, the new assembly stays empty (${ie && ie.code}, ${sim.assembly.list().length} components)`);
 
 // ======== Measure on other cylinder / plane pairs
 sim.assembly.new({ title: 'C98 measure' });
@@ -187,7 +187,7 @@ sim.assembly.addMotion();
 const mo = sim.library.addMotion(b.id, { settings: { mode: 'cont', v: 10 } });
 const v1 = sim.library.save();
 sim.app.setMode('line'); sim.app.new({ title: 'C98 copies' });
-const k1 = sim.library.insert(v1.id, { pos: [0, 0, 0] }), k2 = sim.library.insert(v1.id, { pos: [600, 0, 0] }), k3 = sim.library.insert(v1.id, { pos: [1200, 0, 0] });
+const [k1] = await sim.library.insert(v1.id, { pos: [0, 0, 0] }), [k2] = await sim.library.insert(v1.id, { pos: [600, 0, 0] }), [k3] = await sim.library.insert(v1.id, { pos: [1200, 0, 0] });
 sim.library.edit(v1.id); sim.library.updateMotion(mo.id, { v: 20 }); const v2 = sim.library.save();
 sim.app.setMode('line'); sim.library.updateCopies(k1.id);
 sim.library.edit(v1.id); sim.library.updateMotion(mo.id, { v: 30 }); const v3 = sim.library.save();
@@ -195,12 +195,12 @@ sim.app.setMode('line');
 const ver = () => [k1, k2, k3].map(k => sim.line.get(k.id).library.version).join();
 ok(ver() === [v2.version, v1.version, v1.version].join(), `three copies at v${v2.version}, v${v1.version}, v${v1.version}`);
 sim.run.advance(1);
-ok((await err(() => sim.library.updateCopies(k2.id, { all: true }))).code === 'BUSY', 'updateCopies during a run: BUSY');
+ok((await err(() => sim.library.updateCopies(k2.id, { all: true }))).code === 'RUNNING', 'updateCopies during a run: RUNNING (was BUSY)');
 sim.run.reset();
 u0 = u(); const up = sim.library.updateCopies(k2.id, { all: true });
 ok(up.updated.slice().sort().join() === [k1.id, k2.id, k3.id].sort().join() && up.version === v3.version && ver() === [v3.version, v3.version, v3.version].join() && u() === u0 + 1, `updateCopies(k2, { all }) updates all three (from two older versions) in one step (${ver()})`);
 sim.run.advance(1);
-ok([k1, k2, k3].every(k => near(sim.run.sensors().motions.find(x => x.item === k.id).value, 30, 1e-6)), 'all three run the newest motion (30°/s)');
+ok([k1, k2, k3].every(k => near(sim.run.equipment().motions.find(x => x.item === k.id).value, 30, 1e-6)), 'all three run the newest motion (30°/s)');
 sim.run.reset();
 sim.app.undo();
 ok(ver() === [v2.version, v1.version, v1.version].join(), `one Undo puts each copy back at its own version (${ver()})`);

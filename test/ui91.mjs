@@ -36,7 +36,7 @@ ok(s.rejected === rej.length && s.rejectedNG === rej.length && s.pushers[0].fire
 // the rejected product went to the far side: it left the belt toward local −Y (world +X for a conveyor turned 90°)
 const names1 = rej.map(e => e.row.product).join();
 sim.run.reset();
-ok(!S.doc.items.some(i => i.spawned) && sim.run.sensors().pushers[0].position === 0 && sim.run.stats().fed === 0 && sim.run.stats().fedNG === 0, 'Reset: products gone, paddle in, counts 0');
+ok(!S.doc.items.some(i => i.spawned) && sim.run.equipment().pushers[0].position === 0 && sim.run.stats().fed === 0 && sim.run.stats().fedNG === 0, 'Reset: products gone, paddle in, counts 0');
 sim.run.advance(30);
 ok(sim.run.events({ kind: 'reject', names: true }).map(e => e.row.product).join() === names1, 'a second run rejects the same products (deterministic)');
 // watch one push: the product moves sideways with the paddle
@@ -78,7 +78,7 @@ sim.line.remove(conv2.id);
 sim.run.step();
 ok(sim.run.fire(pusher.id) === true, 'sim.run.fire with no product in front: it fires');
 sim.run.advance(2);
-ok(!sim.run.events({ kind: 'reject' }).length && sim.run.sensors().pushers[0].position === 0 && sim.run.sensors().pushers[0].fired === 1 && !P.errs.length, 'no reject event, the paddle is back, fired 1, no error');
+ok(!sim.run.events({ kind: 'reject' }).length && sim.run.equipment().pushers[0].position === 0 && sim.run.equipment().pushers[0].fired === 1 && !P.errs.length, 'no reject event, the paddle is back, fired 1, no error');
 sim.run.reset();
 
 // ---- a short stroke leaves the product on its belt: no reject, it reaches the end
@@ -111,7 +111,7 @@ sim.run.advance(1);
 ok(sim.run.poses({ ids: [onSide[0].id] })[0].pos[0] > px + 50, 'and the side conveyor carries them on');
 ok(onSide.every(i => near(sim.run.poses({ ids: [i.id] })[0].pos[2], 750, 1)), 'standing on its belt (z 750)');
 sim.run.reset();
-ok(!S.doc.items.some(i => i.spawned) && sim.run.sensors().pushers[0].fired === 0, 'Reset removes them');
+ok(!S.doc.items.some(i => i.spawned) && sim.run.equipment().pushers[0].fired === 0, 'Reset removes them');
 
 // ---- quality field and the API agree; an NG product placed by hand is rejected too
 const hand = sim.line.add({ preset: 'box', on: main.id, pos: [-500, 0, 0], params: { q: 'NG' } });

@@ -92,7 +92,7 @@ const exBtn = [...d.querySelectorAll('#helpDoc .hcode')].find(x => x.textContent
 exBtn.click(); await P.sleep(20);
 ok(P.copied[0] === EXAMPLE && exBtn.textContent === 'Copied', 'Copy puts the worked example on the clipboard');
 const addBtn = d.querySelector('#help-fn-line-add [data-copy]'); addBtn.click(); await P.sleep(20);
-ok(P.copied[1] === sim.help.api('sim.line.add').example, 'Copy on a function puts its example on the clipboard');
+ok(P.copied[1] === sim.describe('sim.line.add')[0].example, 'Copy on a function puts its example on the clipboard');
 
 // ---- theme: the panel takes its colors from the palette of the theme
 const css = fs.readFileSync('dist/mo-phong-he-thong-3d.html', 'utf8');

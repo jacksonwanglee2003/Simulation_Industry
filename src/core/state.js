@@ -14,7 +14,7 @@ export const S = {
   rev: 0, doc: null, sel: null, pm: null, thru: null, tool: 'select', mate: null, mc: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
   set: { grid: 1, snap: 1, fov: 1, shadow: 0, axes: 1, hall: 1, ...savedSet },
 };
-export const run = { snap0: null, follow: null }; // design before the simulation started, followers during it
+export const run = { snap0: null, follow: null, gen: 0 }; // design before the simulation started, followers during it; gen counts documents opened (loadDoc)
 export const undoS = [], redoS = [];
 
 // Something changed: rev counts changes to the open document (bump), poke says that the interface was drawn

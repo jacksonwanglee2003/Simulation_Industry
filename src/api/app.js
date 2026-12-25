@@ -18,7 +18,8 @@ import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
-import { MODES, clone, def, fail, idle, listen, listenAsync, mode, oneOf, round, said, until } from './core.js';
+import { MODES, clone, def, fail, idle, listen, listenAsync, mode, oneOf, partFree, passOn, round, said, until } from './core.js';
+import { resetSim } from '../document/playback.js';
 
 export const API_VERSION = '1.0';
 const A = (name, meta, fn) => def('app', name, meta, fn);
@@ -45,6 +46,7 @@ A('setMode', {
 }, m => {
   oneOf('sim.app.setMode', 'mode', m, MODES);
   if (mode() === m) return m;
+  partFree('sim.app.setMode');
   if (m === 'line') { leavePart(); if (S.mode === 'design') closeDesigner(); }
   else if (m === 'assembly') { leavePart(); openAssembly(); }
   else if (m === 'library') { leavePart(); openDesigner(); }
@@ -76,6 +78,7 @@ const undoMeta = (redoIt) => ({
 });
 for (const r of [false, true]) A(r ? 'redo' : 'undo', undoMeta(r), () => {
   const nm = r ? 'sim.app.redo' : 'sim.app.undo';
+  partFree(nm);
   if (S.mode === 'part') { const st = r ? S.pe.redo : S.pe.undo; if (!st.length) return false; partUndo(r); return true; }
   idle(nm);
   if (S.mate) fail('REFUSED', `${nm}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
@@ -89,10 +92,12 @@ A('new', {
   returns: 'sim.app.state()',
   example: "sim.app.new({ title: 'Inspection line' })",
 }, (o = {}) => {
+  partFree('sim.app.new');
+  if (o.title != null && !o.title.trim()) fail('BAD_ARG', 'sim.app.new: opts.title must not be empty');
   idle('sim.app.new');
-  if (S.mode === 'part') { partStep(() => { listen(() => $('#bPartNew').click()); if (o.title) setTitle(o.title); }); return stateOf(); }
+  if (S.mode === 'part') { partStep(() => { listen(() => $('#bPartNew').click()); if (o.title) setTitle(o.title.trim()); }); return stateOf(); }
   if (S.mate) fail('REFUSED', 'sim.app.new: a Mate PropertyManager is open. Call sim.mates.cancel() first.');
-  oneStep(() => { listen(() => $('#bNew').click()); if (o.title) setTitle(o.title); });
+  oneStep(() => { listen(() => $('#bNew').click()); if (o.title) setTitle(o.title.trim()); });
   return stateOf();
 });
 
@@ -114,7 +119,7 @@ A('setTitle', {
   example: "sim.app.setTitle('Line 2')",
 }, t => {
   if (!t.trim()) fail('BAD_ARG', 'sim.app.setTitle: the title must not be empty');
-  idle('sim.app.setTitle');
+  partFree('sim.app.setTitle'); idle('sim.app.setTitle');
   return setTitle(t.trim());
 });
 
@@ -139,7 +144,8 @@ A('loadDocument', {
   returns: 'Promise<sim.app.state()> (resolved once the document is open: a part rebuilt, an assembly\'s parts read)',
   example: 'await sim.app.loadDocument(doc)',
 }, async (doc, o = {}) => {
-  idle('sim.app.loadDocument');
+  partFree('sim.app.loadDocument'); idle('sim.app.loadDocument');
+  if (S.mate) fail('REFUSED', `${LD}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
   const nm = o.name || '';
   if (typeof doc === 'string') {
     if (!o.step) fail('BAD_ARG', 'sim.app.loadDocument: a string is taken as STEP text only with { step: true }; give the document as an object otherwise');
@@ -151,6 +157,14 @@ A('loadDocument', {
     return stateOf();
   }
   const kind = doc.kind || (Array.isArray(doc.items) ? 'line' : '');
+  // the shape a kind needs, checked before anything is opened (a malformed document opens nothing)
+  const list = (v, what) => { if (v != null && !(Array.isArray(v) && v.every(x => x && typeof x === 'object' && !Array.isArray(x)))) fail('BAD_ARG', `${LD}: ${what} must be a list of objects`); };
+  if (kind === 'part' && !Array.isArray(doc.feats)) fail('BAD_ARG', `${LD}: a part document (kind 'part') has feats: [...] (sim.app.getDocument() in Part gives one)`);
+  if (kind === 'assembly' || kind === 'component' || kind === 'line') {
+    if (!Array.isArray(doc.items)) fail('BAD_ARG', `${LD}: ${kind === 'line' ? 'a line' : `a document of kind '${kind}'`} has items: [...] (sim.app.getDocument() gives one)`);
+    list(doc.items, 'doc.items'); list(doc.mates, 'doc.mates');
+  }
+  if (kind === 'pack' && !(doc.line && typeof doc.line === 'object' && Array.isArray(doc.line.items))) fail('BAD_ARG', `${LD}: a Pack and Go file (kind 'pack') has line: { items: [...] } (sim.library.packAndGo() gives one)`);
   const text = JSON.stringify(doc);
   if (kind === 'part') {
     if (mode() !== 'part') { if (S.mode === 'design') closeDesigner(); openPart(); }
@@ -187,7 +201,7 @@ A('select', {
   returns: 'the selected id or null',
   example: 'sim.app.select(sim.line.list()[0].id)',
 }, id => {
-  if (id != null && !item(id)) fail('NOT_FOUND', `sim.app.select: no component ${id}. sim.line.list() or sim.assembly.components() lists the ids.`);
+  if (id != null && !item(id)) fail('NOT_FOUND', `sim.app.select: no component ${id}. sim.line.list() or sim.assembly.list() lists the ids.`);
   select(id || null); return S.sel || null;
 });
 
@@ -213,17 +227,17 @@ onPoke(() => {
   if (S.mode === 'part') {
     const st = S.pe && S.pe.full && S.pe.full.status; if (!st) return;
     const bad = new Set(Object.entries(st).filter(([, r]) => r && !r.ok).map(([id]) => id)), fresh = [...bad].filter(id => !badFeats.has(id)); badFeats = bad;
-    for (const id of fresh) { const f = S.part.feats.find(x => x.id === id); emit('error', { source: 'part', feature: id, name: f ? f.name : id, code: 'REFUSED', message: `${f ? f.name : id} failed to build: ${st[id].err || 'error'}` }); }
+    for (const id of fresh) { const f = S.part.feats.find(x => x.id === id); emit('error', { source: 'part', feature: id, name: f ? f.name : id, code: 'BUILD_FAILED', message: `${f ? f.name : id} failed to build: ${st[id].err || 'error'}` }); }
     return;
   }
   if (!S.doc || !S.mres) return;
   const bad = new Set(S.doc.mates.filter(m => S.mres[m.id] && !S.mres[m.id].ok && !m.sup).map(m => m.id)), fresh = [...bad].filter(id => !badMates.has(id)); badMates = bad;
-  for (const id of fresh) { const r = S.mres[id]; emit('error', { source: 'mates', mate: id, code: 'REFUSED', message: `Mate ${id} is not satisfied${r.why ? ': ' + r.why : ''}${r.over ? ' (it over-defines the assembly)' : ''}` }); }
+  for (const id of fresh) { const r = S.mres[id]; emit('error', { source: 'mates', mate: id, code: 'UNSATISFIED', message: `Mate ${id} is not satisfied${r.why ? ': ' + r.why : ''}${r.over ? ' (it over-defines the assembly)' : ''}` }); }
 });
 // the run's events (photo eyes, inspections, rejects, rules, transfers), as they happen
 onRunEvents.push(evs => { if (subs.get('event').size) for (const e of evs) emit('event', { ...clone(e), t: round(e.t, 1000) }); });
 A('on', {
-  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw, { source: 'mates', mate, code, message } when a mate stops being satisfied, { source: 'part', feature, name, code, message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, right after the simulation step that made it).",
+  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw (code: the SimError's code), { source: 'mates', mate, code: 'UNSATISFIED', message } when a mate stops being satisfied, { source: 'part', feature, name, code: 'BUILD_FAILED', message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, right after the simulation step that made it).",
   params: [{ name: 'event', type: 'string', required: true, desc: EVENTS.join(', ') }, { name: 'handler', type: 'function', required: true, desc: 'Called with one plain object' }],
   returns: 'a function that removes the handler',
   example: "const off = sim.app.on('change', e => console.log('rev', e.rev)); // later: off()",
@@ -244,29 +258,37 @@ A('off', {
 }, (e, fn) => { oneOf('sim.app.off', 'event', e, EVENTS); return subs.get(e).delete(fn); });
 
 // ---- batch: several calls as one Undo step
-let batching = 0;
+// batching: batches open now; inFn: a batch's fn is running synchronously (a batch started there is nested in it).
+// A second batch started from outside while one is open (both awaited at once) is BUSY: two batches can not
+// share one Undo stack and each stay all or nothing.
+let batching = 0, inFn = 0;
 export const inBatch = () => batching > 0;
 A('batch', {
-  summary: 'Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back and the error is passed on (all or nothing). fn must stay in one mode (no setMode, open or close inside).',
+  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first) and the error fn threw comes out unchanged (all or nothing). fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first).",
   params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise' }],
   returns: 'Promise<the value fn returns>',
   example: "await sim.app.batch(() => { const c = sim.line.add({ preset: 'conv' }); sim.line.update(c.id, { params: { v: 300 } }); sim.line.add({ preset: 'box', on: c.id }); }); sim.app.undo(); // all three gone",
 }, async fn => {
-  const full = 'sim.app.batch', m0 = mode(), part = S.mode === 'part';
+  const full = 'sim.app.batch', m0 = mode(), part = S.mode === 'part', nested = batching > 0 && inFn > 0;
+  if (batching > 0 && !nested) fail('BUSY', `${full}: another batch is still working. Await it first (a batch inside a batch must start before the outer fn's first await).`);
+  if (!nested) partFree(full);
   if (!part) { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); }
   const stack = part ? S.pe.undo : undoS, n0 = stack.length;
   const left = () => mode() !== m0 || (part && (!S.pe || S.pe.undo !== stack));
   batching++;
   try {
     let r;
-    try { r = await fn(); }
+    try { let p; inFn++; try { p = fn(); } finally { inFn--; } r = await p; }
     catch (e) {
-      if (!left() && stack.length > n0) {
-        const snap = stack[n0]; stack.length = n0;
-        if (part) { if (editing()) exitSketch(); S.part = JSON.parse(snap); S.pe.tsel = null; S.pe.redo.length = 0; persistPart(); rebuild(); partHooks.redraw(); }
-        else { S.doc = JSON.parse(snap); world.doc = S.doc; changed(); }
+      if (!left()) {
+        if (!part && locked()) resetSim(); // a run started inside: back to the design first (Reset), then take the changes back
+        if (stack.length > n0) {
+          const snap = stack[n0]; stack.length = n0;
+          if (part) { if (editing()) exitSketch(); S.part = JSON.parse(snap); S.pe.tsel = null; S.pe.redo.length = 0; persistPart(); await rebuild(); partHooks.redraw(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
+          else { S.doc = JSON.parse(snap); world.doc = S.doc; changed(); }
+        }
       }
-      throw e;
+      throw passOn(e);
     }
     if (mode() !== m0) fail('REFUSED', `${full}: fn left '${m0}' mode, so its changes stay as separate Undo steps. Keep a batch in one mode.`);
     if (stack.length > n0 + 1) stack.splice(n0 + 1);

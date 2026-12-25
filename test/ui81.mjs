@@ -32,13 +32,13 @@ const calls = [
   ['line.update (name, params, pos)', () => sim.line.update(conv2.id, { name: 'Out 2', params: { v: 180, end: 'remove' }, pos: [2500, 50, 0] })],
   ['line.move by', () => sim.line.move(post.id, { by: [100, 0, 0] })],
   ['line.move to', () => sim.line.move(post.id, { to: [1500, -800, 0] })],
-  ['line.rotate by', () => sim.line.rotate(post.id, { by: 30 })],
+  ['line.rotate by', () => sim.line.rotate(post.id, { by: [0, 0, 30] })],
   ['line.rotate to', () => sim.line.rotate(post.id, { to: [0, 0, 45] })],
   ['line.duplicate', () => { copyId = sim.line.duplicate(post.id).id; }],
   ['line.detach', () => sim.line.detach(box.id)],
   ['line.attach', () => sim.line.attach(box.id, { to: conv.id })],
-  ['line.fix', () => sim.line.fix(post.id)],
-  ['line.float', () => sim.line.float(post.id)],
+  ['line.fix', () => sim.line.update(post.id, { fixed: true })],
+  ['line.float', () => sim.line.update(post.id, { fixed: false })],
   ['mates.add', () => { mateId = sim.mates.add({ type: 'coin', refs: [{ item: box.id, face: 'bottom' }, { item: conv.id, face: 'top' }] }).id; }],
   ['mates.update', () => sim.mates.update(sim.mates.add({ type: 'dist', refs: [sim.mates.features(post.id, { normal: [0, 0, 1], limit: 1 })[0].ref, sim.mates.features(conv.id, { normal: [0, 0, 1], near: [0, 0, 800], limit: 1 })[0].ref], value: 300 }).id, { value: 350 }), 2],
   ['mates.remove', () => sim.mates.remove(sim.mates.list().find(m => m.type === 'dist').id)],
@@ -62,10 +62,10 @@ ok(S.doc.title === 'C line 2' && S.doc.items.some(i => i.id === conv.id), 'two U
 const noop = [
   ['update with an empty patch', () => sim.line.update(conv.id, {})],
   ['update with the same name', () => sim.line.update(conv.id, { name: sim.line.get(conv.id).name })],
-  ['fix a fixed component', () => { sim.line.fix(conv.id); const u1 = u(); sim.line.fix(conv.id); return u1; }],
+  ['fix a fixed component', () => { sim.line.update(conv.id, { fixed: true }); const u1 = u(); sim.line.update(conv.id, { fixed: true }); return u1; }],
   ['detach a component that is not attached', () => sim.line.detach(post.id)],
   ['select', () => sim.app.select(post.id)],
-  ['reading calls', () => { sim.line.list(); sim.line.get(conv.id); sim.mates.list(); sim.mates.dof(); sim.app.getDocument(); sim.run.poses(); sim.run.sensors(); }],
+  ['reading calls', () => { sim.line.list(); sim.line.get(conv.id); sim.mates.list(); sim.mates.dof(); sim.app.getDocument(); sim.run.poses(); sim.run.equipment(); }],
 ];
 for (const [name, fn] of noop) { const u0 = u(); const r = fn(); ok(u() === (typeof r === 'number' ? r : u0), `${name}: no Undo step`); }
 
@@ -107,8 +107,8 @@ const edits = {
   'app.new': () => sim.app.new(), 'app.setTitle': () => sim.app.setTitle('x'), 'app.undo': () => sim.app.undo(), 'app.redo': () => sim.app.redo(),
   'app.loadDocument': () => sim.app.loadDocument(JSON.parse(design)),
   'line.add': () => sim.line.add({ preset: 'box' }), 'line.update': () => sim.line.update(post.id, { name: 'x' }), 'line.move': () => sim.line.move(post.id, { by: [1, 0, 0] }),
-  'line.rotate': () => sim.line.rotate(post.id, { by: 5 }), 'line.remove': () => sim.line.remove(post.id), 'line.duplicate': () => sim.line.duplicate(post.id),
-  'line.attach': () => sim.line.attach(post.id, { to: conv.id }), 'line.detach': () => sim.line.detach(box.id), 'line.fix': () => sim.line.fix(post.id), 'line.float': () => sim.line.float(conv.id),
+  'line.rotate': () => sim.line.rotate(post.id, { by: [0, 0, 5] }), 'line.remove': () => sim.line.remove(post.id), 'line.duplicate': () => sim.line.duplicate(post.id),
+  'line.attach': () => sim.line.attach(post.id, { to: conv.id }), 'line.detach': () => sim.line.detach(box.id), 'line.fix': () => sim.line.update(post.id, { fixed: true }), 'line.float': () => sim.line.update(conv.id, { fixed: false }),
   'line.loadSample': () => sim.line.loadSample(),
   'mates.add': () => sim.mates.add({ type: 'coin', refs: [{ item: post.id, face: 'bottom' }, { item: conv.id, face: 'top' }] }), 'mates.update': () => sim.mates.update(mateId, {}), 'mates.remove': () => sim.mates.remove(mateId),
   'library.insert': () => sim.library.insert(sim.library.list()[0].id),
@@ -119,10 +119,10 @@ for (const how of ['running', 'paused']) {
   const bad = [];
   for (const [name, fn] of Object.entries(edits)) {
     const before = doc(), e = await err(fn);
-    if (!(e && e.code === 'BUSY' && /sim\.run\.reset\(\)/.test(e.message) && doc() === before)) bad.push(`${name}: ${e ? e.code : 'ran'}`);
+    if (!(e && e.code === 'RUNNING' && e.details.fix === 'sim.run.reset()' && /sim\.run\.reset\(\)/.test(e.message) && doc() === before)) bad.push(`${name}: ${e ? e.code : 'ran'}`);
   }
-  ok(!bad.length, `${how}: every editing call throws BUSY (with sim.run.reset()) and changes nothing · ${bad.join(', ')}`);
-  ok(Array.isArray(sim.line.list()) && sim.line.get(conv.id) && sim.run.poses().length && sim.run.sensors() && sim.mates.list() && JSON.stringify(sim.app.getDocument()) === design, `${how}: reading calls answer, getDocument gives the design`);
+  ok(!bad.length, `${how}: every editing call throws RUNNING (was BUSY; with sim.run.reset()) and changes nothing · ${bad.join(', ')}`);
+  ok(Array.isArray(sim.line.list()) && sim.line.get(conv.id) && sim.run.poses().length && sim.run.equipment() && sim.mates.list() && JSON.stringify(sim.app.getDocument()) === design, `${how}: reading calls answer, getDocument gives the design`);
 }
 sim.run.reset();
 ok(sim.run.time().state === 'ready' && JSON.stringify(sim.app.getDocument()) === design, 'reset: the design is back');
@@ -132,7 +132,7 @@ const ids = () => sim.line.list().map(i => i.id).join(), mids = () => sim.mates.
 const i0 = ids(), m0 = mids();
 await sim.app.loadDocument(sim.app.getDocument());
 ok(ids() === i0 && mids() === m0, 'ids of components and mates are the same after getDocument → loadDocument');
-const gone = sim.line.remove(conv.id); sim.app.undo();
+const gone = sim.line.remove(conv.id).removed; sim.app.undo();
 ok(ids() === i0 && mids() === m0 && gone.includes(box.id), 'Undo of a delete brings back the same ids (with what was mounted on it)');
 sim.app.redo(); sim.app.undo(); ok(ids() === i0, 'Redo then Undo: the same ids');
 const cp = sim.line.duplicate(post.id); ok(!i0.split(',').includes(cp.id) && cp.id !== post.id, 'a copy gets a new id'); sim.app.undo();

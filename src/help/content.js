@@ -21,7 +21,7 @@ sim.mates.add({ type: 'coin', refs: [{ item: box.id, face: 'bottom' }, belt.ref]
 // Chạy 2 giây, đọc vị trí và camera
 sim.run.advance(2);
 console.log(sim.run.poses({ ids: [box.id] })[0].pos);   // → [-400, 0, 750]
-console.log(sim.run.sensors().cameras[0].inView);      // → [box.id]
+console.log(sim.run.equipment().cameras[0].inView);    // → [box.id]
 const shot = sim.view.screenshot();   // { dataUrl, width, height }
 sim.run.reset();`;
 
@@ -38,7 +38,7 @@ sim.logic.add({ name: 'Chụp', when: { type: 'sensor', id: eye.id, edge: 'on' }
 sim.logic.add({ name: 'Loại NG', when: { type: 'camera', id: cam.id, result: 'NG' }, delay: 3, then: [{ do: 'pusher', id: pusher.id }] });
 sim.run.advance(30);
 const s = sim.run.stats();
-console.log(s.fed, s.fedNG, s.rejected, s.inspections.ng);   // sản phẩm cấp, NG, bị đẩy, camera thấy NG
+console.log(s.fed, s.fedNG, s.rejected, s.inspectionTotals.ng);   // sản phẩm cấp, NG, bị đẩy, camera thấy NG
 console.log(sim.run.events({ kind: 'reject' }).length);
 const csv = sim.run.exportCsv().text;                          // nhật ký sự kiện dạng CSV
 sim.run.reset();`;
@@ -433,7 +433,7 @@ export const TOPICS = [
         '**Event Log**: mỗi sự kiện một dòng (thời gian, loại, thiết bị, sản phẩm, chi tiết), mới nhất ở cuối, hiện 2000 dòng cuối. **Export CSV** lưu toàn bộ nhật ký thành file `.csv` với cột `t,kind,item,product,from,to,state,result,detail`.',
       ] },
       { h: 'Qua API' },
-      { p: '`sim.line.add({ preset: \'eye\' })`, `sim.line.add({ preset: \'pusher\' })`; `sim.logic.add / list / update / enable / remove / check / schema`; `sim.run.sensors()` (photoEyes, pushers, cameras), `sim.run.inspect(cameraId)`, `sim.run.trigger(cameraId)`, `sim.run.fire(pusherId)`, `sim.run.stats()`, `sim.run.events({ kind })`, `sim.run.exportCsv()`; `sim.view.throughCamera(cameraId)`; `sim.app.on(\'event\', fn)`. Xem [[api]].' },
+      { p: '`sim.line.add({ preset: \'eye\' })`, `sim.line.add({ preset: \'pusher\' })`; `sim.logic.add / list / get / update (enabled) / remove / check / schema`; `sim.run.equipment()` (trạng thái lúc này: photoEyes, pushers, cameras, inspections), `sim.run.inspect(id)`, `sim.run.trigger(id)`, `sim.run.fire(id)`, `sim.run.stats()` (số đếm từ lúc bắt đầu chạy), `sim.run.events({ kind })`, `sim.run.exportCsv()`; `sim.view.throughCamera(id)`; `sim.app.on(\'event\', fn)`. Xem [[api]].' },
     ],
   },
   {
@@ -516,10 +516,10 @@ export const TOPICS = [
       { p: 'Mọi thao tác chính của app có một hàm trong đối tượng `window.sim`, để AI agent hay script tự động làm việc với app: bố trí dây chuyền, lắp ráp, vẽ part, chạy mô phỏng, đọc vị trí, chụp ảnh. Mỗi hàm đi qua đúng đường của giao diện, nên Undo/Redo, lưu và vẽ lại đều như khi người dùng bấm.' },
       { ul: [
         'Đối số và kết quả là JSON thuần; id là chuỗi; đơn vị mm, độ, giây; trục Z hướng lên.',
-        'Lỗi là `SimError` có `code`: BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL; message nói cách sửa.',
-        'Hàm chỉ chạy trong môi trường của nó; sai môi trường thì báo WRONG_MODE kèm lệnh `sim.app.setMode(...)` cần gọi.',
-        'Lệnh CAD dài (chèn STEP, dựng feature, xuất STEP) trả về Promise.',
-        '`sim.describe()` liệt kê mọi hàm với tham số, kết quả và ví dụ; `sim.describe(\'logic\')` một namespace, `sim.describe(\'logic.add\')` một hàm (danh sách một phần tử); `sim.help.api(name)` cho một hàm. Tài liệu đầy đủ: `docs/API.md`.',
+        'Tên thống nhất: `list` / `get` / `add` / `update(id, patch)` / `remove(id)` ở mọi namespace; mọi `remove` trả `{ removed: [ids] }`; trạng thái bật/tắt (`fixed`, `hidden`, `suppressed`, `rigid`, `enabled`, `favourite`) là boolean trong `update`, không có hàm riêng.',
+        'Lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, RUNNING, BUSY, REFUSED, UNSUPPORTED, INTERNAL), message nói cách sửa và `details: { retry, fix? }`: chỉ BUSY đáng thử lại; `fix` là lệnh cần gọi trước (ví dụ `sim.run.reset()`).',
+        'Hàm có `async: true` trong `sim.describe()` luôn trả về Promise; hàm khác không bao giờ.',
+        '`sim.describe()` là tài liệu tra cứu duy nhất cho máy: mọi hàm với tham số, kết quả và ví dụ; `sim.describe(\'logic\')` một namespace, `sim.describe(\'logic.add\')` một hàm. Quy ước đầy đủ ở mục **Quy ước của API** bên dưới và trong `docs/API.md`.',
       ] },
       { h: 'Ví dụ: một dây chuyền nhỏ' },
       { code: EXAMPLE },

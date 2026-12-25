@@ -42,7 +42,7 @@ const cm = sim.line.get(sim.line.list().find(i => i.type === 'camera').id).param
 ok(cm.trig === 'off' && cm.dof === 40 && cm.period === 1 && sim.line.get(inf.id).params.ngEvery === 0, 'the new parameters take their defaults (Trigger Off, dof 40, NG none)');
 sim.run.advance(40);
 ok(flow() === base && !sim.run.events({ kind: ['sensor', 'inspect', 'rule', 'reject'] }).length, 'it runs exactly as the sample line, with no new events');
-ok(sim.run.stats().fedNG === 0 && sim.run.stats().inspections.triggers === 0, 'no NG products, no inspections');
+ok(sim.run.stats().fedNG === 0 && sim.run.stats().inspectionTotals.triggers === 0, 'no NG products, no inspections');
 sim.run.reset();
 const saved = sim.app.getDocument();
 ok(!('logic' in saved) && JSON.stringify(Object.keys(saved).sort()) === JSON.stringify(Object.keys(sample).filter(k => k !== 'logic').sort()), `saved again: no logic key (keys: ${Object.keys(saved).join(', ')})`);
@@ -56,7 +56,7 @@ const pu = sim.line.add({ preset: 'pusher', on: conv.id, pos: [400, -150, 0], pa
 const lin = sim.line.add({ preset: 'linX', pos: [0, 900, 0], params: { mode: 'trig' } });
 const r1 = sim.logic.add({ name: 'shoot', when: { type: 'sensor', id: eye.id, edge: 'on' }, then: [{ do: 'camera', id: cam.id }, { do: 'axis', id: lin.id, to: 'B' }] });
 const r2 = sim.logic.add({ name: 'kick', when: { type: 'camera', id: cam.id, result: 'NG' }, delay: 3.5, then: [{ do: 'pusher', id: pu.id }] });
-const r3 = sim.logic.add({ name: 'home', on: false, when: { type: 'timer', every: 4, start: 1 }, then: [{ do: 'axis', id: lin.id, to: 'A' }] });
+const r3 = sim.logic.add({ name: 'home', enabled: false, when: { type: 'timer', every: 4, start: 1 }, then: [{ do: 'axis', id: lin.id, to: 'A' }] });
 const u0 = sim.app.state().undo;
 sim.line.remove(pu.id);
 ok(sim.logic.get(r2.id).problems.some(p => p.level === 'error'), 'deleting the pusher: the kick rule has an error');
@@ -83,7 +83,7 @@ ok(pack && pack.line.items.find(i => i.id === pu.id).p.S === 320 && pack.line.it
 sim.run.reset();
 sim.app.new({ title: 'Blank' });
 if (pack) await sim.app.loadDocument(pack);
-ok(sim.logic.list().length === 3 && sim.logic.get(r3.id).on === false && sim.logic.check().length === 0, 'opening the Pack and Go file brings the rules back (one disabled), all fine');
+ok(sim.logic.list().length === 3 && sim.logic.get(r3.id).enabled === false && sim.logic.check().length === 0, 'opening the Pack and Go file brings the rules back (one disabled), all fine');
 sim.run.advance(20);
 ok(sim.run.exportCsv().text === csv0, 'and it runs the same (same CSV)');
 sim.run.reset();
@@ -156,7 +156,7 @@ key('Escape'); key('Escape');
 const readme = fs.readFileSync('README.md', 'utf8'), md = fs.readFileSync('docs/API.md', 'utf8');
 ok(/## Cảm biến, Line Logic, camera kiểm tra/.test(readme) && /### Measure/.test(readme) && ['Photo Eye', 'Line Logic', 'Reject Pusher', 'Statistics', 'View Through Camera', 'sim.measure'].every(k => readme.includes(k)), 'README has the round-5 sections');
 const fns = sim.describe().filter(e => ['logic', 'measure'].includes(e.namespace) || ['sim.run.stats', 'sim.run.events', 'sim.run.exportCsv', 'sim.run.inspect', 'sim.run.trigger', 'sim.run.fire', 'sim.view.throughCamera'].includes(e.name));
-ok(fns.length === 8 + 8 + 7 && fns.every(e => md.includes(`#### ${e.name}\n`) && e.summary && e.summary.length > 20 && e.example), `docs/API.md documents all ${fns.length} new functions with a summary and an example`);
+ok(fns.length === 7 + 8 + 7 && /* logic.enable is now logic.update({ enabled }) */ fns.every(e => md.includes(`#### ${e.name}\n`) && e.summary && e.summary.length > 20 && e.example), `docs/API.md documents all ${fns.length} new functions with a summary and an example`);
 const addAll = sim.describe('logic').find(e => e.name === 'sim.logic.add');
 ok(addAll && addAll.params.some(p => p.name === 'rule.when' && p.required) && addAll.params.some(p => p.name === 'rule.then' && p.required), 'sim.describe("logic") gives sim.logic.add with its parameters');
 // A: "sim.describe('line.add') for one"

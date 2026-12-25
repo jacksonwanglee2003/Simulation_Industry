@@ -53,7 +53,7 @@ off();
 const s = sim.run.stats();
 ok(s.rejected === rej.length && s.rejectedNG === rej.length && s.fedNG === Math.floor(s.fed / 3), `sim.run.stats(): fed ${s.fed}, NG ${s.fedNG}, rejected ${s.rejected} (all NG)`);
 sim.run.reset();
-ok(!S.doc.items.some(i => i.spawned) && sim.run.stats().fed === 0 && sim.run.sensors().pushers[0].position === 0, 'Reset restores everything');
+ok(!S.doc.items.some(i => i.spawned) && sim.run.stats().fed === 0 && sim.run.equipment().pushers[0].position === 0, 'Reset restores everything');
 sim.app.undo(); ok(!sim.logic.list().some(r => r.id === rr.id), 'Undo takes the last rule back');
 const b2 = sim.line.add({ preset: 'box', pos: [0, 1500, 0] });
 ok((await err(() => sim.line.update(conv.id, { params: { ngEvery: -1 } }))).code === 'BAD_ARG' && /"OK", "NG"/.test((await err(() => sim.line.update(b2.id, { params: { q: 'bad' } }))).message), 'bad values are refused (ngEvery below 0, a quality other than OK or NG)');

@@ -6,6 +6,7 @@ import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
 import { invalidate } from '../core/redraw.js';
 import { REG, CODES } from '../api/core.js';
+import { CONVENTIONS } from '../api/conventions.js';
 import { TOPICS, topicFor, topicText } from './content.js';
 
 // back / fwd: the topics shown before (Back) and after (Forward), as a browser's history
@@ -25,7 +26,8 @@ export function helpContext() {
 const sig = e => `${e.ns ? `sim.${e.ns}.` : 'sim.'}${e.name}(${(e.meta.params || []).filter(p => !p.name.includes('.')).map(p => p.required ? p.name : p.name + '?').join(', ')})`;
 export function apiBlocks() {
   const t = TOPICS.find(x => x.id === 'api'), out = [...t.blocks];
-  out.push({ h: 'Mã lỗi (SimError.code)' }, { table: Object.entries(CODES).map(([k, v]) => [`\`${k}\``, v]), head: ['code', 'Nghĩa'] });
+  out.push({ h: 'Quy ước của API (conventions)' }, { ul: CONVENTIONS.map(([t, x]) => `**${t}.** ${x}`) });
+  out.push({ h: 'Mã lỗi (SimError.code)' }, { table: Object.entries(CODES).map(([k, v]) => [`\`${k}\``, k === 'BUSY' ? 'true' : 'false', v]), head: ['code', 'details.retry', 'Nghĩa'] });
   const nss = [...new Set(REG.map(e => e.ns))];
   for (const ns of nss) {
     out.push({ h: ns ? `sim.${ns}` : 'sim (top level)' });
@@ -76,7 +78,8 @@ const esc$ = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A word of the query matches at the start of a word of the text; a short one (up to 3 letters) only as a
 // whole word, so "bac" does not find "back" and "tu" does not find "tuning".
 const wordRe = w => new RegExp(`(?<![\\p{L}\\p{N}])${esc$(w)}${w.length <= 3 ? '(?![\\p{L}\\p{N}])' : ''}`, 'gu');
-const topicSearchText = t => t.id === 'api' ? topicText(t) + '\n' + REG.map(e => `${sig(e)} ${e.meta.summary}`).join('\n') : topicText(t);
+const wholeRe = w => new RegExp(`(?<![\\p{L}\\p{N}])${esc$(w)}(?![\\p{L}\\p{N}])`, 'gu');
+const topicSearchText = t => t.id === 'api' ? topicText(t) + '\n' + CONVENTIONS.map(([h, x]) => `${h}. ${x}`.replace(/`/g, '')).join('\n') + '\n' + REG.map(e => `${sig(e)} ${e.meta.summary}`).join('\n') : topicText(t);
 const index = new Map();
 const indexed = t => { let x = index.get(t.id); if (!x) { const raw = topicSearchText(t); x = { raw, ...fold(raw), title: fold(t.title).text, heads: t.blocks.filter(b => b.h).map(b => fold(b.h).text).join('\n') }; index.set(t.id, x); } return x; };
 // Search: every word must appear in the topic (title, text; the API topic also its functions). The user
@@ -98,8 +101,12 @@ export function searchTopics(q) {
     });
     if (words.length > 1 && x.text.includes(phrase)) score += 15; // the words together, as typed
     if (t.id === 'api' && !code) score -= 100;
-    const re0 = wordRe(words.length > 1 && x.text.includes(phrase) ? phrase : words[0]); re0.lastIndex = 0;
-    const m = re0.exec(x.text), fi = m ? m.index : 0, i = x.map[fi] ?? 0, raw = x.raw;
+    // the snippet: where the words stand together as typed, a whole word before a word that only starts with it
+    // ("Ctrl+S" finds the line of Ctrl+S, not Ctrl+Shift), else the first word
+    const together = words.length > 1 && x.text.includes(phrase), lead = together ? phrase : words[0];
+    let m = null;
+    for (const re0 of [wholeRe(lead), wordRe(lead)]) { re0.lastIndex = 0; m = re0.exec(x.text); if (m) break; }
+    const fi = m ? m.index : 0, i = x.map[fi] ?? 0, raw = x.raw;
     const a = raw.lastIndexOf('\n', i) + 1, b = raw.indexOf('\n', i) < 0 ? raw.length : raw.indexOf('\n', i), line = raw.slice(a, b);
     const at = i - a, snippet = line.length > 160 ? (at > 60 ? '…' : '') + line.slice(Math.max(0, at - 60), at + 100) + (at + 100 < line.length ? '…' : '') : line;
     out.push({ id: t.id, title: t.title, score, snippet });
@@ -161,7 +168,8 @@ export function showTopic(id) {
 export function searchHelp(q) { st.q = String(q || '').trim(); $('#helpQ').value = st.q; render(); return searchTopics(st.q); }
 export function closeHelp() {
   const el = $('#help'); if (!el || !st.open) return false;
-  st.open = false; el.hidden = true; document.body.classList.remove('helpOpen');
+  // Back / Forward belong to the open panel: closed, it keeps no history (help.state() lists none, help.back() does nothing)
+  st.open = false; st.back = []; st.fwd = []; el.hidden = true; document.body.classList.remove('helpOpen');
   // the guide is Vietnamese; closed, the panel keeps none of it in the page (the app's own labels are English)
   $('#helpNav').innerHTML = ''; $('#helpDoc').innerHTML = ''; $('#bHelp').classList.remove('on'); $('#bHelp').setAttribute('aria-expanded', 'false');
   invalidate(); try { $('#bHelp').focus({ preventScroll: true }); } catch (_) { }

@@ -76,12 +76,12 @@ F('pick', {
   return stateJSON();
 });
 
-F('remove', {
-  summary: 'Remove one selection (by its index in selections, 0 or 1) from the open Measure PropertyManager.',
+F('unpick', {
+  summary: 'Take one selection (by its index in selections, 0 or 1) out of the open Measure PropertyManager, as a click on a picked feature does. The document never changes.',
   params: [{ name: 'index', type: 'number', required: true, desc: '0 or 1' }],
-  returns: '{ open, selections, entities, between? }', example: 'sim.measure.pick(faceA); sim.measure.pick(faceB); sim.measure.remove(1) // faceA stays selected',
+  returns: '{ open, selections, entities, between? }', example: 'sim.measure.pick(faceA); sim.measure.pick(faceB); sim.measure.unpick(1) // faceA stays selected',
 }, i => {
-  const full = 'sim.measure.remove';
+  const full = 'sim.measure.unpick';
   if (!S.meas) fail('REFUSED', `${full}: Measure is not open. Call sim.measure.open() first.`);
   if (!Number.isInteger(i) || i < 0 || i >= S.meas.sel.length) fail('BAD_ARG', `${full}: index must be 0${S.meas.sel.length > 1 ? ' or 1' : ''} (there ${S.meas.sel.length === 1 ? 'is 1 selection' : `are ${S.meas.sel.length} selections`})`);
   measRemove(i); return stateJSON();
