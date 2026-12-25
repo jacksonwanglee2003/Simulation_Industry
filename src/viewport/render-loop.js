@@ -8,6 +8,8 @@ import { cur } from '../document/query.js';
 import { advance } from '../document/playback.js';
 import { ovl, syncOverlays } from '../ui/mate-manager.js';
 import { livePos, repane } from '../ui/properties.js';
+import { refreshStats } from '../ui/stats.js';
+import { throughCamera } from './views.js';
 import { controls, fitClip } from './camera-controls.js';
 import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
 import { ownBox, tc } from './selection.js';
@@ -25,7 +27,7 @@ export function resize() {
 
 // A safety net for changes that come from none of the sources below: draw once every HEARTBEAT ms.
 const HEARTBEAT = 2000;
-let last = performance.now(), uiT = 0, drawnAt = -1e9, camKey = '', shownT = '';
+let statT = 0, last = performance.now(), uiT = 0, drawnAt = -1e9, camKey = '', shownT = '';
 export const stats = { frames: 0, draws: 0 };
 let mo = null;
 // The camera as a short string, to notice a view change made by code (a standard view, Zoom to Fit).
@@ -40,7 +42,8 @@ export function frame(now) {
   if (S.play) {
     invalidate();
     advance(dt * S.rate);
-    if (now - uiT > 120) { uiT = now; setSimT(); livePos(); if (!cur() && S.tab === 'prop') { const el = $('#pane table'); if (el) repane(); } }
+    if (S.thru) throughCamera(S.thru); // View Through Camera follows a camera that moves (on an axis)
+    if (now - uiT > 120) { uiT = now; setSimT(); livePos(); if (S.pm === 'stats' && S.mode === 'line') { if (now - statT > 250) { statT = now; refreshStats(); } } else if (!cur() && S.tab === 'prop' && !(S.pm && S.mode === 'line')) { const el = $('#pane table'); if (el) repane(); } }
   } else setSimT();
   const k = camSig(); if (k !== camKey) { camKey = k; invalidate(); }
   if (drawing(now) || now - drawnAt > HEARTBEAT) {
@@ -69,6 +72,7 @@ export function init() {
     window.addEventListener(t, mark, { capture: true, passive: true });
   stage.addEventListener('pointermove', e => { if (e.buttons) invalidate(); }, { capture: true, passive: true });
   controls.addEventListener('change', mark);
+  controls.addEventListener('start', () => { S.thru = null; }); // turning the view by hand stops following a camera
   tc.addEventListener('change', mark); // the move/rotate gizmo lights the axis under the cursor
   document.addEventListener('visibilitychange', mark);
   // Anything that updates the page (tree, Property Manager) usually changes the model too. The readouts that

@@ -16,7 +16,7 @@ export function prof(D, v, a) {
 
 // Back and forth between A and B. Returns position at time t.
 export function recip(t, A, B, v, a, dA, dB, delay, mode) {
-  if (mode === 'stop') return A;
+  if (mode === 'stop' || mode === 'trig') return A; // 'trig': at A until Line Logic moves it (see World.linPos)
   t -= delay || 0;
   if (t <= 0) return A;
   const d = B - A, s = Math.sign(d) || 1, m = prof(d, v, a);
@@ -45,7 +45,7 @@ export function linearPos(p, t) {
 // Rotary table angle in degrees.
 export function rotaryAngle(p, t) {
   const dir = p.dir < 0 ? -1 : 1;
-  if (p.mode === 'stop') return +p.A || 0;
+  if (p.mode === 'stop' || p.mode === 'trig') return +p.A || 0; // 'trig': at A until Line Logic indexes it (see World.rotAngle)
   const tt = t - (p.delay || 0);
   if (p.mode === 'osc') return recip(t, +p.A || 0, +p.B || 0, p.w, p.acc, p.dwell, p.dwell, p.delay, 'recip');
   if (tt <= 0) return +p.A || 0;

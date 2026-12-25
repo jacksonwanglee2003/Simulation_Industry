@@ -39,4 +39,6 @@ export function resetSim() {
   if (S.sel && !item(S.sel)) S.sel = null;
   refreshGizmo(); ui(); repane();
 }
-export function advance(d) { while (d > 1e-9) { const h = Math.min(d, 1 / 60); world.step(h); couplerStep(world, S.doc); if (run.follow && run.follow.length) { world.root.updateMatrixWorld(true); applyFollow(world, run.follow); } d -= h; } if (S.sel && !item(S.sel)) { S.sel = null; repane(); } }
+// Listeners of the run's events (world.events), told after each advance with the new ones.
+export const onRunEvents = [];
+export function advance(d) { const n0 = world.events.length; while (d > 1e-9) { const h = Math.min(d, 1 / 60); world.step(h); couplerStep(world, S.doc); if (run.follow && run.follow.length) { world.root.updateMatrixWorld(true); applyFollow(world, run.follow); } d -= h; } if (S.sel && !item(S.sel)) { S.sel = null; repane(); } if (world.events.length > n0) { const evs = world.events.slice(n0); for (const f of onRunEvents) { try { f(evs); } catch (_) { } } } }

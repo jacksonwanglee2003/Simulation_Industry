@@ -9,6 +9,7 @@ import './app.js';
 import './line.js';
 import './mates.js';
 import './run.js';
+import './logic.js';
 import './view.js';
 import './record.js';
 import './assembly.js';
@@ -18,7 +19,7 @@ import './help.js';
 
 def('', 'describe', {
   summary: 'Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, whether it is async, and an example. Plain JSON, the source of docs/API.md and the Help topic "API cho agent".',
-  params: [{ name: 'namespace', type: 'string', desc: "Only this namespace ('app', 'line', 'mates', 'run', 'view', 'record', 'assembly', 'part', 'library', 'help')" }],
+  params: [{ name: 'namespace', type: 'string', desc: "Only this namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help')" }],
   returns: '[{ name, namespace, summary, modes, params, returns, async, example }]',
   example: "sim.describe('mates').map(f => f.name)",
 }, ns => { const all = describeAll(); if (ns == null) return all; if (!REG.some(e => e.ns === ns)) throw new SimError('NOT_FOUND', `sim.describe: no namespace ${ns}. Namespaces: ${[...new Set(REG.map(e => e.ns).filter(Boolean))].join(', ')}`); return all.filter(e => e.namespace === ns); });

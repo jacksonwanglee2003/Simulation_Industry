@@ -25,7 +25,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 export const scene = new THREE.Scene();
-export const camera = new THREE.PerspectiveCamera(38, 1, 5, 100000);
+export const CAM_FOV = 38; // vertical field of view of the 3D view (View Through Camera narrows it, a standard view restores it)
+export const camera = new THREE.PerspectiveCamera(CAM_FOV, 1, 5, 100000);
 camera.up.set(0, 0, 1);
 camera.position.set(-2600, -3400, 2600);
 

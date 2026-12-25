@@ -1,0 +1,100 @@
+// sim.logic: Line Logic, the line's IF-THEN rules (Motion Study › Line Logic): list, add, change, remove, enable,
+// the schema of triggers and actions, and what is wrong with a rule. Rules are plain JSON (src/simulation/logic.js):
+//   { id, name, on, when: { type: 'sensor'|'camera'|'timer'|'start', ... }, delay, then: [{ do, ... }] }
+import { S } from '../core/state.js';
+import { addRule, removeRule, ruleById, rules, updateRule } from '../document/logic-doc.js';
+import { ACTIONS, TRIGGERS, fixRule, ruleProblems, ruleText } from '../simulation/logic.js';
+import { world } from '../viewport/scene.js';
+import { clone, def, fail, idle, oneOf } from './core.js';
+
+const G = (name, meta, fn) => def('logic', name, { modes: ['line'], ...meta }, fn);
+const TYPE_NAME = { sensor: 'photo eye', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
+const ruleJSON = r => ({ ...clone(r), text: ruleText(r, S.doc.items), problems: ruleProblems(r, S.doc.items), ...(world.t > 0 && world.lg ? { fired: world.lg.fired.get(r.id) || 0 } : {}) });
+function needRule(full, id) {
+  if (typeof id !== 'string' || !id) fail('BAD_ARG', `${full}: give a rule id (string)`);
+  const r = ruleById(id); if (!r) fail('NOT_FOUND', `${full}: no rule ${id}. sim.logic.list() lists the rules.`);
+  return r;
+}
+// A rule given by a script, checked strictly: the trigger and action types, their fields, and that every component
+// they name is there and of the right kind (the UI keeps such rules red; the API refuses them).
+function checkRule(full, r) {
+  const w = r.when;
+  if (!w || typeof w !== 'object') fail('BAD_ARG', `${full}: when is required: { type: ${Object.keys(TRIGGERS).map(k => `'${k}'`).join(' | ')}, ... } (sim.logic.schema())`);
+  oneOf(full, 'when.type', w.type, Object.keys(TRIGGERS));
+  const ref = (what, id, type) => {
+    if (typeof id !== 'string' || !id) fail('BAD_ARG', `${full}: ${what}.id is required: the id of a ${TYPE_NAME[type]} (sim.line.list({ type: '${type}' }))`);
+    const it = S.doc.items.find(i => i.id === id); if (!it) fail('NOT_FOUND', `${full}: ${what}.id: no component ${id}. sim.line.list({ type: '${type}' }) lists the ${TYPE_NAME[type]}s.`);
+    if (it.type !== type) fail('BAD_ARG', `${full}: ${what}.id: ${it.name} is a ${it.type}, not a ${TYPE_NAME[type]}`);
+  };
+  if (TRIGGERS[w.type].ref) ref('when', w.id, TRIGGERS[w.type].ref);
+  if (w.type === 'sensor') { if (w.edge != null) oneOf(full, 'when.edge', w.edge, ['on', 'off']); if (w.result != null) oneOf(full, 'when.result', w.result, ['OK', 'NG']); }
+  if (w.type === 'camera') oneOf(full, 'when.result', w.result, ['OK', 'NG']);
+  if (w.type === 'timer' && !(typeof w.every === 'number' && w.every >= 0.05)) fail('BAD_ARG', `${full}: when.every (s) is required for a timer, at least 0.05`);
+  if (r.delay != null && !(typeof r.delay === 'number' && r.delay >= 0)) fail('BAD_ARG', `${full}: delay must be a number of seconds ≥ 0`);
+  if (!Array.isArray(r.then)) fail('BAD_ARG', `${full}: then must be a list of actions: [{ do: ${Object.keys(ACTIONS).map(k => `'${k}'`).join(' | ')}, ... }]`);
+  r.then.forEach((a, k) => {
+    if (!a || typeof a !== 'object') fail('BAD_ARG', `${full}: then[${k}] must be an action object`);
+    oneOf(full, `then[${k}].do`, a.do, Object.keys(ACTIONS));
+    if (ACTIONS[a.do].ref) ref(`then[${k}]`, a.id, ACTIONS[a.do].ref);
+    if (a.do === 'conveyor' && typeof a.run !== 'boolean') fail('BAD_ARG', `${full}: then[${k}].run must be true (Run) or false (Stop)`);
+    if (a.do === 'axis') oneOf(full, `then[${k}].to`, a.to, ['A', 'B']);
+    if (a.do === 'wait' && !(typeof a.s === 'number' && a.s >= 0)) fail('BAD_ARG', `${full}: then[${k}].s (seconds to wait) must be a number ≥ 0`);
+  });
+  if (r.name != null && typeof r.name !== 'string') fail('BAD_ARG', `${full}: name must be a string`);
+}
+
+G('schema', {
+  summary: 'What a rule can say: the trigger types (when) and action types (then) with their fields and the kind of component each names. A rule: { name, on, when, delay, then: [actions] }.',
+  modes: null, params: [], returns: '{ triggers: [{ type, label, summary, item, fields }], actions: [{ do, label, summary, item, fields }] }',
+  example: "sim.logic.schema().actions.map(a => a.do) // → ['conveyor', 'axis', 'rotary', 'camera', 'pusher', 'wait']",
+}, () => ({
+  triggers: Object.entries(TRIGGERS).map(([type, t]) => ({ type, label: t.label, summary: t.summary, item: t.ref, fields: { sensor: { id: 'photo eye id', edge: "'on' (default) | 'off'", result: "optional: 'OK' | 'NG', only a product whose last inspection gave that result" }, camera: { id: 'camera id', result: "'OK' | 'NG'" }, timer: { every: 'seconds (≥ 0.05)', start: 'seconds before the first period (default 0)' }, start: {} }[type] })),
+  actions: Object.entries(ACTIONS).map(([d, a]) => ({ do: d, label: a.label, summary: a.summary, item: a.ref, fields: { conveyor: { id: 'conveyor id', run: 'true (Run) | false (Stop)' }, axis: { id: 'linear axis id (Motion type Triggered)', to: "'A' | 'B'" }, rotary: { id: 'rotary table id (Motion type Triggered)' }, camera: { id: 'camera id (Trigger not Off)' }, pusher: { id: 'reject pusher id' }, wait: { s: 'seconds' } }[d] })),
+}));
+G('list', {
+  summary: 'The rules of the line in order, each with its text in words, its problems ([{ level: error|warn, msg }]: a rule with an error is skipped in the run) and, during a run, how many times it fired.',
+  params: [], returns: '[{ id, name, on, when, delay, then, text, problems, fired? }]', example: 'sim.logic.list().map(r => r.text)',
+}, () => rules().map(ruleJSON));
+G('get', {
+  summary: 'One rule, as sim.logic.list() gives it.',
+  params: [{ name: 'id', type: 'string', required: true, desc: 'Rule id' }], returns: '{ id, name, on, when, delay, then, text, problems, fired? }',
+  example: 'sim.logic.get(ruleId).problems',
+}, id => ruleJSON(needRule('sim.logic.get', id)));
+G('add', {
+  summary: "Add a rule (Line Logic › + Add Rule). when: { type: 'sensor', id, edge: 'on'|'off', result?: 'OK'|'NG' } | { type: 'camera', id, result: 'OK'|'NG' } | { type: 'timer', every, start? } | { type: 'start' }; then: [{ do: 'conveyor', id, run: true|false } | { do: 'axis', id, to: 'A'|'B' } | { do: 'rotary', id } | { do: 'camera', id } | { do: 'pusher', id } | { do: 'wait', s }]. Axes and tables moved by rules need Motion type 'trig' (Triggered), a camera Trigger 'logic'. One Undo step; saved in the line file.",
+  params: [{ name: 'rule', type: 'object', required: true }, { name: 'rule.name', type: 'string', desc: 'Name (default Rule N)' },
+    { name: 'rule.on', type: 'boolean', default: true, desc: 'Enabled' }, { name: 'rule.when', type: 'object', required: true, desc: 'The trigger' },
+    { name: 'rule.delay', type: 'number', default: 0, desc: 'Seconds before the first action' }, { name: 'rule.then', type: 'object[]', required: true, desc: 'The actions, in order' }],
+  returns: 'the rule, as sim.logic.get(id)',
+  example: "sim.logic.add({ name: 'Stop at the eye', when: { type: 'sensor', id: eye.id, edge: 'on' }, then: [{ do: 'conveyor', id: conv.id, run: false }, { do: 'wait', s: 2 }, { do: 'conveyor', id: conv.id, run: true }] })",
+}, r => {
+  idle('sim.logic.add'); checkRule('sim.logic.add', r);
+  const id = addRule(r); if (!id) fail('REFUSED', 'sim.logic.add: the rule was not added');
+  return ruleJSON(ruleById(id));
+});
+G('update', {
+  summary: 'Change a rule: the fields given replace the rule\'s (when and then are replaced whole). One Undo step.',
+  params: [{ name: 'id', type: 'string', required: true, desc: 'Rule id' }, { name: 'patch', type: 'object', required: true },
+    { name: 'patch.name', type: 'string', desc: 'Name' }, { name: 'patch.on', type: 'boolean', desc: 'Enabled' }, { name: 'patch.when', type: 'object', desc: 'The trigger (whole)' },
+    { name: 'patch.delay', type: 'number', desc: 'Seconds before the first action' }, { name: 'patch.then', type: 'object[]', desc: 'The actions (whole list)' }],
+  returns: 'the rule, as sim.logic.get(id)', example: "sim.logic.update(ruleId, { delay: 0.5, name: 'Reject NG' })",
+}, (id, p) => {
+  idle('sim.logic.update'); const r = needRule('sim.logic.update', id);
+  checkRule('sim.logic.update', { ...r, ...p });
+  if (!fixRule({ ...r, ...p })) fail('BAD_ARG', 'sim.logic.update: not a rule');
+  if (!updateRule(id, p)) fail('REFUSED', 'sim.logic.update: the rule was not changed');
+  return ruleJSON(ruleById(id));
+});
+G('enable', {
+  summary: 'Enable or disable a rule (its checkbox in Line Logic). A disabled rule stays in the line but does not run. One Undo step.',
+  params: [{ name: 'id', type: 'string', required: true, desc: 'Rule id' }, { name: 'on', type: 'boolean', default: true, desc: 'true: enabled' }],
+  returns: 'the rule', example: 'sim.logic.enable(ruleId, false)',
+}, (id, on = true) => { idle('sim.logic.enable'); needRule('sim.logic.enable', id); updateRule(id, { on }); return ruleJSON(ruleById(id)); });
+G('remove', {
+  summary: 'Delete a rule (Delete Rule in Line Logic). One Undo step.',
+  params: [{ name: 'id', type: 'string', required: true, desc: 'Rule id' }], returns: 'the id removed', example: 'sim.logic.remove(ruleId)',
+}, id => { idle('sim.logic.remove'); needRule('sim.logic.remove', id); if (!removeRule(id)) fail('REFUSED', 'sim.logic.remove: not removed'); return id; });
+G('check', {
+  summary: 'What is wrong with the rules now: for each rule with a problem, its id, name and problems (error: it is skipped in the run, for example a component it names was deleted; warn: an action that does nothing, for example an axis not in Triggered mode).',
+  params: [], returns: '[{ id, name, problems: [{ level, msg }] }]', example: 'sim.line.remove(eye.id); sim.logic.check()',
+}, () => rules().map(r => ({ id: r.id, name: r.name, problems: ruleProblems(r, S.doc.items) })).filter(x => x.problems.length));

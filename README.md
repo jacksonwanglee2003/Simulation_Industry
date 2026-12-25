@@ -58,6 +58,7 @@ src/
     builders/           mỗi file dựng mô hình 3D cho một nhóm thiết bị
       index.js          bảng BUILD: loại thiết bị -> hàm dựng
       conveyor.js  rotary.js  linear.js  structure.js  vision.js  product.js
+      sensor.js         Photo Eye (đầu phát, gương phản xạ, chùm tia) và Reject Pusher (xi lanh với tấm đẩy)
       part.js           chi tiết vẽ trong Component Designer
       cad.js            part từ môi trường Part hoặc file STEP: lưới của lõi CAD kèm bảng mặt B-rep để mate
       custom.js         linh kiện tự tạo từ thư viện, dựng thành một World con
@@ -78,7 +79,10 @@ src/
 
   simulation/           mô phỏng (không đụng tới DOM)
     kinematics.js       biên dạng chuyển động hình thang, vị trí trục linear, góc bàn xoay
-    world.js            lớp World: dựng cây scene từ tài liệu, chạy băng tải, trục, bàn xoay, sản phẩm
+    world.js            lớp World: dựng cây scene từ tài liệu, chạy băng tải, trục, bàn xoay, sản phẩm, cảm biến, pusher, camera kiểm tra; world.events
+    logic.js            Line Logic: luật IF-THEN (trigger, hành động), làm sạch khi mở file, kiểm tra luật, chạy luật mỗi bước
+    vision.js           camera kiểm tra: sản phẩm nằm trọn trong vùng nhìn và rõ nét không (hình học, không vẽ)
+    stats.js            số liệu sản xuất của lần chạy và nhật ký sự kiện dạng CSV
     mechanism.js        chuyển động gán cho bậc tự do: giới hạn, tốc độ, gia tốc, kiểu chạy
     collide.js          phát hiện va chạm giữa hai chi tiết trên lưới tam giác (Move Component, Stop at collision)
 
@@ -103,7 +107,8 @@ src/
     lifecycle.js        nạp, lưu, undo/redo, giải lại ràng buộc sau mỗi thay đổi
     edit.js             thêm từ thư viện, sao chép, xóa, xoay, dịch
     assembly.js         gắn vào giá đỡ, tháo ra, Fix/Float
-    playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục
+    playback.js         Play, Pause, Step, Reset; lưu bản thiết kế trước khi chạy để Reset khôi phục; báo sự kiện của lần chạy (onRunEvents)
+    logic-doc.js        thêm, sửa, xóa luật Line Logic trong tài liệu (mỗi lần một bước Undo), dùng chung cho giao diện và sim.logic
     designer.js         mở và đóng Component Designer, bản nháp, lưu vào thư viện; chuyển giữa các môi trường lắp ghép
     asm.js              môi trường Assembly: chèn part, mở/lưu .asm.json, xuất STEP lắp ráp
     subasm.js           cụm con (Rigid/Flexible, Dissolve, Fix), Suppress mate và component, View Mates
@@ -136,14 +141,16 @@ src/
     interfere-pm.js     PropertyManager Interference Detection
     pattern-pm.js       PropertyManager Linear/Circular Component Pattern và Mirror Components (cùng tay hoặc part đối xứng)
     asm-tools.js        PropertyManager Exploded View, Bill of Materials, Positions
+    logic-pm.js         PropertyManager Line Logic (Motion Study): danh sách luật, When, Delay, Then
+    stats.js            PropertyManager Statistics (Motion Study): số liệu, nhật ký sự kiện, Export CSV
 
   api/                  API công khai window.sim cho script và AI agent (xem "API cho agent")
     core.js             SimError và mã lỗi, def() đăng ký hàm kèm mô tả, kiểm tra đối số và môi trường, đổi sang JSON (mm, độ, Z lên)
     index.js            dựng window.sim từ các hàm đã đăng ký, sim.describe()
     describe.js         mô tả của một hàm dạng JSON (nguồn của sim.describe, docs/API.md và chủ đề Help "API cho agent")
     items.js            JSON của component (vị trí, trạng thái ràng buộc) dùng chung
-    app.js  line.js  mates.js  run.js  view.js  record.js  assembly.js  part.js  library.js  help.js
-                        mỗi file một namespace: sim.app, sim.line, sim.mates, sim.run, sim.view, sim.record, sim.assembly, sim.part, sim.library, sim.help
+    app.js  line.js  mates.js  run.js  logic.js  view.js  record.js  assembly.js  part.js  library.js  help.js
+                        mỗi file một namespace: sim.app, sim.line, sim.mates, sim.run, sim.logic, sim.view, sim.record, sim.assembly, sim.part, sim.library, sim.help
 
   help/                 Help: tài liệu tra cứu cách sử dụng (F1, nút ? trên thanh trên cùng)
     content.js          nội dung các chủ đề (tiếng Việt, tên lệnh tiếng Anh như trên nút) dạng dữ liệu, ví dụ API mẫu
@@ -173,6 +180,8 @@ test/
   lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
   lib/sim-page.mjs      bản build trong jsdom không có lõi CAD, cho các bài kiểm tra window.sim và Help
   ui70–ui74.mjs         Help (F1, chủ đề theo môi trường, tìm kiếm, liên kết, Esc, lệnh in đậm có thật) và API window.sim: mô tả đầy đủ, mã lỗi, docs/API.md cập nhật, phiên làm việc qua API ở Layout, Assembly, Library và Part
+  t40–t44.mjs           vòng 5, lõi trên Node: Photo Eye, Line Logic, camera kiểm tra, sản phẩm NG và Reject Pusher (tất định), số liệu và CSV; dây chuyền không có luật chạy y như engine cũ
+  ui75–ui79.mjs         vòng 5 trong app: Photo Eye và Reject Pusher, PropertyManager Line Logic và sim.logic, Inspection và View Through Camera, trạm loại NG qua API, Statistics, Export CSV, chủ đề Help
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
@@ -181,10 +190,23 @@ dist/
 
 ## Help và API cho agent
 
-- **Help** (nút **?** trên thanh trên cùng, hoặc **F1**): tài liệu tra cứu cách sử dụng bằng tiếng Việt, mở trong một ngăn kéo bên phải nên vùng 3D vẫn thấy. Mở ở môi trường nào thì vào đúng chủ đề của môi trường đó (Layout, Assembly, Library, Part, hay Sketch khi đang vẽ). Có danh sách chủ đề, ô tìm kiếm (tìm cả tiêu đề và nội dung), liên kết giữa các chủ đề; **Esc** đóng. Chủ đề: Bắt đầu nhanh, Bố trí dây chuyền, Thư viện linh kiện, Assembly, Mates reference, Part, Sketch 2D, Mô phỏng, Quay video, Phím tắt, Giao diện, API cho agent. Nội dung nằm trong `src/help/content.js`.
-- **API cho agent** (`window.sim`): mọi thao tác chính có một hàm để AI agent hay script tự làm việc với app: `sim.app` (môi trường, trạng thái, undo/redo, mở/lưu tài liệu dạng JSON, sự kiện), `sim.line`, `sim.mates`, `sim.run` (Play, Step, chạy một khoảng thời gian, đọc vị trí và trạng thái trục, bàn xoay, băng tải, camera), `sim.view` (hướng nhìn, camera, ảnh), `sim.record`, `sim.assembly`, `sim.part`, `sim.library`, `sim.help`. Đối số và kết quả là JSON thuần (mm, độ, giây, Z lên); lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL). Mỗi hàm đi qua đúng đường của giao diện nên Undo/Redo, lưu và vẽ lại như khi bấm nút.
+- **Help** (nút **?** trên thanh trên cùng, hoặc **F1**): tài liệu tra cứu cách sử dụng bằng tiếng Việt, mở trong một ngăn kéo bên phải nên vùng 3D vẫn thấy. Mở ở môi trường nào thì vào đúng chủ đề của môi trường đó (Layout, Assembly, Library, Part, hay Sketch khi đang vẽ). Có danh sách chủ đề, ô tìm kiếm (tìm cả tiêu đề và nội dung), liên kết giữa các chủ đề; **Esc** đóng. Chủ đề: Bắt đầu nhanh, Bố trí dây chuyền, Thư viện linh kiện, Assembly, Mates reference, Part, Sketch 2D, Mô phỏng, Cảm biến, logic và kiểm tra (mở bằng F1 khi Line Logic hoặc Statistics đang mở), Quay video, Phím tắt, Giao diện, API cho agent. Nội dung nằm trong `src/help/content.js`.
+- **API cho agent** (`window.sim`): mọi thao tác chính có một hàm để AI agent hay script tự làm việc với app: `sim.app` (môi trường, trạng thái, undo/redo, mở/lưu tài liệu dạng JSON, sự kiện, kể cả `on('event')` cho sự kiện của lần chạy), `sim.line`, `sim.mates`, `sim.run` (Play, Step, chạy một khoảng thời gian, đọc vị trí và trạng thái trục, bàn xoay, băng tải, cảm biến, pusher, camera; `inspect`, `trigger`, `fire`, `stats`, `events`, `exportCsv`), `sim.logic` (luật Line Logic), `sim.view` (hướng nhìn, camera, ảnh), `sim.record`, `sim.assembly`, `sim.part`, `sim.library`, `sim.help`. Đối số và kết quả là JSON thuần (mm, độ, giây, Z lên); lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL). Mỗi hàm đi qua đúng đường của giao diện nên Undo/Redo, lưu và vẽ lại như khi bấm nút.
 - Mô tả của mỗi hàm (tham số, kết quả, ví dụ) viết ngay cạnh hàm trong `src/api/` bằng `def()`; `sim.describe()` trả về tất cả, chủ đề Help "API cho agent" và [`docs/API.md`](docs/API.md) (sinh bằng `npm run docs`, cũng chạy trong `npm run build`) đều lấy từ đó. Thêm một hàm: viết nó bằng `def(ns, name, { summary, modes, params, returns, example }, fn)` trong file của namespace, rồi chạy `npm run build`. Bài `ui71` báo lỗi khi một hàm thiếu mô tả hay `docs/API.md` chưa cập nhật.
 - `window.__app` vẫn là tay cầm nội bộ cho các bài kiểm tra; agent nên dùng `window.sim`.
+
+## Cảm biến, Line Logic, camera kiểm tra, sản phẩm NG và thống kê (vòng 5)
+
+Biến dây chuyền từ các chuyển động chạy theo giờ thành một trạm máy thật, để kiểm tra thời gian chu kỳ của một trạm machine vision. Hướng dẫn chi tiết: Help › **Cảm biến, logic và kiểm tra**.
+
+- **Photo Eye** (loại `sensor`, nhóm Sensors and Actuators, preset `eye`): chùm tia dài `L` ngang (local Y) hoặc dọc (local X) ở độ cao `h`. Gốc tọa độ là mặt nó đứng (mặt băng tải). Mỗi bước mô phỏng, World biến đoạn tia về hệ tọa độ của từng sản phẩm rồi cắt với hộp hoặc trụ (không raycast, không vẽ thêm); ON khi có sản phẩm cắt tia (tia đỏ), OFF khi trống (tia xanh); cạnh lên/xuống là sự kiện `sensor`, có đếm.
+- **Line Logic** (`doc.logic`, nút **Line Logic** trên thanh Motion Study, `src/simulation/logic.js`): luật `{ id, name, on, when, delay, then }`. Trigger: `sensor` (ON/OFF, có thể lọc sản phẩm đã kiểm tra NG/OK), `camera` (kết quả OK/NG), `timer`, `start`. Hành động: `conveyor` (Run/Stop, ghi đè State trong lúc chạy), `axis` (Go to A/B), `rotary` (Index), `camera` (Trigger), `pusher` (Fire), `wait`. Trục linear và bàn xoay có thêm Motion type **Triggered** (`mode: 'trig'`): đứng ở A tới khi có lệnh, đi theo biên dạng hình thang của chính nó (`World.linPos`, `World.rotAngle`). Luật tham chiếu thiết bị đã xóa được giữ lại (Undo xóa thì chạy lại), hiện đỏ và bị bỏ qua; cảnh báo khi trục chưa Triggered. Mỗi lần kích hoạt là sự kiện `rule`.
+- **Camera kiểm tra** (`src/simulation/vision.js`): tham số `trig` (`off` / `every` + `period` / `logic`) và `dof`. Khi chụp: điểm viền của sản phẩm chiếu phối cảnh lên mặt phẳng ở khoảng cách làm việc (ống kính ở z = −100 của camera); `full` khi mọi điểm lọt khung, `focus` khi mặt trên cách ống kính trong wd ± dof/2. Sự kiện `inspect`, vùng nhìn chớp màu 0,2 s, sản phẩm nhớ kết quả (`insp`) để luật lọc NG. **View Through Camera** (`viewport/views.js`): đặt camera 3D tại gốc camera, nhìn dọc trục, góc nhìn dọc khớp `fh` ở `wd + 100`; mọi hướng nhìn chuẩn trả lại góc 38°.
+- **Sản phẩm NG**: sản phẩm có tham số `q` (OK/NG); bộ cấp băng tải có `ngEvery` (cứ sản phẩm thứ N là NG, đếm theo từng băng tải nên lần chạy nào cũng như nhau). Sản phẩm NG có nhãn đỏ (chi tiết trang trí, không đổi chỉ số mesh).
+- **Reject Pusher** (loại `pusher`, preset `pusher`): đẩy theo +Y của nó, mặt tấm đẩy ở y = 0 khi thu về. Khi bắn, tấm đẩy ra với tốc độ `v`; sản phẩm mà tấm đẩy chạm tới được gắn vào cần đẩy (`mounts.rod`); hết hành trình nó sang băng tải/bàn xoay bên dưới, trở về băng nếu hành trình chưa đẩy ra khỏi băng, hoặc ra khỏi hệ. Sự kiện `reject`.
+- **Statistics** (nút **Statistics**, `src/simulation/stats.js`, `src/ui/stats.js`): số sản phẩm cấp (OK/NG), chuyển tiếp, rời dây chuyền, bị loại, năng suất, đếm và thời gian chu kỳ ở từng cảm biến, số lần chụp của camera, pusher, luật; nhật ký sự kiện (2000 dòng cuối) và **Export CSV** (`t,kind,item,product,from,to,state,result,detail`). Cập nhật 4 lần/giây khi chạy, không vẽ thêm khung 3D.
+- Tất cả chạy trong `world.step(dt)`, tất định, Reset xóa trạng thái và giữ luật. Một dây chuyền không có cảm biến, camera kiểm tra hay luật không chạy phần mới nào (bài `t41` so sự kiện với engine cũ). File cũ mở như trước: tham số mới có giá trị mặc định không làm gì; dây chuyền không có luật được lưu không có khóa `logic`.
+- API: `sim.line.add({ preset: 'eye' | 'pusher' })`, `sim.logic.*`, `sim.run.sensors()` (photoEyes, pushers, inspections), `sim.run.inspect/trigger/fire/stats/events/exportCsv`, `sim.view.throughCamera`, `sim.app.on('event')`. Ví dụ trạm kiểm tra đầy đủ: `STATION_EXAMPLE` trong `src/help/content.js` (bài `ui78` chạy đúng nguyên văn).
 
 ## Các tầng và quy tắc phụ thuộc
 

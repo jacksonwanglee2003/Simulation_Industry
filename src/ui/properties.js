@@ -24,6 +24,10 @@ import { movePmHTML } from './move-pm.js';
 import { interfHTML } from './interfere-pm.js';
 import { patHTML } from './pattern-pm.js';
 import { atoolHTML } from './asm-tools.js';
+import { init as initLogic, logicHTML } from './logic-pm.js';
+import { init as initStats, statsHTML } from './stats.js';
+import { throughCamera } from '../viewport/views.js';
+import { ui as uiRibbon } from './ribbon.js';
 import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, legacyHTML, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
@@ -58,11 +62,16 @@ function liveText(it) {
   if (it.type === 'linear') s += ` · Carriage ${nf(r.mov.axis === 'z' ? r.mov.car.position.z - r.mov.z0 : r.mov.car.position.x, 1)} mm`;
   if (it.type === 'rotary') s += ` · Angle ${nf(((r.mov.rot.rotation.z / D2R) % 360 + 360) % 360, 1)}°`;
   if (it.type === 'conveyor') s += ` · Carrying ${world.children(it.id).filter(c => c.type === 'product').length} products`;
+  if (it.type === 'sensor') { const st = world.sens.get(it.id); s += ` · Beam ${st && st.on ? 'ON (blocked)' : 'OFF (clear)'} · Count ${st ? st.n : 0}`; }
+  if (it.type === 'camera' && (it.p.trig !== 'off' || world.cams.has(it.id))) { const st = world.cams.get(it.id); s += ` · Inspections ${st ? st.n : 0}${st && st.n ? ` (whole ${st.full}, partly ${st.partial}, missed ${st.missed}; last ${st.result === 'none' ? 'no product' : st.result})` : ''}`; }
+  if (it.type === 'pusher') s += ` · Fired ${world.pushN.get(it.id) || 0}× · Paddle ${nf(world.pushY(it), 0)} mm`;
   return s;
 }
 export function livePos() { const el = $('#live'), it = cur(); if (el && it) el.textContent = liveText(it); const pf = $$('#pane [data-k^="pos."]'); if (it && pf.length && !pf.some(f => f === document.activeElement)) pf.forEach(f => f.value = numStr(it.pos[+f.dataset.k.slice(4)])); }
 function propHTML() {
   if (S.mate) return mateHTML();
+  if (S.pm === 'logic' && S.mode === 'line') return logicHTML();
+  if (S.pm === 'stats' && S.mode === 'line') return statsHTML();
   if (S.mc && S.mode === 'design') return movePmHTML();
   if (S.idf && S.mode === 'design') return interfHTML();
   if (S.pat && S.mode === 'design') return patHTML();
@@ -103,6 +112,8 @@ function propHTML() {
   ${grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
   ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
+  ${Ty.insp ? grp('Inspection', Ty.insp) : ''}
+  ${it.type === 'camera' ? `<div class="acts"><button class="btn" id="pThru" title="Look out of this camera: its pose, along its axis, its field of view (a standard view, F or 1-4, leaves it)">View Through Camera</button></div>` : ''}
   <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
 }
 // Constraint state per component. In the part designer the count comes from S.dof, which counts every
@@ -171,9 +182,10 @@ export function repane() {
   const b = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   b('#pMate', () => openMate()); b('#pFix', () => setFixed(cur(), !cur().fixed)); b('#pDetach', () => detach(cur())); b('#pDup', dup); b('#pDel', del);
   b('#mOK', mateOK); b('#mCancel', mateCancel);
+  b('#pThru', () => { const it = cur(); if (it) throughCamera(it.id); });
 }
 const isText = el => el && el.tagName === 'INPUT' && el.type === 'text';
-function fieldDef(it, key) { const Ty = T(it); return [...Ty.size, ...Ty.motion, ...(Ty.feed || [])].find(f => f.k === key); }
+function fieldDef(it, key) { const Ty = T(it); return [...Ty.size, ...Ty.motion, ...(Ty.feed || []), ...(Ty.insp || [])].find(f => f.k === key); }
 export function applyField(el) {
   const it = cur(), k = el.dataset.k; if (!k || locked()) return;
   if (k.startsWith('meta.') && S.mode === 'design') { // the component's own properties (Library environment overview)
@@ -215,6 +227,7 @@ export function applyField(el) {
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
+  initLogic({ repane, ui: uiRibbon }); initStats({ repane, ui: uiRibbon });
   $('#pane').addEventListener('click', e => {
     const pa = e.target.closest('[data-pa]'); if (pa) { e.preventDefault(); e.stopPropagation(); partAction(pa.dataset.pa); return; }
     const fs = e.target.closest('details.feat > summary'); if (fs && S.design) { const fi = +fs.parentElement.dataset.fi; S.design.openFeat = fs.parentElement.open ? -1 : fi; }

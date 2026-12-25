@@ -21,5 +21,11 @@ export function buildProduct(it) {
       for (let k = 0; k < 3; k++) dbox(g, lw * (k ? 0.55 : 0.8), 0.7, Math.max(0.6, lh * 0.07), -L * 0.22 - lw * (k ? 0.12 : 0.05), -(W / 2 + 0.35), H * 0.45 + lh * (0.28 - k * 0.2), M('#3a3a3a', 'black'));
     }
   }
+  // a defective product (q NG) carries a red label on top and on its side, for the eye and for the camera
+  if (p.q === 'NG') {
+    const red = M('#e5484d', { roughness: 0.5 }), s = Math.min(L, p.shape === 'cyl' ? L : W) * 0.42;
+    dbox(g, s, s, 1.2, p.shape === 'cyl' ? 0 : L * 0.18, 0, H + 1.4, red);
+    dbox(g, Math.min(L * 0.3, 40), 1.2, Math.min(H * 0.4, 30), p.shape === 'cyl' ? 0 : L * 0.2, -(p.shape === 'cyl' ? L / 2 : W / 2) - 0.8, H * 0.55, red);
+  }
   return { g, mounts: {}, mov: {} };
 }

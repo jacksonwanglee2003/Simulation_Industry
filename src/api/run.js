@@ -5,12 +5,15 @@ import { S } from '../core/state.js';
 import { $ } from '../core/util.js';
 import { advance, play, resetSim, stepOnce } from '../document/playback.js';
 import { item } from '../document/query.js';
-import { linearPos, rotaryAngle } from '../simulation/kinematics.js';
+import { eventRow, eventsCsv, lineStats } from '../simulation/stats.js';
+import { inspect } from '../simulation/vision.js';
+import { exportCsv } from '../ui/stats.js';
+import { slug } from '../ui/dialogs.js';
 import { ui } from '../ui/ribbon.js';
 import { repane } from '../ui/properties.js';
 import { world } from '../viewport/scene.js';
 import { refreshGizmo } from '../viewport/selection.js';
-import { def, fail, listen, round, worldPose } from './core.js';
+import { clone, def, fail, listen, oneOf, round, worldPose } from './core.js';
 import { need } from './items.js';
 
 const R = (name, meta, fn) => def('run', name, { modes: ['line', 'assembly', 'library'], ...meta }, fn);
@@ -90,17 +93,19 @@ function inView(cam) {
   return out;
 }
 R('sensors', {
-  summary: 'The state of the moving equipment and cameras at the current time: linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction), cameras (products whose centre is inside the field of view), and Library motions (driven parts). In Layout this is the line; in Assembly and Library the parts with motions.',
-  params: [], returns: '{ time, axes: [{ id, name, position }], tables: [{ id, name, angle }], conveyors: [{ id, name, running, speed, direction, products }], cameras: [{ id, name, inView: [ids] }], motions: [{ id, part, kind, value }] }',
+  summary: 'The state of the moving equipment, sensors and cameras at the current time: linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view, and the inspections so far), and Library motions (driven parts). In Layout this is the line; in Assembly and Library the parts with motions.',
+  params: [], returns: '{ time, axes: [{ id, name, position }], tables: [{ id, name, angle }], conveyors: [{ id, name, running, speed, direction, products }], photoEyes: [{ id, name, on, count, product }], pushers: [{ id, name, position, fired }], cameras: [{ id, name, inView: [ids], inspections: { triggers, full, partial, missed, ok, ng, last } }], motions: [{ id, part, kind, value }] }',
   example: 'sim.run.advance(3); sim.run.sensors().cameras[0].inView',
 }, () => {
   const t = world.t, its = S.doc.items;
-  const out = { time: round(t, 1000), axes: [], tables: [], conveyors: [], cameras: [], motions: [] };
+  const out = { time: round(t, 1000), axes: [], tables: [], conveyors: [], photoEyes: [], pushers: [], cameras: [], motions: [] };
   for (const it of its) {
-    if (it.type === 'linear') out.axes.push({ id: it.id, name: it.name, position: round(linearPos(it.p, t), 1000) });
-    else if (it.type === 'rotary') out.tables.push({ id: it.id, name: it.name, angle: round(rotaryAngle(it.p, t), 1000) });
-    else if (it.type === 'conveyor') out.conveyors.push({ id: it.id, name: it.name, running: !!+it.p.run, speed: +it.p.v, direction: +it.p.dir || 1, products: its.filter(x => x.type === 'product' && x.parent && x.parent.id === it.id).map(x => x.id) });
-    else if (it.type === 'camera') out.cameras.push({ id: it.id, name: it.name, inView: inView(it) });
+    if (it.type === 'linear') out.axes.push({ id: it.id, name: it.name, position: round(world.linPos(it), 1000) });
+    else if (it.type === 'rotary') out.tables.push({ id: it.id, name: it.name, angle: round(world.rotAngle(it), 1000) });
+    else if (it.type === 'conveyor') out.conveyors.push({ id: it.id, name: it.name, running: !!(world.cmdRun.has(it.id) ? world.cmdRun.get(it.id) : +it.p.run), speed: +it.p.v, direction: +it.p.dir || 1, products: its.filter(x => x.type === 'product' && x.parent && x.parent.id === it.id).map(x => x.id) });
+    else if (it.type === 'sensor') { const st = world.sens.get(it.id); out.photoEyes.push({ id: it.id, name: it.name, on: !!(st && st.on), count: st ? st.n : 0, product: st && st.on ? st.product : null }); }
+    else if (it.type === 'pusher') out.pushers.push({ id: it.id, name: it.name, position: round(world.pushY(it), 1000), fired: world.pushN.get(it.id) || 0 });
+    else if (it.type === 'camera') { const st = world.cams.get(it.id); out.cameras.push({ id: it.id, name: it.name, inView: inView(it), inspections: { triggers: st ? st.n : 0, full: st ? st.full : 0, partial: st ? st.partial : 0, missed: st ? st.missed : 0, ok: st ? st.ok : 0, ng: st ? st.ng : 0, last: st && st.n ? st.result : null } }); }
   }
   for (const d of S.doc.drivers || []) {
     const p = item(d.part); if (!p) continue;
@@ -109,8 +114,49 @@ R('sensors', {
   }
   return out;
 });
+const KINDS = ['transfer', 'remove', 'unload', 'sensor', 'inspect', 'reject', 'rule'];
 R('events', {
-  summary: "What happened in the run so far: products passed from one conveyor or table to another ('transfer'), removed at a belt end ('remove'), unloaded by a table ('unload'), with the time.",
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.since', type: 'number', desc: 'Only events after this time (s)' }],
-  returns: '[{ t, kind, id, from?, to? }]', example: 'sim.run.events({ since: 1 })',
-}, (o = {}) => (world.events || []).filter(e => o.since == null || e.t > o.since).map(e => ({ ...e, t: round(e.t, 1000) })));
+  summary: "What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id product, from, to), left the line at a belt end ('remove': id product, from), unloaded by a table ('unload'), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name). opts.names adds the names (as the event log shows them).",
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.since', type: 'number', desc: 'Only events after this time (s)' },
+    { name: 'opts.kind', type: 'string|string[]', desc: `Only these kinds: ${KINDS.join(', ')}` }, { name: 'opts.names', type: 'boolean', default: false, desc: 'Add row: { item, product, from, to, state, result, detail } with names, as the event log shows' }],
+  returns: '[{ t, kind, id, from?, to?, on?, product?, result?, products?, row? }]', example: "sim.run.events({ since: 1, kind: ['sensor', 'reject'] })",
+}, (o = {}) => {
+  const ks = o.kind == null ? null : [].concat(o.kind); if (ks) for (const k of ks) oneOf('sim.run.events', 'opts.kind', k, KINDS);
+  return (world.events || []).filter(e => (o.since == null || e.t > o.since) && (!ks || ks.includes(e.kind))).map(e => ({ ...clone(e), t: round(e.t, 1000), ...(o.names ? { row: eventRow(world, e) } : {}) }));
+});
+R('stats', {
+  summary: 'Production statistics of the run so far, as the Statistics panel shows them: run time, products fed (OK / NG), in the line, passed on, left the line (removed at belt ends, unloaded from tables), rejected (and how many of those were NG), throughput (products per minute leaving the line), photo eyes (count, mean interval between products = cycle time), cameras (triggers, products seen whole and in focus, partly, missed triggers, OK, NG), pushers, rules (times fired). Reset clears them.',
+  modes: ['line'], params: [],
+  returns: '{ time, fed, fedOK, fedNG, inLine, transferred, removed, unloaded, rejected, rejectedNG, throughput, rejectRate, inspections, sensors: [{ id, name, on, count, cycle }], cameras: [...], pushers: [...], rules: [...], events }',
+  example: 'sim.run.advance(60); const s = sim.run.stats(); s.throughput // products/min',
+}, () => clone(lineStats(world)));
+R('exportCsv', {
+  summary: 'The event log of the run as CSV text (what Export CSV in the Statistics panel saves): a header t,kind,item,product,from,to,state,result,detail and one row per event, with names. opts.download also saves the file, as the button does.',
+  modes: ['line'], params: [{ name: 'opts', type: 'object' }, { name: 'opts.download', type: 'boolean', default: false, desc: 'Also download the .csv file' }],
+  returns: '{ name, text, rows }', example: "const { text } = sim.run.exportCsv(); text.split('\\n')[0] // → 't,kind,item,...'",
+}, (o = {}) => {
+  if (o.download) { const r = listen(() => exportCsv()); if (!r) fail('REFUSED', 'sim.run.exportCsv: no events yet: run the simulation first'); return { ...r, rows: world.events.length }; }
+  return { name: slug() + '-events.csv', text: eventsCsv(world), rows: world.events.length };
+});
+const needType = (full, id, type, label) => { const it = need(full, id); if (it.type !== type) fail('BAD_ARG', `${full}: ${it.name} is not a ${label} (it is a ${it.type})`); return it; };
+R('inspect', {
+  summary: "What a camera would see if it fired now, without firing it (no event, no counts): each product in its field of view, whether it is whole inside (full) and in focus (its top within working distance ± depth of field / 2), and its quality; result 'NG' when a product seen whole and in focus is NG, 'OK' when all those are OK, 'none' when no product is seen whole and in focus.",
+  modes: ['line'], params: [{ name: 'cameraId', type: 'string', required: true, desc: 'Camera id' }],
+  returns: "{ result: 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }] }", example: 'sim.run.inspect(cam.id).products',
+}, id => clone(inspect(world, needType('sim.run.inspect', id, 'camera', 'camera'))));
+const running = full => { if (!(world.t > 0)) fail('REFUSED', `${full}: start the run first (sim.run.step() or sim.run.advance(seconds)), then fire; Reset puts everything back`); };
+R('trigger', {
+  summary: "Fire a camera now, during a run, as a Line Logic Camera Trigger does: it inspects (event 'inspect', counts, its field of view flashes) and the rules on its result run at the next step. Its Trigger must not be Off.",
+  modes: ['line'], params: [{ name: 'cameraId', type: 'string', required: true, desc: 'Camera id' }],
+  returns: "{ result: 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }] }", example: 'sim.run.step(); sim.run.trigger(cam.id)',
+}, id => {
+  const cam = needType('sim.run.trigger', id, 'camera', 'camera'); running('sim.run.trigger');
+  if (cam.p.trig === 'off') fail('REFUSED', `sim.run.trigger: the Trigger of ${cam.name} is Off. Set it with sim.line.update(id, { params: { trig: 'logic' } }) before the run`);
+  const sig = world.triggerCamera(cam); world.extSig.push(sig); world.poseSignals(); repane();
+  const e = world.events[world.events.length - 1]; return clone({ result: e.result, products: e.products });
+});
+R('fire', {
+  summary: 'Fire a reject pusher now, during a run, as a Line Logic Pusher Fire does: the paddle extends at its speed, takes the product in front of it off the belt (event reject) and returns. Ignored (false) while it is still out.',
+  modes: ['line'], params: [{ name: 'pusherId', type: 'string', required: true, desc: 'Reject pusher id' }],
+  returns: 'boolean: whether it fired', example: 'sim.run.step(); sim.run.fire(pusher.id); sim.run.advance(1)',
+}, id => { const p = needType('sim.run.fire', id, 'pusher', 'reject pusher'); running('sim.run.fire'); return world.firePusher(p); });

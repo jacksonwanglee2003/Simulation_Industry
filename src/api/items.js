@@ -42,7 +42,7 @@ export function need(full, id) {
 // The parameter fields an item type takes, as the Properties panel shows them.
 export function fieldsOf(type) {
   const T = TYPES[type]; if (!T) return [];
-  return [...T.size, ...T.motion, ...(T.feed || [])].reduce((out, f) => {
+  return [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])].reduce((out, f) => {
     if (out.some(x => x.key === f.k)) return out;
     out.push({ key: f.k, label: f.l, ...(f.u ? { unit: f.u } : {}), ...(f.min != null ? { min: f.min } : {}), ...(f.opts ? { options: f.opts.map(([v, l]) => ({ value: v, label: l })) } : {}), ...(f.color ? { color: true } : {}), default: T.p[f.k] });
     return out;

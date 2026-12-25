@@ -24,6 +24,9 @@ import { matePrompt } from './mate-pane.js';
 import { partHooks } from '../document/part-hooks.js';
 import { openPack, renderLib } from './library.js';
 import { ICONS } from './icons.js';
+import { logicOf } from '../simulation/logic.js';
+import { closeLogic, openLogic } from './logic-pm.js';
+import { closeStats, openStats } from './stats.js';
 
 // Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
 let ccOk = null, ccCancel = null;
@@ -52,6 +55,7 @@ export function ui() {
   $('#bFix').querySelector('span').textContent = it && it.fixed ? 'Float' : 'Fix';
   $('#bDetach').disabled = !it || !(it.parent || mateCount(it.id)) || lk || !!S.mate;
   $('#bUndo').disabled = !undoS.length || lk; $('#bRedo').disabled = !redoS.length || lk;
+  for (const [id, k] of [['#bLogic', 'logic'], ['#bStats', 'stats']]) { const b = $(id); b.classList.toggle('on', S.pm === k); b.setAttribute('aria-pressed', S.pm === k ? 'true' : 'false'); }
   const pb = $('#bPlay'); pb.classList.toggle('on', S.play);
   pb.querySelector('span').textContent = S.play ? 'Pause' : (world.t > 0 ? 'Resume' : 'Play');
   pb.querySelector('svg').innerHTML = S.play ? ICONS.pause : ICONS.play;
@@ -95,7 +99,7 @@ export function docFile() {
   const d = run.snap0 ? JSON.parse(run.snap0) : S.doc;
   if (S.mode === 'design') return { name: slug() + '.component.json', data: withParts({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, d.items) };
   const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id));
-  return { name: slug() + '.json', data: withParts({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, items) };
+  return { name: slug() + '.json', data: withParts({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))), ...logicOf(d) }, items) };
 }
 // Open a file in Layout (Open on the toolbar): a line (.json), a component file (opens in the Library
 // environment), an assembly (opens in Assembly) or a Pack and Go file. Answers whether it was read.
@@ -114,8 +118,9 @@ export function openLineFile(name, text, { onConflict = null } = {}) {
     const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
     if (S.mate) mateCancel();
     pushUndo(); S.sel = null; S.isDemo = false;
-    loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates }); persist();
-    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}`);
+    const lg = logicOf(o);
+    loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates, ...lg }); persist();
+    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}`);
     return true;
   } catch (_) { toast('This file is not in this app\'s format'); return false; }
 }
@@ -140,6 +145,8 @@ export function init() {
   $('#bDetach').onclick = () => detach(cur());
   $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bDup').onclick = dup; $('#bDel').onclick = del; $('#bRot').onclick = () => rotZ(90);
   $('#bPlay').onclick = play; $('#bReset').onclick = resetSim; $('#bStep').onclick = stepOnce;
+  $('#bLogic').onclick = () => S.pm === 'logic' ? closeLogic() : openLogic();
+  $('#bStats').onclick = () => S.pm === 'stats' ? closeStats() : openStats();
   $('#rate').onchange = e => { S.rate = +e.target.value || 1; };
   $('#bFit').onclick = () => view('iso');
   $('#bLib').onclick = () => { document.body.classList.toggle('libOpen'); document.body.classList.remove('sideOpen'); };

@@ -9,7 +9,8 @@ import { fitView, isoView, normalTo } from '../ui/part-ui.js';
 import { viewImage } from '../ui/ribbon.js';
 import { controls, fitClip } from '../viewport/camera-controls.js';
 import { camera } from '../viewport/scene.js';
-import { view } from '../viewport/views.js';
+import { throughCamera, view } from '../viewport/views.js';
+import { item } from '../document/query.js';
 import { def, fail, listen, mode, oneOf, vec } from './core.js';
 
 const V = (name, meta, fn) => def('view', name, meta, fn);
@@ -47,10 +48,21 @@ V('setCamera', {
   if (o.fov != null && !(o.fov >= 10 && o.fov <= 90)) fail('BAD_ARG', 'sim.view.setCamera: fov must be from 10 to 90 degrees');
   const p = o.position ? new THREE.Vector3(...o.position) : camera.position.clone(), t = o.target ? new THREE.Vector3(...o.target) : controls.target.clone();
   if (p.distanceTo(t) < 1e-6) fail('BAD_ARG', 'sim.view.setCamera: the position and the target must differ');
+  S.thru = null; // stops following a camera (View Through Camera)
   camera.position.copy(p); controls.target.copy(t);
   if (o.fov != null) camera.fov = o.fov;
   camera.updateProjectionMatrix(); controls.update(); fitClip(); invalidate();
   return camJSON();
+});
+V('throughCamera', {
+  summary: "View Through Camera: the 3D view looks out of a line camera, from its origin along its axis, with the field of view that frames its field of view height at the working distance (right-click a camera › View Through Camera). While the simulation plays the view follows the camera; sim.view.set(...) or sim.view.fit() leave it.",
+  modes: ['line'], params: [{ name: 'cameraId', type: 'string', required: true, desc: 'Camera id (sim.line.list({ type: \'camera\' }))' }],
+  returns: 'the camera, as sim.view.camera()', example: "sim.view.throughCamera(cam.id); const shot = sim.view.screenshot(); sim.view.set('iso')",
+}, id => {
+  const it = typeof id === 'string' && item(id);
+  if (!it) fail('NOT_FOUND', `sim.view.throughCamera: no component ${id}. sim.line.list({ type: 'camera' }) lists the cameras.`);
+  if (it.type !== 'camera') fail('BAD_ARG', `sim.view.throughCamera: ${it.name} is not a camera`);
+  throughCamera(id); fitClip(); invalidate(); return camJSON();
 });
 V('screenshot', {
   summary: 'A picture of the 3D view as a data: URL (what Export PNG saves, without the selection box and handles). Only the 3D canvas, not the toolbars or labels over it.',

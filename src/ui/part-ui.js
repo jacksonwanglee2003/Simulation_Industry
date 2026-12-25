@@ -14,7 +14,7 @@ import { renderFeatureSide, sigName } from './part-pm.js';
 import { D2R } from '../equipment/catalog.js';
 import { cadResize, drawPart, dimText } from '../viewport/cad-view.js';
 import { controls } from '../viewport/camera-controls.js';
-import { axes, backdrop, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
+import { CAM_FOV, axes, backdrop, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
 import { cancelPend, convertPicks, editDim, setTool } from '../viewport/sketch-input.js';
 import { modal, toast } from './dialogs.js';
 import { setCorner, ui } from './ribbon.js';
@@ -304,6 +304,7 @@ function partBox() {
 }
 function look(dir, box, keepTarget) {
   const b = box || partBox(), c = b.getCenter(new V3()), size = Math.max(b.getSize(new V3()).length() * 1.3, 240);
+  if (camera.fov !== CAM_FOV) camera.fov = CAM_FOV; // after View Through Camera in the line
   const d = new V3(...dir).normalize(), asp = Math.max(camera.aspect, 0.4);
   const dist = size / 2 / Math.tan(camera.fov * D2R / 2) / Math.min(asp, 1);
   camera.position.copy(c).addScaledVector(d, dist); controls.target.copy(c);

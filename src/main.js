@@ -10,6 +10,7 @@ import { PRESETS, fixItem, newItem } from './equipment/catalog.js';
 import { demoDoc } from './equipment/sample-line.js';
 import { featFromHit } from './mates/features.js';
 import { fixMates } from './mates/solver.js';
+import { logicOf } from './simulation/logic.js';
 import { advance, play, resetSim, stepOnce } from './document/playback.js';
 import { menuAt } from './ui/context-menu.js';
 import { renderLib } from './ui/library.js';
@@ -83,7 +84,7 @@ function start() {
   backdrop(); axes.visible = !!S.set.axes; sun.castShadow = !!S.set.shadow && S.mode === 'line';
   const saved = store.get(KEY);
   let doc = null;
-  if (saved && Array.isArray(saved.items)) { const items = saved.items.map(fixItem).filter(Boolean).filter(i => !i.spawned); doc = { app: 'vsim3d', v: 2, title: String(saved.title || ''), items, mates: fixMates(saved.mates, new Set(items.map(i => i.id))) }; S.isDemo = !!saved.demo; }
+  if (saved && Array.isArray(saved.items)) { const items = saved.items.map(fixItem).filter(Boolean).filter(i => !i.spawned); doc = { app: 'vsim3d', v: 2, title: String(saved.title || ''), items, mates: fixMates(saved.mates, new Set(items.map(i => i.id))), ...logicOf(saved) }; S.isDemo = !!saved.demo; }
   if (!doc) { doc = demoDoc(); S.isDemo = true; }
   resize();
   loadDoc(doc);

@@ -23,6 +23,7 @@ import { mateCancel } from './mate-manager.js';
 import { ui } from './ribbon.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
 import { PART_PRESETS } from '../equipment/sketch.js';
+import { logicOf } from '../simulation/logic.js';
 import { groundAt, overCanvas, pick } from '../viewport/pointer.js';
 import { showMenu } from './context-menu.js';
 import { download, modal, slug, toast } from './dialogs.js';
@@ -36,6 +37,8 @@ const ICON = {
   arm: '<path d="M10 26l36-14 10 4-36 14z"/><path d="M10 26v4l10 4v-4M56 16v4L20 34"/>',
   camera: '<path d="M24 8h16v16H24z"/><path d="M28 24h8v8h-8z"/><path d="M32 32L14 50M32 32l18 18M14 50h36" stroke-dasharray="3 3"/>',
   light: '<ellipse cx="32" cy="22" rx="20" ry="8"/><ellipse cx="32" cy="22" rx="11" ry="4"/><path d="M12 22v4c0 4 9 8 20 8s20-4 20-8v-4"/><path d="M18 38l-4 8M32 40v8M46 38l4 8"/>',
+  sensor: '<path d="M8 22h8v14H8z"/><path d="M48 23h4v12h-4z"/><path d="M16 29h32" stroke-dasharray="4 3"/><path d="M12 36v8M50 35v9"/><circle cx="12" cy="26" r="1.5" fill="currentColor"/>',
+  pusher: '<path d="M6 22h26v14H6z"/><path d="M32 27h12v4H32"/><path d="M44 18h4v22h-4z" fill="currentColor" fill-opacity=".25"/><path d="M52 24l6 5-6 5"/><path d="M10 36v8M28 36v8"/>',
   product: '<path d="M14 20l18-7 18 7-18 7z"/><path d="M14 20v16l18 7V27M50 20v16l-18 7"/>',
   part: '<path d="M12 22l20-8 20 8-20 8z"/><path d="M12 22v12l20 8V30M52 22v12l-20 8"/><ellipse cx="32" cy="22" rx="6" ry="2.5"/>',
   custom: '<path d="M8 34l26-10 20 7-26 10z"/><path d="M8 34v4l20 7v-4M54 31v4L28 45"/><path d="M24 27l10-4 8 3-10 4z" fill="currentColor" fill-opacity=".25"/><path d="M33 23V10M33 10l-4 4M33 10l4 4"/>',
@@ -212,7 +215,7 @@ export function openPack(o, choice = null) {
     const mv = (r && r.moved) || {};
     for (const it of items) if (it.type === 'custom' && it.lib && mv[it.lib]) it.lib = mv[it.lib];
     pushUndo(); S.sel = null; S.isDemo = false;
-    loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates }); persist();
+    loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates, ...logicOf(o.line) }); persist();
     toast(`Opened ${S.doc.title}: ${plural(items.length, 'component')}${o.components.length ? `, its ${plural(o.components.length, 'library component')} are in My Components` : ''}`);
   };
   if (!importComponents({ kind: 'library', components: o.components || [], parts: o.parts }, load, '', choice)) load();

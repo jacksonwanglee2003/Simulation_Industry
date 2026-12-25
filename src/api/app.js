@@ -12,6 +12,7 @@ import { item, locked } from '../document/query.js';
 import { onToast } from '../ui/dialogs.js';
 import { docFile, openLineFile } from '../ui/ribbon.js';
 import { world } from '../viewport/scene.js';
+import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
@@ -180,7 +181,7 @@ A('select', {
 });
 
 // ---- events
-const EVENTS = ['change', 'mode', 'select', 'run', 'toast'];
+const EVENTS = ['change', 'mode', 'select', 'run', 'toast', 'event'];
 const subs = new Map(EVENTS.map(e => [e, new Set()]));
 let seen = null;
 const emit = (e, data) => { for (const f of subs.get(e)) { try { f(data); } catch (_) { } } };
@@ -193,8 +194,10 @@ onPoke(() => {
   if (was.run !== now.run) emit('run', { state: now.run, time: round(world.t, 1000) });
 });
 onToast(t => emit('toast', { text: t }));
+// the run's events (photo eyes, inspections, rejects, rules, transfers), as they happen
+onRunEvents.push(evs => { if (subs.get('event').size) for (const e of evs) emit('event', { ...clone(e), t: round(e.t, 1000) }); });
 A('on', {
-  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }). Handlers run after the change, once per turn of the event loop.",
+  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer). Handlers run after the change, once per turn of the event loop ('event': once per event, right after the simulation step that made it).",
   params: [{ name: 'event', type: 'string', required: true, desc: EVENTS.join(', ') }, { name: 'handler', type: 'function', required: true, desc: 'Called with one plain object' }],
   returns: 'a function that removes the handler',
   example: "const off = sim.app.on('change', e => console.log('rev', e.rev)); // later: off()",

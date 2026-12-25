@@ -1,0 +1,56 @@
+// Production statistics of a run and its event log as CSV, from the World's counters and world.events.
+// No DOM, so it runs in Node tests. Units: seconds, products, products per minute.
+import { ruleText } from './logic.js';
+
+const r3 = x => Math.round(x * 1000) / 1000;
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+
+// Everything the Statistics panel shows: run time, products fed (OK / NG), passed on, removed, unloaded, rejected,
+// throughput (products per minute leaving the line at belt ends and table unload stations), photo eye counts with
+// the mean interval between products (the cycle time there), camera inspections, pushers, rules.
+export function lineStats(world) {
+  const t = world.t, c = world.count || {}, items = world.doc.items, min = t / 60;
+  const out = (c.remove || 0) + (c.unload || 0);
+  const sensors = items.filter(i => i.type === 'sensor').map(s => {
+    const st = world.sens.get(s.id) || { on: false, n: 0, rises: [] }, iv = st.rises.slice(1).map((x, k) => x - st.rises[k]);
+    return { id: s.id, name: s.name, on: !!st.on, count: st.n, cycle: iv.length ? r3(mean(iv)) : null };
+  });
+  const cameras = items.filter(i => i.type === 'camera').map(cm => {
+    const st = world.cams.get(cm.id) || { n: 0, full: 0, partial: 0, missed: 0, ok: 0, ng: 0, result: 'none' };
+    return { id: cm.id, name: cm.name, trigger: cm.p.trig || 'off', triggers: st.n, full: st.full, partial: st.partial, missed: st.missed, ok: st.ok, ng: st.ng, last: st.n ? st.result : null };
+  });
+  const rej = world.events.filter(e => e.kind === 'reject');
+  const pushers = items.filter(i => i.type === 'pusher').map(p => ({ id: p.id, name: p.name, fired: world.pushN.get(p.id) || 0, rejected: rej.filter(e => e.id === p.id).length }));
+  const rules = (world.doc.logic || []).map(r => ({ id: r.id, name: r.name, on: !!r.on, fired: (world.lg && world.lg.fired.get(r.id)) || 0, text: ruleText(r, items) }));
+  return {
+    time: r3(t), fed: world.spawnN, fedOK: world.spawnN - (world.fedNG || 0), fedNG: world.fedNG || 0,
+    inLine: items.filter(i => i.type === 'product' && i.spawned).length,
+    transferred: c.transfer || 0, removed: c.remove || 0, unloaded: c.unload || 0, rejected: c.reject || 0,
+    rejectedNG: rej.filter(e => (world.qOf(e.product)) === 'NG').length,
+    throughput: min > 0 ? r3(out / min) : 0, rejectRate: min > 0 ? r3((c.reject || 0) / min) : 0,
+    inspections: cameras.reduce((s, x) => ({ triggers: s.triggers + x.triggers, full: s.full + x.full, partial: s.partial + x.partial, missed: s.missed + x.missed, ok: s.ok + x.ok, ng: s.ng + x.ng }), { triggers: 0, full: 0, partial: 0, missed: 0, ok: 0, ng: 0 }),
+    sensors, cameras, pushers, rules, events: world.events.length,
+  };
+}
+
+// One event as the row of the log: { t, kind, item, product, from, to, state, result, detail } with names.
+export function eventRow(world, e) {
+  const nm = id => id ? (world.names.get(id) || (world.item(id) || {}).name || id) : '';
+  const rule = id => (world.doc.logic || []).find(r => r.id === id);
+  const row = { t: r3(e.t), kind: e.kind, item: '', product: '', from: '', to: '', state: '', result: '', detail: '' };
+  if (e.kind === 'transfer') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), to: nm(e.to) });
+  else if (e.kind === 'remove') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), detail: 'left the line at the belt end' });
+  else if (e.kind === 'unload') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), detail: 'unloaded from the table' });
+  else if (e.kind === 'sensor') Object.assign(row, { item: nm(e.id), product: nm(e.product), state: e.on ? 'ON' : 'OFF', detail: e.on ? '' : `blocked ${r3(e.dur || 0)} s` });
+  else if (e.kind === 'inspect') Object.assign(row, { item: nm(e.id), product: e.products.filter(p => p.full && p.focus).map(p => p.name).join(' '), result: e.result,
+    detail: e.products.length ? e.products.map(p => `${p.name} ${p.full ? 'whole' : 'partly'} in view, ${p.focus ? 'in focus' : 'out of focus'}, ${p.result}`).join('; ') : 'nothing in view' });
+  else if (e.kind === 'reject') Object.assign(row, { item: nm(e.id), product: nm(e.product), from: nm(e.from), to: e.to ? nm(e.to) : '', detail: e.to ? 'pushed onto ' + nm(e.to) : 'pushed off the line' });
+  else if (e.kind === 'rule') { const r = rule(e.id); Object.assign(row, { item: e.name || (r && r.name) || e.id, detail: r ? ruleText(r, world.doc.items) : '' }); }
+  return row;
+}
+export const CSV_HEAD = ['t', 'kind', 'item', 'product', 'from', 'to', 'state', 'result', 'detail'];
+const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// The whole event log as CSV: a header, then one row per event (time in s).
+export function eventsCsv(world) {
+  return [CSV_HEAD.join(','), ...world.events.map(e => { const r = eventRow(world, e); return CSV_HEAD.map(k => cell(r[k])).join(','); })].join('\n') + '\n';
+}

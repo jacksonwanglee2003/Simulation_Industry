@@ -9,7 +9,7 @@ import { controls } from '../viewport/camera-controls.js';
 import { pick, pickFeat } from '../viewport/pointer.js';
 import { camera, canvas, selBox } from '../viewport/scene.js';
 import { ownBox, select } from '../viewport/selection.js';
-import { view } from '../viewport/views.js';
+import { throughCamera, view } from '../viewport/views.js';
 import { SLOTK, featShort, mateCancel, mateOK, matePreview, openMate } from './mate-manager.js';
 import { subById, subItems, subLabel } from '../mates/sub.js';
 import { dissolveSub, fixAll, fixSub, formSub, setFlexible, toggleSupItem, toggleSupSub } from '../document/subasm.js';
@@ -47,7 +47,7 @@ export function menuAt(x, y, idOverride) {
         { l: subItems(S.doc, sb.id).every(i => i.sup) ? 'Unsuppress Sub-assembly' : 'Suppress Sub-assembly', fn: () => toggleSupSub(sb.id), dis: lk },
         { l: 'Dissolve Sub-assembly', sub: 'Its components and mates stay, in the assembly', fn: () => dissolveSub(sb.id), dis: lk }, ...libSubRows(sb, lk));
     } else if (dsg && S.design && S.design.env === 'asm' && !it.sub) rows.push({ l: 'Form New Sub-assembly', sub: 'Make this component a rigid sub-assembly', fn: () => formSub([it.id], it.name + ' sub-assembly'), dis: lk });
-    rows.push('-', { l: 'Copy', k: 'Ctrl+D', fn: dup, dis: lk }, { l: 'Rotate 90°', fn: () => rotZ(90), dis: lk || !!it.fixed }, { l: it.csys ? 'Hide Coordinate System' : 'Show Coordinate System', sub: 'X, Y and Z axes at its origin', fn: () => toggleCsys(it.id) }, { l: 'Zoom to Selection', fn: () => zoomTo(it.id) }, { l: 'Properties', fn: () => { S.tab = 'prop'; repane(); document.body.classList.add('sideOpen'); } }, '-', { l: 'Delete', k: 'Del', fn: del, dis: lk, dan: 1 });
+    rows.push('-', { l: 'Copy', k: 'Ctrl+D', fn: dup, dis: lk }, { l: 'Rotate 90°', fn: () => rotZ(90), dis: lk || !!it.fixed }, { l: it.csys ? 'Hide Coordinate System' : 'Show Coordinate System', sub: 'X, Y and Z axes at its origin', fn: () => toggleCsys(it.id) }, { l: 'Zoom to Selection', fn: () => zoomTo(it.id) }, ...(it.type === 'camera' ? [{ l: 'View Through Camera', sub: 'Look out of it: F or 1–4 go back', fn: () => throughCamera(it.id) }] : []), { l: 'Properties', fn: () => { S.tab = 'prop'; repane(); document.body.classList.add('sideOpen'); } }, '-', { l: 'Delete', k: 'Del', fn: del, dis: lk, dan: 1 });
   } else {
     rows.push({ l: 'New Mate', k: 'M', fn: () => openMate(), dis: lk }, { l: 'Zoom to Fit', k: 'F', fn: () => view('iso') }, { l: 'Top View', k: '2', fn: () => view('top') });
     if (S.mode === 'design' && S.design && S.design.env === 'asm' && S.doc.items.length) rows.push('-', { l: 'Fix All Components', sub: 'As SolidWorks opens an imported STEP assembly', fn: () => fixAll(true), dis: lk }, { l: 'Float All Components', sub: 'Free to mate; the first one stays fixed', fn: () => fixAll(false), dis: lk });

@@ -13,6 +13,7 @@ import { closeMenu, menuAt } from './context-menu.js';
 import { closeModal } from './dialogs.js';
 import { mateCancel, mateOK, openMate } from './mate-manager.js';
 import { ui } from './ribbon.js';
+import { repane } from './properties.js';
 import { partKey } from './part-ui.js';
 import { closeHelp, helpOpen, openHelp } from '../help/panel.js';
 
@@ -45,7 +46,7 @@ export function init() {
       case ' ': e.preventDefault(); play(); break;
       case 'Home': e.preventDefault(); resetSim(); break;
       case '.': stepOnce(); break;
-      case 'Escape': if (S.sel) select(null); break;
+      case 'Escape': if (S.pm) { S.pm = null; repane(); ui(); } else if (S.sel) select(null); break;
       case 'Delete': case 'Backspace': if (S.sel) { e.preventDefault(); del(); } break;
       case 'v': case 'V': S.tool = 'select'; refreshGizmo(); ui(); break;
       case 'w': case 'W': if (S.mate) break; S.tool = 'move'; refreshGizmo(); ui(); break;

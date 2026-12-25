@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { C, M, box, cylZ, dbox, dcylY, dcylZ, deco } from '../parts.js';
 
+// Field of view colours: at rest, and for 0.2 s after the camera fires (whole product seen OK, NG, or a missed image).
+export const FOVC = { line: 0x5aa2ff, plane: 0x4c9aff, ok: 0x30d158, ng: 0xff3b30, miss: 0xffa31a };
+
 export function buildCamera(it) {
   const p = it.p, g = new THREE.Group();
   box(g, 50, 50, 55, 0, 0, -27.5, M(it.color, { roughness: 0.5, metalness: 0.35 })).userData.own = 1;
@@ -20,12 +23,14 @@ export function buildCamera(it) {
   for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) pts.push(0, 0, z0, x, y, z1);
   pts.push(-hw, -hh, z1, hw, -hh, z1, hw, -hh, z1, hw, hh, z1, hw, hh, z1, -hw, hh, z1, -hw, hh, z1, -hw, -hh, z1);
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  fov.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x5aa2ff, transparent: true, opacity: 0.8 })));
-  const pl = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, hh * 2), new THREE.MeshBasicMaterial({ color: 0x4c9aff, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+  const lm = new THREE.LineBasicMaterial({ color: FOVC.line, transparent: true, opacity: 0.8 });
+  fov.add(new THREE.LineSegments(lg, lm));
+  const pm = new THREE.MeshBasicMaterial({ color: FOVC.plane, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2, hh * 2), pm);
   pl.position.z = z1; fov.add(pl);
   fov.traverse(o => { o.userData.nopick = 1; });
   fov.visible = !!+p.show;
-  return { g, mounts: {}, mov: { fov } };
+  return { g, mounts: {}, mov: { fov, fovMats: [lm, pm] } };
 }
 
 

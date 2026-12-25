@@ -25,6 +25,24 @@ console.log(sim.run.sensors().cameras[0].inView);      // → [box.id]
 const shot = sim.view.screenshot();   // { dataUrl, width, height }
 sim.run.reset();`;
 
+// A worked example of a machine-vision station through the API: a photo eye triggers a camera, the camera's NG
+// result fires a reject pusher, then the statistics and the event log (also in the Help topic "API cho agent").
+export const STATION_EXAMPLE = `// Trạm kiểm tra: cảm biến quang → camera chụp → sản phẩm NG bị đẩy ra
+sim.app.setMode('line');
+sim.app.new({ title: 'Vision station' });
+const conv = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 2000, v: 150, feed: 2, ngEvery: 3, end: 'remove' } });
+const eye = sim.line.add({ preset: 'eye', on: conv.id, pos: [0, 0, 0] });              // ngang băng tải, giữa băng
+const cam = sim.line.add({ preset: 'cam', pos: [-60, 0, 750 + 80 + 100 + 300], params: { trig: 'logic' } });
+const pusher = sim.line.add({ preset: 'pusher', on: conv.id, pos: [450, -150, 0] });  // cạnh băng, đẩy theo +Y
+sim.logic.add({ name: 'Chụp', when: { type: 'sensor', id: eye.id, edge: 'on' }, then: [{ do: 'camera', id: cam.id }] });
+sim.logic.add({ name: 'Loại NG', when: { type: 'camera', id: cam.id, result: 'NG' }, delay: 3, then: [{ do: 'pusher', id: pusher.id }] });
+sim.run.advance(30);
+const s = sim.run.stats();
+console.log(s.fed, s.fedNG, s.rejected, s.inspections.ng);   // sản phẩm cấp, NG, bị đẩy, camera thấy NG
+console.log(sim.run.events({ kind: 'reject' }).length);
+const csv = sim.run.exportCsv().text;                          // nhật ký sự kiện dạng CSV
+sim.run.reset();`;
+
 export const TOPICS = [
   {
     id: 'start', title: 'Bắt đầu nhanh', modes: [], summary: 'Các môi trường làm việc, mở và lưu file, những thao tác đầu tiên.',
@@ -61,7 +79,7 @@ export const TOPICS = [
     id: 'line', title: 'Bố trí dây chuyền', modes: ['line'], summary: 'Layout: thêm thiết bị, di chuyển, tham số, gắn và cố định, dây chuyền mẫu.',
     blocks: [
       { h: 'Thêm thiết bị' },
-      { p: 'Panel **Component Library** bên phải có các preset: Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder, Base, Post, Bracket, Camera, Ring Light, Box Product, Cylinder Product, và **My Components** (linh kiện bạn đã lưu).' },
+      { p: 'Panel **Component Library** bên phải có các preset: Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder, Base, Post, Bracket, Camera, Ring Light, Photo Eye, Reject Pusher, Box Product, Cylinder Product, và **My Components** (linh kiện bạn đã lưu). Cảm biến, logic và trạm loại NG: xem [[automation]].' },
       { ul: [
         'Kéo một mục vào vùng 3D để đặt nó ở chỗ thả. Bấm một lần thì nó vào giữa khung nhìn, hoặc lên thiết bị đang chọn.',
         'Thả lên mặt trên của băng tải, bàn xoay, bàn trượt (carriage) hay đế thì nó được gắn lên đó và đi theo (mate Coincident tự tạo, gọi là SmartMate).',
@@ -81,8 +99,11 @@ export const TOPICS = [
         ['Conveyor', '**Style** (Belt conveyor / Roller conveyor), Length, Belt width, Belt height, **State** (Running/Stopped), **Belt speed**, **Direction**, **At the end of the belt** (Stop and accumulate, Return to the start, Remove from the system), **Feed one product every** (s, 0 = tắt) và hình dạng, kích thước, màu sản phẩm.'],
         ['Rotary Table', 'Table diameter, Height, **Motion type** (Indexing, Continuous, Oscillate between 2 angles, Stationary), Index angle, Rotation speed, Acceleration, Dwell time, Direction, Start delay, Unload products after turning.'],
         ['Linear Axis', 'Orientation (Horizontal/Vertical), Body length, Carriage length, **Motion type** (Back and forth A ↔ B, Once from A → B, Stay at A), Position A, Position B, Speed, Acceleration, Dwell at A/B, Start delay.'],
-        ['Camera', 'Working distance, Field of view width/height, Show field of view.'],
-        ['Base, Post, Bracket, Product, Ring Light', 'Kích thước.'],
+        ['Camera', 'Working distance, Field of view width/height, Show field of view; mục **Inspection**: **Trigger**, **Trigger every**, **Depth of field** (xem [[automation]]).'],
+        ['Photo Eye', '**Beam length**, **Beam direction** (Across / Along), **Beam height**, **Show beam**.'],
+        ['Reject Pusher', 'Paddle width, Paddle height, Paddle above origin, **Stroke**, Speed, Dwell at full stroke.'],
+        ['Product', 'Kích thước và **Quality** (Good (OK) / Defective (NG)).'],
+        ['Base, Post, Bracket, Ring Light', 'Kích thước.'],
       ], head: ['Thiết bị', 'Tham số chính'] },
       { h: 'Gắn, tháo, cố định' },
       { ul: [
@@ -300,9 +321,67 @@ export const TOPICS = [
         'Bàn xoay: chia độ (Indexing), quay liên tục, lắc giữa hai góc; có thể dỡ sản phẩm sau một góc.',
         'Trục linear: qua lại A ↔ B, một lần A → B; tốc độ, gia tốc, thời gian dừng.',
         'Linh kiện thư viện chạy chuyển động của nó; thiết bị gắn trên phần chuyển động đi theo.',
+        'Cảm biến quang (Photo Eye), luật **Line Logic**, camera chụp khi có trigger, sản phẩm NG và Reject Pusher, bảng **Statistics**: xem [[automation]].',
       ] },
       { h: 'Chuyển động trên bậc tự do (Library)' },
       { p: 'Trong môi trường Library, chọn một part còn bậc tự do và bấm **Add motion** cạnh bậc đó: tuyến tính (Back and forth A ↔ B, Once from A → B, Stay at A) hay quay (Swing between angles A ↔ B, Once, Continuous, Indexing, Stay at A), với giới hạn, tốc độ, gia tốc, dừng, trễ. Mate Gear, Rack Pinion, Screw, Coupler kéo các part khác theo. Chuyển động mà một mate mới đã khóa được đánh đỏ và Play bỏ qua nó.' },
+    ],
+  },
+  {
+    id: 'automation', title: 'Cảm biến, logic và kiểm tra', modes: ['logic'], summary: 'Photo Eye, Line Logic (IF-THEN), camera kiểm tra khi trigger, sản phẩm NG, Reject Pusher, Statistics và nhật ký sự kiện.',
+    blocks: [
+      { p: 'Biến dây chuyền từ các chuyển động chạy theo giờ thành một trạm máy thật: cảm biến thấy sản phẩm tới, luật dừng băng tải hay kích camera, camera xem sản phẩm có nằm trọn trong vùng nhìn và rõ nét không, sản phẩm lỗi (NG) bị đẩy ra, và bảng số liệu cho biết năng suất, thời gian chu kỳ. Tất cả chạy trong vòng mô phỏng, lưu trong file `.json` của dây chuyền, Undo/Redo được, **Reset** xóa trạng thái nhưng giữ các luật.' },
+      { h: 'Cảm biến quang (Photo Eye)' },
+      { ul: [
+        'Trong **Component Library**, nhóm **Sensors and Actuators**, kéo **Photo Eye** thả lên mặt băng tải: chùm tia mặc định nằm ngang băng (trục Y của nó), dài 400 mm, cao 40 mm trên mặt băng.',
+        'Tham số: **Beam length**, **Beam direction** (Across (local Y) / Along (local X)), **Beam height**, **Show beam**. Dời bằng X/Y/Z trong Properties như mọi thiết bị.',
+        'Khi chạy: cảm biến ON khi thân một sản phẩm cắt chùm tia (tính hình học, hộp hay trụ), tia chuyển đỏ; OFF khi tia trống lại, tia xanh. Mỗi lần ON được đếm; dòng trạng thái trong Properties ghi **Beam ON / OFF** và **Count**.',
+        'Mỗi cạnh lên/xuống là một sự kiện `sensor` (thời điểm, sản phẩm, thời gian bị che).',
+      ] },
+      { h: 'Line Logic: luật IF-THEN' },
+      { p: 'Bấm **Line Logic** trên thanh Motion Study để mở bảng luật (bấm lại, **Close** hoặc Esc để đóng). **+ Add Rule** thêm một luật; mỗi luật có ô bật/tắt, tên, **When** (điều kiện), **Delay** và danh sách hành động **Then** chạy theo thứ tự. **+ Add Action** thêm hành động, nút × xóa, ↑ đổi thứ tự; **Delete Rule** xóa luật.' },
+      { table: [
+        ['**Photo Eye**', 'Cảm biến turns ON / turns OFF; có thể chỉ cho sản phẩm đã được camera đánh giá NG hoặc OK (theo dõi NG như PLC).'],
+        ['**Camera result**', 'Camera vừa chụp và thấy sản phẩm nguyên vẹn, rõ nét là NG (hay OK).'],
+        ['**Timer**', 'Mỗi N giây (lần đầu ở start + N).'],
+        ['**Simulation start**', 'Một lần khi bắt đầu chạy.'],
+      ], head: ['When', 'Khi nào'] },
+      { table: [
+        ['**Conveyor Run / Stop**', 'Chạy hoặc dừng băng tải (bộ cấp sản phẩm cũng dừng theo).'],
+        ['**Linear axis Go to A / B**', 'Trục linear về vị trí A hay B theo tốc độ, gia tốc của nó. **Motion type** phải là **Triggered**.'],
+        ['**Rotary table Index**', 'Bàn xoay quay một góc chia độ; lệnh tới khi đang quay thì chờ tới lượt. **Motion type** phải là **Triggered**.'],
+        ['**Camera Trigger**', 'Camera chụp (kiểm tra). **Trigger** của camera là **By Line Logic** (hoặc Every period).'],
+        ['**Pusher Fire**', 'Reject Pusher đẩy ra.'],
+        ['**Wait**', 'Chờ vài giây trước hành động sau.'],
+      ], head: ['Then', 'Làm gì'] },
+      { ul: [
+        'Ví dụ: When Photo Eye 1 turns ON → Then Stop Infeed Conveyor, Wait 2 s, Run Infeed Conveyor: sản phẩm dừng với mặt trước ngay tại tia, băng đứng yên 2 giây rồi chạy tiếp.',
+        'Luật tham chiếu thiết bị đã bị xóa hiện đỏ (⛔) và bị bỏ qua khi chạy; cảnh báo cam (⚠) là hành động không có tác dụng, ví dụ trục chưa ở chế độ Triggered.',
+        'Khi đang chạy các ô bị khóa và mỗi luật ghi số lần đã kích hoạt; mỗi lần kích hoạt là một sự kiện `rule`.',
+        'Thiết bị không do luật điều khiển vẫn chạy theo chuyển động của nó như trước; dây chuyền cũ không có luật chạy y hệt.',
+      ] },
+      { h: 'Camera kiểm tra khi có trigger' },
+      { ul: [
+        'Chọn camera, mục **Inspection**: **Trigger** = Off (no inspection), **Every period** (mỗi **Trigger every** giây) hoặc **By Line Logic**; **Depth of field** (mm).',
+        'Mỗi lần chụp: sản phẩm nào có toàn bộ thân nằm trong khung nhìn ở khoảng cách làm việc (phép chiếu phối cảnh) là "whole", lọt một phần là "partly" (ảnh hỏng); rõ nét khi mặt trên cách ống kính trong khoảng Working distance ± Depth of field / 2.',
+        'Kết quả: NG nếu có sản phẩm thấy trọn, rõ nét mà là NG; OK nếu tất cả là OK; none nếu không thấy trọn sản phẩm nào. Vùng nhìn chớp xanh (OK), đỏ (NG) hay cam (none) trong 0,2 s.',
+        '**View Through Camera** (nút trong Properties của camera, hoặc chuột phải › View Through Camera): khung nhìn 3D nhìn ra từ camera, dọc trục của nó, góc nhìn khớp chiều cao vùng nhìn. Khi đang chạy, khung nhìn đi theo camera (trên trục chuyển động); phím F, 1–4 hay **Zoom to Fit** trở lại bình thường.',
+      ] },
+      { h: 'Sản phẩm NG và Reject Pusher' },
+      { ul: [
+        'Bộ cấp của băng tải: **Every N-th product is NG** (0 = tất cả tốt; 3 = cứ sản phẩm thứ 3, 6, 9... là NG), lặp lại đúng như nhau mỗi lần chạy. Sản phẩm NG có nhãn đỏ trên nắp và cạnh. Sản phẩm đặt tay có **Quality** = Good (OK) / Defective (NG).',
+        '**Reject Pusher**: xi lanh khí nén với tấm đẩy, đẩy theo trục +Y của nó. Đặt cạnh băng tải với mặt tấm đẩy ở mép băng (ví dụ trên băng rộng 300 mm: Y = −150). Tham số **Stroke**, Speed, Dwell at full stroke, kích thước tấm đẩy, và Paddle above origin khi nó đứng trên sàn.',
+        'Khi bắn (hành động Pusher Fire): tấm đẩy chạy ra, sản phẩm trước nó bị đẩy ngang; hết hành trình, sản phẩm sang băng tải hay bàn xoay ở phía đó, hoặc ra khỏi hệ (thùng loại). Sự kiện `reject`. Bắn khi không có gì phía trước: không sao cả.',
+        'Trạm loại NG điển hình: Photo Eye ON → Camera Trigger; Camera result NG → Delay (quãng đường tới pusher / tốc độ băng) → Pusher Fire. Hoặc đặt cảm biến thứ hai ngay trước pusher với luật "turns ON, product inspected NG → Pusher Fire".',
+      ] },
+      { h: 'Statistics và nhật ký sự kiện' },
+      { ul: [
+        'Bấm **Statistics** trên thanh Motion Study: thời gian chạy, sản phẩm đã cấp (OK / NG), đang trong dây chuyền, đã chuyển tiếp, rời dây chuyền ở cuối băng hay bàn xoay, bị loại; năng suất (sản phẩm/phút rời dây chuyền); mỗi Photo Eye: trạng thái, số đếm, thời gian chu kỳ (khoảng cách trung bình giữa hai sản phẩm); mỗi camera: số lần chụp, whole, partly, missed, OK, NG; pusher; số lần mỗi luật kích hoạt.',
+        'Bảng cập nhật vài lần mỗi giây khi chạy (không vẽ thêm khung 3D). **Reset** xóa số liệu.',
+        '**Event Log**: mỗi sự kiện một dòng (thời gian, loại, thiết bị, sản phẩm, chi tiết), mới nhất ở cuối, hiện 2000 dòng cuối. **Export CSV** lưu toàn bộ nhật ký thành file `.csv` với cột `t,kind,item,product,from,to,state,result,detail`.',
+      ] },
+      { h: 'Qua API' },
+      { p: '`sim.line.add({ preset: \'eye\' })`, `sim.line.add({ preset: \'pusher\' })`; `sim.logic.add / list / update / enable / remove / check / schema`; `sim.run.sensors()` (photoEyes, pushers, cameras), `sim.run.inspect(cameraId)`, `sim.run.trigger(cameraId)`, `sim.run.fire(pusherId)`, `sim.run.stats()`, `sim.run.events({ kind })`, `sim.run.exportCsv()`; `sim.view.throughCamera(cameraId)`; `sim.app.on(\'event\', fn)`. Xem [[api]].' },
     ],
   },
   {
@@ -391,6 +470,9 @@ export const TOPICS = [
       ] },
       { h: 'Ví dụ: một dây chuyền nhỏ' },
       { code: EXAMPLE },
+      { h: 'Ví dụ: trạm kiểm tra và loại NG' },
+      { p: 'Cảm biến quang kích camera, kết quả NG của camera bắn Reject Pusher; chạy 30 giây rồi đọc số liệu và nhật ký (xem [[automation]]).' },
+      { code: STATION_EXAMPLE },
     ],
   },
 ];

@@ -4,8 +4,12 @@ import * as THREE from 'three';
 import { BUILD } from '../equipment/builders/index.js';
 import { setRollers } from '../equipment/builders/conveyor.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
-import { linearPos, rotaryAngle } from './kinematics.js';
+import { BEAM, beamEnds } from '../equipment/builders/sensor.js';
+import { FOVC } from '../equipment/builders/vision.js';
+import { linearPos, prof, rotaryAngle } from './kinematics.js';
+import { logicReset, logicStep } from './logic.js';
 import { Mechanism } from './mechanism.js';
+import { inspect } from './vision.js';
 
 // Half extents of a product in its parent frame (x, y), given its yaw.
 function halfXY(it) {
@@ -16,6 +20,30 @@ function halfXY(it) {
 }
 
 const r1 = x => Math.round(x * 10) / 10;
+
+// Distance from point p to the segment a-b.
+function segPointDist(a, b, p) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, L2 = abx * abx + aby * aby + abz * abz;
+  const u = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / L2)) : 0;
+  return Math.hypot(a.x + u * abx - p.x, a.y + u * aby - p.y, a.z + u * abz - p.z);
+}
+// Does the segment a-b (in the product's own frame: origin at the middle of its bottom) cross the product's body?
+export function segHitsProduct(a, b, p) {
+  let t0 = 0, t1 = 1;
+  const d = [b.x - a.x, b.y - a.y, b.z - a.z], o = [a.x, a.y, a.z];
+  const slab = (k, lo, hi) => {
+    if (Math.abs(d[k]) < 1e-12) return o[k] >= lo && o[k] <= hi;
+    let u0 = (lo - o[k]) / d[k], u1 = (hi - o[k]) / d[k]; if (u0 > u1) [u0, u1] = [u1, u0];
+    t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); return t0 <= t1;
+  };
+  if (!slab(2, 0, +p.H)) return false;
+  if (p.shape === 'cyl') { // the part of the segment inside the height, against the circle
+    const r = +p.L / 2, ax = o[0] + d[0] * t0, ay = o[1] + d[1] * t0, bx = o[0] + d[0] * t1, by = o[1] + d[1] * t1;
+    const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey, u = L2 > 0 ? Math.max(0, Math.min(1, -(ax * ex + ay * ey) / L2)) : 0;
+    return Math.hypot(ax + u * ex, ay + u * ey) <= r;
+  }
+  return slab(0, -p.L / 2, +p.L / 2) && slab(1, -p.W / 2, +p.W / 2);
+}
 
 // A coordinate triad of length L (mm), drawn over the parts, never picked or used for mates.
 // Used for each component's own frame and for the global frame at the ground origin.
@@ -43,7 +71,30 @@ export class World {
     this.rt = new Map(); this.doc = { items: [] }; this.showFov = true;
     this.resetSim();
   }
-  resetSim() { if (this.mech) this.mech.reset(); this.mech = null; this.t = 0; this.belt = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = []; }
+  resetSim() {
+    if (this.mech) this.mech.reset(); this.mech = null; this.t = 0; this.belt = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = [];
+    // line logic, sensors and inspection (all runtime: Reset clears them, the document keeps the rules)
+    this.sens = new Map();    // photo eye id -> { on, n, product, tOn, rises: [t] }
+    this.cams = new Map();    // camera id -> { n, full, partial, missed, ok, ng, t, result }
+    this.push = new Map();    // pusher id -> { t0, att: [product ids], released }
+    this.pushN = new Map();   // pusher id -> times fired
+    this.cmdRun = new Map();  // conveyor id -> 1 / 0 set by a rule (overrides its State)
+    this.axCmd = new Map();   // Triggered linear axis id -> { from, to, t0 }
+    this.rotCmd = new Map();  // Triggered rotary table id -> { a0, t0 (null: at rest), n (indexes waiting) }
+    this.fedN = new Map();    // conveyor id -> products fed (for every N-th NG)
+    this.fedNG = 0; this.count = {}; this.names = new Map(); this.qual = new Map();
+    this.extSig = [];       // signals from outside a step (a camera fired by sim.run.trigger), for the next step's rules
+    logicReset(this);
+  }
+  // Quality (OK / NG) of a product, also after it left the line.
+  qOf(id) { const it = this.item(id); return it ? (it.p.q === 'NG' ? 'NG' : 'OK') : this.qual.get(id) || null; }
+  // Record an event of the run (world.events), count it, and remember the names of what it names, so the log can
+  // show them after a product is gone.
+  emit(e) {
+    this.events.push(e); this.count[e.kind] = (this.count[e.kind] || 0) + 1;
+    for (const k of ['id', 'from', 'to', 'product']) { const it = e[k] && this.item(e[k]); if (it) { this.names.set(it.id, it.name); if (it.type === 'product') this.qual.set(it.id, it.p.q === 'NG' ? 'NG' : 'OK'); } }
+    if (e.products) for (const x of e.products) this.names.set(x.id, x.name);
+  }
   item(id) { return this.doc.items.find(i => i.id === id); }
 
   disposeAll() {
@@ -119,13 +170,52 @@ export class World {
     }
     for (const r of this.rt.values()) {
       const it = r.it, p = it.p;
-      if (it.type === 'linear') { const x = linearPos(p, t); if (r.mov.axis === 'z') r.mov.car.position.z = r.mov.z0 + x; else r.mov.car.position.x = x; }
-      else if (it.type === 'rotary') r.mov.rot.rotation.z = rotaryAngle(p, t) * D2R;
+      if (it.type === 'linear') { const x = this.linPos(it); if (r.mov.axis === 'z') r.mov.car.position.z = r.mov.z0 + x; else r.mov.car.position.x = x; }
+      else if (it.type === 'rotary') r.mov.rot.rotation.z = this.rotAngle(it) * D2R;
       else if (it.type === 'conveyor' && r.mov.tex) r.mov.tex.offset.x = -(this.belt.get(it.id) || 0) / 100;
       else if (it.type === 'conveyor' && r.mov.rollers) { const u = r.mov.rollers.userData; setRollers(r.mov.rollers, u.dir * (this.belt.get(it.id) || 0) / u.R); }
       else if (it.type === 'custom' && r.mov.sub) { r.mov.sub.t = t; r.mov.sub.pose(); }
       else if (it.type === 'camera' && r.mov.fov) r.mov.fov.visible = this.showFov && !!+p.show;
+      else if (it.type === 'pusher') r.mov.rod.position.y = this.pushY(it);
     }
+    this.poseSignals();
+  }
+  // Colours that show state: a photo eye's beam (green clear, red blocked), a camera's field of view for 0.2 s after
+  // it fired (green OK, red NG, orange when it saw no whole product in focus).
+  poseSignals() {
+    for (const r of this.rt.values()) {
+      const it = r.it;
+      if (it.type === 'sensor' && r.mov.beam) {
+        const st = this.sens.get(it.id); r.mov.beam.visible = !!+it.p.show && !it.hidden && !it.sup;
+        r.mov.beam.material.color.setHex(st && st.on ? BEAM.blocked : BEAM.clear);
+      } else if (it.type === 'camera' && r.mov.fovMats) {
+        const st = this.cams.get(it.id), on = st && st.n && this.t - st.t < 0.2 - 1e-9;
+        const c = on ? (st.result === 'NG' ? FOVC.ng : st.result === 'OK' ? FOVC.ok : FOVC.miss) : null;
+        r.mov.fovMats[0].color.setHex(c ?? FOVC.line); r.mov.fovMats[1].color.setHex(c ?? FOVC.plane); r.mov.fovMats[1].opacity = on ? 0.22 : 0.1;
+      }
+    }
+  }
+  // Carriage position (mm) of a linear axis now: its own profile, or for a Triggered axis the last Go to A / B.
+  linPos(it, t = this.t) {
+    const p = it.p;
+    if (p.mode !== 'trig') return linearPos(p, t);
+    const lim = Math.max(0, (p.L - p.Lc) / 2), c = x => Math.max(-lim, Math.min(lim, +x || 0)), m = this.axCmd.get(it.id);
+    if (!m) return c(p.A);
+    const d = m.to - m.from; return m.from + Math.sign(d) * prof(d, p.v, p.acc).p(t - m.t0);
+  }
+  // Table angle (degrees) of a rotary table now: its own profile, or for a Triggered table its indexes so far.
+  rotAngle(it, t = this.t) {
+    const p = it.p;
+    if (p.mode !== 'trig') return rotaryAngle(p, t);
+    const m = this.rotCmd.get(it.id); if (!m) return +p.A || 0;
+    if (m.t0 == null || t <= m.t0) return m.a0;
+    return m.a0 + (p.dir < 0 ? -1 : 1) * prof(p.step, p.w, p.acc).p(t - m.t0);
+  }
+  // Paddle position (mm along +Y) of a reject pusher now.
+  pushY(it, t = this.t) {
+    const st = this.push.get(it.id); if (!st) return 0;
+    const p = it.p, S = +p.S, v = Math.max(1, +p.v), Te = S / v, dw = Math.max(0, +p.dwell || 0), u = t - st.t0;
+    if (u <= 0) return 0; if (u < Te) return v * u; if (u < Te + dw) return S; if (u < 2 * Te + dw) return S - v * (u - Te - dw); return 0;
   }
 
   // Hide or show a component (SolidWorks' Hide Components): its own meshes and edges, not the components nested
@@ -198,7 +288,10 @@ export class World {
 
   spawn(conv) {
     const p = conv.p, sgn = p.dir < 0 ? -1 : 1;
-    const it = newItem('product', { color: p.fColor, p: { shape: p.fShape, L: +p.fL, W: p.fShape === 'cyl' ? +p.fL : +p.fW, H: +p.fH } });
+    // every N-th product fed by this conveyor is defective (deterministic, so runs and tests repeat)
+    const k = (this.fedN.get(conv.id) || 0) + 1, N = Math.round(+p.ngEvery || 0), q = N > 0 && k % N === 0 ? 'NG' : 'OK';
+    this.fedN.set(conv.id, k); if (q === 'NG') this.fedNG++;
+    const it = newItem('product', { color: p.fColor, p: { shape: p.fShape, L: +p.fL, W: p.fShape === 'cyl' ? +p.fL : +p.fW, H: +p.fH, q } });
     it.spawned = 1; it.name = 'Product ' + (++this.spawnN);
     const hx = halfXY(it)[0];
     it.pos = [r1(-sgn * (p.L / 2 - hx)), 0, 0];
@@ -214,7 +307,7 @@ export class World {
     const wp = new V3();
     for (const conv of this.doc.items.filter(i => i.type === 'conveyor')) {
       const p = conv.p, sgn = p.dir < 0 ? -1 : 1, L = +p.L;
-      const on = +p.run && +p.v > 0;
+      const on = (this.cmdRun.has(conv.id) ? this.cmdRun.get(conv.id) : +p.run) && +p.v > 0;
       if (on) this.belt.set(conv.id, (this.belt.get(conv.id) || 0) + p.v * dt);
       const mount = this.mountOf(conv.id);
       // feeder
@@ -247,12 +340,12 @@ export class World {
               this.reparent(it, tgt.id);
               it.pos[2] = 0;
               if (tgt.type === 'conveyor') { const hy2 = halfXY(it)[1]; const lim = Math.max(0, tgt.p.W / 2 - hy2); it.pos[1] = Math.max(-lim, Math.min(lim, it.pos[1])); }
-              if (tgt.type === 'rotary') it.arr = rotaryAngle(tgt.p, this.t);
+              if (tgt.type === 'rotary') it.arr = this.rotAngle(tgt);
               this.place(it);
-              this.events.push({ t: this.t, kind: 'transfer', id: it.id, from: conv.id, to: tgt.id });
+              this.emit({ t: this.t, kind: 'transfer', id: it.id, from: conv.id, to: tgt.id });
               gone = true;
             }
-          } else if (p.end === 'remove') { if (x >= L / 2 + hx) { this.removeItem(it); this.events.push({ t: this.t, kind: 'remove', id: it.id }); gone = true; } }
+          } else if (p.end === 'remove') { if (x >= L / 2 + hx) { this.names.set(it.id, it.name); this.qual.set(it.id, it.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(it); this.emit({ t: this.t, kind: 'remove', id: it.id, from: conv.id }); gone = true; } }
           else if (p.end === 'loop') { x = -L / 2 + hx; looped = true; }
           else x = L / 2 - hx;
         }
@@ -265,14 +358,169 @@ export class World {
     // unload stations on rotary tables
     for (const rt of this.doc.items.filter(i => i.type === 'rotary' && +i.p.out > 0)) {
       if (!this.rotaryIdle(rt)) continue;
-      const a = rotaryAngle(rt.p, this.t);
+      const a = this.rotAngle(rt);
       for (const c of this.children(rt.id)) if (c.type === 'product' && !c.fixed && c.arr !== undefined && Math.abs(a - c.arr) >= +rt.p.out - 0.01) {
-        this.removeItem(c); this.events.push({ t: this.t, kind: 'unload', id: c.id, from: rt.id });
+        this.names.set(c.id, c.name); this.qual.set(c.id, c.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(c); this.emit({ t: this.t, kind: 'unload', id: c.id, from: rt.id });
       }
     }
+    const items = this.doc.items, has = t => items.some(i => i.type === t);
+    const live = this.extSig.length || this.rotCmd.size || this.push.size || has('sensor') || items.some(i => i.type === 'camera' && i.p.trig && i.p.trig !== 'off') || (this.doc.logic && this.doc.logic.length);
+    if (live) this.stepCommands();
     this.pose();
+    if (live) {
+      const sig = this.extSig.splice(0).concat(this.updateSensors(), this.updateCameras());
+      logicStep(this, sig);
+      this.poseSignals();
+    }
   }
-  rotaryIdle(it) { return Math.abs(rotaryAngle(it.p, this.t) - rotaryAngle(it.p, this.t - 0.03)) < 1e-4; }
+  rotaryIdle(it) {
+    if (it.p.mode === 'trig') { const m = this.rotCmd.get(it.id); return !m || m.t0 == null; }
+    return Math.abs(rotaryAngle(it.p, this.t) - rotaryAngle(it.p, this.t - 0.03)) < 1e-4;
+  }
+
+  // ---- line logic: what rules command, sensors, cameras, the reject pusher
+  // One action of a rule (logic.js); returns the signal it gives (a camera result) or null.
+  act(a) {
+    const it = a.id && this.item(a.id); if (!it && a.do !== 'wait') return null;
+    if (a.do === 'conveyor' && it.type === 'conveyor') this.cmdRun.set(it.id, a.run ? 1 : 0);
+    else if (a.do === 'axis' && it.type === 'linear') this.cmdAxis(it, a.to);
+    else if (a.do === 'rotary' && it.type === 'rotary') this.cmdRotary(it);
+    else if (a.do === 'camera' && it.type === 'camera' && it.p.trig !== 'off') return this.triggerCamera(it);
+    else if (a.do === 'pusher' && it.type === 'pusher') this.firePusher(it);
+    return null;
+  }
+  cmdAxis(it, to) {
+    if (it.p.mode !== 'trig') return false;
+    const p = it.p, lim = Math.max(0, (p.L - p.Lc) / 2), x = Math.max(-lim, Math.min(lim, +(to === 'A' ? p.A : p.B) || 0));
+    this.axCmd.set(it.id, { from: this.linPos(it), to: x, t0: this.t }); return true;
+  }
+  cmdRotary(it) {
+    if (it.p.mode !== 'trig') return false;
+    const m = this.rotCmd.get(it.id) || { a0: +it.p.A || 0, t0: null, n: 0 };
+    if (m.t0 == null) m.t0 = this.t; else m.n++;
+    this.rotCmd.set(it.id, m); return true;
+  }
+  firePusher(it) {
+    if (this.push.has(it.id)) return false; // still out: a second fire is ignored
+    this.push.set(it.id, { t0: this.t, att: [], released: false }); this.pushN.set(it.id, (this.pushN.get(it.id) || 0) + 1); return true;
+  }
+  // The camera fires: inspect, count, remember each whole product's result (for NG tracking), flash, log.
+  triggerCamera(cam) {
+    const res = inspect(this, cam), st = this.cams.get(cam.id) || { n: 0, full: 0, partial: 0, missed: 0, ok: 0, ng: 0, t: -1, result: 'none' };
+    st.n++; st.t = this.t; st.result = res.result;
+    for (const e of res.products) {
+      if (e.full && e.focus) { st.full++; if (e.result === 'NG') st.ng++; else st.ok++; const p = this.item(e.id); if (p) p.insp = e.result; }
+      else st.partial++;
+    }
+    if (res.result === 'none') st.missed++;
+    this.cams.set(cam.id, st);
+    this.emit({ t: this.t, kind: 'inspect', id: cam.id, result: res.result, products: res.products });
+    return { type: 'camera', id: cam.id, result: res.result };
+  }
+  // Moves that commands started: Triggered tables finishing an index (and starting the next one waiting), pushers.
+  stepCommands() {
+    for (const [id, m] of this.rotCmd) {
+      const it = this.item(id); if (!it || m.t0 == null) continue;
+      if (this.t - m.t0 >= prof(it.p.step, it.p.w, it.p.acc).T - 1e-9) {
+        m.a0 += (it.p.dir < 0 ? -1 : 1) * Math.abs(+it.p.step || 0);
+        if (m.n > 0) { m.n--; m.t0 = this.t; } else m.t0 = null;
+      }
+    }
+    for (const [id, st] of [...this.push]) {
+      const it = this.item(id), r = this.rt.get(id); if (!it || !r) { this.push.delete(id); continue; }
+      const p = it.p, S = +p.S, v = Math.max(1, +p.v), Te = S / v, dw = Math.max(0, +p.dwell || 0), u = this.t - st.t0, y = this.pushY(it);
+      r.mov.rod.position.y = y;
+      if (u < Te) this.pushContact(it, r, y, st);
+      else if (!st.released) { st.released = true; this.pushRelease(it, r, st); }
+      if (u >= 2 * Te + dw) this.push.delete(id);
+    }
+  }
+  // Products the paddle reaches (in the pusher's frame: across the paddle's width and height, the paddle face past
+  // their near side) go along with the paddle.
+  pushContact(it, r, y, st) {
+    const p = it.p, hw = +p.Wp / 2, z0 = +p.H + 5, z1 = z0 + +p.Hp;
+    r.g.updateWorldMatrix(true, false);
+    const inv = r.g.matrixWorld.clone().invert(), M = new THREE.Matrix4(), c = new V3();
+    for (const pr of this.doc.items) {
+      if (pr.type !== 'product' || pr.sup || pr.fixed || st.att.includes(pr.id)) continue;
+      const q = this.rt.get(pr.id); if (!q) continue;
+      q.g.updateWorldMatrix(true, false); M.multiplyMatrices(inv, q.g.matrixWorld);
+      const P = pr.p, hx = P.L / 2, hy = P.shape === 'cyl' ? P.L / 2 : P.W / 2;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, zl = Infinity, zh = -Infinity;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const z of [0, +P.H]) {
+        c.set(sx * hx, sy * hy, z).applyMatrix4(M);
+        x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); zl = Math.min(zl, c.z); zh = Math.max(zh, c.z);
+      }
+      if (x1 < -hw || x0 > hw || zh < z0 || zl > z1 || y0 > y || y1 < y) continue;
+      st.att.push(pr.id); pr.from = pr.parent ? pr.parent.id : null;
+      r.mov.rod.attach(q.g); pr.parent = { id: it.id, mount: 'rod' }; this.readBack(pr, true);
+    }
+  }
+  // At full stroke: each product pushed goes to the carrier under it on that side (another conveyor, a table), back on
+  // its belt when the stroke did not take it off, or out of the system (a reject bin). Event 'reject' when it left.
+  pushRelease(it, r, st) {
+    const wp = new V3(), v = new V3();
+    for (const pid of st.att) {
+      const pr = this.item(pid); if (!pr || !pr.parent || pr.parent.id !== it.id) continue;
+      const q = this.rt.get(pid); q.g.updateWorldMatrix(true, false); q.g.getWorldPosition(wp);
+      const src = pr.from && this.item(pr.from), tgt = this.findCarrier(wp, pr.from);
+      const onto = t => {
+        this.reparent(pr, t.id); pr.pos[2] = 0;
+        if (t.type === 'conveyor') { const hy = halfXY(pr)[1], lim = Math.max(0, t.p.W / 2 - hy); pr.pos[1] = Math.max(-lim, Math.min(lim, pr.pos[1])); }
+        if (t.type === 'rotary') pr.arr = this.rotAngle(t);
+        this.place(pr);
+      };
+      if (tgt) { onto(tgt); this.emit({ t: this.t, kind: 'reject', id: it.id, product: pid, from: pr.from || null, to: tgt.id }); continue; }
+      if (src && (src.type === 'conveyor' || src.type === 'rotary')) {
+        const m = this.mountOf(src.id); m.updateWorldMatrix(true, false); v.copy(wp); m.worldToLocal(v);
+        const on = src.type === 'conveyor' ? Math.abs(v.x) <= src.p.L / 2 && Math.abs(v.y) <= src.p.W / 2 : Math.hypot(v.x, v.y) <= src.p.D / 2;
+        if (on) { onto(src); continue; } // the stroke did not take it off its belt
+      }
+      this.names.set(pid, pr.name); this.qual.set(pid, pr.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(pr);
+      this.emit({ t: this.t, kind: 'reject', id: it.id, product: pid, from: pr.from || null, to: null });
+    }
+    st.att = [];
+  }
+  // Photo eyes: ON while a product's body crosses the beam. Rising and falling edges are events and signals.
+  updateSensors() {
+    const sig = [], prods = this.doc.items.filter(i => i.type === 'product' && !i.sup && this.rt.get(i.id));
+    if (!this.doc.items.some(i => i.type === 'sensor')) return sig;
+    const inv = new Map(), a = new V3(), b = new V3(), la = new V3(), lb = new V3(), wpos = new V3();
+    const invOf = pr => { let m = inv.get(pr.id); if (!m) { const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); m = g.matrixWorld.clone().invert(); inv.set(pr.id, m); } return m; };
+    for (const s of this.doc.items) {
+      if (s.type !== 'sensor' || s.sup) continue;
+      const r = this.rt.get(s.id); if (!r) continue;
+      r.g.updateWorldMatrix(true, false);
+      const [ea, eb] = beamEnds(s.p); a.set(...ea).applyMatrix4(r.g.matrixWorld); b.set(...eb).applyMatrix4(r.g.matrixWorld);
+      let hit = null;
+      for (const pr of prods) {
+        const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); wpos.setFromMatrixPosition(g.matrixWorld);
+        const rad = Math.hypot(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H);
+        if (segPointDist(a, b, wpos) > rad) continue;
+        const m = invOf(pr); la.copy(a).applyMatrix4(m); lb.copy(b).applyMatrix4(m);
+        if (segHitsProduct(la, lb, pr.p)) { hit = pr; break; }
+      }
+      const st = this.sens.get(s.id) || { on: false, n: 0, product: null, tOn: 0, rises: [] };
+      if (hit && !st.on) {
+        st.on = true; st.n++; st.product = hit.id; st.tOn = this.t; st.rises.push(this.t); if (st.rises.length > 1000) st.rises.shift();
+        this.emit({ t: this.t, kind: 'sensor', id: s.id, on: true, product: hit.id }); sig.push({ type: 'sensor', id: s.id, on: true, product: hit.id });
+      } else if (!hit && st.on) {
+        st.on = false; this.emit({ t: this.t, kind: 'sensor', id: s.id, on: false, product: st.product, dur: this.t - st.tOn }); sig.push({ type: 'sensor', id: s.id, on: false, product: st.product });
+      }
+      this.sens.set(s.id, st);
+    }
+    return sig;
+  }
+  // Cameras whose Trigger is Every period fire at period, 2·period... seconds.
+  updateCameras() {
+    const sig = [];
+    for (const c of this.doc.items) {
+      if (c.type !== 'camera' || c.p.trig !== 'every' || c.sup) continue;
+      const st = this.cams.get(c.id), per = Math.max(0.05, +c.p.period || 1), n = st ? st.n : 0;
+      if (this.t >= (n + 1) * per - 1e-6) sig.push(this.triggerCamera(c));
+    }
+    return sig;
+  }
   canAccept(tgt, wp, it) {
     if (tgt.type === 'rotary' && !this.rotaryIdle(tgt)) return false;
     const rad = c => c.p.shape === 'cyl' ? c.p.L / 2 : Math.hypot(c.p.L, c.p.W) / 2 * 0.85;

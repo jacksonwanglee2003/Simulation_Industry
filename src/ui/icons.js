@@ -150,6 +150,18 @@ I.stepFwd = tri([[4.5, 5], [15, 12], [4.5, 19]]) + bar(16, 5, 3.6, 14);
 I.rec = `<circle cx="12" cy="12" r="8.6" fill="#fff" stroke="#6b7785" stroke-width="1"/><circle cx="12" cy="12" r="5.2" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8"/>`;
 I.recStop = `<rect x="5.5" y="5.5" width="13" height="13" rx="2" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".8"/>`;
 I.reset = bar(4.5, 5, 3.6, 14) + tri([[20, 5], [9.5, 12], [20, 19]], 'blue');
+// Line Logic: an IF diamond with a THEN box and the line between them (a rule as a PLC ladder would read it)
+I.logic = `<path d="M7.5 2.5l5 5-5 5-5-5z" fill="url(#ig-gt)" stroke="#7a5512" stroke-width=".9" stroke-linejoin="round"/><path d="M7.5 12.5v4.5h4" fill="none" stroke="${DK}" stroke-width="1.2"/>`
+  + `<rect x="11.5" y="13.5" width="10" height="7" rx="1" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".9"/><path d="M12.5 7.5h5.5v6" fill="none" stroke="${DK}" stroke-width="1.2" stroke-dasharray="1.6 1"/>`
+  + `<path d="M14 17h5" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`;
+// Statistics: a bar chart with a rising trend
+I.stats = `<path d="M3 3.5V20.5H21.5" fill="none" stroke="${DK}" stroke-width="1.2"/>` + bar(5.5, 13, 3.2, 7) + bar(10, 9, 3.2, 11) + bar(14.5, 11, 3.2, 9)
+  + `<rect x="19" y="5" width="2.4" height="15" rx=".6" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width=".8"/>`;
+// View Through Camera: a camera body with its view cone opening toward the viewer
+I.thru = `<path d="M9 9.5L21.5 4v15L9 13.5z" fill="url(#ig-plane)" stroke="#4f78b0" stroke-width=".8" stroke-linejoin="round" opacity=".9"/>`
+  + `<rect x="2.5" y="7" width="7.5" height="9" rx="1" fill="url(#ig-st)" stroke="#3b4652" stroke-width=".9"/><circle cx="10.5" cy="11.5" r="2.2" fill="#1d2833" stroke="#3b4652" stroke-width=".8"/>`;
+// Photo eye and reject pusher (Properties actions)
+I.eye2 = `<rect x="2.5" y="7.5" width="5" height="9" rx="1" fill="url(#ig-gt)" stroke="#7a5512" stroke-width=".9"/><rect x="18" y="8" width="3" height="8" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8"/><path d="M7.5 12H18" stroke="#30a46c" stroke-width="1.8"/>`;
 // ---- FeatureManager tree
 I.plane = plane(12, 12, 9.5, 5.5);
 const eye = (x, y, s = 1) => `<path d="M${x - 9 * s} ${y}C${x - 6 * s} ${y - 5 * s} ${x + 6 * s} ${y - 5 * s} ${x + 9 * s} ${y}C${x + 6 * s} ${y + 5 * s} ${x - 6 * s} ${y + 5 * s} ${x - 9 * s} ${y}z" fill="#fff" stroke="#3b4652" stroke-width="1.1" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="${3.3 * s}" fill="url(#ig-disk)"/><circle cx="${x}" cy="${y}" r="${1.4 * s}" fill="#0f2747"/><circle cx="${x - 1.1 * s}" cy="${y - 1.1 * s}" r="${.7 * s}" fill="#fff"/>`;

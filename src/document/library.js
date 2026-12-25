@@ -13,6 +13,7 @@ import BUNDLED from '../../library/components.json';
 import { idb } from '../core/idb.js';
 import { KEYLIB, store, storeFull } from '../core/storage.js';
 import { fixDef, fixMeta } from '../equipment/catalog.js';
+import { logicOf } from '../simulation/logic.js';
 import { SRC, addSrcs, cleanSrc, getSrc, saveSrcs, STASH_HIDDEN, srcFull, srcKept, srcMode, srcStash, srcUser, srcsOf, srcsSaved } from './cad-src.js';
 
 // The part files a component's parts refer to: from the entry itself, or from this browser.
@@ -322,7 +323,7 @@ export function linePack(doc) {
   const comps = libList().filter(c => libIds.has(c.id)).map(strip);
   const mates = (doc.mates || []).filter(m => ['a', 'b', 'c', 'd'].every(k => !m[k] || ids.has(m[k].id)));
   const parts = srcsOf(items);
-  return { app: 'vsim3d', kind: 'pack', v: 1, title: doc.title, line: { app: 'vsim3d', v: 2, title: doc.title, items, mates }, components: comps, ...(Object.keys(parts).length ? { parts } : {}) };
+  return { app: 'vsim3d', kind: 'pack', v: 1, title: doc.title, line: { app: 'vsim3d', v: 2, title: doc.title, items, mates, ...logicOf(doc) }, components: comps, ...(Object.keys(parts).length ? { parts } : {}) };
 }
 // The components a file holds: a library file, a component file or a Pack and Go file. null if it holds none.
 export function fileComponents(o) {

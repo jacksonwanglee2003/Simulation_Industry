@@ -257,3 +257,25 @@ details.cat.grid>.libact{display:block}
 .lwarn{margin:8px 0;padding:6px 10px;border-left:3px solid #d08a1e;background:rgba(208,138,30,.08);font-size:12.5px}.lwarn p{margin:4px 0}
 .tr .rv.libup{color:#d08a1e;opacity:1;font-weight:600}
 #libHelp .libio+.libio{margin-top:6px}
+
+/* Line Logic and Statistics PropertyManagers (Motion Study) */
+.pmhd{position:relative;padding-right:76px}.pmhd h2{display:flex;align-items:center;gap:6px}.pmhd h2 svg{width:20px;height:20px}
+.pmhd .btn{position:absolute;right:10px;top:10px;padding:3px 10px}
+.lrule{margin:6px 0 10px;padding:6px 0 6px;border:1px solid var(--rule);border-left:3px solid var(--acc);border-radius:4px;background:var(--bg)}
+.lrule.bad{border-left-color:#e5484d}.lrule.off{opacity:.62}
+.lrule .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:2px 8px;font-size:12.5px}
+.lrule .lrow>b{flex:0 0 44px;font-weight:600;font-size:11.5px;color:var(--muted)}
+.lrule select,.lrule input[type=text]{height:26px;padding:2px 6px;border:1px solid var(--rule);border-radius:3px;background:var(--field);font-size:12.5px;color:var(--ink);max-width:100%}
+.lrule select{flex:1 1 120px;min-width:0}.lrule input.lname{flex:1;font-weight:600}
+.lrule .lnum{display:inline-flex;align-items:center;gap:3px}.lrule .lnum input{width:64px}.lrule .lnum span{color:var(--muted);font-size:11px}
+.lrule .lhead input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
+.lrule .lib{width:24px;height:24px;border:1px solid var(--rule);border-radius:3px;background:var(--bg);color:var(--muted);cursor:pointer;padding:0;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.lrule .lib svg{width:15px;height:15px}.lrule .lib:hover:not(:disabled){border-color:var(--acc);color:var(--ink)}.lrule .lib:disabled{opacity:.4;cursor:default}
+.lrule .lfired{font-style:normal;font-size:11px;color:var(--acc);border:1px solid var(--accline);border-radius:3px;padding:0 4px}
+.lrule .ltext{margin:4px 8px 0;font-size:11.5px;color:var(--muted)}
+.lprob{margin:3px 8px 0;font-size:11.5px}.lprob.error{color:#e5484d}.lprob.warn{color:#b7791f}
+.stbl{margin:2px 0 4px}.stbl th{text-align:left;font-weight:600;font-size:11px;color:var(--muted);padding:2px 4px;border-bottom:1px solid var(--rule)}
+.stbl td{padding:2px 4px;border-bottom:1px solid var(--rule)}.stbl td.n{text-align:right}.stbl td.son{color:#e5484d;font-weight:600}.stbl tr.off{opacity:.6}
+.slog{max-height:280px;overflow:auto;border:1px solid var(--rule);border-radius:3px;margin:0 12px}.slog .stbl{margin:0;font-size:11.5px}.slog th{position:sticky;top:0;background:var(--panel)}
+.slog tr.ev-reject td:nth-child(2){color:#e5484d}.slog tr.ev-inspect td:nth-child(2){color:var(--acc)}.slog tr.ev-rule td:nth-child(2){color:#b7791f}
+.sec>.stbl,.sec>small.h{display:block;margin-left:12px;margin-right:12px;width:calc(100% - 24px)}.sec>small.h{color:var(--muted);font-size:11px}

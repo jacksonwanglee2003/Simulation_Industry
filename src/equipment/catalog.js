@@ -17,7 +17,7 @@ export const TYPES = {
   conveyor: {
     label: 'Conveyor', cat: 'Motion', color: '#56a7c8', mount: 'belt', mountLabel: 'Belt surface',
     sub: 'Carries products, with a built-in feeder',
-    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e' },
+    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e', ngEvery: 0 },
     size: [SEL('style', 'Style', [['belt', 'Belt conveyor'], ['roller', 'Roller conveyor']]), F('L', 'Length', 'mm', { min: 200 }), F('W', 'Belt width', 'mm', { min: 50 }), F('H', 'Belt height', 'mm', { min: 50 })],
     motion: [
       SEL('run', 'State', [[1, 'Running'], [0, 'Stopped']], { num: 1 }),
@@ -32,6 +32,7 @@ export const TYPES = {
       F('fW', 'Width', 'mm', { min: 5, show: p => p.feed > 0 && p.fShape !== 'cyl' }),
       F('fH', 'Height', 'mm', { min: 5, show: p => p.feed > 0 }),
       { k: 'fColor', l: 'Product color', color: 1, show: p => p.feed > 0 },
+      F('ngEvery', 'Every N-th product is NG', '', { min: 0, hint: '0 = all good; 3 = every 3rd product fed is defective (NG)', show: p => p.feed > 0 }),
     ],
   },
   rotary: {
@@ -40,16 +41,16 @@ export const TYPES = {
     p: { D: 500, H: 180, mode: 'index', w: 90, acc: 360, step: 90, dwell: 1, dir: 1, A: 0, B: 180, delay: 0, out: 0 },
     size: [F('D', 'Table diameter', 'mm', { min: 50 }), F('H', 'Height', 'mm', { min: 40 })],
     motion: [
-      SEL('mode', 'Motion type', [['index', 'Indexing'], ['cont', 'Continuous'], ['osc', 'Oscillate between 2 angles'], ['stop', 'Stationary']]),
+      SEL('mode', 'Motion type', [['index', 'Indexing'], ['cont', 'Continuous'], ['osc', 'Oscillate between 2 angles'], ['trig', 'Triggered (index on Line Logic)'], ['stop', 'Stationary']]),
       F('A', 'Start angle', '°', { show: p => p.mode !== 'osc' }),
       F('A', 'Angle A', '°', { show: p => p.mode === 'osc' }),
       F('B', 'Angle B', '°', { show: p => p.mode === 'osc' }),
-      F('step', 'Index angle', '°', { min: 1, show: p => p.mode === 'index' }),
+      F('step', 'Index angle', '°', { min: 1, show: p => p.mode === 'index' || p.mode === 'trig' }),
       F('w', 'Rotation speed', '°/s', { min: 0, show: p => p.mode !== 'stop' }),
-      F('acc', 'Acceleration', '°/s²', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' }),
+      F('acc', 'Acceleration', '°/s²', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' || p.mode === 'trig' }),
       F('dwell', 'Dwell time', 's', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' }),
-      SEL('dir', 'Direction', [[1, 'Counterclockwise'], [-1, 'Clockwise']], { num: 1, show: p => p.mode === 'index' || p.mode === 'cont' }),
-      F('delay', 'Start delay', 's', { min: 0, show: p => p.mode !== 'stop' }),
+      SEL('dir', 'Direction', [[1, 'Counterclockwise'], [-1, 'Clockwise']], { num: 1, show: p => p.mode === 'index' || p.mode === 'cont' || p.mode === 'trig' }),
+      F('delay', 'Start delay', 's', { min: 0, show: p => p.mode !== 'stop' && p.mode !== 'trig' }),
       F('out', 'Unload products after turning', '°', { min: 0, hint: '0 = keep on the table', show: p => p.mode !== 'stop' }),
     ],
   },
@@ -63,13 +64,13 @@ export const TYPES = {
       F('W', 'Body width', 'mm', { min: 20 }), F('Hb', 'Body height', 'mm', { min: 20 }),
     ],
     motion: [
-      SEL('mode', 'Motion type', [['recip', 'Back and forth A ↔ B'], ['once', 'Once from A → B'], ['stop', 'Stay at A']]),
+      SEL('mode', 'Motion type', [['recip', 'Back and forth A ↔ B'], ['once', 'Once from A → B'], ['trig', 'Triggered (Go to A / B on Line Logic)'], ['stop', 'Stay at A']]),
       F('A', 'Position A', 'mm'), F('B', 'Position B', 'mm', { show: p => p.mode !== 'stop' }),
       F('v', 'Speed', 'mm/s', { min: 0, show: p => p.mode !== 'stop' }),
       F('acc', 'Acceleration', 'mm/s²', { min: 0, show: p => p.mode !== 'stop' }),
       F('dA', 'Dwell at A', 's', { min: 0, show: p => p.mode === 'recip' }),
       F('dB', 'Dwell at B', 's', { min: 0, show: p => p.mode === 'recip' }),
-      F('delay', 'Start delay', 's', { min: 0, show: p => p.mode !== 'stop' }),
+      F('delay', 'Start delay', 's', { min: 0, show: p => p.mode !== 'stop' && p.mode !== 'trig' }),
     ],
   },
   base: {
@@ -95,11 +96,17 @@ export const TYPES = {
   },
   camera: {
     label: 'Camera', cat: 'Machine Vision', color: '#2b2e33', mount: null,
-    sub: 'Shows its field of view at the working distance',
-    p: { wd: 300, fw: 200, fh: 150, show: 1 },
+    sub: 'Field of view, depth of field, inspection on trigger',
+    p: { wd: 300, fw: 200, fh: 150, show: 1, dof: 40, trig: 'off', period: 1 },
     size: [F('wd', 'Working distance', 'mm', { min: 10 }), F('fw', 'Field of view width', 'mm', { min: 1 }), F('fh', 'Field of view height', 'mm', { min: 1 }),
       SEL('show', 'Show field of view', [[1, 'Yes'], [0, 'No']], { num: 1 })],
     motion: [],
+    // Inspection during a run: which products are whole inside the field of view and in focus when it fires
+    insp: [
+      SEL('trig', 'Trigger', [['off', 'Off (no inspection)'], ['every', 'Every period'], ['logic', 'By Line Logic']]),
+      F('period', 'Trigger every', 's', { min: 0.05, show: p => p.trig === 'every' }),
+      F('dof', 'Depth of field', 'mm', { min: 0, hint: 'In focus: product top within working distance ± half of this' }),
+    ],
   },
   light: {
     label: 'Ring Light', cat: 'Machine Vision', color: '#2b2e33', mount: null,
@@ -108,12 +115,31 @@ export const TYPES = {
     size: [F('D', 'Outer diameter', 'mm', { min: 20 })],
     motion: [],
   },
+  // Photo eye: a light beam across (or along) what it is mounted on; ON while a product breaks the beam.
+  sensor: {
+    label: 'Photo Eye', cat: 'Sensors and Actuators', color: '#e0a526', mount: null,
+    sub: 'Light beam that sees products pass, with a count',
+    p: { L: 400, dir: 'y', h: 40, show: 1 },
+    size: [F('L', 'Beam length', 'mm', { min: 10 }), SEL('dir', 'Beam direction', [['y', 'Across (local Y)'], ['x', 'Along (local X)']]),
+      F('h', 'Beam height', 'mm', { min: 0, hint: 'Above the sensor origin (the surface it is mounted on)' }), SEL('show', 'Show beam', [[1, 'Yes'], [0, 'No']], { num: 1 })],
+    motion: [],
+  },
+  // Reject pusher: a pneumatic cylinder with a paddle that pushes a product sideways (local +Y) off the belt when fired.
+  pusher: {
+    label: 'Reject Pusher', cat: 'Sensors and Actuators', color: '#9aa1a9', mount: null,
+    sub: 'Pushes a product off the belt when fired (Line Logic)',
+    p: { S: 300, v: 600, dwell: 0.2, Wp: 160, Hp: 60, H: 0 },
+    size: [F('Wp', 'Paddle width', 'mm', { min: 10 }), F('Hp', 'Paddle height', 'mm', { min: 5 }),
+      F('H', 'Paddle above origin', 'mm', { min: 0, hint: '0 on a belt; the belt height when it stands on the floor' })],
+    motion: [F('S', 'Stroke', 'mm', { min: 10 }), F('v', 'Speed', 'mm/s', { min: 1 }), F('dwell', 'Dwell at full stroke', 's', { min: 0 })],
+  },
   product: {
     label: 'Product', cat: 'Products', color: '#b98b5e', mount: null,
     sub: 'Box or cylinder, carried by conveyors',
-    p: { shape: 'box', L: 120, W: 100, H: 80 },
+    p: { shape: 'box', L: 120, W: 100, H: 80, q: 'OK' },
     size: [SEL('shape', 'Shape', [['box', 'Box'], ['cyl', 'Cylinder']]), F('L', 'Length (or diameter)', 'mm', { min: 1 }),
-      F('W', 'Width', 'mm', { min: 1, show: p => p.shape !== 'cyl' }), F('H', 'Height', 'mm', { min: 1 })],
+      F('W', 'Width', 'mm', { min: 1, show: p => p.shape !== 'cyl' }), F('H', 'Height', 'mm', { min: 1 }),
+      SEL('q', 'Quality', [['OK', 'Good (OK)'], ['NG', 'Defective (NG)']])],
     motion: [],
   },
   // A part modeled in the Component Designer (sketches extruded, revolved and cut). Its shape is in it.part.
@@ -154,6 +180,8 @@ export const PRESETS = [
   { id: 'arm', type: 'arm', name: 'Bracket', sub: '60 × 300 × 20 mm' },
   { id: 'cam', type: 'camera', name: 'Camera', sub: '200 × 150 mm field of view', brand: 'Basler', model: 'a2A1920-51gm' },
   { id: 'ring', type: 'light', name: 'Ring Light', sub: 'Ø120 mm' },
+  { id: 'eye', type: 'sensor', name: 'Photo Eye', sub: 'Beam 400 mm across the belt' },
+  { id: 'pusher', type: 'pusher', name: 'Reject Pusher', sub: '300 mm stroke, 600 mm/s' },
   { id: 'box', type: 'product', name: 'Box Product', sub: '120 × 100 × 80 mm' },
   { id: 'can', type: 'product', name: 'Cylinder Product', sub: 'Ø80 × 120 mm', p: { shape: 'cyl', L: 80, H: 120 }, color: '#c0c6cc' },
 ];

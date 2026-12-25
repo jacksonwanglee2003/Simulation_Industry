@@ -15,7 +15,7 @@ export const helpTopic = () => st.topic;
 export function helpContext() {
   if (S.mode === 'part') return S.pe && S.pe.fi >= 0 ? 'sketch' : 'part';
   if (S.mode === 'design') return S.design && S.design.env === 'asm' ? 'assembly' : 'library';
-  return 'line';
+  return S.pm === 'logic' || S.pm === 'stats' ? 'logic' : 'line';
 }
 
 // ---- the API topic, from the registry
