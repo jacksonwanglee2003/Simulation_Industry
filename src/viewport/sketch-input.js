@@ -308,10 +308,15 @@ export function editDim(cid) {
   const shown = () => { const c = f.sk.cons.find(x => x.id === cid) || k; return ang ? K.angleShown(c) : signed ? c.v : Math.abs(c.v); };
   const fmt = v => String(Math.round(v * 1000) / 1000);
   const dims = f.sk.cons.filter(x => K.DIMS.has(x.t)), name = `D${dims.findIndex(x => x.id === cid) + 1}@${f.name}`;
-  // the Undo cap is held while the box is open, so undo0 stays the index of its one step with a full history
-  const endHold = holdUndo(), orig = k.v, undo0 = P.undo.length;
+  // the Undo cap is held while the box is open, so undo0 stays the index of its one step with a full history. The
+  // hold is owned by the box: it ends when the box closes, and when the sketch it edits stops being edited (the
+  // sketch left, another one opened, the part undone, closed or replaced, another mode), the box is closed with it.
+  // (while the box closes, done, it ends the hold itself)
+  let dlg = null, done = false;
+  const alive = () => done || (S.mode === 'part' && S.pe === P && editing() === f && !!dlg && dlg.isConnected);
+  const endHold = holdUndo(alive, () => finish('stale')), orig = k.v, undo0 = P.undo.length;
   let applied = false;
-  const host = ov.parentNode || ov, dlg = document.createElement('div');
+  const host = ov.parentNode || ov; dlg = document.createElement('div');
   dlg.className = 'dimdlg'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-label', 'Modify ' + name);
   const b = (a, icon, t, dis) => `<button type="button" data-a="${a}" title="${t}" aria-label="${t}"${dis ? ' disabled' : ''}>${icon}</button>`;
   dlg.innerHTML = `<div class="ddh">Modify</div><div class="ddb">${b('ok', ic('ok', 'i'), 'OK (Enter)')}${b('cancel', ic('cancel', 'i'), 'Cancel (Esc)')}${b('rebuild', ic('rebuild', 'i'), 'Rebuild with this value')}${b('rev', ic('reverse', 'i'), signed ? 'Reverse the direction' : 'Only a horizontal or vertical distance has a direction', !signed)}</div>`
@@ -340,7 +345,6 @@ export function editDim(cid) {
     if (ok) { if (applied && P.undo.length > undo0 + 1) P.undo.splice(undo0 + 1); applied = true; }
     return ok;
   };
-  let done = false;
   const off = e => { if (!dlg.contains(e.target)) finish(true); };
   function finish(ok) {
     if (done) return; done = true; modify = null;
@@ -348,9 +352,10 @@ export function editDim(cid) {
   }
   function finish0(ok) {
     document.removeEventListener('pointerdown', off, true);
-    let v = null; if (ok && editing() === f) v = read();
+    let v = null; if (ok === true && editing() === f) v = read();
     dlg.remove();
-    if (editing() !== f) return;
+    // 'stale': its sketch is no longer edited; what was applied stays, nothing more is tried
+    if (ok === 'stale' || editing() !== f) return;
     if (ok) { if (v != null) apply(v); return; }
     if (applied) { const c = f.sk.cons.find(x => x.id === cid); if (c && c.v !== orig) { partUndoTo(undo0); } }
   }

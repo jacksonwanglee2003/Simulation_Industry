@@ -3,9 +3,9 @@
 // sim.<ns>.<fn>, each call checked against its description (argument types, the mode) and any failure
 // turned into a SimError with a code. sim.describe() lists every function; docs/API.md is generated from it
 // (npm run docs). window.__app stays as the tests' handle on the internals.
-import { CODES, PassOn, REG, SimError, batchQ, check, def, guardMode, trackCall } from './core.js';
+import { CODES, PassOn, REG, SimError, batchQ, check, curSub, def, guardMode, trackCall } from './core.js';
 import { describeAll, entryName } from './describe.js';
-import { S, holdUndo } from '../core/state.js';
+import { S, holdUndo, reapHolds } from '../core/state.js';
 import { emitError } from './app.js';
 import './line.js';
 import './mates.js';
@@ -50,7 +50,8 @@ function wrap(e) {
   // stack (oneStep, partStep, batch) stay right with a full history. Inside a batch every Promise the call returns
   // is tracked, a rejected one for an argument or mode error too (core.js trackCall).
   const f = (...args) => {
-    const rev0 = S.rev, calls = batchQ.calls, end = holdUndo();
+    reapHolds(); // safety: a hold whose owner is gone (a Modify box of a sketch no longer edited) ends here at the latest
+    const rev0 = S.rev, calls = batchQ.calls, owner = calls ? curSub() : null, end = holdUndo();
     let working = false;
     try {
       args = check(full, e.meta, args);
@@ -58,12 +59,12 @@ function wrap(e) {
       const r = e.fn(...args);
       if (r && typeof r.then === 'function') {
         const pr = r.then(v => { end(); return v; }, err => { end(); throw out(err); });
-        working = true; return trackCall(pr, calls);
+        working = true; return trackCall(pr, calls, owner);
       }
       return async ? Promise.resolve(r) : r;
     } catch (err) {
       if (!(err instanceof PassOn) && S.rev !== rev0) S.rev = rev0;
-      if (async) return trackCall(Promise.reject(out(err)), calls); throw out(err);
+      if (async) return trackCall(Promise.reject(out(err)), calls, owner); throw out(err);
     } finally { if (!working) end(); }
   };
   Object.defineProperty(f, 'name', { value: e.name });

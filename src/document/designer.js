@@ -3,7 +3,7 @@
 // it to the component library.
 // Opening it puts the production line aside (with its undo history) and brings it back on close.
 // The component being designed is kept as a draft in the browser until it is saved to the library.
-import { S, redoS, run, undoS } from '../core/state.js';
+import { S, capUndo, redoS, run, undoS } from '../core/state.js';
 import { KEYASM, KEYDRAFT, store } from '../core/storage.js';
 import { $ } from '../core/util.js';
 import * as THREE from 'three';
@@ -59,6 +59,7 @@ export function closeDesigner({ keep = true } = {}) {
   if (keep !== false) keepDraft();
   const D = S.design; S.design = null; S.mode = 'line'; S.dof = {};
   undoS.length = 0; redoS.length = 0; undoS.push(...D.undo); redoS.push(...D.redo);
+  capUndo(undoS); capUndo(redoS); // kept above 120 while a hold was on (a batch): trimmed now, or when the hold ends
   S.sel = D.sel; S.isDemo = D.isDemo; S.tab = D.tab || 'prop';
   document.body.classList.remove('design', 'asm');
   renderLib();

@@ -5,7 +5,7 @@
 // {id:'F1', t:'sketch', name:'Sketch1', plane:'XY'|'XZ'|'YZ'|{o,x,y,n}, sk}.
 // S.pe is the editing state: {fi (feature being edited, -1 for none), tool, sel:[refs], pend, hover,
 // st (last solve), free (Set of free refs), es (entity states), undo:[], redo:[], plane (picked plane)}.
-import { S, bump, capUndo, hist } from '../core/state.js';
+import { S, bump, capUndo, hist, reapHolds } from '../core/state.js';
 import { KEYPART, store } from '../core/storage.js';
 import { $ } from '../core/util.js';
 import { gcsInit, gcsReady, solve, freeParts, entState } from '../cad/gcs.js';
@@ -40,6 +40,7 @@ export function openPart(doc) {
   S.pe = pe0();
   S.mode = 'part';
   document.body.classList.add('part');
+  reapHolds();
   partHooks.enter();
   sketchSolver().then(() => { for (const f of S.part.feats) if (f.t === 'sketch') solve(f.sk); partHooks.redraw(); }).catch(e => toast('The sketch solver could not start: ' + e.message));
   if (S.part.feats.some(f => f.t !== 'sketch')) partHooks.rebuild();
@@ -52,6 +53,7 @@ export function closePart() {
   persistPart(true);
   const E = S.partEdit;
   S.mode = E ? 'design' : 'line'; S.pe = null;
+  reapHolds();
   document.body.classList.remove('part', 'pedit');
   partHooks.leave();
   // a part edited from an assembly or a library component goes back there; the Part environment's own
@@ -67,7 +69,7 @@ export function editPart(doc, done) {
   document.body.classList.add('pedit');
   return true;
 }
-export function newPart() { pushPartUndo(); S.part = emptyPart(); S.pe = { ...pe0(), undo: S.pe.undo, redo: [] }; persistPart(); partHooks.redraw(); }
+export function newPart() { pushPartUndo(); S.part = emptyPart(); S.pe = { ...pe0(), undo: S.pe.undo, redo: [] }; reapHolds(); persistPart(); partHooks.redraw(); }
 export function fixPart(d) {
   if (!d || d.kind !== 'part' || !Array.isArray(d.feats)) return null;
   const p = { ...emptyPart(String(d.name || 'Part1')), ...d };
@@ -93,6 +95,7 @@ export function partUndo(redo) {
   const gone = P.fi >= 0 && (!S.part.feats[P.fi] || S.part.feats[P.fi].t !== 'sketch');
   if (gone) { P.fi = -1; P.tool = 'select'; }
   P.sel = []; P.pend = null; P.dlg = null; P.prev = P.base = null; P.bsel = []; P.tsel = null;
+  reapHolds();
   resolve(); persistPart(); partHooks.rebuild();
   if (gone) partHooks.exitSketch(); else partHooks.redraw();
 }
@@ -110,17 +113,20 @@ export function startSketch(plane, face) {
   S.pe.bsel = []; S.pe.planeFace = null;
   S.part.feats.push(f);
   S.pe.fi = S.part.feats.length - 1; S.pe.tool = 'line'; S.pe.sel = []; S.pe.pend = null;
+  reapHolds();
   resolve(); persistPart(); partHooks.enterSketch(f);
 }
 export function editSketch(fi) {
   const f = S.part.feats[fi]; if (!f || f.t !== 'sketch') return;
   if (!gcsReady()) { sketchSolver().then(() => editSketch(fi)); return; }
   S.pe.fi = fi; S.pe.tool = 'select'; S.pe.sel = []; S.pe.pend = null;
+  reapHolds();
   resolve(); partHooks.enterSketch(f);
 }
 export function exitSketch() {
   if (S.pe.fi < 0) return;
   S.pe.fi = -1; S.pe.sel = []; S.pe.pend = null; S.pe.tool = 'select';
+  reapHolds();
   persistPart(); partHooks.rebuild(); partHooks.exitSketch();
 }
 // The features that use feature fi, directly or through another one: an extrude or revolve of its

@@ -190,7 +190,11 @@ export function guardMode(full, modes) {
 export const partQ = { pending: 0, rev: 0 };
 // A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
 // when it fails and its roll-back leaves the document as it was.
-export const batchQ = { n: 0, rev: 0, calls: null };
+export const batchQ = { n: 0, rev: 0, calls: null, subs: [] };
+// subs: the nested batches whose fn is working, innermost last. A call belongs to the innermost one that was working
+// when the call started (its owner; null: the outermost batch). A nested batch waits for the calls it owns with the
+// same rule as the outermost batch; its own Promise then carries their failure (the outer one only waits for them).
+export const curSub = () => batchQ.subs.length ? batchQ.subs[batchQ.subs.length - 1] : null;
 // The calls that return a Promise made while a batch is open (index.js wrap tracks them in batchQ.calls, its argument
 // and mode errors included): the outermost batch waits for every one of them before it ends (they are part of its one
 // Undo step), and one of them that fails fails the batch (all of it is taken back), unless a rejection handler was
@@ -213,10 +217,10 @@ export class CallPromise extends Promise {
   }
 }
 // p: the call's Promise; L: batchQ.calls when the call started (so the outermost batch's own Promise is never in its
-// own list). Returns the Promise to give the caller (p itself outside a batch).
-export function trackCall(p, L) {
+// own list); owner: curSub() when the call started. Returns the Promise to give the caller (p itself outside a batch).
+export function trackCall(p, L, owner = null) {
   if (!L || L !== batchQ.calls) return p;
-  const c = { handled: false, quiet: 0 };
+  const c = { handled: false, quiet: 0, owner };
   const w = new CallPromise((res, rej) => pthen.call(p, res, rej));
   NOTE.set(w, c);
   // settled: null when it worked, { e } when it failed (the batch waits on this, which is no handler of fn's)

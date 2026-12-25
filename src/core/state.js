@@ -21,22 +21,45 @@ export const undoS = [], redoS = [];
 // partStep, the Modify box of a dimension) it holds the cap: the oldest steps are not dropped, so a step's index stays
 // where it was when the call started, however long the history is. The stacks are trimmed back to UNDO_MAX when the
 // last hold ends. holdUndo() returns the function that ends the hold (calling it again does nothing).
+// A hold kept open by something on screen (the Modify box) names its owner: holdUndo(alive, stale). Such a hold must
+// never outlive its owner: reapHolds() asks each owner alive() and, where it is gone (its sketch, part or mode left),
+// calls stale(), which closes it and ends the hold. reapHolds runs where the owner may go (leaving a sketch, closing or
+// replacing the part, a mode switch, opening a document), at every push (capUndo) and at the start of every API call.
 // hist.back counts the undo and redo steps taken (lifecycle undo / redo, partUndo), so a batch can tell that fn
 // stepped back even when the stacks read the same as before (a snapshot equal to the one undone).
 export const UNDO_MAX = 120;
 export const hist = { back: 0 };
-const held = { n: 0, stacks: new Set() };
+const held = { n: 0, stacks: new Set(), owners: new Set() };
 export function capUndo(st) {
+  reapHolds();
   if (st.length <= UNDO_MAX) return;
   if (held.n) held.stacks.add(st); else st.splice(0, st.length - UNDO_MAX);
 }
-export function holdUndo() {
-  held.n++; let on = true;
-  return () => {
+export function holdUndo(alive, stale) {
+  held.n++; let on = true, rec = null;
+  const end = () => {
     if (!on) return; on = false;
+    if (rec) held.owners.delete(rec);
     if (--held.n) return;
     const L = [...held.stacks]; held.stacks.clear(); for (const st of L) capUndo(st);
   };
+  if (typeof alive === 'function') { rec = { alive, stale: typeof stale === 'function' ? stale : end, end }; held.owners.add(rec); }
+  return end;
+}
+// Ends every owned hold whose owner is gone (see above). stale() is expected to end its hold; the hold is ended
+// here anyway, also when stale() throws.
+let reaping = false;
+export function reapHolds() {
+  if (reaping || !held.owners.size) return;
+  reaping = true;
+  try {
+    for (const r of [...held.owners]) {
+      let ok; try { ok = r.alive(); } catch (_) { ok = false; }
+      if (ok) continue;
+      held.owners.delete(r);
+      try { r.stale(); } catch (_) { } finally { r.end(); }
+    }
+  } finally { reaping = false; }
 }
 // fn with the cap held (sync)
 export function holding(fn) { const end = holdUndo(); try { return fn(); } finally { end(); } }
@@ -48,5 +71,5 @@ const watchers = [];
 let due = false;
 const flush = () => { due = false; for (const f of watchers) { try { f(); } catch (_) { } } };
 export function poke() { if (due || !watchers.length) return; due = true; (typeof queueMicrotask === 'function' ? queueMicrotask : f => Promise.resolve().then(f))(flush); }
-export function bump() { S.rev++; poke(); }
+export function bump() { S.rev++; reapHolds(); poke(); }
 export const onPoke = fn => { watchers.push(fn); };
