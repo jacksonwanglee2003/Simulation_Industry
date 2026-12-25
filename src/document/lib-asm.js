@@ -45,7 +45,7 @@ export const asmReady = c => !!c && c.def.items.length > 0 && c.def.items.every(
 
 // Save the open assembly to the library: a new static component, or (update) a new version of the
 // entry it came from, which keeps that entry's motions, mounting face and properties where its parts are
-// still there. Returns the entry, or null.
+// still there (and its name, unless a new one is given). Returns the entry, or null.
 export function saveAsmToLibrary({ name, cat, update = false } = {}) {
   if (!inAsm()) return null;
   if (locked()) resetSim();
@@ -64,7 +64,7 @@ export function saveAsmToLibrary({ name, cat, update = false } = {}) {
   }
   if (cat != null) meta.cat = String(cat).trim();
   meta = fixMeta(meta);
-  const e = libSave({ id: prev ? prev.id : undefined, name: freeName(name || d.title, prev && prev.id), def, ...(Object.keys(meta).length ? { meta } : {}), thumb: thumbnail(), dof: dofTotal(), mdof: mechDofOf(S.doc, S.dof) });
+  const e = libSave({ id: prev ? prev.id : undefined, name: freeName(name || (prev ? prev.name : d.title), prev && prev.id), def, ...(Object.keys(meta).length ? { meta } : {}), thumb: thumbnail(), dof: dofTotal(), mdof: mechDofOf(S.doc, S.dof) });
   if (!e) { if (libError() !== 'full') toast('Could not save the assembly to the library'); return null; }
   // the link holds through Undo and Redo too
   S.doc.fromLib = { id: e.id, v: e.v }; persist();

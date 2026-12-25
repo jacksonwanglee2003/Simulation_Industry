@@ -299,7 +299,7 @@ A('exportStep', {
 });
 A('saveToLibrary', {
   summary: 'Save to Library: keep the assembly (parts, mates, sub-assemblies, exploded view, positions) as a component in My Components. update: true makes a new version of the library component it was opened from (sim.library.openInAssembly), keeping its motions. The assembly stays open and linked to the entry.',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.name', type: 'string', desc: 'Component name (default the assembly title; a number is added when taken)' },
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.name', type: 'string', desc: 'Component name (default: with update, the name the entry has; else the assembly title; a number is added when taken)' },
     { name: 'opts.category', type: 'string', desc: 'Category' }, { name: 'opts.update', type: 'boolean', desc: 'Update the entry it came from' }],
   returns: 'the library component, as sim.library.get', example: "const c = sim.assembly.saveToLibrary({ name: 'Slide unit', category: 'Linear' });",
 }, (o = {}) => {

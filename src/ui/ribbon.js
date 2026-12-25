@@ -27,6 +27,7 @@ import { ICONS } from './icons.js';
 import { logicOf } from '../simulation/logic.js';
 import { closeLogic, openLogic } from './logic-pm.js';
 import { closeStats, openStats } from './stats.js';
+import { measPrompt } from './measure-pm.js';
 
 // Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
 let ccOk = null, ccCancel = null;
@@ -69,7 +70,7 @@ export function ui() {
   const n = S.doc.items.filter(i => !i.spawned).length;
   $('#cnt').textContent = S.mode === 'design' ? `${n} part${n === 1 ? '' : 's'}` : `${n} component${n === 1 ? '' : 's'}`;
   const M = S.mate;
-  $('#prompt').textContent = M ? matePrompt(M)
+  $('#prompt').textContent = M ? matePrompt(M) : measPrompt() ? measPrompt()
     : S.play ? 'Simulating · Space to pause · Home to reset · you can still orbit the view'
     : world.t > 0 ? 'Paused · Space to resume · Home to reset and edit'
     : inAsm() && !S.doc.items.length ? 'Assembly · click Insert Components to add a part'

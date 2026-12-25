@@ -13,6 +13,7 @@ export const helpOpen = () => st.open;
 export const helpTopic = () => st.topic;
 // The environment Help opens on: 'sketch' while a sketch is edited in Part.
 export function helpContext() {
+  if (S.meas && S.mode !== 'part') return 'measure';
   if (S.mode === 'part') return S.pe && S.pe.fi >= 0 ? 'sketch' : 'part';
   if (S.mode === 'design') return S.design && S.design.env === 'asm' ? 'assembly' : 'library';
   return S.pm === 'logic' || S.pm === 'stats' ? 'logic' : 'line';

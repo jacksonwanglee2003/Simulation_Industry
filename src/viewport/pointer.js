@@ -12,6 +12,7 @@ import { featName, mateClick, setOverlays } from '../ui/mate-manager.js';
 import { mcDragMove, mcDragStart, mcEntity, mcFreeStep, mcWantsEntity } from '../ui/move-pm.js';
 import { patPick, patWants } from '../ui/pattern-pm.js';
 import { atPick, atWants } from '../ui/asm-tools.js';
+import { measHover, measPick, measWants } from '../ui/measure-pm.js';
 import { livePos } from '../ui/properties.js';
 import { controls, pan, panEnd, panMove, panStart } from './camera-controls.js';
 import { camera, canvas, stage, world } from './scene.js';
@@ -47,8 +48,8 @@ export function pickFeat(e) {
     if (o.userData.deco) continue;
     hit = h; break;
   }
-  // while a mate is made, a vertex (the end of a straight edge) within a few pixels wins over its edges
-  if (S.mate) { const vx = vertexAt(e, hit); if (vx) return { h: { object: vx.m, point: vx.p, distance: vx.dist }, f: vx.f }; }
+  // while a mate is made or Measure is open, a vertex (the end of a straight edge) within a few pixels wins over its edges
+  if (S.mate || measWants()) { const vx = vertexAt(e, hit); if (vx) return { h: { object: vx.m, point: vx.p, distance: vx.dist }, f: vx.f }; }
   // a straight or circular edge of a CAD part within a few pixels wins over the face under it, as in SolidWorks
   const eg = edgeAt(e, hit);
   if (eg) { const f = featFromEdge(world, eg.m, eg.ei); if (f) return { h: { object: eg.m, point: eg.p, distance: eg.dist }, f }; }
@@ -145,6 +146,12 @@ function hover(e) {
     if (f) $('#co').textContent += ' · ' + featName(f);
     return;
   }
+  if (measWants()) { // Measure: light the entity under the cursor
+    const pf = pickFeat(e), f = pf && pf.f;
+    measHover(f); stage.classList.toggle('pk', !!f);
+    if (f) $('#co').textContent += ' · ' + featName(f);
+    return;
+  }
   stage.classList.remove('pk');
   const h = S.tool === 'select' ? pick(e) : null;
   const it = h && item(h.object.userData.id);
@@ -172,6 +179,13 @@ export function init() {
       if (!pf) return; // empty space: let the view rotate
       e.stopImmediatePropagation();
       mateClick(pf.f, pf.h);
+      return;
+    }
+    if (measWants()) { // Measure: the face, edge or vertex under the mouse; empty space lets the view rotate
+      const pf = pickFeat(e);
+      if (!pf) return;
+      e.stopImmediatePropagation();
+      if (pf.f) measPick(pf.f);
       return;
     }
     if (patWants()) { // Component Pattern / Mirror: the direction, axis or plane, and the components to copy
