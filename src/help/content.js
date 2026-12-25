@@ -1,0 +1,410 @@
+// The Help panel's content (tài liệu tra cứu cách sử dụng), as data: each topic has an id, a title, the
+// modes it is the first topic of, a one-line summary and blocks. Kept apart from the panel so the tests and
+// the public API (sim.help) read the same text.
+//
+// Blocks: { h: 'Heading' } · { p: 'text' } · { ul: ['item', ...] } · { ol: [...] } · { table: [[cells], ...], head: [...] }
+//         · { code: 'text' } · { note: 'text' }
+// Inline: **bold** (command names, as on the buttons), `code`, [[topic-id|link text]] (a link to a topic,
+// or [[topic-id]] for its title). The text is Vietnamese; command names stay in English exactly as on the buttons.
+// The 'api' topic is built from the API's own descriptions (src/api), see apiTopic() in src/help/panel.js.
+
+// The worked example of the API (also in docs/API.md): a conveyor, a camera and a box, a mate, a 2 s run.
+export const EXAMPLE = `// Bố trí: một băng tải, một camera phía trên, một thùng hàng trên băng
+sim.app.setMode('line');
+sim.app.new({ title: 'Inspection line' });
+const conv = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 2000, v: 200 } });
+const cam = sim.line.add({ preset: 'cam', pos: [-400, 0, 1200] });   // nhìn xuống chỗ thùng tới sau 2 s
+const box = sim.line.add({ preset: 'box', on: conv.id, pos: [-800, 0, 0] });
+// Mate: đáy thùng trùng mặt băng tải (Coincident)
+const belt = sim.mates.features(conv.id, { kind: 'plane', normal: [0, 0, 1], near: [0, 0, 800], limit: 1 })[0];
+sim.mates.add({ type: 'coin', refs: [{ item: box.id, face: 'bottom' }, belt.ref] });
+// Chạy 2 giây, đọc vị trí và camera
+sim.run.advance(2);
+console.log(sim.run.poses({ ids: [box.id] })[0].pos);   // → [-400, 0, 750]
+console.log(sim.run.sensors().cameras[0].inView);      // → [box.id]
+const shot = sim.view.screenshot();   // { dataUrl, width, height }
+sim.run.reset();`;
+
+export const TOPICS = [
+  {
+    id: 'start', title: 'Bắt đầu nhanh', modes: [], summary: 'Các môi trường làm việc, mở và lưu file, những thao tác đầu tiên.',
+    blocks: [
+      { p: 'Ứng dụng mô phỏng 3D dây chuyền công nghiệp chạy ngay trong trình duyệt: băng tải, bàn xoay, trục linear, đế, trụ, tay đỡ, camera, đèn và sản phẩm, lắp với nhau bằng ràng buộc (mate) kiểu SolidWorks rồi chạy mô phỏng chuyển động của cả hệ. Mọi thứ chạy offline trong một file HTML.' },
+      { h: 'Bốn môi trường' },
+      { table: [
+        ['**Layout** (dây chuyền)', 'Bố trí thiết bị, gắn thiết bị lên nhau, chạy mô phỏng cả dây chuyền. Đây là màn hình khi mở app.', '[[line]]'],
+        ['**Part**', 'Vẽ sketch 2D rồi dựng khối 3D (Extrude, Revolve, Cut, Fillet, Hole...) trên lõi CAD OpenCascade, xuất STEP.', '[[part]], [[sketch]]'],
+        ['**Assembly**', 'Lắp các part và file STEP bằng mate, Move/Rotate Component, cụm con, Exploded View, BOM, xuất STEP lắp ráp.', '[[assembly]]'],
+        ['**Library**', 'Biến một assembly thành linh kiện có chuyển động (Add motion trên bậc tự do còn trống) rồi lưu vào My Components.', '[[library]]'],
+      ], head: ['Môi trường', 'Dùng để', 'Xem thêm'] },
+      { p: 'Các nút **Part**, **Assembly**, **Library** trên thanh trên cùng mở môi trường tương ứng; **Back to Line** (hoặc **Back** trong Part) trở về dây chuyền. Dây chuyền, assembly, linh kiện và part đều được giữ lại khi chuyển qua lại. Nhãn ở góc thanh trên cùng và dòng cuối thanh trạng thái cho biết đang ở môi trường nào.' },
+      { h: 'Năm phút đầu tiên' },
+      { ol: [
+        'Mở app: dây chuyền mẫu hiện sẵn. Bấm **Play** (hoặc phím Space) để xem nó chạy, **Reset** (phím Home) để đưa về như cũ.',
+        'Bấm **New** để bắt đầu dây chuyền trống (Ctrl+Z để lấy lại). **Sample** nạp lại dây chuyền mẫu.',
+        'Bên phải là **Component Library**: kéo **Conveyor** vào vùng 3D, rồi kéo **Box Product** thả lên mặt băng tải. Thả lên mặt trên của thiết bị khác thì thiết bị mới được gắn vào đó bằng mate Coincident (SmartMate).',
+        'Chọn băng tải, sửa **Belt speed** trong panel **Properties** bên trái, rồi **Play**.',
+        'Bấm **Save** (Ctrl+S) để lưu dây chuyền ra file `.json`; **Open** để mở lại.',
+      ] },
+      { h: 'Mở và lưu file' },
+      { table: [
+        ['Layout', '**Save** ghi `.json` (dây chuyền kèm file part mà nó dùng). **Open** mở `.json`, `.component.json` (mở trong Library), `.asm.json` (mở trong Assembly) hoặc file **Pack and Go** `.pack.json`.'],
+        ['Assembly', '**Save** ghi `.asm.json` (part, vị trí, mate, cụm con, Exploded View, Positions và nội dung các file part). **Open** mở `.asm.json` hoặc chèn một file part. **Export STEP** ghi cả assembly thành một file STEP.'],
+        ['Library', '**Open** mở `.asm.json`, file STEP hoặc `.component.json`. **Save** ghi `.component.json`. **Save to Library** lưu vào My Components.'],
+        ['Part', '**Save Part** ghi `.part.json`; **Open** mở `.part.json` hoặc STEP (thành một khối nhập vào); **Export STEP** xuất khối ra `.step`.'],
+      ], head: ['Môi trường', 'File'] },
+      { p: 'Bản thiết kế đang mở tự lưu trong trình duyệt (localStorage và IndexedDB), nên đóng tab rồi mở lại vẫn còn. Nút **Export PNG** lưu ảnh vùng 3D. Kéo thả file `.step`, `.stp`, `.part.json`, `.asm.json` thẳng vào vùng 3D để chèn (xem [[assembly]]).' },
+      { note: 'Nhấn **F1** hoặc nút **?** trên thanh trên cùng bất kỳ lúc nào để mở Help đúng chủ đề của môi trường đang làm. Esc để đóng.' },
+    ],
+  },
+  {
+    id: 'line', title: 'Bố trí dây chuyền', modes: ['line'], summary: 'Layout: thêm thiết bị, di chuyển, tham số, gắn và cố định, dây chuyền mẫu.',
+    blocks: [
+      { h: 'Thêm thiết bị' },
+      { p: 'Panel **Component Library** bên phải có các preset: Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder, Base, Post, Bracket, Camera, Ring Light, Box Product, Cylinder Product, và **My Components** (linh kiện bạn đã lưu).' },
+      { ul: [
+        'Kéo một mục vào vùng 3D để đặt nó ở chỗ thả. Bấm một lần thì nó vào giữa khung nhìn, hoặc lên thiết bị đang chọn.',
+        'Thả lên mặt trên của băng tải, bàn xoay, bàn trượt (carriage) hay đế thì nó được gắn lên đó và đi theo (mate Coincident tự tạo, gọi là SmartMate).',
+        'Camera và Ring Light treo phía trên; camera hiện vùng nhìn (field of view) ở khoảng cách làm việc.',
+      ] },
+      { h: 'Chọn và di chuyển' },
+      { ul: [
+        'Bấm vào thiết bị để chọn. Kéo bằng chuột trái để dời nó trên mặt phẳng ngang (công cụ **Select**, phím V).',
+        '**Move** (W) hiện mũi tên 3 trục, **Rotate** (E) hiện vòng xoay 3 trục. **Rotate 90°** xoay quanh trục đứng; phím R xoay 15°, Shift+R xoay ngược.',
+        'Phím mũi tên dời 10 mm (giữ Shift: 1 mm), PageUp/PageDown dời theo Z.',
+        'Gõ tọa độ X, Y, Z và góc trong mục **Position and Assembly** của panel **Properties**. **Snap** trên thanh trạng thái bắt bước 10 mm và 15°.',
+        '**Copy** (Ctrl+D) sao chép thiết bị cùng những gì gắn trên nó; **Delete** xóa nó cùng những gì gắn trên nó.',
+      ] },
+      { h: 'Tham số' },
+      { p: 'Panel **Properties** hiện tham số của thiết bị đang chọn: kích thước (chiều dài, bề rộng, chiều cao...), chuyển động và bộ cấp sản phẩm.' },
+      { table: [
+        ['Conveyor', '**Style** (Belt conveyor / Roller conveyor), Length, Belt width, Belt height, **State** (Running/Stopped), **Belt speed**, **Direction**, **At the end of the belt** (Stop and accumulate, Return to the start, Remove from the system), **Feed one product every** (s, 0 = tắt) và hình dạng, kích thước, màu sản phẩm.'],
+        ['Rotary Table', 'Table diameter, Height, **Motion type** (Indexing, Continuous, Oscillate between 2 angles, Stationary), Index angle, Rotation speed, Acceleration, Dwell time, Direction, Start delay, Unload products after turning.'],
+        ['Linear Axis', 'Orientation (Horizontal/Vertical), Body length, Carriage length, **Motion type** (Back and forth A ↔ B, Once from A → B, Stay at A), Position A, Position B, Speed, Acceleration, Dwell at A/B, Start delay.'],
+        ['Camera', 'Working distance, Field of view width/height, Show field of view.'],
+        ['Base, Post, Bracket, Product, Ring Light', 'Kích thước.'],
+      ], head: ['Thiết bị', 'Tham số chính'] },
+      { h: 'Gắn, tháo, cố định' },
+      { ul: [
+        '**Moves with** trong Properties chọn thiết bị mà nó đi theo (băng tải, bàn xoay, bàn trượt, đế, hay một part của linh kiện thư viện). Vị trí hiện tại được giữ.',
+        '**Detach** (U) tháo thiết bị khỏi chỗ gắn và xóa mate của nó; nó đứng yên tại chỗ.',
+        '**Fix** cố định thiết bị (đứng trên thiết bị khác thì được cố định lên đó và đi theo nó); **Float** thả ra để di chuyển lại. Ổ khóa trên dòng của **Assembly Tree** cũng làm việc này.',
+        '**Mate** (M) để lắp chính xác bằng mặt, trục: xem [[mates]].',
+        'Thiết bị đi theo: nếu A bị các mate khóa đủ 6 bậc tự do vào cùng một phần của B, A đi theo B khi B được kéo, nhích hay chạy mô phỏng.',
+      ] },
+      { h: 'Dây chuyền mẫu và nhà xưởng' },
+      { p: '**Sample** nạp dây chuyền mẫu (băng tải cấp sản phẩm, bàn xoay chia độ, trục, camera). Dây chuyền được đặt trong nhà xưởng 30 × 20 m; **Building** trên thanh trạng thái bật/tắt nhà xưởng, **Grid** bật/tắt lưới 100 mm. **Pack and Go** (dưới Component Library) đóng gói dây chuyền cùng các linh kiện thư viện và file part nó dùng thành một file `.pack.json` để mở ở máy khác.' },
+      { p: 'Chạy thử: xem [[motion]]. Quay video: xem [[record]].' },
+    ],
+  },
+  {
+    id: 'library', title: 'Thư viện linh kiện', modes: ['library'], summary: 'Môi trường Library, My Components, phiên bản, nhập và xuất.',
+    blocks: [
+      { h: 'Môi trường Library' },
+      { p: 'Nút **Library** mở một không gian riêng để biến một cơ cấu thành linh kiện có chuyển động; dây chuyền được cất lại và trở về nguyên vẹn khi bấm **Back to Line**.' },
+      { ol: [
+        '**Open** một assembly `.asm.json`, một file STEP (đọc kèm cấu trúc lắp ráp: mỗi part ở đúng vị trí, tên, màu) hoặc `.component.json`. Từ Assembly, nút **Add Motion** đưa thẳng assembly đang mở sang đây. **Insert Components** chèn thêm part. Part đầu tiên được cố định.',
+        'Lắp bằng **Mate** (xem [[mates]]). Panel và cây hiện số bậc tự do còn lại; mũi tên trên part đang chọn chỉ các bậc đó.',
+        'Chọn một part, với mỗi bậc tự do còn trống bấm **Add motion**: giới hạn A và B, tốc độ, gia tốc, dừng, kiểu chạy (qua lại, một lần, quay liên tục, chia độ).',
+        '**Play** để thử, **Reset** để về vị trí lắp (xem [[motion]]).',
+        '**Save to Library** lưu linh kiện vào **My Components** rồi trở về dây chuyền.',
+      ] },
+      { ul: [
+        '**Edit Part** trên panel của một part mở nó trong môi trường Part; **Back** đặt part đã sửa trở lại (mọi bản sao đổi theo, mate được chuyển sang mặt mới).',
+        'Chuột phải một mặt phẳng, chọn **Set as Mounting Face**: khi đặt vào dây chuyền linh kiện đứng trên mặt này.',
+        'Panel tổng quan (không chọn gì): **Component Properties** gồm loại (Category), hãng (Manufacturer), mã (Part number), từ khóa và mô tả.',
+        'Part kiểu cũ (Part Templates) có nút **Convert** / **Convert all** để chuyển thành part B-rep.',
+      ] },
+      { h: 'My Components' },
+      { ul: [
+        'Ô tìm kiếm tìm theo tên, loại, hãng, mã, từ khóa, mô tả. Ô **All categories** lọc theo loại, **★ Favourites** chỉ hiện linh kiện yêu thích (ngôi sao trên mỗi dòng).',
+        'Mỗi dòng có nút **Edit** (mở trong Library) và **Delete**. Nút ⋯ hoặc chuột phải: **Edit in Library**, **Open in Assembly**, **Properties…**, **Rename…**, **Duplicate**, **Add to Favourites**, **Export Component…**, **Version History…**, **Delete…**.',
+        '**Grid** / **List** đổi kiểu hiển thị; **Select** cho chọn nhiều linh kiện để **Export** hay **Delete** một lần.',
+        'Kéo linh kiện vào dây chuyền: chuyển động của nó chạy cùng mô phỏng, các part của nó là điểm gắn cho thiết bị khác.',
+        'Trong Assembly, nhóm **My Components** của bảng Insert Components chèn linh kiện thành một sub-assembly mang tên nó (Rigid, hoặc Flexible khi nó chuyển động được).',
+      ] },
+      { h: 'Phiên bản' },
+      { p: 'Mỗi lần **Save to Library** (hay **Update**) tăng số phiên bản. Bản đã đặt trong dây chuyền nhớ phiên bản của nó; khi có bản mới hơn, panel của nó có **Update this copy** và **Update all copies**. **Version History…** giữ tối đa 5 phiên bản cũ, **Revert to version n** đưa một phiên bản cũ trở thành mới nhất. Trong Assembly, cụm con chèn từ thư viện có dấu ↻ khi thư viện có bản mới; chuột phải chọn **Update from Library** hoặc **Replace with Library Component…**.' },
+      { h: 'Từ Assembly sang Library' },
+      { p: '**Save to Library** trong Assembly lưu assembly (part, mate, cụm con, Exploded View, Positions) thành linh kiện chỉ trong một bước. **Open in Assembly** mở lại linh kiện để sửa; khi đó Save to Library hỏi **Update** (phiên bản mới, giữ chuyển động) hay **Save as New**.' },
+      { h: 'Nhập, xuất, bộ nhớ' },
+      { ul: [
+        '**Export Library** tải cả thư viện thành `components.json` (chép vào `library/` rồi build lại để làm thư viện mặc định).',
+        '**Import** thêm linh kiện từ file thư viện, `.component.json` hoặc `.pack.json`. Linh kiện đã có ở phiên bản khác thì hỏi **Keep mine**, **Replace** hoặc **Keep both**.',
+        '**Pack and Go** đóng gói dây chuyền cùng linh kiện và file part. **Storage…** cho biết dung lượng và có **Clean up unused part files**.',
+        'Linh kiện thiếu file part ghi **⚠ Part files missing**: Import lại file linh kiện của nó.',
+      ] },
+    ],
+  },
+  {
+    id: 'assembly', title: 'Assembly', modes: ['assembly'], summary: 'Chèn part và STEP, mate, Move/Rotate Component, cụm con, Exploded View, BOM, xuất STEP.',
+    blocks: [
+      { p: 'Bấm **Assembly** trên thanh trên cùng; viền khung nhìn đổi màu xanh lá. Assembly lắp các part của môi trường Part và file STEP bằng mate trên mặt B-rep thật.' },
+      { h: 'Chèn part' },
+      { ul: [
+        '**Insert Components**: part đang mở trong môi trường Part, hoặc file `.part.json`, `.asm.json`, STEP (chọn nhiều file một lần). Kéo thả file vào vùng 3D thì file được chèn đúng chỗ thả. Panel bên trái liệt kê các part đã có để chèn thêm bản sao, và nhóm **My Components**.',
+        'Part đầu tiên được cố định, như part đầu tiên của assembly SolidWorks. Lần chèn sau đặt cả cụm cạnh assembly.',
+        'File STEP lắp ráp giữ cấu trúc: mỗi part ở đúng vị trí, tên, màu. Chèn vào assembly đã có component thì cả file thành một **sub-assembly** Rigid.',
+      ] },
+      { h: 'Mate' },
+      { p: 'Bấm **Mate** (M), chọn mặt, mặt trụ (lấy trục), cạnh thẳng, cạnh tròn hay đỉnh trên hai part, chọn kiểu mate rồi ✓ OK (Enter). Bộ giải giải mọi mate cùng lúc; mate không thỏa được bị đánh đỏ, dấu (+) trên cây. Chi tiết từng kiểu: [[mates]].' },
+      { h: 'Di chuyển' },
+      { ul: [
+        'Kéo một part: các part mate với nó đi theo; part cố định đứng yên.',
+        '**Move Component**: Free Drag, Along Assembly XYZ, Along Entity, By Delta XYZ, To XYZ Position; tùy chọn **Collision Detection: Stop at collision**.',
+        '**Rotate Component**: Free Drag, About Entity, By Delta XYZ. Góc lớn được xoay từng bước 45° để bánh răng, thanh răng, vít đi theo.',
+        'Mate luôn được giữ: lệnh gõ số mà mate không cho thì không làm gì và báo; gặp giới hạn (Limit, Hinge) thì dừng tại giới hạn.',
+      ] },
+      { h: 'Cây, ẩn, khóa' },
+      { ul: [
+        'Mỗi dòng của **Assembly Tree**: (f) cố định hoặc đủ ràng buộc, (-) còn bậc tự do, (+) mate mâu thuẫn, (s) bị Suppress. Con mắt: **Hide Component** / **Show Component**; ổ khóa: Fix/Float. Số trên dòng mở danh sách mate của component (View Mates).',
+        'Chuột phải: **Suppress** / **Unsuppress**, **Hide Component**, **Fix** / **Float**, **Show Coordinate System**; chuột phải chỗ trống: **Fix All Components**, **Float All Components**.',
+      ] },
+      { h: 'Cụm con (sub-assembly)' },
+      { p: 'Một cụm con **Rigid** đi như một khối; **Flexible** cho các part của nó chuyển động theo mate riêng. Chuột phải: **Make Sub-assembly Rigid/Flexible**, **Dissolve Sub-assembly**, **Form New Sub-assembly**, Fix/Float, Suppress. Mate giữa hai part của một cụm Rigid tự chuyển cụm sang Flexible. Hai bản của một file là `tên<1>`, `tên<2>`.' },
+      { h: 'Công cụ Assembly' },
+      { table: [
+        ['**Component Pattern**', 'Linear (theo cạnh, trục, pháp tuyến mặt; khoảng cách, số bản), Circular (quanh trục), **Mirror Components** (qua mặt phẳng; **Create opposite-hand version** tạo part đối xứng). Tùy chọn giữ bản sao với chi tiết gốc bằng mate Lock.'],
+        ['**Interference Detection**', 'Liệt kê các cặp part có khối giao nhau và thể tích giao (mm³), tô đỏ phần giao. Mặt chạm nhau không tính.'],
+        ['**Exploded View**', 'Explode Step: chọn component, hướng X/Y/Z, khoảng cách, **Add Step**. Explode / Collapse. Chỉ hình vẽ dịch, mate và vị trí không đổi.'],
+        ['**Bill of Materials**', 'Parts only, Top-level only, Indented; **Export CSV**.'],
+        ['**Positions**', 'Lưu vị trí cơ cấu đang đứng với một tên (như Mate Controller), Go để quay lại.'],
+      ], head: ['Lệnh', 'Làm gì'] },
+      { h: 'Lưu và chuyển tiếp' },
+      { ul: [
+        '**Save** ghi `.asm.json`; **Export STEP** ghi cả assembly thành một file STEP có cấu trúc lắp ráp (cụm con thành assembly lồng nhau).',
+        '**Save to Library** lưu thành linh kiện trong My Components (xem [[library]]).',
+        '**Add Motion** mở assembly trong môi trường Library để gán chuyển động cho các bậc tự do còn trống.',
+        'Chọn một part, **Edit Part** trên panel của nó mở part trong môi trường Part; **Back** đặt lại.',
+      ] },
+    ],
+  },
+  {
+    id: 'mates', title: 'Mates reference', modes: [], summary: 'Từng kiểu mate: chọn gì, làm gì. Standard, Advanced, Mechanical.',
+    blocks: [
+      { p: 'Mở **Mate** (M hoặc chuột phải › **Mate…**). Mate tiêu chuẩn: chọn hai thực thể trên hai part, app gợi ý kiểu phù hợp (Coincident cho hai mặt, Concentric cho hai trục). Mate nâng cao và cơ khí: chọn kiểu trước trong tab **Advanced** hoặc **Mechanical**, rồi điền từng ô chọn. Lựa chọn đầu tiên là part di chuyển. **Aligned / Anti-Aligned** đổi chiều; ✓ OK (Enter) hoặc ✕ Cancel (Esc). Bấm lại một lựa chọn để bỏ nó.' },
+      { p: 'Chọn được: mặt phẳng (là mặt), mặt trụ hoặc mặt côn (là trục của nó), cạnh thẳng (trục dọc theo cạnh), cạnh tròn (trục qua tâm), đỉnh (đầu cạnh thẳng, khi đang tạo mate).' },
+      { h: 'Standard Mates' },
+      { table: [
+        ['**Coincident**', 'Hai mặt, hai trục, mặt và trục, hay đỉnh', 'Đặt hai mặt trên cùng một mặt phẳng (mặt đối mặt: Anti-Aligned; cùng hướng: Aligned), hai trục trên cùng một đường, vành tròn lên vành tròn.'],
+        ['**Parallel**', 'Mặt/trục', 'Giữ song song.'],
+        ['**Perpendicular**', 'Mặt/trục', 'Giữ vuông góc 90°.'],
+        ['**Concentric**', 'Hai trục (mặt trụ, cạnh tròn)', 'Hai trục trên cùng một đường.'],
+        ['**Distance**', 'Hai mặt song song, hai trục, trục và mặt, đỉnh', 'Giữ khoảng cách (mm). **Flip dimension** đưa sang phía kia.'],
+        ['**Angle**', 'Hai mặt hoặc hai trục', 'Giữ góc (0–180°).'],
+        ['**Lock**', 'Hai thực thể bất kỳ', 'Khóa vị trí và hướng của part này với part kia.'],
+        ['**Tangent**', 'Mặt trụ và mặt phẳng, hoặc hai mặt trụ', 'Tiếp xúc (hai trụ: Aligned là ngoài, Anti-Aligned là trong).'],
+      ], head: ['Mate', 'Chọn', 'Làm gì'] },
+      { h: 'Advanced Mates' },
+      { table: [
+        ['**Profile Center**', 'Hai mặt phẳng', 'Hai mặt áp vào nhau và tâm thẳng hàng; có khoảng lệch.'],
+        ['**Symmetric**', 'Hai mặt (hoặc hai trục) và **Symmetry Plane**', 'Hai thực thể đối xứng qua mặt phẳng.'],
+        ['**Width**', 'Hai mặt **Width selections** (cùng part) và hai mặt **Tab selections** (part khác)', 'Đặt tab ở giữa hai mặt.'],
+        ['**Linear/Linear Coupler**', 'Mặt/trục part đi theo, mặt/trục part dẫn', 'Part này đi theo tỉ lệ (Ratio) quãng đi của part kia.'],
+        ['**Limit Distance**', 'Hai mặt phẳng', 'Khoảng cách thay đổi trong [min, max].'],
+        ['**Limit Angle**', 'Hai mặt hoặc trục', 'Góc thay đổi trong [min, max].'],
+        ['**Path Mate**', '–', 'Chưa có ở đây (app không có đường path để chọn).'],
+      ], head: ['Mate', 'Chọn', 'Làm gì'] },
+      { h: 'Mechanical Mates' },
+      { table: [
+        ['**Hinge**', 'Hai trục (**Concentric Selections**) và hai mặt (**Coincident Selections**)', 'Concentric + Coincident trong một mate: chỉ còn quay quanh trục; tùy chọn giới hạn góc.'],
+        ['**Slot**', 'Chốt (trục) và một mặt của rãnh thẳng hai đầu tròn', 'Free, Center in slot, Distance along slot, Percent along slot.'],
+        ['**Gear**', 'Mặt trụ hoặc cạnh tròn của hai bánh', 'Quay theo tỉ số (mặc định là hai đường kính), ngược chiều; Reverse cho cùng chiều.'],
+        ['**Rack Pinion**', 'Cạnh thẳng của thanh răng, mặt trụ của bánh răng', 'Một vòng bánh răng đi π × đường kính vòng chia.'],
+        ['**Screw**', 'Trục của đai ốc (di chuyển) và trục vít', 'Mỗi vòng quay đi một bước (Distance/revolution).'],
+      ], head: ['Mate', 'Chọn', 'Làm gì'] },
+      { h: 'Bậc tự do' },
+      { p: 'Mỗi mate khóa một số bậc tự do (Gear, Rack Pinion lấy 1, Hinge 5, Slot 3, Screw 5; Limit không lấy bậc nào). Khi các mate lấy hết 6 bậc, part là fully defined (f). Mate làm thừa ràng buộc được đánh đỏ, các mate cũ được giữ. Bậc tự do còn trống được gán chuyển động trong [[library]].' },
+    ],
+  },
+  {
+    id: 'part', title: 'Part', modes: ['part'], summary: 'Môi trường Part: feature dựng khối, mở, lưu, xuất STEP.',
+    blocks: [
+      { p: 'Nút **Part** (trong Layout) mở môi trường dựng chi tiết như file part của SolidWorks; **Back to Line** trở về. Bên trái là **FeatureManager** và **PropertyManager** (hai tab nhỏ phía trên). CommandManager có tab **Features** và **Sketch**.' },
+      { h: 'Quy trình' },
+      { ol: [
+        'Chọn **Top Plane (XY)**, **Front Plane (XZ)** hoặc **Right Plane (YZ)** trong cây hay trong khung nhìn (hoặc một mặt phẳng của khối), bấm **Sketch** (hoặc nhấp đúp mặt phẳng). Xem [[sketch]].',
+        'Vẽ biên dạng kín, thêm ràng buộc và kích thước cho tới khi sketch thành màu đen (Fully Defined), **Exit Sketch**.',
+        'Bấm **Extruded Boss/Base** hoặc **Revolved Boss/Base**, chỉnh thông số trong PropertyManager (xem trước ngay), ✓ (Enter).',
+        'Thêm **Extruded Cut**, **Fillet**, **Hole Wizard**... Nhấp đúp một feature trong cây để sửa.',
+      ] },
+      { h: 'Features' },
+      { table: [
+        ['**Extruded Boss/Base**', 'Kéo biên dạng kín thành khối. End Condition: Blind, Through All (một hoặc hai phía), Up To Face, Mid Plane.'],
+        ['**Extruded Cut**', 'Cắt vật liệu theo biên dạng; mặc định đi vào trong vật liệu, tick Reverse Direction để đổi chiều.'],
+        ['**Revolved Boss/Base**, **Revolved Cut**', 'Quay biên dạng quanh một trục (góc trên 0°). Báo khi biên dạng cắt qua trục.'],
+        ['**Fillet**', 'Bo tròn cạnh hoặc mặt đã chọn (bán kính).'],
+        ['**Chamfer**', 'Vát cạnh (một hoặc hai khoảng cách).'],
+        ['**Hole Wizard**', 'Hole, Counterbore, Countersink; Blind (độ sâu, góc mũi khoan, 0 là đáy phẳng) hoặc Through All. Bấm mặt phẳng để đặt lỗ.'],
+        ['**Linear Pattern**', 'Chép feature (hoặc cả khối) theo một hoặc hai hướng.'],
+        ['**Circular Pattern**', 'Chép quanh một trục, chia đều hoặc theo góc. Tối đa 100 bản.'],
+        ['**Mirror**', 'Chép đối xứng qua mặt phẳng gốc hoặc một mặt phẳng của khối.'],
+      ], head: ['Lệnh', 'Làm gì'] },
+      { p: 'Ô chọn đang viền cam nhận mặt hoặc cạnh bấm trong khung nhìn. Feature lỗi tô đỏ trên cây (rê chuột để xem lý do); dấu ⚠ là mặt/cạnh tham chiếu đã dời chỗ. Xóa một sketch mà feature khác đang dùng thì app hỏi có xóa luôn không.' },
+      { h: 'File' },
+      { ul: [
+        '**New Part** bắt đầu part mới. **Save Part** lưu `.part.json`; **Open** mở `.part.json` hoặc STEP (thành khối nhập vào, có thể thêm feature lên trên); **Export STEP** xuất khối.',
+        'Ba mặt phẳng gốc ẩn hiện được: con mắt trong FeatureManager, chuột phải **Hide**/**Show**, hoặc **Hide/Show Planes** trên thanh xem nổi.',
+        'Part đang mở tự lưu trong trình duyệt. Để dùng part trong Assembly: **Insert Components** › Insert part đang mở (xem [[assembly]]).',
+      ] },
+    ],
+  },
+  {
+    id: 'sketch', title: 'Sketch 2D', modes: ['sketch'], summary: 'Công cụ vẽ, bắt điểm, ràng buộc (relations), kích thước, trạng thái sketch.',
+    blocks: [
+      { h: 'Công cụ vẽ' },
+      { table: [
+        ['**Line** (L)', 'Bấm điểm đầu rồi từng điểm tiếp; Esc, nhấp đúp hoặc bấm vào điểm có sẵn để kết thúc chuỗi.'],
+        ['**Corner Rectangle** (R)', 'Bấm hai góc đối diện.'],
+        ['**Straight Slot**', 'Bấm hai tâm cung, rồi một điểm bên cạnh cho bề rộng.'],
+        ['**Circle** (C)', 'Bấm tâm, rồi một điểm trên vành.'],
+        ['**3 Point Arc** (A)', 'Bấm hai đầu, rồi một điểm trên cung.'],
+        ['**Point**', 'Bấm để đặt điểm.'],
+        ['**Trim Entities** (T)', 'Bấm đoạn cần bỏ, tới các giao điểm gần nhất.'],
+        ['**Convert Entities**', 'Bấm cạnh của khối (hoặc một mặt để lấy mọi cạnh của nó) để chiếu vào sketch; nét chiếu được Fix.'],
+        ['**Construction Geometry**', 'Đổi nét đang chọn thành nét dựng (hoặc ngược lại); không chọn gì thì nét mới vẽ là nét dựng.'],
+        ['**Smart Dimension** (D)', 'Bấm một hoặc hai đối tượng, rồi bấm chỗ đặt kích thước và gõ giá trị.'],
+        ['**Select** (S, Esc)', 'Chọn và kéo nét; Ctrl+click để chọn thêm.'],
+      ], head: ['Công cụ', 'Cách dùng'] },
+      { p: 'Bấm một công cụ vẽ khi chưa có sketch thì app hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Mở sketch thì view tự quay **Normal To** (N).' },
+      { h: 'Bắt điểm (inference)' },
+      { p: 'Con trỏ tự bắt đầu mút, tâm, giao điểm, trung điểm, góc phần tư của đường tròn hay cung, điểm trên nét và trục, và các cạnh của khối nằm trên mặt sketch. Bấm xong thì ràng buộc tương ứng được thêm. Đường gióng nét đứt hiện khi thẳng hàng với điểm có sẵn. Giữ Shift để tắt bắt điểm và lưới. Line gần ngang/dọc (dưới 3°) tự thành Horizontal/Vertical.' },
+      { h: 'Add Relations' },
+      { p: 'Chọn một hay nhiều nét (Ctrl+click), panel **Properties** hiện **Selected Entities**, **Existing Relations** (bấm × để xóa) và **Add Relations** với mọi ràng buộc hợp lệ: Coincident, Horizontal, Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal, Concentric, Coradial, Symmetric (cần một centerline), Midpoint, Fix; tùy chọn **For construction**. Ràng buộc làm sketch over-defined bị từ chối kèm lý do.' },
+      { h: 'Kích thước và hộp Modify' },
+      { p: 'Đặt kích thước xong, hoặc nhấp đúp nhãn kích thước, thì hiện hộp **Modify**: ✓ (Enter), ✕ (Esc), Rebuild, Reverse, ô giá trị nhận phép tính (`10+2.5`, `(40-4)/2`) và đơn vị `mm`, `cm`, `in`. Mũi tên, phím lên xuống và lăn chuột tăng giảm 1 (Shift: 0,1). Góc hiện là góc của khoảng mà nhãn nằm trong.' },
+      { h: 'Trạng thái' },
+      { table: [
+        ['Xanh dương', '**Under Defined**: còn bậc tự do (số bậc ghi trên panel và thanh trạng thái).'],
+        ['Đen (trắng ở giao diện tối)', '**Fully Defined**: mọi nét cố định về kích thước và vị trí.'],
+        ['Đỏ', '**Over Defined**: ràng buộc xung đột; xóa bớt một cái.'],
+      ], head: ['Màu', 'Ý nghĩa'] },
+      { p: '**Exit Sketch** (Enter, hoặc ✓ ở góc trên phải) đóng sketch và dựng lại part. Tiếp theo: [[part]].' },
+    ],
+  },
+  {
+    id: 'motion', title: 'Mô phỏng', modes: [], summary: 'Motion Study: Play, Pause, Step, Reset, tốc độ, chuyển động trên bậc tự do.',
+    blocks: [
+      { p: 'Thanh **Motion Study** nằm dưới vùng 3D (ẩn trong Assembly và Part, nơi chưa có chuyển động).' },
+      { table: [
+        ['**Play** / **Pause**', 'Space', 'Chạy hoặc tạm dừng. Lần Play đầu tiên giữ lại bản thiết kế để Reset trả về đúng như cũ.'],
+        ['**Step**', '.', 'Tiến 0,1 s rồi dừng.'],
+        ['**Reset**', 'Home', 'Dừng và đưa mọi thứ về vị trí trước khi chạy; sản phẩm do bộ cấp tạo ra biến mất.'],
+        ['**Speed**', '', 'Tốc độ phát: 0.25×, 0.5×, 1×, 2×, 4×.'],
+        ['**Record**', '', 'Quay video vùng 3D (xem [[record]]).'],
+      ], head: ['Nút', 'Phím', 'Làm gì'] },
+      { p: 'Ô thời gian ghi số giây và trạng thái (Ready, Running, Paused). Trong lúc chạy vẫn xoay, zoom được khung nhìn, nhưng không sửa được bản thiết kế: bấm **Reset** trước.' },
+      { h: 'Chuyển động trong Layout' },
+      { ul: [
+        'Băng tải chở sản phẩm theo **Belt speed** và **Direction**; ở cuối băng sản phẩm dừng lại, quay về đầu, hoặc bị bỏ đi, hay sang băng tải hoặc bàn xoay kế tiếp. **Feed one product every** cấp sản phẩm định kỳ.',
+        'Bàn xoay: chia độ (Indexing), quay liên tục, lắc giữa hai góc; có thể dỡ sản phẩm sau một góc.',
+        'Trục linear: qua lại A ↔ B, một lần A → B; tốc độ, gia tốc, thời gian dừng.',
+        'Linh kiện thư viện chạy chuyển động của nó; thiết bị gắn trên phần chuyển động đi theo.',
+      ] },
+      { h: 'Chuyển động trên bậc tự do (Library)' },
+      { p: 'Trong môi trường Library, chọn một part còn bậc tự do và bấm **Add motion** cạnh bậc đó: tuyến tính (Back and forth A ↔ B, Once from A → B, Stay at A) hay quay (Swing between angles A ↔ B, Once, Continuous, Indexing, Stay at A), với giới hạn, tốc độ, gia tốc, dừng, trễ. Mate Gear, Rack Pinion, Screw, Coupler kéo các part khác theo. Chuyển động mà một mate mới đã khóa được đánh đỏ và Play bỏ qua nó.' },
+    ],
+  },
+  {
+    id: 'record', title: 'Quay video', modes: [], summary: 'Record: quay vùng 3D thành MP4 hoặc WebM.',
+    blocks: [
+      { p: 'Nút **Record** trong thanh Motion Study quay lại đúng những gì vùng 3D đang hiện: chạy mô phỏng, xoay, zoom, pan, đổi hướng nhìn hay Zoom to Fit trong lúc quay đều có trong video.' },
+      { ol: [
+        'Bấm **Record**. Nút thành màu đỏ ghi `Stop 0:12`, góc trên trái vùng vẽ có nhãn REC (nhãn này không vào video).',
+        'Bấm **Play**, xoay hoặc zoom khung nhìn tùy ý.',
+        'Bấm **Stop** (hoặc bấm nhãn REC): video được lưu thành `<tên-hệ-thống>-<ngày>-<giờ>.mp4`.',
+      ] },
+      { ul: [
+        'MP4 (H.264) khi trình duyệt quay được (Chrome, Edge bản mới, Safari), không thì WebM (ví dụ Firefox). 30 hình/giây, kích thước bằng vùng vẽ.',
+        'Chỉ vùng 3D được quay: thanh xem nổi, nhãn kích thước và thông báo không có trong video.',
+        'Đóng tab khi đang quay thì app hỏi lại, vì video chưa được lưu.',
+      ] },
+    ],
+  },
+  {
+    id: 'keys', title: 'Phím tắt', modes: [], summary: 'Mọi phím tắt của Layout, Assembly, Library, Part và Sketch.',
+    blocks: [
+      { h: 'Chung' },
+      { table: [
+        ['F1', 'Mở Help (đúng chủ đề của môi trường đang làm)'], ['Esc', 'Đóng Help, hộp thoại, menu; bỏ chọn'],
+        ['Ctrl+Z', 'Undo'], ['Ctrl+Y, Ctrl+Shift+Z', 'Redo'], ['Ctrl+S', 'Save'],
+      ], head: ['Phím', 'Lệnh'] },
+      { h: 'Layout, Assembly, Library' },
+      { table: [
+        ['Space', '**Play** / **Pause**'], ['Home', '**Reset**'], ['.', '**Step** (0,1 s)'],
+        ['V', '**Select**'], ['W', '**Move** (mũi tên 3 trục)'], ['E', '**Rotate** (vòng xoay 3 trục)'],
+        ['M hoặc G', '**Mate**'], ['Enter', 'OK của Mate PropertyManager'], ['Esc', 'Cancel của Mate, hoặc bỏ chọn'],
+        ['U', '**Detach**'], ['Delete, Backspace', '**Delete** component đang chọn'], ['Ctrl+D', '**Copy**'],
+        ['R / Shift+R', 'Xoay 15° quanh trục đứng / ngược lại'],
+        ['Mũi tên', 'Dời 10 mm theo X, Y (Shift: 1 mm)'], ['PageUp / PageDown', 'Dời theo Z'],
+        ['F', '**Zoom to Fit**'], ['1, 2, 3, 4', '**Isometric**, **Top**, **Front**, **Right**'],
+        ['Phím menu (ContextMenu)', 'Menu chuột phải của component đang chọn'],
+      ], head: ['Phím', 'Lệnh'] },
+      { h: 'Part' },
+      { table: [
+        ['Enter', 'OK của feature PropertyManager, hoặc **Exit Sketch**'], ['Esc', 'Cancel feature, bỏ công cụ, bỏ chọn'],
+        ['Delete, Backspace', 'Xóa phần đang chọn trong sketch, hoặc feature đang chọn trên cây'],
+        ['N', '**Normal To**'], ['1', '**Isometric**'], ['F', '**Zoom to Fit**'],
+      ], head: ['Phím', 'Lệnh'] },
+      { h: 'Sketch' },
+      { table: [
+        ['L', '**Line**'], ['R', '**Corner Rectangle**'], ['C', '**Circle**'], ['A', '**3 Point Arc**'],
+        ['D', '**Smart Dimension**'], ['T', '**Trim Entities**'], ['S', '**Select**'],
+        ['Shift (giữ khi vẽ)', 'Tắt bắt điểm và lưới'], ['Ctrl+click', 'Chọn thêm nét'],
+        ['Hộp Modify: Enter / Esc', 'Nhận / trả lại giá trị cũ'], ['Hộp Modify: ↑ ↓, con lăn', 'Tăng giảm 1 (Shift: 0,1)'],
+      ], head: ['Phím', 'Lệnh'] },
+    ],
+  },
+  {
+    id: 'ui', title: 'Giao diện', modes: [], summary: 'Giao diện sáng/tối, hướng nhìn, điều khiển camera, thanh trạng thái.',
+    blocks: [
+      { h: 'Bố cục' },
+      { ul: [
+        'Thanh trên cùng: tên hệ thống, các nút New, Open, Save, Undo, Redo, Export PNG (rê chuột để xem tên), chuyển môi trường, nút giao diện sáng/tối (mặt trăng/mặt trời) và **?** (Help).',
+        '**CommandManager**: lệnh icon lớn; hàng tab bên dưới (Layout/Assembly/Library, hoặc Features/Sketch trong Part).',
+        'Bên trái: **Properties** và **Assembly Tree** (trong Part: FeatureManager và PropertyManager). Bên phải: **Component Library**.',
+        'Góc xác nhận trên phải vùng 3D: ✓ OK và ✕ Cancel khi đang mở feature hay Mate, ✓ Exit Sketch khi đang phác thảo.',
+        'Thanh trạng thái: gợi ý cho lệnh đang dùng, tọa độ, các nút bật tắt **Grid**, **Snap**, **Field of View**, **Building**, **Shadows**, **Origin**, số component và môi trường đang sửa.',
+      ] },
+      { h: 'Giao diện sáng và tối' },
+      { p: 'Giao diện tối là mặc định. Nút mặt trăng/mặt trời trên thanh trên cùng đổi sang giao diện sáng (nền trắng chữ đen như SolidWorks); lựa chọn được giữ trong trình duyệt. Help cũng đổi màu theo.' },
+      { h: 'Hướng nhìn' },
+      { p: 'Thanh xem nổi phía trên vùng 3D: **Zoom to Fit** (F), **Isometric** (1), **Top** (2), **Front** (3), **Right** (4); trong Part có **Normal To** (N), **Isometric** và **Hide/Show Planes**.' },
+      { h: 'Điều khiển camera' },
+      { table: [
+        ['Kéo chuột trái trên nền', 'Xoay quanh mô hình'], ['Kéo chuột phải hoặc chuột giữa', 'Pan (điểm dưới con trỏ đi theo con trỏ)'],
+        ['Lăn chuột', 'Zoom khoảng 15% mỗi nấc về phía con trỏ'], ['Chuột phải (không kéo)', 'Menu ngữ cảnh'],
+      ], head: ['Thao tác', 'Kết quả'] },
+      { p: '**Origin** bật tắt hệ trục toàn cục; nút trục ở cuối mỗi dòng Assembly Tree bật hệ trục riêng của từng chi tiết (X đỏ, Y xanh lá, Z xanh dương). **Shadows** tắt mặc định để nhẹ GPU. Vùng vẽ chỉ vẽ lại khi có thay đổi.' },
+    ],
+  },
+  {
+    id: 'api', title: 'API cho agent', modes: [], summary: 'window.sim: điều khiển app bằng mã (cho AI agent và script).',
+    blocks: [
+      { p: 'Mọi thao tác chính của app có một hàm trong đối tượng `window.sim`, để AI agent hay script tự động làm việc với app: bố trí dây chuyền, lắp ráp, vẽ part, chạy mô phỏng, đọc vị trí, chụp ảnh. Mỗi hàm đi qua đúng đường của giao diện, nên Undo/Redo, lưu và vẽ lại đều như khi người dùng bấm.' },
+      { ul: [
+        'Đối số và kết quả là JSON thuần; id là chuỗi; đơn vị mm, độ, giây; trục Z hướng lên.',
+        'Lỗi là `SimError` có `code`: BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL; message nói cách sửa.',
+        'Hàm chỉ chạy trong môi trường của nó; sai môi trường thì báo WRONG_MODE kèm lệnh `sim.app.setMode(...)` cần gọi.',
+        'Lệnh CAD dài (chèn STEP, dựng feature, xuất STEP) trả về Promise.',
+        '`sim.describe()` liệt kê mọi hàm với tham số, kết quả và ví dụ; `sim.help.api(name)` cho một hàm. Tài liệu đầy đủ: `docs/API.md`.',
+      ] },
+      { h: 'Ví dụ: một dây chuyền nhỏ' },
+      { code: EXAMPLE },
+    ],
+  },
+];
+
+// Plain text of a topic, for search and for the API (no markup).
+export function topicText(t) {
+  const strip = s => String(s).replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[\[([\w-]+)(?:\|([^\]]+))?\]\]/g, (_, id, l) => l || (TOPICS.find(x => x.id === id) || { title: id }).title);
+  const out = [t.title, t.summary];
+  for (const b of t.blocks) {
+    if (b.h) out.push(b.h); if (b.p) out.push(b.p); if (b.note) out.push(b.note); if (b.code) out.push(b.code);
+    for (const k of ['ul', 'ol']) if (b[k]) out.push(...b[k]);
+    if (b.table) { if (b.head) out.push(b.head.join(' · ')); for (const r of b.table) out.push(r.join(' · ')); }
+  }
+  return out.map(strip).join('\n');
+}
+// The topic opened first in a mode ('line', 'assembly', 'library', 'part', 'sketch').
+export const topicFor = mode => (TOPICS.find(t => t.modes.includes(mode)) || TOPICS[0]).id;

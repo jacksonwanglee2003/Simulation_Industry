@@ -1,0 +1,128 @@
+// The public API's plumbing: SimError, the registry that keeps every function with its description
+// (one source of truth for sim.describe(), the Help panel and docs/API.md), argument checks, the mode
+// guard and helpers that turn the app's internals into plain JSON (mm, degrees, seconds, Z up).
+//
+// A function is declared once with def(ns, name, meta, fn):
+//   meta = { summary, modes?, params: [{ name, type, required, default, desc }], returns, example }
+// Params named 'opts.x' are fields of the options object given as the positional param 'opts'.
+// The wrapper checks the params against their types, checks the mode (modes: the modes the function works
+// in; others throw WRONG_MODE with the call that switches), and turns any other exception into a SimError.
+import * as THREE from 'three';
+import { S } from '../core/state.js';
+import { locked } from '../document/query.js';
+import { onToast } from '../ui/dialogs.js';
+import { world } from '../viewport/scene.js';
+
+export class SimError extends Error {
+  constructor(code, message, details) { super(message); this.name = 'SimError'; this.code = code; if (details !== undefined) this.details = details; }
+  toJSON() { return { name: 'SimError', code: this.code, message: this.message, ...(this.details !== undefined ? { details: this.details } : {}) }; }
+}
+// Every error code the API throws, with what it means (listed in describe() and the docs).
+export const CODES = {
+  BAD_ARG: 'An argument is missing, of the wrong type or out of range. The message names it and says what it takes.',
+  NOT_FOUND: 'No item, mate, feature, topic or library component has that id or name.',
+  WRONG_MODE: 'The function works in other modes. The message names the sim.app.setMode(...) call that switches.',
+  BUSY: 'The simulation is running or paused mid-run (call sim.run.reset()), or another command is still working.',
+  REFUSED: 'The app refused the command, for the reason in the message (the same reason the user would see).',
+  UNSUPPORTED: 'This browser cannot do it (for example no video recording or no WebGL picture).',
+  INTERNAL: 'Something unexpected failed inside the app. The message has the original error.',
+};
+export const fail = (code, msg, details) => { throw new SimError(code, msg, details); };
+
+// ---- the registry
+export const REG = [];
+const TYPES = new Set(['string', 'number', 'boolean', 'object', 'array', 'any', 'function', 'number[3]', 'string[]', 'object[]']);
+export function def(ns, name, meta, fn) {
+  for (const p of meta.params || []) if (!p.type.split('|').every(t => TYPES.has(t))) throw new Error(`api ${ns}.${name}: bad type ${p.type}`);
+  REG.push({ ns, name, meta, fn });
+}
+
+// ---- values
+const r = (x, k = 1e4) => { const v = Math.round(x * k) / k; return Object.is(v, -0) || Math.abs(v) < 1e-9 ? 0 : v; };
+export const round = r;
+export const vec = v => [r(v.x), r(v.y), r(v.z)];
+export const arr3 = a => a.map(x => r(+x));
+const D = 180 / Math.PI;
+// World pose of a component: origin (mm) and ZYX Euler angles (degrees), as the Properties panel shows them.
+export function worldPose(id) {
+  const rt = world.rt.get(id); if (!rt) return null;
+  rt.g.updateWorldMatrix(true, false);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(); rt.g.matrixWorld.decompose(p, q, new THREE.Vector3());
+  const root = new THREE.Quaternion(); world.root.getWorldQuaternion(root);
+  const e = new THREE.Euler().setFromQuaternion(root.invert().multiply(q), 'ZYX');
+  const rp = world.root.worldToLocal(p.clone());
+  return { pos: vec(rp), rot: [r(e.x * D, 1e3), r(e.y * D, 1e3), r(e.z * D, 1e3)] };
+}
+export const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+
+// ---- argument checks
+const typeOf = v => Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v;
+function fits(v, t) {
+  if (t === 'any') return true;
+  if (t === 'number[3]') return Array.isArray(v) && v.length === 3 && v.every(x => typeof x === 'number' && Number.isFinite(x));
+  if (t === 'string[]') return Array.isArray(v) && v.every(x => typeof x === 'string');
+  if (t === 'object[]') return Array.isArray(v) && v.every(x => x && typeof x === 'object' && !Array.isArray(x));
+  if (t === 'number') return typeof v === 'number' && Number.isFinite(v);
+  if (t === 'object') return v && typeof v === 'object' && !Array.isArray(v);
+  return typeOf(v) === t;
+}
+export function check(full, meta, args) {
+  const pos = (meta.params || []).filter(p => !p.name.includes('.'));
+  pos.forEach((p, i) => {
+    const v = args[i];
+    if (v === undefined || v === null) { if (p.required) fail('BAD_ARG', `${full}: ${p.name} is required (${p.type}). ${p.desc || ''}`.trim()); return; }
+    if (!p.type.split('|').some(t => fits(v, t))) fail('BAD_ARG', `${full}: ${p.name} must be ${p.type.replace('|', ' or ')}, not ${typeOf(v)}`);
+    const subs = (meta.params || []).filter(q => q.name.startsWith(p.name + '.'));
+    if (subs.length && fits(v, 'object')) {
+      const known = new Set(subs.map(q => q.name.slice(p.name.length + 1)));
+      for (const k of Object.keys(v)) if (!known.has(k)) fail('BAD_ARG', `${full}: unknown option ${p.name}.${k}. Options: ${[...known].join(', ')}`);
+      for (const q of subs) {
+        const k = q.name.slice(p.name.length + 1), x = v[k];
+        if (x === undefined || x === null) { if (q.required) fail('BAD_ARG', `${full}: ${q.name} is required (${q.type}). ${q.desc || ''}`.trim()); continue; }
+        if (!q.type.split('|').some(t => fits(x, t))) fail('BAD_ARG', `${full}: ${q.name} must be ${q.type.replace('|', ' or ')}, not ${typeOf(x)}`);
+      }
+    }
+  });
+  if (args.length > pos.length && args.slice(pos.length).some(a => a !== undefined)) fail('BAD_ARG', `${full} takes ${pos.length} argument${pos.length === 1 ? '' : 's'} (${pos.map(p => p.name).join(', ') || 'none'})`);
+}
+export const oneOf = (full, name, v, list) => { if (!list.includes(v)) fail('BAD_ARG', `${full}: ${name} must be one of ${list.map(x => JSON.stringify(x)).join(', ')}, not ${JSON.stringify(v)}`); return v; };
+
+// ---- modes
+// The API's names for the app's environments: 'line' (Layout), 'assembly', 'library' (the Library
+// environment, where components get motion) and 'part'.
+export function mode() {
+  if (S.mode === 'part') return 'part';
+  if (S.mode === 'design') return S.design && S.design.env === 'asm' ? 'assembly' : 'library';
+  return 'line';
+}
+export const MODES = ['line', 'assembly', 'library', 'part'];
+export function guardMode(full, modes) {
+  if (!modes || modes.includes(mode())) return;
+  fail('WRONG_MODE', `${full} works in ${modes.map(m => `'${m}'`).join(' or ')} mode, and the app is in '${mode()}' mode. Call sim.app.setMode('${modes[0]}') first.`);
+}
+// Edits are refused while a simulation runs or stands paused mid-run, as the app refuses them (the run's
+// poses are not the design's). sim.run.reset() puts the design back.
+export function idle(full) { if (S.mode !== 'part' && S.doc && locked()) fail('BUSY', `${full}: the simulation is running or paused at ${r(world.t, 100)} s. Call sim.run.reset() first (edits are not allowed during a run).`); }
+
+// ---- what the app said: the toasts during a call, for error messages and results
+const heard = [];
+onToast(t => { heard.push(t); if (heard.length > 50) heard.shift(); });
+export function listen(fn) {
+  const n0 = heard.length; let out;
+  try { out = fn(); } finally { listen.last = heard.slice(n0); }
+  return out;
+}
+listen.last = [];
+// The same for a call that returns a Promise: what the app said until it resolved.
+export async function listenAsync(fn) {
+  const n0 = heard.length;
+  try { return await fn(); } finally { listen.last = heard.slice(n0); }
+}
+export const said = () => listen.last.length ? listen.last[listen.last.length - 1] : '';
+export const lastToast = () => heard.length ? heard[heard.length - 1] : '';
+
+// Wait until fn() is true (polling), or fail with BUSY after ms.
+export async function until(fn, ms = 60000, what = 'the command') {
+  const t0 = Date.now();
+  while (!fn()) { if (Date.now() - t0 > ms) fail('BUSY', `Timed out after ${Math.round(ms / 1000)} s waiting for ${what}`); await new Promise(res => setTimeout(res, 25)); }
+}

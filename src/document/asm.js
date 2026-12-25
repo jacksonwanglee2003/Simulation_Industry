@@ -246,7 +246,8 @@ function droppedNote(o) {
 }
 
 // The assembly as one STEP file: each component is a placed copy of its part, with its name and color.
-export function exportAsmStep() {
+// opt.save false: resolves to { text, count } instead of saving the file (the public API).
+export function exportAsmStep(opt = {}) {
   if (!inAsm()) return Promise.resolve(false);
   // a mate only previewed is not exported: the parts are read where they stand without it, then the preview comes back
   const pv = !!S.mate;
@@ -268,9 +269,9 @@ export function exportAsmStep() {
   if (!cads.length) { toast('Insert a part before exporting the assembly'); return Promise.resolve(false); }
   const srcs = {}; for (const p of parts) srcs[p.src] = getSrc(p.src);
   return cad('asmStep', { title: doc.title || 'Assembly', parts, srcs }).then(r => {
-    download(fileName(doc.title, '.step'), r.text, 'model/step');
+    if (opt.save !== false) download(fileName(doc.title, '.step'), r.text, 'model/step');
     const sup = doc.items.filter(i => i.sup).length, skip = doc.items.length - cads.length - sup;
     toast(`Exported ${r.count} part${r.count === 1 ? '' : 's'} as a STEP assembly${skip ? ` (${skip} without a part file left out)` : ''}${sup ? ` (${sup} suppressed left out)` : ''}`);
-    return true;
+    return opt.save === false ? { text: r.text, count: r.count, skipped: skip, suppressed: sup } : true;
   }).catch(e => { toast('Could not export the STEP file: ' + (e && e.message || e)); return false; });
 }

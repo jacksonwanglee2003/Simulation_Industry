@@ -14,13 +14,17 @@ import { closeModal } from './dialogs.js';
 import { mateCancel, mateOK, openMate } from './mate-manager.js';
 import { ui } from './ribbon.js';
 import { partKey } from './part-ui.js';
+import { closeHelp, helpOpen, openHelp } from '../help/panel.js';
 
 
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
   window.addEventListener('keydown', e => {
+    // F1 opens Help on the topic of the environment in use (anywhere, even while typing)
+    if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }
     if ($('#modal').classList.contains('open')) { if (e.key === 'Escape') closeModal(); return; }
+    if (e.key === 'Escape' && helpOpen()) { e.preventDefault(); closeHelp(); return; }
     const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
     if ($('#cmenu').classList.contains('open') && e.key === 'Escape') { closeMenu(); return; }
     if (typing) return;

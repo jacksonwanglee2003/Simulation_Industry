@@ -11,8 +11,18 @@ const savedSet = store.get(KEYSET) || {};
 if (!savedSet.gpu) { savedSet.shadow = 0; savedSet.gpu = 1; }
 
 export const S = {
-  doc: null, sel: null, tool: 'select', mate: null, mc: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
+  rev: 0, doc: null, sel: null, tool: 'select', mate: null, mc: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
   set: { grid: 1, snap: 1, fov: 1, shadow: 0, axes: 1, hall: 1, ...savedSet },
 };
 export const run = { snap0: null, follow: null }; // design before the simulation started, followers during it
 export const undoS = [], redoS = [];
+
+// Something changed: rev counts changes to the open document (bump), poke says that the interface was drawn
+// again (mode, selection or run state may differ). Listeners (the public API's events) hear about it once per
+// turn of the event loop.
+const watchers = [];
+let due = false;
+const flush = () => { due = false; for (const f of watchers) { try { f(); } catch (_) { } } };
+export function poke() { if (due || !watchers.length) return; due = true; (typeof queueMicrotask === 'function' ? queueMicrotask : f => Promise.resolve().then(f))(flush); }
+export function bump() { S.rev++; poke(); }
+export const onPoke = fn => { watchers.push(fn); };

@@ -68,16 +68,18 @@ function withDraft() {
 function preview(now) {
   clearTimeout(prevT);
   const go = () => {
-    const P = S.pe; if (!P || !P.dlg) return;
+    const P = S.pe; if (!P || !P.dlg) return Promise.resolve();
     const id = ++seqPrev, { feats, upto } = withDraft();
-    cad('partBuild', { feats, upto }).then(r => {
+    return cad('partBuild', { feats, upto }).then(r => {
       if (!S.pe || !S.pe.dlg || id !== seqPrev) return;
       S.pe.prev = r; const st = r.status[S.pe.dlg.f.id]; S.pe.dlg.err = st && !st.ok ? st.err : null; S.pe.dlg.warn = st && st.warn || null;
       partHooks.redraw();
     }, fail);
   };
-  if (now) go(); else prevT = setTimeout(go, 120);
+  if (now) return go(); prevT = setTimeout(go, 120);
 }
+// The preview of the open PropertyManager's draft, now: resolves once its result (and error) is in S.pe.dlg.
+export const previewNow = () => preview(true) || Promise.resolve();
 function loadBase() {
   const P = S.pe, d = P.dlg;
   if (d.fi < 0) { P.base = P.full; return; }
@@ -227,12 +229,13 @@ export function sketchOnFace(hit) {
 // ---------- files ----------
 const fileName = (n, ext) => (String(n || 'Part').trim().replace(/[\\/:*?"<>|]+/g, '-') || 'Part') + ext;
 export function savePartFile() { persistPart(true); download(fileName(S.part.name, '.part.json'), JSON.stringify(S.part, null, 1), 'application/json'); }
-export function exportStep() {
+// opt.save false: resolves to { text, bad } instead of saving the file (the public API).
+export function exportStep(opt = {}) {
   if (!S.part.feats.some(f => f.t !== 'sketch')) { toast('The part has no solid body yet'); return Promise.resolve(false); }
   return cad('partStep', { feats: S.part.feats }).then(r => {
-    download(fileName(S.part.name, '.step'), r.text, 'model/step');
+    if (opt.save !== false) download(fileName(S.part.name, '.step'), r.text, 'model/step');
     if (r.bad) toast(`${r.bad} feature${r.bad === 1 ? '' : 's'} failed and ${r.bad === 1 ? 'is' : 'are'} left out of the STEP file`);
-    return true;
+    return opt.save === false ? { text: r.text, bad: r.bad || 0 } : true;
   }, e => { toast(e.message); return false; });
 }
 // Opens a .part.json (to keep editing it) or a STEP file (as a part with one imported body).

@@ -10,9 +10,10 @@ Cần Node.js 20 trở lên.
 
 ```bash
 npm install          # cài three.js, esbuild, jsdom
-npm run build        # tạo dist/mo-phong-he-thong-3d.html
+npm run build        # tạo dist/mo-phong-he-thong-3d.html, rồi docs/API.md
 npm run watch        # build lại mỗi khi sửa file trong src/
-npm test             # build rồi chạy toàn bộ bài kiểm tra
+npm run docs         # chỉ viết lại docs/API.md (từ bản build)
+npm test             # build, viết docs/API.md, rồi chạy toàn bộ bài kiểm tra
 node scripts/test.mjs t3   # chỉ chạy các bài có tên bắt đầu bằng t3
 ```
 
@@ -30,7 +31,8 @@ src/
     base.css            bố cục và thành phần giao diện cơ bản
     panels.css          panel thuộc tính, PropertyManager ràng buộc, menu chuột phải
     theme.css           giao diện kiểu SolidWorks: nền trắng chữ đen, CommandManager icon lớn có tab, thanh xem nổi, Motion Study
-    pro.css             bảng màu sáng/tối theo Open Industry Project, ô X/Y/Z có nhãn màu, nút mắt và khóa trên cây (nạp sau cùng)
+    pro.css             bảng màu sáng/tối theo Open Industry Project, ô X/Y/Z có nhãn màu, nút mắt và khóa trên cây
+    help.css            panel Help (ngăn kéo bên phải), dùng bảng màu của pro.css nên theo giao diện sáng/tối
 
   core/                 dùng chung cho mọi tầng
     util.js             hàm nhỏ: query DOM, escape HTML, định dạng số; đặt trục Z hướng lên
@@ -135,6 +137,21 @@ src/
     pattern-pm.js       PropertyManager Linear/Circular Component Pattern và Mirror Components (cùng tay hoặc part đối xứng)
     asm-tools.js        PropertyManager Exploded View, Bill of Materials, Positions
 
+  api/                  API công khai window.sim cho script và AI agent (xem "API cho agent")
+    core.js             SimError và mã lỗi, def() đăng ký hàm kèm mô tả, kiểm tra đối số và môi trường, đổi sang JSON (mm, độ, Z lên)
+    index.js            dựng window.sim từ các hàm đã đăng ký, sim.describe()
+    describe.js         mô tả của một hàm dạng JSON (nguồn của sim.describe, docs/API.md và chủ đề Help "API cho agent")
+    items.js            JSON của component (vị trí, trạng thái ràng buộc) dùng chung
+    app.js  line.js  mates.js  run.js  view.js  record.js  assembly.js  part.js  library.js  help.js
+                        mỗi file một namespace: sim.app, sim.line, sim.mates, sim.run, sim.view, sim.record, sim.assembly, sim.part, sim.library, sim.help
+
+  help/                 Help: tài liệu tra cứu cách sử dụng (F1, nút ? trên thanh trên cùng)
+    content.js          nội dung các chủ đề (tiếng Việt, tên lệnh tiếng Anh như trên nút) dạng dữ liệu, ví dụ API mẫu
+    panel.js            panel Help: danh sách chủ đề, tìm kiếm, liên kết giữa chủ đề, chủ đề API sinh từ mô tả của API, nút Copy
+
+docs/
+  API.md                tài liệu API sinh tự động từ mô tả của từng hàm (không sửa tay)
+
 library/
   components.json       thư viện linh kiện mặc định, được gói vào bản build và nạp khi app mở
 
@@ -142,6 +159,7 @@ scripts/
   build.mjs             gói src/ thành một file HTML duy nhất bằng esbuild
   test.mjs              chạy mọi bài kiểm tra trong test/
   convert-legacy-library.mjs  chuyển các chi tiết kiểu cũ trong một file thư viện sang part của môi trường Part
+  gen-api-docs.mjs      viết docs/API.md từ sim.describe() của bản build (--check: báo khi file chưa cập nhật)
 
 test/
   t1–t13.mjs            kiểm tra phần lõi (thiết bị, ràng buộc, mô phỏng, CAD) chạy thẳng trên Node
@@ -153,11 +171,20 @@ test/
   ui47–ui49.mjs         Library vòng 3: linh kiện thư viện chèn vào assembly thành một sub-assembly (rigid, flexible khi chuyển động được), mỗi bản một sub-assembly riêng; file part khi đóng/ẩn trang giữa lúc ghi và khi IndexedDB đầy (báo rõ, ⚠ Part files missing); Keep both; bậc tự do bỏ component Suppress; Version History và Revert; tìm kiếm và Favourites trong Assembly
   ui43–ui46.mjs         Library vòng 2: mục thư viện trong IndexedDB (tải lại, chuyển dữ liệu cũ, đóng trang giữa chừng, bảng Storage, dọn file part), Import có xung đột và Pack and Go, Grid / Favourites / Select / Properties, linh kiện có Gear và Rack Pinion chạy trong dây chuyền
   lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
+  lib/sim-page.mjs      bản build trong jsdom không có lõi CAD, cho các bài kiểm tra window.sim và Help
+  ui70–ui74.mjs         Help (F1, chủ đề theo môi trường, tìm kiếm, liên kết, Esc, lệnh in đậm có thật) và API window.sim: mô tả đầy đủ, mã lỗi, docs/API.md cập nhật, phiên làm việc qua API ở Layout, Assembly, Library và Part
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
 dist/
   mo-phong-he-thong-3d.html   bản build, mở trực tiếp bằng trình duyệt
 ```
+
+## Help và API cho agent
+
+- **Help** (nút **?** trên thanh trên cùng, hoặc **F1**): tài liệu tra cứu cách sử dụng bằng tiếng Việt, mở trong một ngăn kéo bên phải nên vùng 3D vẫn thấy. Mở ở môi trường nào thì vào đúng chủ đề của môi trường đó (Layout, Assembly, Library, Part, hay Sketch khi đang vẽ). Có danh sách chủ đề, ô tìm kiếm (tìm cả tiêu đề và nội dung), liên kết giữa các chủ đề; **Esc** đóng. Chủ đề: Bắt đầu nhanh, Bố trí dây chuyền, Thư viện linh kiện, Assembly, Mates reference, Part, Sketch 2D, Mô phỏng, Quay video, Phím tắt, Giao diện, API cho agent. Nội dung nằm trong `src/help/content.js`.
+- **API cho agent** (`window.sim`): mọi thao tác chính có một hàm để AI agent hay script tự làm việc với app: `sim.app` (môi trường, trạng thái, undo/redo, mở/lưu tài liệu dạng JSON, sự kiện), `sim.line`, `sim.mates`, `sim.run` (Play, Step, chạy một khoảng thời gian, đọc vị trí và trạng thái trục, bàn xoay, băng tải, camera), `sim.view` (hướng nhìn, camera, ảnh), `sim.record`, `sim.assembly`, `sim.part`, `sim.library`, `sim.help`. Đối số và kết quả là JSON thuần (mm, độ, giây, Z lên); lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL). Mỗi hàm đi qua đúng đường của giao diện nên Undo/Redo, lưu và vẽ lại như khi bấm nút.
+- Mô tả của mỗi hàm (tham số, kết quả, ví dụ) viết ngay cạnh hàm trong `src/api/` bằng `def()`; `sim.describe()` trả về tất cả, chủ đề Help "API cho agent" và [`docs/API.md`](docs/API.md) (sinh bằng `npm run docs`, cũng chạy trong `npm run build`) đều lấy từ đó. Thêm một hàm: viết nó bằng `def(ns, name, { summary, modes, params, returns, example }, fn)` trong file của namespace, rồi chạy `npm run build`. Bài `ui71` báo lỗi khi một hàm thiếu mô tả hay `docs/API.md` chưa cập nhật.
+- `window.__app` vẫn là tay cầm nội bộ cho các bài kiểm tra; agent nên dùng `window.sim`.
 
 ## Các tầng và quy tắc phụ thuộc
 
@@ -256,7 +283,7 @@ Giao diện bố trí theo SolidWorks, còn màu sắc và cách vẽ thiết b�
 
 Nền trắng, chữ đen như SolidWorks vẫn có ở giao diện sáng. Biểu tượng là một bộ vẽ riêng, cùng khung 24×24, đổ bóng nhiều tông (vàng cho chi tiết, thép xám, xanh dương cho thao tác, xanh lá cho OK, đỏ cho Cancel và xóa), nằm trong `src/ui/icons.js`. Nút chỉ cần `<svg class="i xi" data-ic="tên">`, `fillIcons()` lúc khởi động sẽ vẽ vào:
 
-- **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên) và các nút chuyển môi trường Part, Assembly, Library.
+- **Thanh trên cùng:** tên hệ thống, thanh công cụ chuẩn chỉ có biểu tượng (New, Open, Save, Undo, Redo, lưu ảnh; rê chuột để xem tên), các nút chuyển môi trường Part, Assembly, Library, nút giao diện sáng/tối và nút **?** mở Help (F1).
 - **CommandManager:** nút lệnh icon lớn có chữ bên dưới, dưới nó là hàng tab. Trong Part có tab **Features** (Extruded Boss/Base, Revolved Boss/Base, Extruded Cut, Revolved Cut, Fillet, Chamfer, Hole Wizard, Linear Pattern, Circular Pattern, Mirror) và **Sketch** (Sketch, Smart Dimension, Line, Corner Rectangle, Straight Slot, Circle, 3 Point Arc, Point, Trim Entities, Convert Entities, Construction Geometry). Bấm tab chỉ đổi nhóm lệnh. Bấm một công cụ phác thảo khi chưa có sketch sẽ hỏi mặt phẳng rồi mở sketch với đúng công cụ đó. Trong Assembly, Insert Components nằm cạnh Mate.
 - **Bên trái:** trong Part, FeatureManager và PropertyManager dùng chung một ô, chuyển bằng hai tab nhỏ phía trên. PropertyManager tự hiện khi mở một feature hoặc chọn nét trong sketch. Ba mặt phẳng Top, Front, Right ẩn hiện được: bấm con mắt cạnh tên trong FeatureManager, chuột phải chọn Hide hay Show, hoặc nút Hide/Show Planes trên thanh xem nổi để ẩn hiện cả ba. Mặt phẳng đang ẩn vẫn hiện tạm khi được chọn trong cây, và trạng thái ẩn được lưu cùng part. Ở Layout và Assembly là Properties và Assembly Tree. **Bên phải:** Component Library, như Design Library trong Task Pane.
 - **Chuột trong vùng xem:** như SolidWorks, mỗi nấc con lăn zoom khoảng 15% về phía con trỏ, ở độ sâu của chi tiết dưới con trỏ (chỗ trống thì lấy giữa mô hình, không lấy nền sàn). Kéo chuột phải hay chuột giữa thì điểm dưới con trỏ đi theo con trỏ. Xoay, pan hay kéo mà nhả chuột ngoài trang thì lần rê sau tự kết thúc, view không tự xoay. Mặt cắt gần và xa đi theo mức zoom. Bài `ui18` kiểm tra phần này.
@@ -267,7 +294,7 @@ Nền trắng, chữ đen như SolidWorks vẫn có ở giao diện sáng. Biể
 - **Quay video (Record):** nút Record trong Motion Study quay lại đúng những gì vùng 3D đang hiện, nên xoay, zoom, pan, đổi hướng nhìn hay Zoom to Fit trong lúc quay đều có trong video. Khi quay, nút thành màu đỏ ghi `Stop 0:12` và góc trên bên trái vùng vẽ có nhãn REC (nhãn này không vào video, bấm vào nó cũng dừng). Bấm Stop thì video được lưu thành `<tên-hệ-thống>-<ngày>-<giờ>.mp4`. Trình duyệt tự mã hóa (`canvas.captureStream` + `MediaRecorder`) ở 30 hình/giây, kích thước bằng vùng vẽ: MP4 (H.264) khi trình duyệt quay được MP4 (Chrome, Edge bản mới, Safari), không thì WebM (VP9 hoặc VP8, ví dụ Firefox). Trong lúc quay vùng vẽ vẽ liên tục mọi khung để video không bị đứng hình, và kích thước khung được làm tròn về số chẵn cho bộ mã hóa H.264. Chỉ canvas WebGL được quay: thanh xem nổi, nhãn kích thước trong Part và thông báo không có trong video. Bài `ui29` kiểm tra phần này.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 
-Màu và cỡ chữ nằm trong `src/styles/theme.css` (bố cục kiểu SolidWorks) và `src/styles/pro.css` (bảng màu sáng/tối, ô X/Y/Z, nút trên cây; nạp sau cùng). Bài `ui28` kiểm tra đổi giao diện, băng tải con lăn và các nút trên cây.
+Màu và cỡ chữ nằm trong `src/styles/theme.css` (bố cục kiểu SolidWorks) và `src/styles/pro.css` (bảng màu sáng/tối, ô X/Y/Z, nút trên cây; nạp sau theme.css, chỉ có help.css nạp sau nó). Bài `ui28` kiểm tra đổi giao diện, băng tải con lăn và các nút trên cây.
 
 ## Thêm một loại thiết bị mới
 

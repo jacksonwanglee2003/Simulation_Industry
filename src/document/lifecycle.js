@@ -1,5 +1,5 @@
 // Document lifecycle: load, save to storage, undo and redo, and re-solving mates after a change.
-import { S, redoS, run, undoS } from '../core/state.js';
+import { S, bump, redoS, run, undoS } from '../core/state.js';
 import { KEY, KEYASM, KEYDRAFT, store } from '../core/storage.js';
 import { kickMeshes } from './cad-src.js';
 import { $ } from '../core/util.js';
@@ -19,6 +19,7 @@ import { item, locked } from './query.js';
 
 let saveT;
 export function persist() {
+  bump();
   clearTimeout(saveT);
   // the designer keeps its component as a draft, so the production line saved under KEY stays as it is
   const k = S.mode !== 'design' ? KEY : S.design && S.design.env === 'asm' ? KEYASM : KEYDRAFT;
@@ -134,7 +135,7 @@ export function loadDoc(doc, { fit = true } = {}) {
   for (const f of onLoad) f();
   if (!Array.isArray(doc.mates)) doc.mates = [];
   if (S.mode === 'design' && !Array.isArray(doc.drivers)) doc.drivers = [];
-  S.doc = doc; world.doc = doc; world.resetSim(); run.snap0 = null; run.follow = null; S.play = false; S.mate = null; S.mc = null;
+  S.doc = doc; world.doc = doc; bump(); world.resetSim(); run.snap0 = null; run.follow = null; S.play = false; S.mate = null; S.mc = null;
   world.rebuild(); world.setFov(!!S.set.fov); solveNow();
   if (S.sel && !item(S.sel)) S.sel = null;
   $('#title').value = doc.title || '';
@@ -146,6 +147,7 @@ export function loadDoc(doc, { fit = true } = {}) {
 // if the document was just opened).
 function meshes(fit) { kickMeshes(() => { world.rebuild(); world.setFov(!!S.set.fov); solveNow(); refreshGizmo(); ui(); repane(); if (fit) view('iso'); }); }
 export function changed(rebuild = true) {
+  bump();
   if (!Array.isArray(S.doc.mates)) S.doc.mates = [];
   if (rebuild) { world.rebuild(); world.setFov(!!S.set.fov); }
   solveNow();

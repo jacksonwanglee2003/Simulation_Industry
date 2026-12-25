@@ -84,6 +84,8 @@ I.back = arrow(20.5, 12, 3, 12, 4.2);
 I.assembly = box(16, 9.5, 5, 5, 5, 'steel') + box(9, 13.5, 5.5, 5.5, 6);
 I.motion = gear(10, 13, 7.2, 5.4, 9) + tube('M13.5 4.6a7 7 0 016.6 7.8', 19.9, 13.6, 96, 'green');
 I.props = panel();
+// Help: a blue sphere with a question mark
+I.help = `<circle cx="12" cy="12" r="9.5" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width=".9"/><ellipse cx="10" cy="8" rx="4.5" ry="2.6" fill="#fff" opacity=".28"/><path d="M9.2 9.4a2.9 2.9 0 115 2c-.9.8-2.2 1.3-2.2 2.9v.6" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.35" fill="#fff"/>`;
 // ---- assembly and layout commands
 I.select = cursor();
 I.move = arrow(12, 12, 12, 2.3, 2.1) + arrow(12, 12, 12, 21.7, 2.1) + arrow(12, 12, 2.3, 12, 2.1) + arrow(12, 12, 21.7, 12, 2.1) + `<circle cx="12" cy="12" r="2.2" fill="#fff" stroke="#1d4f9e" stroke-width=".9"/>`;

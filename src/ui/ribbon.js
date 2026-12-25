@@ -1,5 +1,5 @@
 // Toolbar: new, open, save, undo, the edit and mate tools, play controls and view settings.
-import { S, redoS, run, undoS } from '../core/state.js';
+import { S, poke, redoS, run, undoS } from '../core/state.js';
 import { KEYSET, store } from '../core/storage.js';
 import { $, $$ } from '../core/util.js';
 import { detach, mateCount, setFixed } from '../document/assembly.js';
@@ -37,6 +37,7 @@ export function setCorner(ok, cancel, tip) {
 
 let asmLibKey = null;
 export function ui() {
+  poke();
   if (S.mode === 'part') { partHooks.redraw(true); return; }
   setCorner(S.mate ? mateOK : null, S.mate ? mateCancel : null);
   // the Assembly's left panel lists the parts in it: draw it again when they change
@@ -76,6 +77,49 @@ export function ui() {
   $('#prompt').style.display = $('#prompt').textContent ? '' : 'none';
 }
 
+// The 3D view as a picture (a data: URL), drawn just before it is read without the selection box and the
+// move/rotate handles. '' when the browser can't read the canvas. type: 'image/png' or 'image/jpeg'.
+export function viewImage(type = 'image/png') {
+  const keep = [selHelper.visible, tc.getHelper().visible]; selHelper.visible = false; tc.getHelper().visible = false;
+  renderer.render(scene, camera);
+  let url = ''; try { url = canvas.toDataURL(type); } catch (_) { }
+  selHelper.visible = keep[0]; tc.getHelper().visible = keep[1];
+  return url && url.length >= 100 && url.startsWith('data:image') ? url : '';
+}
+
+// What Save writes in Layout (a line .json) and in the Library environment (a .component.json): the
+// design as it was before a run, with the part files its parts refer to. { name, data }.
+export function docFile() {
+  // part files that parts from the Part environment or STEP files refer to travel with the file
+  const withParts = (o, items) => { const p = srcsOf(items); return Object.keys(p).length ? { ...o, parts: p } : o; };
+  const d = run.snap0 ? JSON.parse(run.snap0) : S.doc;
+  if (S.mode === 'design') return { name: slug() + '.component.json', data: withParts({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, d.items) };
+  const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id));
+  return { name: slug() + '.json', data: withParts({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, items) };
+}
+// Open a file in Layout (Open on the toolbar): a line (.json), a component file (opens in the Library
+// environment), an assembly (opens in Assembly) or a Pack and Go file. Answers whether it was read.
+// onConflict answers a Pack and Go file's library conflicts without asking ('keep', 'replace', 'both').
+export function openLineFile(name, text, { onConflict = null } = {}) {
+  const f = { name };
+  try {
+    const o = JSON.parse(text);
+    if (o && o.kind === 'pack') return openPack(o, onConflict) !== false; // Pack and Go: its library components, then its line
+    if (!o || !Array.isArray(o.items)) throw new Error('bad');
+    if (o.kind === 'assembly') { openAsmFile(f.name, JSON.stringify(o)); return true; }
+    addSrcs(o.parts);
+    // a component file opens in the designer
+    if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && (i.type === 'part' || i.type === 'cad'))) { toast('The designer opens component files (.component.json)'); return false; } openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); return true; }
+    if (locked()) resetSim();
+    const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
+    if (S.mate) mateCancel();
+    pushUndo(); S.sel = null; S.isDemo = false;
+    loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates }); persist();
+    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}`);
+    return true;
+  } catch (_) { toast('This file is not in this app\'s format'); return false; }
+}
+
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
   $('#ccOk').onclick = () => { if (ccOk) ccOk(); };
@@ -107,28 +151,12 @@ export function init() {
   $('#bDemo').onclick = () => { if (locked()) resetSim(); if (S.mate) mateCancel(); pushUndo(); S.sel = null; S.isDemo = true; loadDoc(demoDoc()); persist(); toast('Loaded the sample line · click Play to run it'); };
   $('#bSave').onclick = () => {
     if (inAsm()) return saveAssembly();
-    // part files that parts from the Part environment or STEP files refer to travel with the file
-    const withParts = (o, items) => { const p = srcsOf(items); return Object.keys(p).length ? { ...o, parts: p } : o; };
-    if (S.mode === 'design') { const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; download(slug() + '.component.json', JSON.stringify(withParts({ app: 'vsim3d', kind: 'component', v: 1, title: d.title, items: d.items, mates: d.mates, drivers: d.drivers || [] }, d.items), null, 1), 'application/json'); return; }
-    const d = run.snap0 ? JSON.parse(run.snap0) : S.doc; const items = d.items.filter(i => !i.spawned), ids = new Set(items.map(i => i.id)); download(slug() + '.json', JSON.stringify(withParts({ app: 'vsim3d', v: 2, title: d.title, items, mates: (d.mates || []).filter(m => slotKeys(m).every(k => ids.has(m[k].id))) }, items), null, 1), 'application/json'); };
+    const f = docFile(); download(f.name, JSON.stringify(f.data, null, 1), 'application/json');
+  };
   $('#bOpen').onclick = () => $(inAsm() ? '#fAsm' : S.mode === 'design' ? '#fComp' : '#fOpen').click();
   $('#fOpen').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try {
-      const o = JSON.parse(await f.text());
-      if (o && o.kind === 'pack') return openPack(o); // Pack and Go: its library components, then its line
-      if (!o || !Array.isArray(o.items)) throw new Error('bad');
-      if (o.kind === 'assembly') return openAsmFile(f.name, JSON.stringify(o));
-      addSrcs(o.parts);
-      // a component file opens in the designer
-      if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && (i.type === 'part' || i.type === 'cad'))) return toast('The designer opens component files (.component.json)'); return openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); }
-      if (locked()) resetSim();
-      const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
-      if (S.mate) mateCancel();
-      pushUndo(); S.sel = null; S.isDemo = false;
-      loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates }); persist();
-      toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}`);
-    } catch (_) { toast('This file is not in this app\'s format'); }
+    openLineFile(f.name, await f.text());
   };
   // dark or light theme, kept in this browser (the page reads it before it draws, see index.html)
   $('#bTheme').onclick = () => {
@@ -137,11 +165,8 @@ export function init() {
     toast(t === 'dark' ? 'Dark theme' : 'Light theme');
   };
   $('#bPng').onclick = () => {
-    const keep = [selHelper.visible, tc.getHelper().visible]; selHelper.visible = false; tc.getHelper().visible = false;
-    renderer.render(scene, camera);
-    let url = ''; try { url = canvas.toDataURL('image/png'); } catch (_) { }
-    selHelper.visible = keep[0]; tc.getHelper().visible = keep[1];
-    if (!url || url.length < 100) return toast('This browser could not export the image');
+    const url = viewImage();
+    if (!url) return toast('This browser could not export the image');
     download(slug() + '.png', url, 'image/png');
   };
 }

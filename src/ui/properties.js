@@ -107,7 +107,7 @@ function propHTML() {
 }
 // Constraint state per component. In the part designer the count comes from S.dof, which counts every
 // mate of the part with the other parts held (so a part counts as defined whichever side of a mate it was picked on).
-function defMap() {
+export function defMap() {
   const D = dofMap(world, S.doc, S.mres);
   if (S.mode !== 'design') return D;
   for (const it of S.doc.items) {
@@ -118,7 +118,7 @@ function defMap() {
   return D;
 }
 // SolidWorks-style constraint state of a component from its degrees of freedom (see mates/dof.js).
-function defState(it, d) {
+export function defState(it, d) {
   if (it.fixed) return { m: 'f', k: 'fixed', text: 'fixed', tip: 'Fixed in place' };
   if (d && d.over) return { m: '+', k: 'over', text: 'over defined', tip: 'Over defined: one of its mates can\'t be satisfied' };
   if (d && d.dof === 0) return { m: 'f', k: 'full', text: 'fully defined', tip: 'Fully defined: its mates remove all 6 degrees of freedom' };

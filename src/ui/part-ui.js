@@ -1,7 +1,7 @@
 // The Part environment's interface: its ribbon, the FeatureManager tree on the left, the
 // PropertyManager (sharing the left pane with the tree) (Add Relations, dimensions, status of the sketch), the views and the keys.
 import * as THREE from 'three';
-import { S } from '../core/state.js';
+import { S, poke } from '../core/state.js';
 import { invalidate } from '../core/redraw.js';
 import { $, $$, V3, esc, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
@@ -42,6 +42,7 @@ const STATE_TXT = { under: 'Under Defined', full: 'Fully Defined', over: 'Over D
 // follow what is going on, as in SolidWorks; a click on a tab overrides that until the state changes.
 let tabPin = null, tabAuto = null, pmPin = null, pmAuto = null, pendTool = null, pendConvert = null;
 export function partUi() {
+  poke();
   const P = S.pe; if (!P) return;
   const f = editing();
   document.body.classList.toggle('sketch', !!f);

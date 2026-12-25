@@ -1,5 +1,6 @@
 // Entry point. Imports the modules in dependency order, wires up the interface, then loads the saved
-// design (or the sample line) and starts the render loop. window.__app is the handle the UI tests use.
+// design (or the sample line) and starts the render loop. window.__app is the handle the UI tests use;
+// window.sim is the public API (src/api).
 import { S } from './core/state.js';
 import { KEY, store } from './core/storage.js';
 import { attachTo, detach, setFixed } from './document/assembly.js';
@@ -55,6 +56,8 @@ import * as part from './document/part.js';
 import * as partFeat from './document/part-features.js';
 import { pickBody } from './viewport/body-view.js';
 import * as sketch from './cad/sketch.js';
+import { init as initHelp } from './help/panel.js';
+import sim from './api/index.js';
 
 // Draw the toolbar icons, then wire up the interface, in the order the handlers were registered before the split.
 fillIcons();
@@ -72,6 +75,7 @@ initSketchInput();
 initPartUi();
 initAsmUi();
 initRecorder();
+initHelp();
 
 function start() {
   libUseSrcs(); // part files of library components, so their parts can be built in the line
@@ -86,4 +90,6 @@ function start() {
   requestAnimationFrame(frame);
 }
 start();
+// window.sim is the public API for scripts and AI agents (src/api, docs/API.md).
+window.sim = sim;
 window.__app = { movePm, subasm, interf, pattern, asmTools, library, libAsm, renderStats, rec: { startRec, stopRec, recording, recInfo }, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel, editDim, parseValue };

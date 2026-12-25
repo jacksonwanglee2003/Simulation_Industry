@@ -5,7 +5,7 @@
 // {id:'F1', t:'sketch', name:'Sketch1', plane:'XY'|'XZ'|'YZ'|{o,x,y,n}, sk}.
 // S.pe is the editing state: {fi (feature being edited, -1 for none), tool, sel:[refs], pend, hover,
 // st (last solve), free (Set of free refs), es (entity states), undo:[], redo:[], plane (picked plane)}.
-import { S } from '../core/state.js';
+import { S, bump } from '../core/state.js';
 import { KEYPART, store } from '../core/storage.js';
 import { $ } from '../core/util.js';
 import { gcsInit, gcsReady, solve, freeParts, entState } from '../cad/gcs.js';
@@ -78,6 +78,7 @@ export function fixPart(d) {
 
 let saveT;
 export function persistPart(now) {
+  bump();
   clearTimeout(saveT);
   const w = () => { if (S.part && !S.partEdit) store.set(KEYPART, S.part); }; // a part being edited from a design is not the Part environment's own
   if (now) w(); else saveT = setTimeout(w, 300);

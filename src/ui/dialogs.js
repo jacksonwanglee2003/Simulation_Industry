@@ -2,7 +2,10 @@
 import { S } from '../core/state.js';
 import { $, $$, esc } from '../core/util.js';
 
-let tT; export function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tT); tT = setTimeout(() => el.classList.remove('show'), 2600); }
+// onToast(fn): fn(text) hears every toast (the public API reports what the app said, see src/api/core.js).
+const toastFns = [];
+export const onToast = fn => { toastFns.push(fn); };
+let tT; export function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tT); tT = setTimeout(() => el.classList.remove('show'), 2600); for (const f of toastFns) { try { f(String(t)); } catch (_) { } } }
 export function modal(title, html, btns = [{ t: 'Close', pri: 1 }]) {
   $('#mbox').innerHTML = `<div class="mh">${esc(title)}</div><div class="mb">${html}</div><div class="mf">${btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div>`;
   $$('#mbox .mf button').forEach(b => b.onclick = () => { const x = btns[+b.dataset.i]; if (x.fn) x.fn(); if (!x.keep) closeModal(); });

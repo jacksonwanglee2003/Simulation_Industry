@@ -172,7 +172,8 @@ function importSummary(r) {
 // Add the components of a library, component or Pack and Go file. A component already here in another
 // version or content is not put over it without asking: Keep mine, Replace or Keep both. then(r) runs
 // once it is done (not when the dialog is cancelled). Answers false if the file holds no components.
-export function importComponents(o, then, note = '') {
+// choice ('keep', 'replace' or 'both') answers the conflict question without asking (the public API).
+export function importComponents(o, then, note = '', choice = null) {
   const plan = libImportPlan(o); if (!plan) return false;
   const finish = choice => {
     const r = libImportApply(plan, choice);
@@ -181,7 +182,7 @@ export function importComponents(o, then, note = '') {
     toast(`Import: ${importSummary(r)}${names.length && names.length <= 3 ? ` · ${names.join(', ')}` : ''}${note}`);
     if (then) then(r);
   };
-  if (!plan.conflict.length) { finish('keep'); return true; }
+  if (!plan.conflict.length || choice) { finish(choice || 'keep'); return true; }
   const n = plan.conflict.length, more = [plan.add.length ? plural(plan.add.length, 'new component') : '', plan.update.length ? `${plural(plan.update.length, 'newer version')}` : ''].filter(Boolean).join(' and ');
   modal('Import components', `<p>${n === 1 ? 'A component in the file is' : `${n} components in the file are`} already in your library in another version:</p>
     <ul class="lconf">${plan.conflict.map(({ inc, cur, older }) => `<li><b>${esc(cur.name)}</b>: the file has version ${inc.v || 1}${inc.name !== cur.name ? ` (${esc(inc.name)})` : ''}, yours is version ${cur.v || 1}${older ? ' · the file\'s is older' : ' · a different one'}</li>`).join('')}</ul>
@@ -200,7 +201,7 @@ export async function packLine() {
 }
 const run0 = () => run.snap0 ? JSON.parse(run.snap0) : S.doc;
 // Open a Pack and Go file: its library components come into the library (asking on conflicts), then its line opens.
-export function openPack(o) {
+export function openPack(o, choice = null) {
   if (!o || o.kind !== 'pack' || !o.line || !Array.isArray(o.line.items)) { toast('This file is not a Pack and Go file'); return false; }
   const load = r => {
     if (S.mode === 'design') closeDesigner();
@@ -214,7 +215,7 @@ export function openPack(o) {
     loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates }); persist();
     toast(`Opened ${S.doc.title}: ${plural(items.length, 'component')}${o.components.length ? `, its ${plural(o.components.length, 'library component')} are in My Components` : ''}`);
   };
-  if (!importComponents({ kind: 'library', components: o.components || [], parts: o.parts }, load)) load();
+  if (!importComponents({ kind: 'library', components: o.components || [], parts: o.parts }, load, '', choice)) load();
   return true;
 }
 // ---- Browser storage: what the library and the part files use, what the browser gives, and a clean-up
