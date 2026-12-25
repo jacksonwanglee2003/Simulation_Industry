@@ -126,11 +126,13 @@ export async function insertSrc(src, opt = {}) {
     if (x.m) Object.assign(it, poseOf(x.m));
     return it;
   });
+  // opt.name: the name asked for what comes in (the API's insert): the one component, or the sub-assembly of several
+  if (opt.name && items.length === 1) items[0].name = opt.name;
   // opened into an empty assembly, the sub-assemblies at the top level of the file stay sub-assemblies (rigid);
   // inserted into an assembly with components, the whole file is one rigid sub-assembly
   const groups = [];
   if (inst && !S.doc.items.length) inst.forEach((x, i) => { if (x.grp == null) return; let g = groups.find(e => e.grp === x.grp); if (!g) groups.push(g = { grp: x.grp, name: x.gname || 'Sub-assembly', file: src.file, items: [] }); g.items.push(items[i]); });
-  addItems(items, { at: opt.at, sub: inst && items.length > 1 ? { name: src.name || baseName(label), file: src.file } : null, groups });
+  addItems(items, { at: opt.at, sub: inst && items.length > 1 ? { name: opt.name || src.name || baseName(label), file: src.file } : null, groups });
   saveSrcs();
   if (opt.quiet) return items;
   const fx = items.find(i => i.fixed), sb = !groups.length && items[0] && items[0].sub && subById(S.doc, items[0].sub);
@@ -169,15 +171,15 @@ export function currentPart() {
   const p = S.part || fixPart(store.get(KEYPART));
   return p && p.feats.some(f => f.t !== 'sketch') ? p : null;
 }
-export function insertCurrentPart() {
+export function insertCurrentPart(opt = {}) {
   const p = currentPart();
   if (!p) { toast('The Part environment has no solid part yet. Model one there first.'); return Promise.resolve([]); }
-  return insertSrc({ kind: 'part', name: p.name, file: fileName(p.name, '.part.json'), feats: p.feats });
+  return insertSrc({ kind: 'part', name: p.name, file: fileName(p.name, '.part.json'), feats: p.feats }, opt);
 }
 // Another copy of a part already in the assembly.
-export function insertAgain(key) {
+export function insertAgain(key, opt = {}) {
   const s = getSrc(key);
-  return s ? insertSrc(s) : Promise.resolve([]);
+  return s ? insertSrc(s, opt) : Promise.resolve([]);
 }
 // Insert a part file: .part.json (a part saved from the Part environment) or .step/.stp.
 export function insertFile(name, text, opt = {}) {

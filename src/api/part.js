@@ -1,14 +1,14 @@
 // sim.part: the Part environment: open, new, the feature tree, sketches (entities, relations, dimensions),
 // features (Extruded Boss/Cut, Revolved Boss/Cut, Fillet, Chamfer, Hole Wizard, Linear/Circular Pattern,
 // Mirror) through their PropertyManagers, the body's faces and edges, rebuild, Export STEP.
-import { S } from '../core/state.js';
+import { S, poke } from '../core/state.js';
 import * as K from '../cad/sketch.js';
 import { faceFrame } from '../cad/part-build.js';
 import { closeDesigner } from '../document/designer.js';
 import { addRelation, closePart, deleteFeature, editSketch, editing, exitSketch, newPart, openPart, persistPart, setDim, skEdit, sketchSolver, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { KINDS, bodySig, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, previewNow, rebuild, setDraft } from '../document/part-features.js';
-import { SimError, def, fail, idle, listen, listenAsync, mode, nameArg, num, oneOf, shown, partFree, partQ, round, said, until, clone } from './core.js';
+import { SimError, bool, def, fail, idle, listen, listenAsync, mode, nameArg, num, oneOf, shown, partFree, partQ, round, said, until, clone } from './core.js';
 import { partStep } from './app.js';
 
 const P = (name, meta, fn) => def('part', name, { modes: ['part'], ...meta }, fn);
@@ -16,7 +16,7 @@ const P = (name, meta, fn) => def('part', name, { modes: ['part'], ...meta }, fn
 // call that changes the part while one of them is still working throws BUSY.
 let chain = Promise.resolve();
 const serial = (full, fn, anyMode) => (...a) => {
-  partQ.pending++;
+  if (!partQ.pending++) partQ.rev = S.rev;
   const left = () => !anyMode && mode() !== 'part';
   const wm = () => new SimError('WRONG_MODE', `${full}: the app left the Part environment before this call could finish. Call sim.part.open() first.`);
   // a call that fails leaves the part as it was, and then rev too (no 'change' for a change that did not happen)
@@ -27,7 +27,9 @@ const serial = (full, fn, anyMode) => (...a) => {
       throw (!(e instanceof SimError) && left()) || (e instanceof SimError && e.code === 'INTERNAL' && left()) ? wm() : e;
     });
   chain = run.then(() => { }, () => { });
-  return run.finally(() => { partQ.pending--; });
+  // the rev published (core.js publicRev) moves on once the last pending call has settled: one 'change' for what
+  // changed, none for a call that failed and was rolled back
+  return run.finally(() => { if (!--partQ.pending) { if (S.rev < partQ.rev) S.rev = partQ.rev; poke(); } });
 };
 const notBusy = partFree;
 
@@ -148,7 +150,7 @@ function addEnts(full, list) {
   const snap = K.clone(editing().sk), u0 = S.pe.undo.length;
   try { skEdit(sk => {
     for (const [i, e] of list.entries()) {
-      const nm = `entities[${i}]`, cn = !!e.construction;
+      const nm = `entities[${i}]`, cn = e.construction == null ? false : bool(full, nm + '.construction', e.construction);
       if (e.type === 'line') { const a = finite2(full, e.a, nm + '.a'), b = finite2(full, e.b, nm + '.b'); if (apart(a, b) < EPS) fail('BAD_ARG', `${full}: ${nm}: a line needs two different points (a and b are the same)`); made.push(K.addLine(sk, a, b, cn)); }
       else if (e.type === 'rect') { const a = finite2(full, e.p1, nm + '.p1'), b = finite2(full, e.p2, nm + '.p2'); if (Math.abs(a[0] - b[0]) < EPS || Math.abs(a[1] - b[1]) < EPS) fail('BAD_ARG', `${full}: ${nm}: a rectangle needs a width and a height (p1 and p2 are opposite corners and must differ in u and in v)`); made.push(...K.addRect(sk, a, b, cn)); }
       else if (e.type === 'circle') { num(full, nm + '.r', e.r, { gt: 0 }); made.push(K.addCircle(sk, finite2(full, e.c, nm + '.c'), e.r, cn)); }
@@ -205,7 +207,7 @@ function relate(full, { type: t, refs, value }) {
 P('addSketch', {
   summary: "Make a sketch, as Sketch on a plane then the sketch tools, Add Relations and Smart Dimension do: on 'XY' (Top), 'XZ' (Front), 'YZ' (Right) or a flat face of the solid ({ face: index } or a ref from sim.part.faces()). Entities get ids (L1, C2, A3, P4...), their points are L1.a / L1.b (line ends), C2.c (centre), A3.s / A3.e (arc ends), P4.p; the origin is O and the axes H and V. Relations (coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, symmetric, midpoint, concentric, coradial, collinear, fix) and dimensions (distance, dx, dy, radius, diameter, angle with a value) may refer to the new ids. A relation that over-defines the sketch is refused, as in the app. The sketch closes (Exit Sketch) unless keepOpen. A call that fails leaves the part as it was.",
   params: [{ name: 'opts', type: 'object', required: true }, { name: 'opts.plane', type: 'string|object', required: true, desc: "'XY', 'XZ', 'YZ', or a flat face { face: index } / ref" },
-    { name: 'opts.entities', type: 'object[]', desc: 'line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true; coordinates [u, v] in mm on the plane' },
+    { name: 'opts.entities', type: 'object[]', desc: 'line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true (true or false only); coordinates [u, v] in mm on the plane' },
     { name: 'opts.relations', type: 'object[]', desc: "[{ type, refs: ['L1', 'H'] }] and dimensions [{ type: 'distance', refs: ['L1'], value: 40 }]" },
     { name: 'opts.name', type: 'string', desc: 'Sketch name' }, { name: 'opts.keepOpen', type: 'boolean', desc: 'Leave the sketch open for more' }],
   returns: 'Promise<the sketch, as sim.part.sketch> (editing: true only with keepOpen)',
@@ -213,24 +215,31 @@ P('addSketch', {
 }, serial('sim.part.addSketch', async o => {
   const full = 'sim.part.addSketch'; noDlg(full);
   await sketchSolver(); await settle();
-  if (editing()) exitSketch();
+  // a call that fails leaves the part as it was: no half-made sketch, no extra Undo step, and the sketch that was
+  // open (if one was) open again
+  if (typeof o.plane === 'string') oneOf(full, 'opts.plane', o.plane, PLANES);
+  const was = editing() ? editing().id : null;
+  if (was) exitSketch();
   const u1 = S.pe.undo.length;
-  // a call that fails leaves the part as it was: no half-made sketch, no extra Undo step
   const snap = JSON.stringify(S.part), u0 = S.pe.undo.length;
-  const rollback = () => { S.part = JSON.parse(snap); S.pe.undo.length = u0; S.pe.tsel = null; persistPart(); rebuild(); partHooks.redraw(); };
-  if (typeof o.plane === 'string') { oneOf(full, 'opts.plane', o.plane, PLANES); startSketch(o.plane); }
-  else {
-    const ref = bodyRef(full, o.plane, ['face']), F = S.pe.full, m = F && F.mesh;
-    const i = m ? m.faces.findIndex(fc => JSON.stringify(bodySig({ kind: 'face', info: fc }, F)) === JSON.stringify(ref)) : -1;
-    const info = i >= 0 ? m.faces[i] : null; if (!info || info.k !== 'plane') fail('BAD_ARG', `${full}: opts.plane must be a flat face of the solid (sim.part.faces({ type: 'plane' }))`);
-    startSketch(faceFrame(info), ref);
-  }
-  const f = editing(); if (!f) fail('REFUSED', `${full}: the sketch did not open${said() ? ': ' + said() : ''}`);
-  if (o.name) f.name = o.name;
+  const rollback = () => {
+    if (editing()) { exitSketch(); S.part = JSON.parse(snap); S.pe.undo.length = u0; S.pe.tsel = null; persistPart(); rebuild(); partHooks.redraw(); }
+    const i = was ? S.part.feats.findIndex(x => x.id === was) : -1; if (i >= 0) editSketch(i);
+  };
+  let f;
   try {
+    if (typeof o.plane === 'string') startSketch(o.plane);
+    else {
+      const ref = bodyRef(full, o.plane, ['face']), F = S.pe.full, m = F && F.mesh;
+      const i = m ? m.faces.findIndex(fc => JSON.stringify(bodySig({ kind: 'face', info: fc }, F)) === JSON.stringify(ref)) : -1;
+      const info = i >= 0 ? m.faces[i] : null; if (!info || info.k !== 'plane') fail('BAD_ARG', `${full}: opts.plane must be a flat face of the solid (sim.part.faces({ type: 'plane' }))`);
+      startSketch(faceFrame(info), ref);
+    }
+    f = editing(); if (!f) fail('REFUSED', `${full}: the sketch did not open${said() ? ': ' + said() : ''}`);
+    if (o.name) f.name = o.name;
     if (o.entities) addEnts(full, o.entities);
     for (const [i, r] of (o.relations || []).entries()) { if (!r || typeof r !== 'object') fail('BAD_ARG', `${full}: relations[${i}] must be { type, refs, value? }`); relate(`${full} relations[${i}]`, r); }
-  } catch (e) { exitSketch(); rollback(); throw e; }
+  } catch (e) { rollback(); throw e; }
   if (S.pe.undo.length > u1 + 1) S.pe.undo.splice(u1 + 1); // the whole sketch is one Undo step
   const out = sketchJSON(f);
   if (!o.keepOpen) { exitSketch(); out.editing = false; }
@@ -246,7 +255,7 @@ P('sketch', {
 }, id => { if (id) { const f = S.part.feats[needFeat('sim.part.sketch', id)]; if (f.t !== 'sketch') fail('BAD_ARG', `sim.part.sketch: ${id} is not a sketch`); return sketchJSON(f); } return sketchJSON(needSketch('sim.part.sketch')); });
 P('sketchAdd', {
   summary: 'Add entities to the open sketch (see addSketch for the entity forms). One Undo step.',
-  params: [{ name: 'entities', type: 'object[]', required: true, desc: 'The entities, as sim.part.addSketch takes them: line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true; [u, v] in mm. Degenerate ones (two equal points, radius 0, no sweep) are BAD_ARG' }], returns: '[{ id, type }]', example: "const [c] = sim.part.sketchAdd([{ type: 'circle', c: [20, 20], r: 5 }]); // c.id: the new circle's id ('C…')",
+  params: [{ name: 'entities', type: 'object[]', required: true, desc: 'The entities, as sim.part.addSketch takes them: line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true (true or false only); [u, v] in mm. Degenerate ones (two equal points, radius 0, no sweep) are BAD_ARG' }], returns: '[{ id, type }]', example: "const [c] = sim.part.sketchAdd([{ type: 'circle', c: [20, 20], r: 5 }]); // c.id: the new circle's id ('C…')",
 }, list => { notBusy('sim.part.sketchAdd'); needSketch('sim.part.sketchAdd'); return addEnts('sim.part.sketchAdd', list); });
 P('sketchRelate', {
   summary: 'Add a relation or a dimension to the open sketch (Add Relations, Smart Dimension). Refused when it over-defines the sketch.',
@@ -289,17 +298,21 @@ const FIELDS = {
   hole: ['face', 'pts', 'holeType', 'dia', 'end', 'depth', 'tip', 'cbDia', 'cbDepth', 'csDia', 'csAng'],
   lpattern: ['feats', 'dir', 'flip', 'n', 'd', 'dir2', 'flip2', 'n2', 'd2'], cpattern: ['feats', 'axis', 'n', 'ang', 'equal'], mirror: ['feats', 'plane'],
 };
-const SIZE = { gt: 0 }, COUNT = { int: true, min: 1 }, TURN = { gt: 0, max: 360 };
-const RANGES = {
-  extrude: { d: SIZE }, cut: { d: SIZE }, revolve: { ang: TURN }, rcut: { ang: TURN }, fillet: { r: SIZE }, chamfer: { d: SIZE, d2: { min: 0 } },
+// The typed fields of each feature: a number with its range (num), or a yes / no field (BOOL: true or false only, bool).
+// Checked before the PropertyManager sees them: a value of the wrong type or out of its range is BAD_ARG (the call
+// must change), as the PropertyManager's own "Enter a depth above 0" would only say REFUSED.
+const SIZE = { gt: 0 }, COUNT = { int: true, min: 1 }, TURN = { gt: 0, max: 360 }, BOOL = 'boolean';
+const TYPED = {
+  extrude: { d: SIZE, flip: BOOL, both: BOOL }, cut: { d: SIZE, flip: BOOL, both: BOOL },
+  revolve: { ang: TURN, flip: BOOL, mid: BOOL }, rcut: { ang: TURN, flip: BOOL, mid: BOOL }, fillet: { r: SIZE }, chamfer: { d: SIZE, d2: { min: 0 } },
   hole: { dia: SIZE, depth: SIZE, tip: { min: 0, lt: 180 }, cbDia: SIZE, cbDepth: SIZE, csDia: SIZE, csAng: { gt: 0, lt: 180 } },
-  lpattern: { n: COUNT, d: SIZE, n2: COUNT, d2: SIZE }, cpattern: { n: COUNT, ang: TURN },
+  lpattern: { n: COUNT, d: SIZE, n2: COUNT, d2: SIZE, flip: BOOL, flip2: BOOL }, cpattern: { n: COUNT, ang: TURN, equal: BOOL },
 };
+// the yes / no fields of every feature, for the API text
+export const YES_NO = [...new Set(Object.values(TYPED).flatMap(t => Object.keys(t).filter(k => t[k] === BOOL)))];
 function patchOf(full, kind, o, pre = 'opts') {
-  const p = {}, allowed = FIELDS[kind];
-  // every size and count in its range, before the PropertyManager sees it: a value out of range is BAD_ARG (the call
-  // must change), as the PropertyManager's own "Enter a depth above 0" would only say REFUSED
-  for (const [k, r] of Object.entries(RANGES[kind] || {})) if (o[k] != null) num(full, `${pre}.${k}`, o[k], r);
+  const p = {}, allowed = FIELDS[kind], typed = TYPED[kind] || {};
+  for (const [k, r] of Object.entries(typed)) if (o[k] != null) { if (r === BOOL) bool(full, `${pre}.${k}`, o[k]); else num(full, `${pre}.${k}`, o[k], r); }
   for (const [k, v] of Object.entries(o)) {
     if (k === 'type' || k === 'name') continue;
     if (!allowed.includes(k)) fail('BAD_ARG', `${full}: ${KINDS[kind].title} has no option ${k}. Options: ${allowed.join(', ')}`);
@@ -311,11 +324,10 @@ function patchOf(full, kind, o, pre = 'opts') {
     else if (k === 'feats') { if (!Array.isArray(v)) fail('BAD_ARG', `${full}: feats must list feature ids (empty: the whole body)`); p.feats = v.map(id => S.part.feats[needFeat(full, id)].id); }
     else if (k === 'pts') { if (!Array.isArray(v) || !v.every(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite))) fail('BAD_ARG', `${full}: pts must be [[x, y, z], ...] points on the hole face (mm)`); p.pts = v.map(q => q.slice()); }
     else if (k === 'holeType') p.type = oneOf(full, 'holeType', v, ['simple', 'cbore', 'csink']);
+    else if (typed[k] === BOOL && v == null) continue; // a yes / no field given as null: left as it is
     else p[k] = v;
   }
   if (p.end != null) oneOf(full, 'end', p.end, kind === 'hole' ? ['blind', 'through'] : ['blind', 'mid', 'through', 'upto']);
-  // every size and count in its range, before the PropertyManager sees it: a value out of range is BAD_ARG (the call
-  // must change), as the PropertyManager's own "Enter a depth above 0" would only say REFUSED
   return p;
 }
 async function finish(full, nameAfter) {
@@ -330,7 +342,7 @@ async function finish(full, nameAfter) {
   return featJSON(f);
 }
 P('addFeature', {
-  summary: "Make a feature through its PropertyManager (the ribbon buttons): extrude (Extruded Boss/Base), cut (Extruded Cut), revolve, rcut (Revolved Cut), fillet, chamfer, hole (Hole Wizard), lpattern, cpattern, mirror. Options are the PropertyManager's fields: extrude/cut { sketch, end: 'blind'|'mid'|'through'|'upto', d (mm), flip, both, face }, revolve/rcut { sketch, axis: 'H'|'V'|line id, ang (°), flip, mid }, fillet { refs, r }, chamfer { refs, d, d2 }, hole { face, pts: [[x, y, z]], holeType: 'simple'|'cbore'|'csink', dia, end: 'blind'|'through', depth, tip, cbDia, cbDepth, csDia, csAng }, lpattern { feats, dir: 'X'|'Y'|'Z'|edge/face, flip, n, d, dir2, flip2, n2, d2 }, cpattern { feats, axis: 'X'|'Y'|'Z'|edge/face, n, ang, equal }, mirror { feats, plane: 'XY'|'XZ'|'YZ'|face }. Faces and edges: refs from sim.part.faces()/edges() (they are found again after a rebuild), or { face: i } / { edge: i } (an index into the current solid's faces() / edges(): indices change when the solid changes). A value out of its range (d, r, dia, depth not above 0; ang not in 0..360; n not a whole number ≥ 1) is BAD_ARG before the PropertyManager opens. The preview is built first; a feature the kernel can not make with these values throws REFUSED with the kernel's reason and is not added.",
+  summary: "Make a feature through its PropertyManager (the ribbon buttons): extrude (Extruded Boss/Base), cut (Extruded Cut), revolve, rcut (Revolved Cut), fillet, chamfer, hole (Hole Wizard), lpattern, cpattern, mirror. Options are the PropertyManager's fields: extrude/cut { sketch, end: 'blind'|'mid'|'through'|'upto', d (mm), flip, both, face }, revolve/rcut { sketch, axis: 'H'|'V'|line id, ang (°), flip, mid }, fillet { refs, r }, chamfer { refs, d, d2 }, hole { face, pts: [[x, y, z]], holeType: 'simple'|'cbore'|'csink', dia, end: 'blind'|'through', depth, tip, cbDia, cbDepth, csDia, csAng }, lpattern { feats, dir: 'X'|'Y'|'Z'|edge/face, flip, n, d, dir2, flip2, n2, d2 }, cpattern { feats, axis: 'X'|'Y'|'Z'|edge/face, n, ang, equal }, mirror { feats, plane: 'XY'|'XZ'|'YZ'|face }. Faces and edges: refs from sim.part.faces()/edges() (they are found again after a rebuild), or { face: i } / { edge: i } (an index into the current solid's faces() / edges(): indices change when the solid changes). A value out of its range (d, r, dia, depth not above 0; ang not in 0..360; n not a whole number ≥ 1), or a yes / no field (" + YES_NO.join(', ') + ") that is not true or false (the string 'false' too), is BAD_ARG before the PropertyManager opens. The preview is built first; a feature the kernel can not make with these values throws REFUSED with the kernel's reason and is not added.",
   params: [{ name: 'opts', type: 'object', required: true, desc: 'type plus the options of that feature' }],
   returns: 'Promise<{ id, name, type, suppressed, ok, error?, warning? }> (as sim.part.get().features lists it)',
   example: "await sim.part.addFeature({ type: 'extrude', sketch: sk.id, d: 10 });\nconst top = (await sim.part.faces({ normal: [0, 0, 1] }))[0];\nawait sim.part.addFeature({ type: 'hole', face: top.ref, pts: [[20, 20, 10]], dia: 6, end: 'through' });",

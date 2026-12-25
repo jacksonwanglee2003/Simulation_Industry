@@ -74,13 +74,14 @@ M('features', {
     { name: 'opts.normal', type: 'number[3]', desc: 'World direction the face faces (or the axis runs along)' },
     { name: 'opts.radius', type: 'number', desc: 'Only cylinders and circular edges of this radius (mm, ±0.01)' },
     { name: 'opts.near', type: 'number[3]', desc: 'Sort by the distance from this world point (mm) to each face / edge / vertex (its surface, not its sample point; nearest first)' },
-    { name: 'opts.limit', type: 'number', desc: 'At most this many' }],
+    { name: 'opts.limit', type: 'number', desc: 'At most this many (a whole number ≥ 1)' }],
   returns: '[{ ref, kind, entity, label, point, normal, radius?, group? }]',
   example: "const top = sim.mates.features(conv.id, { kind: 'plane', normal: [0, 0, 1], near: [0, 0, 800], limit: 1 })[0];",
 }, (id, o = {}) => {
   const full = 'sim.mates.features'; need(full, id);
   if (o.kind) oneOf(full, 'opts.kind', o.kind, ['plane', 'axis', 'point']);
   if (o.entity) oneOf(full, 'opts.entity', o.entity, ['face', 'cylinder', 'edge', 'vertex']);
+  if (o.limit != null) num(full, 'opts.limit', o.limit, { int: true, min: 1 });
   world.root.updateMatrixWorld(true);
   let list = rawFeatures(id).map(featJSON).filter(Boolean);
   if (o.kind) list = list.filter(f => f.kind === o.kind);
@@ -93,7 +94,7 @@ M('features', {
   const RANK = { vertex: 0, edge: 1, cylinder: 2, face: 2 };
   if (o.near) list = list.map(f => { const s = distTo(f, o.near), d = distToFeature(world, f.ref, o.near); return [d == null ? s : d, s, f]; })
     .sort((a, b) => (Math.abs(a[0] - b[0]) > 1e-6 ? a[0] - b[0] : 0) || RANK[a[2].entity] - RANK[b[2].entity] || a[1] - b[1]).map(x => x[2]);
-  return o.limit > 0 ? list.slice(0, o.limit) : list;
+  return o.limit != null ? list.slice(0, o.limit) : list;
 });
 
 // A ref as given: one from features(), or { item, face: 'top' | 'bottom' } (the top or bottom face, as SmartMate takes it).

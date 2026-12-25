@@ -28,7 +28,7 @@ export class SimError extends Error {
 // Every error code the API throws, with what it means (listed in describe() and the docs). Only BUSY is worth
 // retrying as it is (details.retry true); for the others change the call or do details.fix first.
 export const CODES = {
-  BAD_ARG: 'An argument is missing, of the wrong type (a non-finite number, a number given as a string, a blank name) or out of its range (a depth or radius not above 0, an axis position past its travel, a timer under 0.05 s). The message names it and says what it takes. Change the call; nothing was changed.',
+  BAD_ARG: 'An argument is missing, of the wrong type (a non-finite number, a number given as a string, a yes / no value that is not true or false, a blank name) or out of its range (a depth or radius not above 0, an axis position past its travel, a timer under 0.05 s). The message names it and says what it takes. Change the call; nothing was changed.',
   NOT_FOUND: 'No item, mate, feature, rule, topic or library component has that id or name (or no function has that name). Change the call; nothing was changed.',
   WRONG_MODE: 'The function works in other modes. details.fix is the sim.app.setMode(...) call that switches. Nothing was changed.',
   RUNNING: 'The simulation is running or stands paused mid-run, and edits wait for the design: details.fix is sim.run.reset() (it ends the run and puts the design back). A paused run never ends by itself, so do not retry without it. Nothing was changed.',
@@ -97,6 +97,7 @@ export const shown = v => typeof v === 'number' ? String(v) : typeof v === 'stri
 function misfit(full, name, v, type) {
   const ts = type.split('|');
   if (ts.length === 1 && ts[0] === 'number') return `${full}: ${name} must be a finite number, got ${shown(v)}`;
+  if (ts.length === 1 && ts[0] === 'boolean') return `${full}: ${name} must be true or false, got ${shown(v)}`;
   if (Array.isArray(v) && ts.includes('object[]')) { const i = v.findIndex(x => !(x && typeof x === 'object' && !Array.isArray(x))); if (i >= 0) return `${full}: ${name}[${i}] must be an object, not ${typeOf(v[i])}`; }
   if (Array.isArray(v) && ts.includes('string[]')) { const i = v.findIndex(x => typeof x !== 'string'); if (i >= 0) return `${full}: ${name}[${i}] must be a string, not ${typeOf(v[i])}`; }
   if (Array.isArray(v) && ts.includes('number[3]')) return `${full}: ${name} must be number[3] ([x, y, z]: 3 finite numbers), got [${v.slice(0, 4).map(shown).join(', ')}${v.length > 4 ? ', …' : ''}]`;
@@ -120,6 +121,12 @@ export function num(full, name, v, { gt, min, max, lt, int } = {}) {
   const what = `${int ? 'a whole number' : 'a finite number'}${range ? ' ' + range : ''}`;
   if (typeof v !== 'number' || !Number.isFinite(v) || (int && !Number.isInteger(v)) || (gt != null && !(v > gt)) || (min != null && !(v >= min)) || (lt != null && !(v < lt)) || (max != null && !(v <= max)))
     fail('BAD_ARG', `${full}: ${name} must be ${what}, got ${shown(v)}`);
+  return v;
+}
+// A yes / no field that the param table can not type (a feature's flip, an entity's construction): true or false only.
+// Never a string or a number ("false" would read as true): bool(full, 'opts.flip', v) → v, or BAD_ARG.
+export function bool(full, name, v) {
+  if (typeof v !== 'boolean') fail('BAD_ARG', `${full}: ${name} must be true or false, got ${shown(v)}`);
   return v;
 }
 // ---- names: one rule for every name or title an argument gives (a component, rule, sub-assembly, position, part,
@@ -177,7 +184,11 @@ export function guardMode(full, modes) {
 // run's poses are not the design's). sim.run.reset() puts the design back.
 // The Part calls that return a Promise run one after another (part.js); while one of them is still working,
 // a call that changes the part or leaves the Part environment throws BUSY.
-export const partQ = { pending: 0 };
+// rev: the rev published (sim.app.state().rev, 'change' events) while Part calls are pending: it stays where it was
+// when the first of them started, and moves on (one 'change') when the last has settled. A call that fails and is
+// rolled back so never shows a rev that is then taken back: the published rev only goes up, and no value is used twice.
+export const partQ = { pending: 0, rev: 0 };
+export const publicRev = () => partQ.pending ? partQ.rev : S.rev;
 export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };
 // A call that leaves the open document for another environment (setMode, assembly.open, part.open, library.edit,
 // library.openInAssembly, close): refused during a run (RUNNING) and with a Mate PropertyManager open (REFUSED), as

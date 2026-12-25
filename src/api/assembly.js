@@ -20,7 +20,7 @@ import { defMap } from '../ui/properties.js';
 import { featWorld } from '../mates/features.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
-import { clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, round, said, worldPose } from './core.js';
+import { clone, def, fail, idle, leaving, listen, listenAsync, mode, num, oneOf, partFree, round, said, worldPose } from './core.js';
 import { itemJSON, need } from './items.js';
 import { oneStep, placed, removeItem, updateItem } from './line.js';
 import { libFull } from './library.js';
@@ -65,21 +65,22 @@ A('insert', {
     { name: 'opts.step', type: 'string', desc: 'STEP file text' }, { name: 'opts.part', type: 'object', doc: true, desc: 'A .part.json document (kind "part")' },
     { name: 'opts.assembly', type: 'object', doc: true, desc: 'An .asm.json document (kind "assembly")' }, { name: 'opts.current', type: 'boolean', desc: 'The part open in the Part environment' },
     { name: 'opts.source', type: 'string', desc: 'Source key of a part already inserted (component.source)' },
-    { name: 'opts.name', type: 'string', desc: 'File name / component name (e.g. "plate.step")' }, { name: 'opts.at', type: 'number[3]', desc: 'Where to put it (mm), as a file dropped on the view' }],
+    { name: 'opts.name', type: 'string', desc: 'Name of what comes in: the component (one part), or the rigid sub-assembly that several come in as (a STEP assembly or an .asm.json inserted into an assembly that has components). A file extension (.step, .stp, .part.json, .asm.json) is dropped ("plate.step" names it plate). Left out: the name the file or part gives' }, { name: 'opts.at', type: 'number[3]', desc: 'Where to put it (mm), as a file dropped on the view' }],
   returns: 'Promise<component[]> (the new components, as sim.assembly.list gives them)',
   example: "const [plate] = await sim.assembly.insert({ step: stepText, name: 'plate.step' });",
 }, async o => {
   const full = 'sim.assembly.insert'; busy(full);
   const given = ['step', 'part', 'assembly', 'current', 'source'].filter(k => o[k] != null && o[k] !== false);
   if (given.length !== 1) fail('BAD_ARG', `${full}: give exactly one of opts.step, opts.part, opts.assembly, opts.current, opts.source`);
-  const at = o.at ? { x: o.at[0], y: o.at[1], z: o.at[2] } : null, opt = at ? { at } : {};
+  const at = o.at ? { x: o.at[0], y: o.at[1], z: o.at[2] } : null, cn = o.name ? o.name.replace(/\.(step|stp|part\.json|asm\.json)$/i, '').trim() : '';
+  const opt = { ...(at ? { at } : {}), ...(cn ? { name: cn } : {}) };
   const before = new Set(S.doc.items.map(i => i.id)), m0 = mode(), gen0 = run.gen;
   let made;
   if (o.step != null) { if (!/ISO-10303-21/.test(o.step.slice(0, 2000))) fail('BAD_ARG', `${full}: opts.step is not STEP text (it should start with ISO-10303-21)`); const nm = /\.(step|stp)$/i.test(o.name || '') ? o.name : (o.name || 'Part') + '.step'; made = await listenAsync(() => insertFile(nm, o.step, opt)); }
   else if (o.part) { if (o.part.kind !== 'part') fail('BAD_ARG', `${full}: opts.part must be a part document (kind 'part')`); made = await listenAsync(() => insertFile((o.name || o.part.name || 'Part').replace(/\.part\.json$/i, '') + '.part.json', JSON.stringify(o.part), opt)); }
   else if (o.assembly) { if (o.assembly.kind !== 'assembly') fail('BAD_ARG', `${full}: opts.assembly must be an assembly document (kind 'assembly')`); made = await listenAsync(() => insertFile((o.name || o.assembly.title || 'Assembly').replace(/\.asm\.json$/i, '') + '.asm.json', JSON.stringify(o.assembly), opt)); }
-  else if (o.current) made = await listenAsync(() => insertCurrentPart());
-  else made = await listenAsync(() => insertAgain(o.source));
+  else if (o.current) made = await listenAsync(() => insertCurrentPart(opt));
+  else made = await listenAsync(() => insertAgain(o.source, opt));
   const msg = said();
   // the user (or another call) left the environment while the files were read: say so, never an empty success
   if (mode() !== m0 || run.gen !== gen0)
@@ -270,8 +271,8 @@ A('pattern', {
   summary: 'Linear or Circular Component Pattern, or Mirror Components: copies of the seed components along a direction (spacing, count), about an axis (count, angle or equal spacing over 360°) or across a planar face. keepWithSeed holds each copy to its seed with a Lock mate; oppositeHand (mirror) makes a mirrored part for seeds that are not symmetric. One Undo step.',
   params: [{ name: 'opts', type: 'object', required: true }, { name: 'opts.type', type: 'string', required: true, desc: "'linear', 'circular' or 'mirror'" },
     { name: 'opts.ids', type: 'string[]', required: true, desc: 'Seed components' }, { name: 'opts.ref', type: 'object', required: true, desc: 'Direction (edge, axis, face), axis or mirror plane: a ref from sim.mates.features()' },
-    { name: 'opts.count', type: 'number', desc: 'Instances, seed included (linear, circular; default 3 / 4)' }, { name: 'opts.spacing', type: 'number', desc: 'Linear: mm between instances (default 100)' },
-    { name: 'opts.angle', type: 'number', desc: 'Circular: degrees between instances (when equal is false)' }, { name: 'opts.equal', type: 'boolean', desc: 'Circular: spread equally over 360° (default true)' },
+    { name: 'opts.count', type: 'number', desc: 'Instances, seed included (linear, circular; default 3 / 4)' }, { name: 'opts.spacing', type: 'number', desc: 'Linear: mm between instances, above 0 (default 100; reverse for the other way)' },
+    { name: 'opts.angle', type: 'number', desc: 'Circular: degrees between instances (when equal is false), above 0 and at most 360' }, { name: 'opts.equal', type: 'boolean', desc: 'Circular: spread equally over 360° (default true)' },
     { name: 'opts.reverse', type: 'boolean', desc: 'Reverse the direction' }, { name: 'opts.keepWithSeed', type: 'boolean', default: true, desc: 'Hold each copy to its seed with a Lock mate' }, { name: 'opts.oppositeHand', type: 'boolean', desc: 'Mirror: create opposite-hand versions' }],
   returns: 'Promise<component[]> (the copies)', example: "await sim.assembly.pattern({ type: 'linear', ids: [pin.id], ref: edgeRef, count: 4, spacing: 50 })",
 }, async o => {
@@ -280,6 +281,9 @@ A('pattern', {
   for (const id of o.ids) { const it = need(full, id); if (it.type !== 'cad') fail('BAD_ARG', `${full}: ${it.name} is not a part`); }
   const f = clone(o.ref.ref || o.ref); if (!featWorld(world, f)) fail('BAD_ARG', `${full}: opts.ref is not a feature of the assembly (use a ref from sim.mates.features())`);
   if (o.count != null && !(Number.isInteger(o.count) && o.count >= 2 && o.count <= 100)) fail('BAD_ARG', `${full}: opts.count must be a whole number from 2 to 100`);
+  // a spacing of 0 or an angle of 0 puts every copy on its seed: out of range, as the Part's patterns refuse d 0
+  if (o.spacing != null) num(full, 'opts.spacing (mm; opts.reverse for the other way)', o.spacing, { gt: 0 });
+  if (o.angle != null) num(full, 'opts.angle (°)', o.angle, { gt: 0, max: 360 });
   select(null); listen(() => openPattern(t)); if (!S.pat) fail('REFUSED', `${full}: ${said()}`);
   try {
     const P = S.pat;

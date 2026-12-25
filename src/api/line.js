@@ -43,12 +43,18 @@ export function checkParams(full, type, params) {
   return out;
 }
 // A linear axis's positions A and B are on its travel: within ±(L − Lc)/2 of the body centre. The Properties panel
-// clamps a value typed beyond it (the carriage stops at the end); the API refuses it, naming the range.
+// clamps a value typed beyond it (the carriage stops at the end); the API refuses it, naming the range. p is the
+// params after the whole patch: a call that gives any of A, B, L, Lc is checked on both A and B, so a shorter body
+// or a longer carriage that would leave A or B past the travel is refused too (give A / B on the new travel in the
+// same patch). A call that changes none of them (another field, a component of an old file) is not checked.
+const TRAVEL = ['A', 'B', 'L', 'Lc'];
 export function checkTravel(full, type, p, given) {
-  if (type !== 'linear') return;
+  if (type !== 'linear' || !TRAVEL.some(k => k in given)) return;
   const lim = Math.max(0, (p.L - p.Lc) / 2);
-  for (const k of ['A', 'B']) if (k in given && Math.abs(p[k]) > lim + 1e-9)
-    fail('BAD_ARG', `${full}: params.${k} (Position ${k}) must be within ±${+lim.toFixed(3)} mm, the travel of this axis ((L − Lc)/2 with L ${p.L}, Lc ${p.Lc}), got ${p[k]}`);
+  for (const k of ['A', 'B']) if (Math.abs(p[k]) > lim + 1e-9) {
+    const why = k in given ? '' : ` (it is ${p[k]} now: ${['L', 'Lc'].filter(x => x in given).map(x => `${x} ${p[x]}`).join(' and ')} would leave it past the travel; give ${k} on the new travel in the same patch)`;
+    fail('BAD_ARG', `${full}: params.${k} (Position ${k}) must be within ±${+lim.toFixed(3)} mm, the travel of this axis ((L − Lc)/2 with L ${p.L}, Lc ${p.Lc}), got ${p[k]}${why}`);
+  }
 }
 
 L('types', {

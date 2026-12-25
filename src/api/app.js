@@ -18,7 +18,7 @@ import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
-import { MODES, clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, passOn, round, said, until } from './core.js';
+import { MODES, clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, passOn, publicRev, round, said, until } from './core.js';
 import { resetSim } from '../document/playback.js';
 
 export const API_VERSION = '1.0';
@@ -59,10 +59,10 @@ export function stateOf() {
   const m = mode();
   if (m === 'part') {
     const f = editing();
-    return { mode: m, title: S.part.name, sketch: f ? f.id : null, features: S.part.feats.length, busy: !!S.pe.busy, undo: S.pe.undo.length, redo: S.pe.redo.length, rev: S.rev };
+    return { mode: m, title: S.part.name, sketch: f ? f.id : null, features: S.part.feats.length, busy: !!S.pe.busy, undo: S.pe.undo.length, redo: S.pe.redo.length, rev: publicRev() };
   }
   return { mode: m, title: S.doc.title || '', items: S.doc.items.filter(i => !i.spawned).length, mates: S.doc.mates.length, selected: S.sel || null,
-    run: S.play ? 'running' : world.t > 0 ? 'paused' : 'ready', time: round(world.t, 1000), mateOpen: !!S.mate, undo: undoS.length, redo: redoS.length, rev: S.rev,
+    run: S.play ? 'running' : world.t > 0 ? 'paused' : 'ready', time: round(world.t, 1000), mateOpen: !!S.mate, undo: undoS.length, redo: redoS.length, rev: publicRev(),
     ...(m === 'assembly' && S.doc.fromLib ? { fromLibrary: S.doc.fromLib.id } : {}), ...(m === 'line' ? { sample: !!S.isDemo } : {}) };
 }
 A('state', {
@@ -211,7 +211,7 @@ const subs = new Map(EVENTS.map(e => [e, new Set()]));
 let seen = null;
 const emit = (e, data) => { for (const f of subs.get(e)) { try { f(data); } catch (_) { } } };
 onPoke(() => {
-  const now = { mode: mode(), rev: S.rev, sel: S.mode === 'part' ? null : S.sel || null, run: S.mode === 'part' || !S.doc ? 'ready' : S.play ? 'running' : world.t > 0 ? 'paused' : 'ready' };
+  const now = { mode: mode(), rev: publicRev(), sel: S.mode === 'part' ? null : S.sel || null, run: S.mode === 'part' || !S.doc ? 'ready' : S.play ? 'running' : world.t > 0 ? 'paused' : 'ready' };
   const was = seen; seen = now; if (!was) return;
   if (was.mode !== now.mode) emit('mode', { from: was.mode, to: now.mode });
   if (was.rev !== now.rev) emit('change', { mode: now.mode, rev: now.rev });
@@ -243,7 +243,7 @@ A('on', {
   example: "const off = sim.app.on('change', e => console.log('rev', e.rev)); // later: off()",
 }, (e, fn) => {
   oneOf('sim.app.on', 'event', e, EVENTS);
-  if (!seen) seen = { mode: mode(), rev: S.rev, sel: S.mode === 'part' ? null : S.sel || null, run: S.mode !== 'part' && S.doc && locked() ? (S.play ? 'running' : 'paused') : 'ready' };
+  if (!seen) seen = { mode: mode(), rev: publicRev(), sel: S.mode === 'part' ? null : S.sel || null, run: S.mode !== 'part' && S.doc && locked() ? (S.play ? 'running' : 'paused') : 'ready' };
   if (e === 'error' && !subs.get('error').size) { // start from what is wrong now: only new failures are reported
     badMates = new Set(S.mode !== 'part' && S.doc && S.mres ? S.doc.mates.filter(m => S.mres[m.id] && !S.mres[m.id].ok && !m.sup).map(m => m.id) : []);
     const st = S.mode === 'part' && S.pe && S.pe.full && S.pe.full.status; badFeats = new Set(st ? Object.entries(st).filter(([, r]) => r && !r.ok).map(([id]) => id) : []);
