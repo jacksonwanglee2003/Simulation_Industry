@@ -318,12 +318,26 @@ const TYPED = {
 };
 // the yes / no fields of every feature, for the API text
 export const YES_NO = [...new Set(Object.values(TYPED).flatMap(t => Object.keys(t).filter(k => t[k] === BOOL)))];
+// the fields that always have a value, and what goes there: a null for one of them in a patch is BAD_ARG (S9)
+const MUST = { sketch: 'a sketch (its id or name, from sim.part.get().features)', end: "an end condition ('blind', 'mid', 'through' or 'upto'; a hole: 'blind' or 'through')", holeType: "a hole type ('simple', 'cbore' or 'csink')",
+  axis: "an axis ('H', 'V' or a line id for a revolve; 'X', 'Y', 'Z' or an edge or face for a pattern)", dir: "a direction ('X', 'Y', 'Z' or an edge or face)", plane: "a plane ('XY', 'XZ', 'YZ' or a face)" };
+const f0 = kind => `a ${KINDS[kind].title}`;
+const must = (kind, k) => MUST[k] || (k === 'face' && kind === 'hole' ? 'a face (from sim.part.faces())' : null);
 function patchOf(full, kind, o, pre = 'opts') {
   const p = {}, allowed = FIELDS[kind], typed = TYPED[kind] || {};
   for (const [k, r] of Object.entries(typed)) if (o[k] != null) { if (r === BOOL) bool(full, `${pre}.${k}`, o[k]); else num(full, `${pre}.${k}`, o[k], r); }
   for (const [k, v] of Object.entries(o)) {
     if (k === 'type' || k === 'name') continue;
     if (!allowed.includes(k)) fail('BAD_ARG', `${full}: ${KINDS[kind].title} has no option ${k}. Options: ${allowed.join(', ')}`);
+    // null (S9, as C102): in addFeature's opts it is left out (the default applies). In updateFeature's patch a yes /
+    // no field given as null is left as it is, a field that always has a value (the sketch, the end condition, an
+    // axis, a number...) is BAD_ARG, and an optional one (an extrude's up-to face, a pattern's dir2) is cleared.
+    if (v == null) {
+      if (pre === 'opts' || typed[k] === BOOL) continue;
+      const what = must(kind, k) || (typed[k] ? 'a number' : null);
+      if (what) fail('BAD_ARG', `${full}: patch.${k} can not be null: ${f0(kind)} always has one. Give ${what}, or leave ${k} out to keep what it has.`);
+      if (k === 'face' || k === 'dir2') { p[k] = null; continue; }
+    }
     if (k === 'sketch' || (k === 'axis' && kind.endsWith('revolve')) || (k === 'axis' && kind === 'rcut')) {
       if (k === 'sketch') { const i = needFeat(full, v); const f = S.part.feats[i]; if (f.t !== 'sketch') fail('BAD_ARG', `${full}: ${v} is not a sketch`); p.sketch = f.id; }
       else p.axis = v;
@@ -332,7 +346,6 @@ function patchOf(full, kind, o, pre = 'opts') {
     else if (k === 'feats') { if (!Array.isArray(v)) fail('BAD_ARG', `${full}: feats must list feature ids (empty: the whole body)`); p.feats = v.map(id => S.part.feats[needFeat(full, id)].id); }
     else if (k === 'pts') { if (!Array.isArray(v) || !v.every(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite))) fail('BAD_ARG', `${full}: pts must be [[x, y, z], ...] points on the hole face (mm)`); p.pts = v.map(q => q.slice()); }
     else if (k === 'holeType') p.type = oneOf(full, 'holeType', v, ['simple', 'cbore', 'csink']);
-    else if (typed[k] === BOOL && v == null) continue; // a yes / no field given as null: left as it is
     else p[k] = v;
   }
   if (p.end != null) oneOf(full, 'end', p.end, kind === 'hole' ? ['blind', 'through'] : ['blind', 'mid', 'through', 'upto']);
@@ -367,7 +380,7 @@ P('addFeature', {
   return finish(full, name);
 }));
 P('updateFeature', {
-  summary: 'Change a feature (Edit Feature): the same options as addFeature. The tree rolls back to it while it is edited, then everything after it is rebuilt.',
+  summary: 'Change a feature (Edit Feature): the same options as addFeature. The tree rolls back to it while it is edited, then everything after it is rebuilt. A field given as null: a yes / no field is left as it is; an optional one is cleared (an extrude\'s up-to face, a pattern\'s dir2: Direction 2 off); one the feature always has (sketch, end, axis, dir, plane, holeType, a hole\'s face, a number) is BAD_ARG.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Feature id or name' }, { name: 'patch', type: 'object', required: true, desc: 'The options to change, as addFeature takes them' }],
   returns: 'Promise<feature> (as sim.part.get().features lists it)', example: "await sim.part.updateFeature('Boss-Extrude1', { d: 25 })",
 }, serial('sim.part.updateFeature', async (id, o) => {

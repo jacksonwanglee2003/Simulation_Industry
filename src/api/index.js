@@ -58,7 +58,7 @@ function wrap(e) {
     let working = false;
     agent.api++; // the UI events this call dispatches (a toolbar button it clicks) are the API's, not the person's
     try {
-      if (!reads) { const x = stopErrOf(calls, full); if (x) throw x; }
+      if (!reads) { const x = stopErrOf(calls, full, true); if (x) throw x; }
       args = check(full, e.meta, args);
       guardMode(full, e.meta.modes);
       const r = e.fn(...args);
