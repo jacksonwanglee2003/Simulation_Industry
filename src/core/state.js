@@ -16,6 +16,30 @@ export const S = {
 };
 export const run = { snap0: null, follow: null, gen: 0 }; // design before the simulation started, followers during it; gen counts documents opened (loadDoc)
 export const undoS = [], redoS = [];
+// The Undo history keeps the last UNDO_MAX steps (Layout, Assembly, Library and Part alike: every push goes through
+// capUndo). While something groups its steps by their place in the stack (an API call, sim.app.batch, oneStep,
+// partStep, the Modify box of a dimension) it holds the cap: the oldest steps are not dropped, so a step's index stays
+// where it was when the call started, however long the history is. The stacks are trimmed back to UNDO_MAX when the
+// last hold ends. holdUndo() returns the function that ends the hold (calling it again does nothing).
+// hist.back counts the undo and redo steps taken (lifecycle undo / redo, partUndo), so a batch can tell that fn
+// stepped back even when the stacks read the same as before (a snapshot equal to the one undone).
+export const UNDO_MAX = 120;
+export const hist = { back: 0 };
+const held = { n: 0, stacks: new Set() };
+export function capUndo(st) {
+  if (st.length <= UNDO_MAX) return;
+  if (held.n) held.stacks.add(st); else st.splice(0, st.length - UNDO_MAX);
+}
+export function holdUndo() {
+  held.n++; let on = true;
+  return () => {
+    if (!on) return; on = false;
+    if (--held.n) return;
+    const L = [...held.stacks]; held.stacks.clear(); for (const st of L) capUndo(st);
+  };
+}
+// fn with the cap held (sync)
+export function holding(fn) { const end = holdUndo(); try { return fn(); } finally { end(); } }
 
 // Something changed: rev counts changes to the open document (bump), poke says that the interface was drawn
 // again (mode, selection or run state may differ). Listeners (the public API's events) hear about it once per

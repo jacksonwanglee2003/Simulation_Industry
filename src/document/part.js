@@ -5,7 +5,7 @@
 // {id:'F1', t:'sketch', name:'Sketch1', plane:'XY'|'XZ'|'YZ'|{o,x,y,n}, sk}.
 // S.pe is the editing state: {fi (feature being edited, -1 for none), tool, sel:[refs], pend, hover,
 // st (last solve), free (Set of free refs), es (entity states), undo:[], redo:[], plane (picked plane)}.
-import { S, bump } from '../core/state.js';
+import { S, bump, capUndo, hist } from '../core/state.js';
 import { KEYPART, store } from '../core/storage.js';
 import { $ } from '../core/util.js';
 import { gcsInit, gcsReady, solve, freeParts, entState } from '../cad/gcs.js';
@@ -84,11 +84,11 @@ export function persistPart(now) {
   if (now) w(); else saveT = setTimeout(w, 300);
 }
 // Undo and redo inside the Part environment keep snapshots of the whole part.
-export function pushPartUndo() { const P = S.pe; P.undo.push(JSON.stringify(S.part)); if (P.undo.length > 120) P.undo.shift(); P.redo.length = 0; }
+export function pushPartUndo() { const P = S.pe; P.undo.push(JSON.stringify(S.part)); capUndo(P.undo); P.redo.length = 0; }
 export function partUndo(redo) {
   const P = S.pe, from = redo ? P.redo : P.undo, to = redo ? P.undo : P.redo;
   if (!from.length) return;
-  to.push(JSON.stringify(S.part)); S.part = JSON.parse(from.pop());
+  hist.back++; to.push(JSON.stringify(S.part)); S.part = JSON.parse(from.pop());
   // the sketch being edited may be gone (undo past its creation) or another feature may sit at its place now
   const gone = P.fi >= 0 && (!S.part.feats[P.fi] || S.part.feats[P.fi].t !== 'sketch');
   if (gone) { P.fi = -1; P.tool = 'select'; }

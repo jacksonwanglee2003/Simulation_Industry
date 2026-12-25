@@ -1,5 +1,5 @@
 // sim.line: the production line in Layout: presets, items, add, update (fixed, hidden too), move, rotate, remove, attach.
-import { S, redoS, undoS } from '../core/state.js';
+import { S, holdUndo, redoS, undoS } from '../core/state.js';
 import { $ } from '../core/util.js';
 import * as THREE from 'three';
 import { attachTo, canHost, detach, setFixed } from '../document/assembly.js';
@@ -18,10 +18,12 @@ const L = (name, meta, fn) => def('line', name, { modes: ['line'], ...meta }, fn
 const noMate = full => { if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); };
 // Several field changes as one Undo step: the first snapshot stays, the ones after it go.
 // When fn throws, the document goes back to where it was before (the call is all or nothing).
+// The Undo cap is held meanwhile (holdUndo), so n0 stays the index of the call's first step with a full history.
 export function oneStep(fn) {
-  const n0 = undoS.length, redo0 = redoS.slice();
+  const end = holdUndo(), n0 = undoS.length, redo0 = redoS.slice();
   try { const r = fn(); if (undoS.length > n0 + 1) undoS.splice(n0 + 1); return r; }
   catch (e) { if (undoS.length > n0) { const snap = undoS[n0]; undoS.length = n0; S.doc = JSON.parse(snap); world.doc = S.doc; changed(); redoS.length = 0; redoS.push(...redo0); } throw e; }
+  finally { end(); }
 }
 // A field change made the way the Properties panel makes it (the same checks, carry along of mated parts,
 // undo and redraw): select the item, then hand the field to applyField.
@@ -71,7 +73,8 @@ export function checkTravel(full, type, p, given, old) {
     if (!moved(k) && old && !(over(p[k], lim) > Math.max(0, over(old[k], lim0)) + 1e-9)) continue;
     const by = ['L', 'Lc'].filter(moved).map(x => `${x} ${p[x]}`).join(' and ');
     const past = old && over(old[k], lim0) > 1e-9 ? 'further past' : 'past';
-    const why = moved(k) || !by ? '' : ` (it is ${p[k]} now: ${by} would leave it ${past} the travel; give ${k} on the new travel in the same patch)`;
+    // a new component (add): the value it was not given is the preset's or the type's default
+    const why = moved(k) || !by ? '' : !old ? ` (the default ${k}, from the preset or the type: give ${k} in the same call)` : ` (it is ${p[k]} now: ${by} would leave it ${past} the travel; give ${k} on the new travel in the same patch)`;
     fail('BAD_ARG', `${full}: params.${k} (Position ${k}) must be within ±${+lim.toFixed(3)} mm, the travel of this axis ((L − Lc)/2 with L ${p.L}, Lc ${p.Lc}), got ${p[k]}${why}`);
   }
 }

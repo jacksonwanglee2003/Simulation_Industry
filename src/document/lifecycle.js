@@ -1,5 +1,5 @@
 // Document lifecycle: load, save to storage, undo and redo, and re-solving mates after a change.
-import { S, bump, redoS, run, undoS } from '../core/state.js';
+import { S, bump, capUndo, hist, redoS, run, undoS } from '../core/state.js';
 import { KEY, KEYASM, KEYDRAFT, store } from '../core/storage.js';
 import { kickMeshes } from './cad-src.js';
 import { $ } from '../core/util.js';
@@ -27,7 +27,7 @@ export function persist() {
   const now = () => S.mode !== 'design' ? KEY : S.design && S.design.env === 'asm' ? KEYASM : KEYDRAFT;
   saveT = setTimeout(() => { if (!locked() && now() === k) store.set(k, k === KEY ? { ...S.doc, demo: S.isDemo ? 1 : 0 } : S.doc) }, 300);
 }
-export function pushUndo() { undoS.push(JSON.stringify(S.doc)); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false; }
+export function pushUndo() { undoS.push(JSON.stringify(S.doc)); capUndo(undoS); redoS.length = 0; S.isDemo = false; }
 // The mates that over defined the assembly last time stay out of the next solve while the mates, the fixed
 // parts, the suppressed components and the sub-assemblies are the same (after a drag, a move or an undo of
 // one), so they aren't tried again on every change.
@@ -156,6 +156,6 @@ export function changed(rebuild = true) {
   refreshGizmo(); ui(); repane(); persist();
   meshes(false);
 }
-export function undo() { if (locked()) return lockMsg(); if (S.mate) return toast('A mate is being created. Click OK or Cancel first.'); if (!undoS.length) return toast('Nothing to undo'); redoS.push(JSON.stringify(S.doc)); S.doc = JSON.parse(undoS.pop()); world.doc = S.doc; changed(); }
-export function redo() { if (locked()) return lockMsg(); if (S.mate) return; if (!redoS.length) return; undoS.push(JSON.stringify(S.doc)); S.doc = JSON.parse(redoS.pop()); world.doc = S.doc; changed(); }
+export function undo() { if (locked()) return lockMsg(); if (S.mate) return toast('A mate is being created. Click OK or Cancel first.'); if (!undoS.length) return toast('Nothing to undo'); hist.back++; redoS.push(JSON.stringify(S.doc)); S.doc = JSON.parse(undoS.pop()); world.doc = S.doc; changed(); }
+export function redo() { if (locked()) return lockMsg(); if (S.mate) return; if (!redoS.length) return; hist.back++; undoS.push(JSON.stringify(S.doc)); S.doc = JSON.parse(redoS.pop()); world.doc = S.doc; changed(); }
 export function lockMsg() { toast('Simulation in progress. Click Reset (Home) to edit.'); }

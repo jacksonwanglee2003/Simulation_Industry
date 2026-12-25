@@ -5,7 +5,7 @@
 // vertices and the edges in the sketch plane, shows what it snapped to beside the cursor (a model edge it
 // snaps to lights up), and the click adds the matching relations.
 import * as THREE from 'three';
-import { S } from '../core/state.js';
+import { S, holdUndo } from '../core/state.js';
 import { $, V3, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
 import { editing, pushPartUndo, persistPart, resolve, setDim, deleteSel } from '../document/part.js';
@@ -308,7 +308,8 @@ export function editDim(cid) {
   const shown = () => { const c = f.sk.cons.find(x => x.id === cid) || k; return ang ? K.angleShown(c) : signed ? c.v : Math.abs(c.v); };
   const fmt = v => String(Math.round(v * 1000) / 1000);
   const dims = f.sk.cons.filter(x => K.DIMS.has(x.t)), name = `D${dims.findIndex(x => x.id === cid) + 1}@${f.name}`;
-  const orig = k.v, undo0 = P.undo.length;
+  // the Undo cap is held while the box is open, so undo0 stays the index of its one step with a full history
+  const endHold = holdUndo(), orig = k.v, undo0 = P.undo.length;
   let applied = false;
   const host = ov.parentNode || ov, dlg = document.createElement('div');
   dlg.className = 'dimdlg'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-label', 'Modify ' + name);
@@ -343,6 +344,9 @@ export function editDim(cid) {
   const off = e => { if (!dlg.contains(e.target)) finish(true); };
   function finish(ok) {
     if (done) return; done = true; modify = null;
+    try { finish0(ok); } finally { endHold(); }
+  }
+  function finish0(ok) {
     document.removeEventListener('pointerdown', off, true);
     let v = null; if (ok && editing() === f) v = read();
     dlg.remove();

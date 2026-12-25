@@ -1,6 +1,6 @@
 // sim.app: the app as a whole: version, mode, state, undo and redo, new, the open document as JSON, selection, events.
 import pkg from '../../package.json';
-import { S, onPoke, poke, redoS, undoS } from '../core/state.js';
+import { S, capUndo, hist, holdUndo, onPoke, poke, redoS, undoS } from '../core/state.js';
 import { changed } from '../document/lifecycle.js';
 import { asmFile, inAsm, openAsmFile } from '../document/asm.js';
 import { closeDesigner, openDesigner } from '../document/designer.js';
@@ -12,7 +12,7 @@ import { partHooks } from '../document/part-hooks.js';
 import { openAssembly } from '../document/asm.js';
 import { item, locked } from '../document/query.js';
 import { onToast } from '../ui/dialogs.js';
-import { docFile, openLineFile } from '../ui/ribbon.js';
+import { docFile, openLineFile, opened } from '../ui/ribbon.js';
 import { world } from '../viewport/scene.js';
 import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
@@ -103,8 +103,8 @@ A('new', {
 
 // Several changes of the part as one Undo step of the Part environment: the first snapshot stays.
 export function partStep(fn) {
-  const u0 = S.pe.undo.length, fold = () => { if (S.pe && S.pe.undo.length > u0 + 1) S.pe.undo.splice(u0 + 1); };
-  try { const r = fn(); fold(); return r; } catch (e) { fold(); throw e; }
+  const end = holdUndo(), u0 = S.pe.undo.length, fold = () => { if (S.pe && S.pe.undo.length > u0 + 1) S.pe.undo.splice(u0 + 1); };
+  try { const r = fn(); fold(); return r; } catch (e) { fold(); throw e; } finally { end(); }
 }
 // The name box on the toolbar (in Part, the part name in the FeatureManager), as typing a name does.
 function setTitle(t) {
@@ -141,7 +141,7 @@ A('loadDocument', {
   params: [{ name: 'doc', type: 'object|string', required: true, doc: true, desc: 'The file content (object), or STEP text with opts.step' },
     { name: 'opts', type: 'object', desc: 'Options' }, { name: 'opts.name', type: 'string', desc: 'File name, used as the title when the document has none' }, { name: 'opts.step', type: 'boolean', desc: 'doc is the text of a STEP file' },
     { name: 'opts.onConflict', type: 'string', default: "'keep'", desc: "Pack and Go: a library component here in another version is kept ('keep'), replaced ('replace') or both kept ('both')" }],
-  returns: 'Promise<sim.app.state()> (resolved once the document is open: a part rebuilt, an assembly\'s parts read)',
+  returns: 'Promise<sim.app.state() & { defaulted }> (resolved once the document is open: a part rebuilt, an assembly\'s parts read). defaulted: [{ id, name, param }] the number parameters a line or Pack and Go file gave as no number at all (\'abc\', \'\', null), which got the type\'s default (the Open message says so too); [] for every other document',
   example: 'await sim.app.loadDocument(doc)',
 }, async (doc, o = {}) => {
   partFree('sim.app.loadDocument'); idle('sim.app.loadDocument');
@@ -154,7 +154,7 @@ A('loadDocument', {
     else if (m === 'library') { const ok = await listenAsync(() => openLibFile(file, doc)); if (!ok) fail('REFUSED', `${LD}: ${said() || 'could not open the STEP file'}`); }
     else if (m === 'assembly') { const ok = await listenAsync(() => openAsmFile(file, doc)); if (!ok) fail('REFUSED', `${LD}: ${said() || 'could not read the STEP file'}`); }
     else fail('WRONG_MODE', "sim.app.loadDocument: STEP text opens in 'part', 'assembly' or 'library' mode. Call sim.app.setMode('assembly') first.");
-    return stateOf();
+    return { ...stateOf(), defaulted: [] };
   }
   const kind = doc.kind || (Array.isArray(doc.items) ? 'line' : '');
   // the shape a kind needs, checked before anything is opened (a malformed document opens nothing)
@@ -170,26 +170,26 @@ A('loadDocument', {
     if (mode() !== 'part') { if (S.mode === 'design') closeDesigner(); openPart(); }
     if (!listen(() => openPartFile((nm || doc.name || 'Part') + '.part.json', text))) fail('REFUSED', `${LD}: ${said() || 'not a part file'}`);
     await partBuilt();
-    return stateOf();
+    return { ...stateOf(), defaulted: [] };
   }
   if (kind === 'assembly') {
     if (S.mode === 'part') closePart();
     const r = await listenAsync(() => openAsmFile((nm || doc.title || 'Assembly') + '.asm.json', text));
     if (!r) fail('REFUSED', `${LD}: ${said() || 'could not read the assembly'}`);
-    return stateOf();
+    return { ...stateOf(), defaulted: [] };
   }
   if (kind === 'component') {
     if (S.mode === 'part') closePart();
     const ok = await listenAsync(() => openLibFile((nm || doc.title || 'Component') + '.component.json', text));
     if (!ok) fail('REFUSED', `${LD}: ${said() || 'could not read the component'}`);
-    return stateOf();
+    return { ...stateOf(), defaulted: [] };
   }
   if (kind === 'line' || kind === 'pack') {
     if (S.mode === 'part') closePart();
     if (S.mode === 'design') closeDesigner();
     if (o.onConflict) oneOf('sim.app.loadDocument', 'opts.onConflict', o.onConflict, ['keep', 'replace', 'both']);
     if (!listen(() => openLineFile((nm || doc.title || 'line') + '.json', text, { onConflict: kind === 'pack' ? o.onConflict || 'keep' : null }))) fail('REFUSED', `${LD}: ${said() || 'not a file of this app'}`);
-    return stateOf();
+    return { ...stateOf(), defaulted: opened.defaulted.map(x => ({ ...x })) };
   }
   fail('BAD_ARG', "sim.app.loadDocument: unknown document. Give a line ({ items, mates }), an assembly (kind 'assembly'), a component (kind 'component'), a part (kind 'part') or a Pack and Go file (kind 'pack').");
 });
@@ -264,7 +264,7 @@ A('off', {
 let batching = 0, inFn = 0;
 export const inBatch = () => batching > 0;
 A('batch', {
-  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error fn threw comes out unchanged (all or nothing). Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise; a call fn started and left working when its value settles is waited for before the batch resolves and is part of the same one step, and if it fails the batch fails with its error and all of it is taken back (a call that had already failed by then is fn's to handle: its own Promise rejects as usual). fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first). While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
+  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error fn threw comes out unchanged (all or nothing). Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise. Every such call fn starts (a nested batch too) is waited for before the batch resolves and is part of the same one step, awaited or not. One that fails (also at its argument check) fails the batch with its error and all of it is taken back, unless a rejection handler was attached to its Promise (await, .catch(f), .then(f, g), Promise.all, also on a Promise made from it): then the failure is fn's to handle (a failed call changes nothing; an await fn does not catch makes fn throw, which fails the batch). An undo or redo fn makes is part of the batch too: taken back when it fails; when it succeeds, one undo goes back to where the batch started. With a full Undo history (120 steps) all of this holds the same. fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first). While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
   params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise' }],
   returns: 'Promise<the value fn returns>',
   example: "await sim.app.batch(() => { const c = sim.line.add({ preset: 'conv' }); sim.line.update(c.id, { params: { v: 300 } }); sim.line.add({ preset: 'box', on: c.id }); }); sim.app.undo(); // all three gone",
@@ -273,8 +273,12 @@ A('batch', {
   if (batching > 0 && !nested) fail('BUSY', `${full}: another batch is still working. Await it first (a batch inside a batch must start before the outer fn's first await).`);
   if (!nested) partFree(full);
   if (!part) { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); }
-  const stack = part ? S.pe.undo : undoS, n0 = stack.length;
-  // the Redo stack as it was: a batch that fails is taken back with it (a call that fails changes nothing, Redo included)
+  // The Undo cap is held while the batch works (its wrap in index.js holds it until the batch's Promise settles), so n0
+  // stays the index of its first step however long the history is. A batch that fails is taken back from what it saw
+  // at its start: the document (doc0) and both stacks as they were (an undo or redo fn made is taken back too).
+  const stack = part ? S.pe.undo : undoS, n0 = stack.length, undo0 = stack.slice(), back0 = hist.back;
+  // fn stepped back (an undo or redo inside) or the stacks are not what they were
+  const moved = () => hist.back !== back0 || !undo0.every((x, i) => stack[i] === x);
   const redoStack = part ? S.pe.redo : redoS, redo0 = redoStack.slice();
   const left = () => mode() !== m0 || (part && (!S.pe || S.pe.undo !== stack));
   // the published rev is held while fn works (as for pending Part calls): one 'change' when the batch ends; a batch
@@ -288,31 +292,38 @@ A('batch', {
     let r, failed = false, err = null;
     try { let p; inFn++; try { p = fn(); } finally { inFn--; } r = await p; }
     catch (e) { failed = true; err = e; }
-    // the outermost batch waits for every API call that fn started and left working (a Part call, an insert not
-    // awaited): they are part of its one step, and the first of them that fails fails the batch
+    // the outermost batch waits for every API call made while it works (awaited or not, a nested batch too): they are
+    // part of its one step, and the first of them that fails fails the batch, unless a rejection handler was attached
+    // to its Promise (await, .catch, .then(f, g), Promise.all: then it is fn's to handle; core.js trackCall)
     if (!nested && calls) {
-      calls.owned = true; for (const c of calls) if (!c.done) { c.owned = true; c.p.catch(() => { }); }
       for (let i = 0; i < calls.length; i++) {
-        const c = calls[i]; if (!c.owned) continue;
-        try { await c.p; } catch (e) { if (!failed) { failed = true; err = e; } }
+        const c = calls[i], x = await c.settled;
+        if (x && !c.handled && !failed) { failed = true; err = x.e; }
       }
     }
     if (failed) {
       if (!left()) {
-        const kept = stack.length >= n0; // fn did not step back past where the batch started (sim.app.undo inside)
         if (!part && locked()) resetSim(); // a run started inside: back to the design first (Reset), then take the changes back
-        if (stack.length > n0) {
-          const snap = stack[n0]; stack.length = n0;
-          if (part) { if (editing()) exitSketch(); S.part = JSON.parse(snap); S.pe.tsel = null; persistPart(); await rebuild(); partHooks.redraw(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
-          else { S.doc = JSON.parse(snap); world.doc = S.doc; changed(); }
+        if (stack.length !== n0 || moved()) { // fn made, undid or redid a step: the stacks and the document as they were
+          stack.length = 0; stack.push(...undo0);
+          if (docNow() !== doc0) {
+            if (part) { if (editing()) exitSketch(); S.part = JSON.parse(doc0); S.pe.tsel = null; persistPart(); await rebuild(); partHooks.redraw(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
+            else { S.doc = JSON.parse(doc0); world.doc = S.doc; changed(); }
+          }
         }
-        const rd = part ? S.pe && S.pe.redo : redoS; if (rd && kept) { rd.length = 0; rd.push(...redo0); }
+        const rd = part ? S.pe && S.pe.redo : redoS; if (rd) { rd.length = 0; rd.push(...redo0); }
         if (S.rev !== rev0 && docNow() === doc0) S.rev = rev0;
       }
       throw passOn(err);
     }
     if (mode() !== m0) fail('REFUSED', `${full}: fn left '${m0}' mode, so its changes stay as separate Undo steps. Keep a batch in one mode.`);
-    if (stack.length > n0 + 1) stack.splice(n0 + 1);
+    // one step: the first snapshot fn pushed stays, the ones after it go. When fn stepped back past where the batch
+    // started (sim.app.undo inside), the step is the document as it was at the start, so one undo still goes back there.
+    if (!moved()) { if (stack.length > n0 + 1) stack.splice(n0 + 1); }
+    else {
+      stack.length = 0; stack.push(...undo0); redoStack.length = 0;
+      if (docNow() !== doc0) { stack.push(doc0); capUndo(stack); } else redoStack.push(...redo0);
+    }
     return r;
   } finally { batching--; if (!nested) { batchQ.n--; batchQ.calls = null; poke(); } }
 });

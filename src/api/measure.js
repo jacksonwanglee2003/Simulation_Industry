@@ -34,6 +34,13 @@ function toFeat(full, r, name) {
   if (r.origin != null) bool(full, `${name}.origin`, r.origin);
   if (hasRef && r.ref.origin != null) bool(full, `${name}.ref.origin`, r.ref.origin);
   const origin = r.origin === true || (hasRef && r.ref.origin === true);
+  // a field that would be ignored is refused, so a typo is not measured as something else: face goes with item only,
+  // point stands alone (a whole features() entry carries its own point, which is fine: its ref is what is measured)
+  if (!origin) {
+    const entry = hasRef && r.kind != null && r.entity != null;
+    if (r.face != null && r.item == null) fail('BAD_ARG', `${full}: ${name}.face goes with item ({ item, face: 'top' | 'bottom' }); next to ${hasRef ? `${name}.ref` : r.point != null ? `${name}.point` : 'a ref'} it would be ignored. Give one of them.`);
+    if (r.point != null && (hasRef || r.id != null || r.item != null) && !entry) fail('BAD_ARG', `${full}: ${name}.point stands alone ({ point: [x, y, z] }); next to ${hasRef ? `${name}.ref` : r.item != null ? `${name}.item` : 'a ref'} it would be ignored. Give one of them.`);
+  }
   let f;
   if (origin) {
     if (comp == null) fail('BAD_ARG', `${full}: ${name}.origin true needs a component: give { item, origin: true } (a point is not on a component; leave origin out to measure the point)`);
@@ -49,6 +56,7 @@ function toFeat(full, r, name) {
     if (typeof r.id !== 'string') fail('BAD_ARG', `${full}: ${name} is not a feature. ${REF}.`);
     f = clone(r);
     delete f.origin;
+    if (!Object.keys(f).some(k => k !== 'id')) fail('BAD_ARG', `${full}: ${name} names component ${r.id} but no feature on it: give a ref from sim.mates.features(), { item, face: 'top' | 'bottom' } or { item, origin: true }`);
   }
   if (!entityOf(world, f)) fail('BAD_ARG', `${full}: ${name} can not be measured (it is not on ${f.id ? item(f.id).name : 'the document'} any more, or the part is still being built). Get it again with sim.mates.features().`);
   return f;

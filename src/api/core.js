@@ -191,16 +191,38 @@ export const partQ = { pending: 0, rev: 0 };
 // A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
 // when it fails and its roll-back leaves the document as it was.
 export const batchQ = { n: 0, rev: 0, calls: null };
-// The calls that return a Promise made while a batch is open (index.js wrap tracks them in batchQ.calls): the
-// outermost batch waits for every one still working when its fn's value settles (one fn did not await) and makes
-// them part of its one Undo step; one of them that fails fails the batch (all of it is taken back).
-// L: batchQ.calls when the call started (so the outermost batch's own Promise is never in its own list).
+// The calls that return a Promise made while a batch is open (index.js wrap tracks them in batchQ.calls, its argument
+// and mode errors included): the outermost batch waits for every one of them before it ends (they are part of its one
+// Undo step), and one of them that fails fails the batch (all of it is taken back), unless a rejection handler was
+// attached to its Promise: then the failure is fn's to handle. A handler is anything that would see the rejection:
+// await (in a try / catch or not: an await fn does not catch makes fn throw), .catch(f), .then(f, g), Promise.all and
+// the like, also on a Promise made from it by .then / .finally. finally() alone handles nothing.
+// The Promise the caller gets is a CallPromise that notes this; the batch's own waiting does not count.
+const NOTE = new WeakMap(), pthen = Promise.prototype.then;
+export class CallPromise extends Promise {
+  then(a, b) {
+    const c = NOTE.get(this);
+    if (c && !c.quiet && typeof b === 'function') c.handled = true;
+    const d = super.then(a, b);
+    if (c && d instanceof CallPromise) NOTE.set(d, c);
+    return d;
+  }
+  finally(f) {
+    const c = NOTE.get(this); if (c) c.quiet++;
+    try { return super.finally(f); } finally { if (c) c.quiet--; }
+  }
+}
+// p: the call's Promise; L: batchQ.calls when the call started (so the outermost batch's own Promise is never in its
+// own list). Returns the Promise to give the caller (p itself outside a batch).
 export function trackCall(p, L) {
-  if (!L || L !== batchQ.calls) return;
-  const c = { p, done: false, owned: !!L.owned };
-  p.then(() => { c.done = true; }, () => { c.done = true; });
-  if (c.owned) p.catch(() => { });
+  if (!L || L !== batchQ.calls) return p;
+  const c = { handled: false, quiet: 0 };
+  const w = new CallPromise((res, rej) => pthen.call(p, res, rej));
+  NOTE.set(w, c);
+  // settled: null when it worked, { e } when it failed (the batch waits on this, which is no handler of fn's)
+  c.settled = new Promise(res => pthen.call(w, () => res(null), e => res({ e })));
   L.push(c);
+  return w;
 }
 export const publicRev = () => batchQ.n ? batchQ.rev : partQ.pending ? partQ.rev : S.rev;
 export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };

@@ -66,7 +66,8 @@ function stringify(preset, k0 = 0) {
   // B round 8 (C's suggestion): a number parameter that is not a number at all falls back to the type's default
   const jd = Object.fromEntries(sim.line.types().find(t => t.type === 'conveyor').params.map(f => [f.key, f.default]));
   const j = sim.line.get('o_junk').params, left = Object.entries(JUNK).filter(([k]) => j[k] !== jd[k]);
-  // the junk conveyor draws with NaN sizes (three.js logs it): a file that broken is out of C80's scope (suggestion)
+  // its junk values now get the type's default, so the conveyor draws with real sizes and this NaN filter finds none
+  // (kept harmless: before round 8 the junk conveyor drew with NaN sizes and three.js logged it)
   const nan = H.errs.filter(e => /NaN/.test(e)); for (let i = H.errs.length - 1; i >= 0; i--) if (/NaN/.test(H.errs[i])) H.errs.splice(i, 1);
   H.log(`the junk conveyor logged ${nan.length} NaN geometry errors (left out of 'no errors')`);
   ok(!left.length, `strings that are not plain numbers ('abc', '', '12px', '0x10', '1e999', 'Infinity', '1,5', '1 2') are not read as numbers (no NaN, 0 or Infinity made up): the type's default is used · ${left.map(([k]) => `${k}: ${JSON.stringify(j[k])} (default ${jd[k]})`).join(', ')}`);

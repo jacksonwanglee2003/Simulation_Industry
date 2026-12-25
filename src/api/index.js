@@ -5,7 +5,7 @@
 // (npm run docs). window.__app stays as the tests' handle on the internals.
 import { CODES, PassOn, REG, SimError, batchQ, check, def, guardMode, trackCall } from './core.js';
 import { describeAll, entryName } from './describe.js';
-import { S } from '../core/state.js';
+import { S, holdUndo } from '../core/state.js';
 import { emitError } from './app.js';
 import './line.js';
 import './mates.js';
@@ -46,18 +46,25 @@ function wrap(e) {
   // A call that fails changes nothing, so it leaves rev (sim.app.state().rev) as it was and fires no 'change'
   // (a refused command may have opened and cancelled a PropertyManager on the way). Synchronous failures only:
   // while a Promise is pending the user or another call may change the document for real.
+  // The Undo cap is held until the call ends (its Promise settles), so the steps it groups by their index in the
+  // stack (oneStep, partStep, batch) stay right with a full history. Inside a batch every Promise the call returns
+  // is tracked, a rejected one for an argument or mode error too (core.js trackCall).
   const f = (...args) => {
-    const rev0 = S.rev, calls = batchQ.calls;
+    const rev0 = S.rev, calls = batchQ.calls, end = holdUndo();
+    let working = false;
     try {
       args = check(full, e.meta, args);
       guardMode(full, e.meta.modes);
       const r = e.fn(...args);
-      if (r && typeof r.then === 'function') { const pr = r.catch(err => { throw out(err); }); trackCall(pr, calls); return pr; }
+      if (r && typeof r.then === 'function') {
+        const pr = r.then(v => { end(); return v; }, err => { end(); throw out(err); });
+        working = true; return trackCall(pr, calls);
+      }
       return async ? Promise.resolve(r) : r;
     } catch (err) {
       if (!(err instanceof PassOn) && S.rev !== rev0) S.rev = rev0;
-      if (async) return Promise.reject(out(err)); throw out(err);
-    }
+      if (async) return trackCall(Promise.reject(out(err)), calls); throw out(err);
+    } finally { if (!working) end(); }
   };
   Object.defineProperty(f, 'name', { value: e.name });
   return Object.freeze(f);

@@ -231,17 +231,18 @@ const NUMSTR = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i;
 // A yes / no option (values 0 and 1, as run or show) saved as true / false by a hand-edited file is read as 1 / 0.
 // A number parameter whose value is not a number at all ('abc', '', null, an object, a string like '12px' or '1e999')
 // falls back to the type's default, so the component draws (no NaN geometry) and get → update works; the names of
-// the parameters so set are kept in FIXED for the Open message (fixedNumbers() takes them).
+// the parameters so set are kept in FIXED ({ id, name, param }) for the Open message and loadDocument's result
+// (fixedNumbers() takes them).
 const FIXED = [];
 export function fixedNumbers() { const a = FIXED.slice(); FIXED.length = 0; return a; }
-function fixParams(T, p, name) {
+function fixParams(T, p, name, id) {
   const o = { ...T.p, ...(p && typeof p === 'object' && !Array.isArray(p) ? p : {}) };
   const opts = Object.fromEntries([...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])].filter(f => f.opts).map(f => [f.k, f.opts.map(x => x[0])]));
   for (const [k, d] of Object.entries(T.p)) {
     if (typeof d !== 'number') continue;
     if (typeof o[k] === 'boolean' && opts[k] && opts[k].includes(0) && opts[k].includes(1)) { o[k] = o[k] ? 1 : 0; continue; }
     if (typeof o[k] === 'string' && NUMSTR.test(o[k]) && Number.isFinite(+o[k])) o[k] = +o[k];
-    if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) { FIXED.push(`${name} ${k}`); o[k] = d; }
+    if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) { FIXED.push({ id, name, param: k }); o[k] = d; }
   }
   return o;
 }
@@ -252,10 +253,11 @@ export function fixItem(i) {
   if (i.color) i = { ...i, color: oc(i.color) };
   if (i.type === 'conveyor' && i.p && String(i.p.fColor).toLowerCase() === '#e8833a') i = { ...i, p: { ...i.p, fColor: '#b98b5e' } };
   const num3 = a => Array.isArray(a) && a.length === 3 ? a.map(x => +x || 0) : [0, 0, 0];
-  return { id: String(i.id || uid()), type: i.type, name: String(i.name ?? T.label), brand: String(i.brand ?? ''), model: String(i.model ?? ''),
+  const id = String(i.id || uid());
+  return { id, type: i.type, name: String(i.name ?? T.label), brand: String(i.brand ?? ''), model: String(i.model ?? ''),
     color: /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : T.color, pos: num3(i.pos), rot: num3(i.rot),
     parent: i.parent && i.parent.id ? { id: String(i.parent.id), mount: T && i.parent.mount ? String(i.parent.mount) : '' } : null,
-    p: fixParams(T, i.p, String(i.name ?? T.label)), ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(i.hidden ? { hidden: 1 } : {}), ...(i.sup ? { sup: 1 } : {}), ...(i.sub ? { sub: String(i.sub) } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
+    p: fixParams(T, i.p, String(i.name ?? T.label), id), ...(i.spawned ? { spawned: 1 } : {}), ...(i.fixed ? { fixed: 1 } : {}), ...(i.csys ? { csys: 1 } : {}), ...(i.hidden ? { hidden: 1 } : {}), ...(i.sup ? { sup: 1 } : {}), ...(i.sub ? { sub: String(i.sub) } : {}), ...(Number.isFinite(i.arr) ? { arr: +i.arr } : {}),
     ...(i.type === 'part' ? { part: fixPart(i.part) } : {}), ...(i.type === 'custom' ? { def: fixDef(i.def) } : {}),
     ...(i.type === 'custom' && i.lib ? { lib: String(i.lib), ...(Number.isFinite(+i.libv) && +i.libv > 0 ? { libv: +i.libv } : {}) } : {}),
     ...(i.type === 'cad' ? { src: String(i.src || ''), body: Math.max(0, Math.round(+i.body || 0)) } : {}),

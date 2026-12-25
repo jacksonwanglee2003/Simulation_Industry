@@ -1,7 +1,7 @@
 // Mate PropertyManager: create and edit a mate step by step, with preview and on-canvas markers.
 import * as THREE from 'three';
 import { dofAll } from '../mates/dof-free.js';
-import { S, redoS, undoS } from '../core/state.js';
+import { S, capUndo, redoS, undoS } from '../core/state.js';
 import { invalidate } from '../core/redraw.js';
 import { r1 } from '../core/util.js';
 import { joins, mateAttach } from '../document/assembly.js';
@@ -212,7 +212,7 @@ export function mateOK() {
     warn = M.res && M.res.over ? ' It over defines the assembly: the other mates were kept, and this one is marked red in the tree. Edit or delete it.'
       : ' It is not satisfied yet and is marked red in the tree.';
   }
-  undoS.push(M.orig); if (undoS.length > 120) undoS.shift(); redoS.length = 0; S.isDemo = false;
+  undoS.push(M.orig); capUndo(undoS); redoS.length = 0; S.isDemo = false;
   toast(`${M.editId ? 'Edited' : 'Added'} ${MATE[m.t].l} mate: ${mateNames(m).join(', ')}.${warn}`);
   S.mate = null; persist();
   openMate(); // stays open for the next mate, like SolidWorks
