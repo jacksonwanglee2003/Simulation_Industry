@@ -257,3 +257,11 @@ details.cat.grid>.libact{display:block}
 .lwarn{margin:8px 0;padding:6px 10px;border-left:3px solid #d08a1e;background:rgba(208,138,30,.08);font-size:12.5px}.lwarn p{margin:4px 0}
 .tr .rv.libup{color:#d08a1e;opacity:1;font-weight:600}
 #libHelp .libio+.libio{margin-top:6px}
+/* Measure: the results table, the selection swatches and the label over the measured line */
+.mres{width:calc(100% - 24px);margin:4px 12px;border-collapse:collapse;font-size:12.5px}.mres td{padding:2px 0;border-bottom:1px solid var(--rule)}.mres td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.msel{display:flex;align-items:center;gap:6px}.msel b:nth-child(2){flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msel .btn{padding:0 6px;min-height:0;line-height:18px}
+.msw{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none;margin-right:4px;vertical-align:-1px}.msw0{background:#1c7ed6}.msw1{background:#d6336c}
+.msub{margin:8px 12px 0;font-size:12px;font-weight:600}
+.mhelp{font-size:12px;font-weight:600;margin-left:6px;text-decoration:none;border:1px solid currentColor;border-radius:50%;padding:0 5px;opacity:.7}
+.measLbl{position:absolute;left:0;top:0;pointer-events:none;background:#fffbe6;color:#3a3a3a;border:1px solid #e8590c;border-radius:3px;padding:2px 7px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3}
+:root[data-theme=dark] .measLbl{background:#3b3826;color:#f1ecd2}

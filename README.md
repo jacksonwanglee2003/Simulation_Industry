@@ -66,6 +66,8 @@ src/
   mates/                ràng buộc lắp ghép kiểu SolidWorks (không đụng tới DOM)
     types.js            các loại ràng buộc và loại đặc trưng mỗi loại nhận
     features.js         đặc trưng (mặt, cạnh, trục, điểm) chọn trên chi tiết
+    measure-core.js     Measure: khoảng cách nhỏ nhất (điểm, đoạn, tam giác), khoảng cách tâm, pháp tuyến, góc, giá trị chính xác trên mặt trụ (thuần JS, chạy trên Node)
+    measure.js          Measure: biến mặt, cạnh, đỉnh, gốc tọa độ thành dữ liệu đo (giá trị B-rep chính xác cho part CAD)
     geometry.js         chi tiết nào di chuyển, phép xoay và tịnh tiến
     advanced.js         ràng buộc nâng cao: Profile Center, Symmetric, Width, Path, Limit, Coupler
     coupler.js          giữ Coupler đồng bộ khi mô phỏng chạy
@@ -134,6 +136,7 @@ src/
     asm-ui.js           nút Assembly, Insert Part, Export STEP, Add Motion và hộp chọn file của môi trường Assembly và Library; chọn nhiều file, kéo thả file vào vùng 3D
     move-pm.js          PropertyManager Move Component và Rotate Component
     interfere-pm.js     PropertyManager Interference Detection
+    measure-pm.js       PropertyManager Measure (Layout, Assembly, Library): chọn mặt, cạnh, đỉnh, gốc tọa độ; lớp vẽ đường đo và nhãn
     pattern-pm.js       PropertyManager Linear/Circular Component Pattern và Mirror Components (cùng tay hoặc part đối xứng)
     asm-tools.js        PropertyManager Exploded View, Bill of Materials, Positions
 
@@ -142,7 +145,7 @@ src/
     index.js            dựng window.sim từ các hàm đã đăng ký, sim.describe()
     describe.js         mô tả của một hàm dạng JSON (nguồn của sim.describe, docs/API.md và chủ đề Help "API cho agent")
     items.js            JSON của component (vị trí, trạng thái ràng buộc) dùng chung
-    app.js  line.js  mates.js  run.js  view.js  record.js  assembly.js  part.js  library.js  help.js
+    app.js  line.js  mates.js  run.js  view.js  record.js  assembly.js  part.js  library.js  help.js  measure.js
                         mỗi file một namespace: sim.app, sim.line, sim.mates, sim.run, sim.view, sim.record, sim.assembly, sim.part, sim.library, sim.help
 
   help/                 Help: tài liệu tra cứu cách sử dụng (F1, nút ? trên thanh trên cùng)
@@ -172,6 +175,7 @@ test/
   ui43–ui46.mjs         Library vòng 2: mục thư viện trong IndexedDB (tải lại, chuyển dữ liệu cũ, đóng trang giữa chừng, bảng Storage, dọn file part), Import có xung đột và Pack and Go, Grid / Favourites / Select / Properties, linh kiện có Gear và Rack Pinion chạy trong dây chuyền
   lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
   lib/sim-page.mjs      bản build trong jsdom không có lõi CAD, cho các bài kiểm tra window.sim và Help
+  t45.mjs, ui78–ui79    Measure: hình học trên Node (điểm, đoạn, tam giác, mặt cong chính xác), Measure trong Assembly và Library trên lõi CAD, trong Layout; Save to Library giữ tên linh kiện sau Add Motion
   ui70–ui74.mjs         Help (F1, chủ đề theo môi trường, tìm kiếm, liên kết, Esc, lệnh in đậm có thật) và API window.sim: mô tả đầy đủ, mã lỗi, docs/API.md cập nhật, phiên làm việc qua API ở Layout, Assembly, Library và Part
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
@@ -181,8 +185,8 @@ dist/
 
 ## Help và API cho agent
 
-- **Help** (nút **?** trên thanh trên cùng, hoặc **F1**): tài liệu tra cứu cách sử dụng bằng tiếng Việt, mở trong một ngăn kéo bên phải nên vùng 3D vẫn thấy. Mở ở môi trường nào thì vào đúng chủ đề của môi trường đó (Layout, Assembly, Library, Part, hay Sketch khi đang vẽ). Có danh sách chủ đề, ô tìm kiếm (tìm cả tiêu đề và nội dung), liên kết giữa các chủ đề; **Esc** đóng. Chủ đề: Bắt đầu nhanh, Bố trí dây chuyền, Thư viện linh kiện, Assembly, Mates reference, Part, Sketch 2D, Mô phỏng, Quay video, Phím tắt, Giao diện, API cho agent. Nội dung nằm trong `src/help/content.js`.
-- **API cho agent** (`window.sim`): mọi thao tác chính có một hàm để AI agent hay script tự làm việc với app: `sim.app` (môi trường, trạng thái, undo/redo, mở/lưu tài liệu dạng JSON, sự kiện), `sim.line`, `sim.mates`, `sim.run` (Play, Step, chạy một khoảng thời gian, đọc vị trí và trạng thái trục, bàn xoay, băng tải, camera), `sim.view` (hướng nhìn, camera, ảnh), `sim.record`, `sim.assembly`, `sim.part`, `sim.library`, `sim.help`. Đối số và kết quả là JSON thuần (mm, độ, giây, Z lên); lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL). Mỗi hàm đi qua đúng đường của giao diện nên Undo/Redo, lưu và vẽ lại như khi bấm nút.
+- **Help** (nút **?** trên thanh trên cùng, hoặc **F1**): tài liệu tra cứu cách sử dụng bằng tiếng Việt, mở trong một ngăn kéo bên phải nên vùng 3D vẫn thấy. Mở ở môi trường nào thì vào đúng chủ đề của môi trường đó (Layout, Assembly, Library, Part, hay Sketch khi đang vẽ). Có danh sách chủ đề, ô tìm kiếm (tìm cả tiêu đề và nội dung), liên kết giữa các chủ đề; **Esc** đóng. Chủ đề: Bắt đầu nhanh, Bố trí dây chuyền, Thư viện linh kiện, Assembly, Mates reference, Measure (đo), Part, Sketch 2D, Mô phỏng, Quay video, Phím tắt, Giao diện, API cho agent. Nội dung nằm trong `src/help/content.js`.
+- **API cho agent** (`window.sim`): mọi thao tác chính có một hàm để AI agent hay script tự làm việc với app: `sim.app` (môi trường, trạng thái, undo/redo, mở/lưu tài liệu dạng JSON, sự kiện), `sim.line`, `sim.mates`, `sim.run` (Play, Step, chạy một khoảng thời gian, đọc vị trí và trạng thái trục, bàn xoay, băng tải, camera), `sim.view` (hướng nhìn, camera, ảnh), `sim.record`, `sim.assembly`, `sim.part`, `sim.library`, `sim.help`, `sim.measure` (đo khoảng cách, góc, bán kính giữa các mặt, cạnh, đỉnh). Đối số và kết quả là JSON thuần (mm, độ, giây, Z lên); lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, BUSY, REFUSED, UNSUPPORTED, INTERNAL). Mỗi hàm đi qua đúng đường của giao diện nên Undo/Redo, lưu và vẽ lại như khi bấm nút.
 - Mô tả của mỗi hàm (tham số, kết quả, ví dụ) viết ngay cạnh hàm trong `src/api/` bằng `def()`; `sim.describe()` trả về tất cả, chủ đề Help "API cho agent" và [`docs/API.md`](docs/API.md) (sinh bằng `npm run docs`, cũng chạy trong `npm run build`) đều lấy từ đó. Thêm một hàm: viết nó bằng `def(ns, name, { summary, modes, params, returns, example }, fn)` trong file của namespace, rồi chạy `npm run build`. Bài `ui71` báo lỗi khi một hàm thiếu mô tả hay `docs/API.md` chưa cập nhật.
 - `window.__app` vẫn là tay cầm nội bộ cho các bài kiểm tra; agent nên dùng `window.sim`.
 
@@ -460,6 +464,17 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - **DOF của cơ cấu**: Library ghi số bậc tự do của cả cơ cấu (không gian nghiệm của mọi cụm chi tiết, chi tiết cố định đứng yên: `dof.mech` từ `dofAll`), không cộng từng part: bảy bánh răng ăn khớp với một pinion là 1 DOF. `dofSum(doc, S.dof)` và `dofTotal()` trả về số này.
 - **Export STEP** đặt tên product theo tên part (tên instance vẫn là tên component), nên part opposite-hand mở lại vẫn là `lblock (opposite hand)` trong BOM.
 - Bài `t34` (lõi trên Node).
+
+### Measure (đo, như SolidWorks)
+
+- Nút **Measure** (nhóm **Evaluate** trên ribbon) có trong Layout, Assembly và Library. Bấm mặt, cạnh, đỉnh trong vùng 3D (đỉnh gần con trỏ được ưu tiên hơn cạnh, cạnh hơn mặt; rê chuột thì thực thể sáng màu cam); ô **Origin of** + **Add Origin** thêm gốc tọa độ của một component. Bấm lại để bỏ một lựa chọn, lựa chọn thứ ba bắt đầu phép đo mới, **Clear Selections**, **✓ Close** hoặc **Esc** để đóng.
+- Một thực thể: tọa độ đỉnh/gốc; chiều dài, đầu, cuối của cạnh thẳng; bán kính, đường kính, tâm, chu vi của cạnh tròn; diện tích, pháp tuyến, tâm của mặt phẳng; bán kính, đường kính, trục, chiều dài, diện tích của mặt trụ. Với part B-rep (Part, STEP) đó là giá trị B-rep chính xác của lõi CAD.
+- Hai thực thể: **Distance** (khoảng cách nhỏ nhất, đường màu cam, kèm hai điểm đo), **Center Distance** (giữa hai tâm, nét đứt), **Normal Distance** (hai mặt song song, mặt và đỉnh, mặt và trục song song, hai trục song song, trục và đỉnh), **Angle** (0–90°; mặt với cạnh/trục là góc giữa đường và mặt), **dX/dY/dZ** (từ tâm thứ nhất tới tâm thứ hai). **Show XYZ** vẽ ba đoạn dX, dY, dZ; **Decimal places** đổi số chữ số.
+- Khoảng cách nhỏ nhất tính trên tam giác của mặt và đoạn của cạnh (cặp gần nhất trước, dừng khi không cặp nào có thể gần hơn); với mặt trụ và cạnh tròn, kết quả được thay bằng giá trị trên bề mặt thật (trụ với mặt phẳng hay trục song song, trụ hay đường tròn với một điểm) khi hai cách tính khớp trong sai số của lưới.
+- Không thay đổi tài liệu, không thêm bước Undo; kết quả đi theo part khi part chạy trong mô phỏng (tối đa 10 lần mỗi giây), sau Undo hay khi part dựng lại. Mở lệnh khác (Mate, Interference Detection, Component Pattern, Move Component, Exploded View) thì Measure đóng. Lớp vẽ chỉ dựng lại khi có thay đổi, không thêm lượt render.
+- API: `sim.measure.between({ a, b })`, `sim.measure.entity(ref)` (đo thẳng, không mở PropertyManager), `open`, `pick`, `remove`, `clear`, `state`, `close` (điều khiển PropertyManager như người dùng). `ref` là mục của `sim.mates.features()` (hoặc `.ref` của nó), `{ item, face: 'top' | 'bottom' }`, `{ item, origin: true }` hay `{ point: [x, y, z] }`.
+- Mã: `src/mates/measure-core.js` (hình học thuần, không three.js), `src/mates/measure.js` (thực thể từ feature), `src/ui/measure-pm.js`, `src/api/measure.js`. Bài `t45`, `ui78` (Assembly, Library), `ui79` (Layout).
+- Sửa lỗi: assembly đã lưu vào thư viện dưới tên khác (ví dụ assembly "Mechanism" lưu thành "Gear plate") không còn bị đổi tên theo tiêu đề assembly khi Save to Library với Update, hay khi Add Motion rồi Save to Library trong Library; môi trường Library mang tên linh kiện, người dùng vẫn đổi tên được ở ô tiêu đề (bài `ui79`).
 
 ## Ghi chú
 

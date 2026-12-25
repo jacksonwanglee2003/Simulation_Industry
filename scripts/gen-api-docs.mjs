@@ -42,6 +42,7 @@ const NS = {
   part: 'The Part environment: sketches, relations and dimensions, features, faces and edges, Export STEP.',
   library: 'The component library and the Library environment (motions on free degrees of freedom).',
   help: 'The Help panel and the API reference.',
+  measure: 'The Measure tool in Layout, Assembly and Library: distances (minimum, centre, normal), dX/dY/dZ, angles, radii, lengths and areas of faces, edges, vertices and origins.',
 };
 const cell = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const sig = f => `${f.name}(${f.params.filter(p => !p.name.includes('.')).map(p => p.required ? p.name : p.name + '?').join(', ')})`;

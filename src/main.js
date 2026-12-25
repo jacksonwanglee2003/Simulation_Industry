@@ -57,6 +57,7 @@ import * as partFeat from './document/part-features.js';
 import { pickBody } from './viewport/body-view.js';
 import * as sketch from './cad/sketch.js';
 import { init as initHelp } from './help/panel.js';
+import { init as initMeasure } from './ui/measure-pm.js';
 import sim from './api/index.js';
 
 // Draw the toolbar icons, then wire up the interface, in the order the handlers were registered before the split.
@@ -76,6 +77,7 @@ initPartUi();
 initAsmUi();
 initRecorder();
 initHelp();
+initMeasure();
 
 function start() {
   libUseSrcs(); // part files of library components, so their parts can be built in the line

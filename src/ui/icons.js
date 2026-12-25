@@ -97,6 +97,8 @@ I.detach = `<rect x="2.5" y="8.5" width="9" height="7" rx="3.5" fill="none" stro
 I.copy = box(15, 10, 5, 5, 5, 'steel') + box(10, 15, 5.5, 5.5, 5.5);
 // Interference Detection: two blocks cutting into each other, the shared volume in red
 I.interf = box(9.5, 12.5, 6, 6, 6, 'steel') + box(15, 13.5, 5, 5, 5) + `<path d="M11.2 11.6l3.8-1.9 2.2 1.1-3.8 1.9z" fill="url(#ig-red)" stroke="#8e1b1b" stroke-width=".7" stroke-linejoin="round"/>`;
+// Measure: a steel rule with a dimension line and its arrows above it
+I.measure = `<path d="${P([[2.5, 15], [21.5, 15], [21.5, 20.5], [2.5, 20.5]])}" fill="url(#ig-st)" stroke="#56606b" stroke-width=".8" stroke-linejoin="round"/><path d="M5.5 15v2.4M8.5 15v1.4M11.5 15v2.4M14.5 15v1.4M17.5 15v2.4" stroke="#56606b" stroke-width=".8"/><path d="M3.5 4.5v7M20.5 4.5v7" stroke="${DK}" stroke-width=".9"/>` + arrow(12, 8, 3.8, 8, 1.3) + arrow(12, 8, 20.2, 8, 1.3);
 I.explode = box(12, 6, 4.5, 4.5, 3, 'steel') + box(12, 20, 4.5, 4.5, 3) + arrow(12, 11.5, 12, 7.5, 1.4) + arrow(12, 13, 12, 17, 1.4);
 I.bom = `<rect x="4.5" y="3.5" width="15" height="17" rx="1" fill="#fff" stroke="${DK}" stroke-width=".9"/><path d="M7 7.5h10M7 11h10M7 14.5h10M7 18h6" stroke="${SK}" stroke-width="1.1"/><path d="M15.5 3.5v17" stroke="${DK}" stroke-width=".6"/>`;
 I.positions = box(8, 12, 4, 4, 3, 'steel') + box(17, 12, 4, 4, 3) + arrow(10.5, 18.5, 15.5, 18.5, 1.3);

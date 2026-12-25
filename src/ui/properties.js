@@ -24,6 +24,7 @@ import { movePmHTML } from './move-pm.js';
 import { interfHTML } from './interfere-pm.js';
 import { patHTML } from './pattern-pm.js';
 import { atoolHTML } from './asm-tools.js';
+import { measHTML } from './measure-pm.js';
 import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText, legacyHTML, partAction, partHTML } from './part-editor.js';
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
@@ -67,6 +68,7 @@ function propHTML() {
   if (S.idf && S.mode === 'design') return interfHTML();
   if (S.pat && S.mode === 'design') return patHTML();
   if (S.atool && S.mode === 'design') return atoolHTML();
+  if (S.meas) return measHTML();
   const it = cur(), lockNote = locked() ? `<div class="lock">Fields are locked while the simulation runs. Click <b>Reset</b> (Home) to edit. The system goes back to where it was before the run.</div>` : '';
   if (!it && S.mode === 'design') return designerOverview() + lockNote;
   if (!it) {

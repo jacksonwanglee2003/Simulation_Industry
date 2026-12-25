@@ -13,6 +13,7 @@ import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
 import { ownBox, tc } from './selection.js';
 import { cadResize, placeLabels } from './cad-view.js';
 import { bodyResize } from './body-view.js';
+import { syncMeasure } from '../ui/measure-pm.js';
 
 export { invalidate };
 export function resize() {
@@ -48,6 +49,7 @@ export function frame(now) {
     const it = cur();
     selHelper.visible = S.mode !== 'part' && !S.mate && !!it && ownBox(it.id);
     if (ovl.children.length || S.mate) syncOverlays();
+    if (S.meas) syncMeasure();
     controls.update(); fitClip();
     if (S.mode === 'part') placeLabels();
     renderer.render(scene, camera);
