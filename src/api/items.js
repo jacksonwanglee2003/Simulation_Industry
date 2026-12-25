@@ -7,7 +7,8 @@ import { item } from '../document/query.js';
 import { defMap, defState } from '../ui/properties.js';
 import { subById, subLabel } from '../mates/sub.js';
 import { world } from '../viewport/scene.js';
-import { clone, fail, round, worldPose } from './core.js';
+import * as THREE from 'three';
+import { clone, fail, round, vec, worldPose } from './core.js';
 
 // Constraint state as the Assembly Tree marks it: fixed, full (fully defined), under, over, suppressed.
 export function defOf(D, it) {
@@ -20,10 +21,20 @@ function parentJSON(it) {
   const m = S.doc.mates.find(x => x.att && mateAttach(x)?.mv === it);
   return { id: it.parent.id, mount: it.parent.mount, ...(m ? { mate: m.id } : {}) };
 }
+// A camera's optics in the line frame (mm): lens = where the field of view starts (LENS mm under the camera's origin,
+// along its viewing direction, local −Z), aim = the centre of the field of view at the working distance wd from the
+// lens (where a product's top is in focus). Follows the camera when it moves (mounted on an axis, a run).
+export const LENS = 100;
+export function optics(it) {
+  const rt = world.rt.get(it.id); if (!rt) return { lens: null, aim: null };
+  rt.g.updateWorldMatrix(true, false);
+  const at = z => world.root.worldToLocal(new THREE.Vector3(0, 0, z).applyMatrix4(rt.g.matrixWorld));
+  return { lens: vec(at(-LENS)), aim: vec(at(-LENS - (+it.p.wd || 0))) };
+}
 export function itemJSON(it, { D, full = false } = {}) {
   const T = TYPES[it.type], w = worldPose(it.id), dm = D || defMap();
   const o = {
-    id: it.id, name: it.name, type: it.type, ...(T ? { label: T.label } : {}),
+    id: it.id, name: it.name, type: it.type, label: T ? T.label : null,
     pos: it.pos.map(x => round(x)), rot: it.rot.map(x => round(x, 1e3)),
     parent: it.parent ? parentJSON(it) : null,
     world: w, fixed: !!it.fixed, hidden: !!it.hidden, suppressed: !!it.sup, spawned: !!it.spawned, ...defOf(dm, it),
@@ -34,6 +45,7 @@ export function itemJSON(it, { D, full = false } = {}) {
   if (full) {
     o.color = it.color; o.brand = it.brand; o.model = it.model; o.params = clone(it.p);
     const rt = world.rt.get(it.id); o.mounts = rt ? Object.keys(rt.mounts || {}) : [];
+    if (it.type === 'camera') Object.assign(o, optics(it));
   }
   return o;
 }
@@ -47,7 +59,7 @@ export function fieldsOf(type) {
   const T = TYPES[type]; if (!T) return [];
   return [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])].reduce((out, f) => {
     if (out.some(x => x.key === f.k)) return out;
-    out.push({ key: f.k, label: f.l, ...(f.u ? { unit: f.u } : {}), ...(f.min != null ? { min: f.min } : {}), ...(f.opts ? { options: f.opts.map(([v, l]) => ({ value: v, label: l })) } : {}), ...(f.color ? { color: true } : {}), default: T.p[f.k] });
+    out.push({ key: f.k, label: f.l, ...(f.u ? { unit: f.u } : {}), ...(f.min != null ? { min: f.min } : {}), ...(f.opts ? { options: f.opts.map(([v, l]) => ({ value: v, label: l })) } : {}), ...(f.color ? { color: true } : {}), ...(f.hint ? { hint: f.hint } : {}), default: T.p[f.k] });
     return out;
   }, []);
 }

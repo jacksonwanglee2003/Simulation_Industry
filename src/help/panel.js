@@ -6,7 +6,7 @@ import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
 import { invalidate } from '../core/redraw.js';
 import { REG, CODES } from '../api/core.js';
-import { CONVENTIONS } from '../api/conventions.js';
+import { CONVENTIONS, PLACEMENT, equipmentTables } from '../api/conventions.js';
 import { TOPICS, topicFor, topicText } from './content.js';
 
 // back / fwd: the topics shown before (Back) and after (Forward), as a browser's history
@@ -28,11 +28,14 @@ export function apiBlocks() {
   const t = TOPICS.find(x => x.id === 'api'), out = [...t.blocks];
   out.push({ h: 'Quy ước của API (conventions)' }, { ul: CONVENTIONS.map(([t, x]) => `**${t}.** ${x}`) });
   out.push({ h: 'Mã lỗi (SimError.code)' }, { table: Object.entries(CODES).map(([k, v]) => [`\`${k}\``, k === 'BUSY' ? 'true' : 'false', v]), head: ['code', 'details.retry', 'Nghĩa'] });
+  out.push({ h: 'Đặt thiết bị (placing equipment)' }, { p: 'Khung tọa độ, `opts.on`, băng tải, camera (ống kính dưới gốc 100 mm), Photo Eye, Reject Pusher và thời điểm của Line Logic (xem thêm [[line]]):' }, { ul: PLACEMENT.map(([t, x]) => `**${t}.** ${x}`) });
+  const fnOf = n => REG.find(e => e.ns === 'line' && e.name === n).fn, eq = equipmentTables(fnOf('types')(), fnOf('presets')());
+  out.push({ h: 'Preset và tham số (sim.line.presets / types)' }, { table: eq.presets.rows, head: eq.presets.head }, { table: eq.types.rows, head: eq.types.head });
   const nss = [...new Set(REG.map(e => e.ns))];
   for (const ns of nss) {
     out.push({ h: ns ? `sim.${ns}` : 'sim (top level)' });
     for (const e of REG.filter(x => x.ns === ns)) {
-      out.push({ fn: e });
+      out.push({ fn: e, text: `${sig(e)}: ${e.meta.summary} Returns ${e.meta.returns || 'nothing'}.` });
     }
   }
   return out;
@@ -79,7 +82,10 @@ const esc$ = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // whole word, so "bac" does not find "back" and "tu" does not find "tuning".
 const wordRe = w => new RegExp(`(?<![\\p{L}\\p{N}])${esc$(w)}${w.length <= 3 ? '(?![\\p{L}\\p{N}])' : ''}`, 'gu');
 const wholeRe = w => new RegExp(`(?<![\\p{L}\\p{N}])${esc$(w)}(?![\\p{L}\\p{N}])`, 'gu');
-const topicSearchText = t => t.id === 'api' ? topicText(t) + '\n' + CONVENTIONS.map(([h, x]) => `${h}. ${x}`.replace(/`/g, '')).join('\n') + '\n' + REG.map(e => `${sig(e)} ${e.meta.summary}`).join('\n') : topicText(t);
+// The text of a topic as the panel shows it (the API topic with its conventions, errors, placing, presets and functions):
+// what sim.help.topic(id).text gives and what search looks through.
+export const helpText = t => t.id === 'api' ? topicText({ ...t, blocks: apiBlocks() }) : topicText(t);
+const topicSearchText = helpText;
 const index = new Map();
 const indexed = t => { let x = index.get(t.id); if (!x) { const raw = topicSearchText(t); x = { raw, ...fold(raw), title: fold(t.title).text, heads: t.blocks.filter(b => b.h).map(b => fold(b.h).text).join('\n') }; index.set(t.id, x); } return x; };
 // Search: every word must appear in the topic (title, text; the API topic also its functions). The user

@@ -89,7 +89,7 @@ F('unpick', {
 
 F('clear', {
   summary: 'Clear Selections in the open Measure PropertyManager.',
-  params: [], returns: '{ open, selections, entities }', example: 'sim.measure.clear()',
+  params: [], returns: '{ open, selections, entities }', example: 'sim.measure.open(); sim.measure.pick(faceA); sim.measure.clear().selections // → [] (Measure must be open: clear() is REFUSED when it is closed)',
 }, () => { if (!S.meas) fail('REFUSED', 'sim.measure.clear: Measure is not open. Call sim.measure.open() first.'); measClear(); return stateJSON(); });
 
 F('state', {

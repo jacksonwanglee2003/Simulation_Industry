@@ -102,7 +102,8 @@ function toRef(full, r, i) {
   let f = r;
   if (r.item) { need(full, r.item); oneOf(full, `refs[${i}].face`, r.face, ['top', 'bottom']); f = { id: r.item, auto: r.face === 'top' ? 'up' : 'down' }; }
   else if (r.ref) f = r.ref;
-  if (!f.id || !item(f.id)) fail('NOT_FOUND', `${full}: refs[${i}] is on component ${f.id}, which is not in the document`);
+  if (!f || typeof f !== 'object' || typeof f.id !== 'string' || !f.id) fail('BAD_ARG', `${full}: refs[${i}] is not a feature. A feature: a ref from sim.mates.features() (or the whole entry) or { item, face: 'top' | 'bottom' }.`);
+  if (!item(f.id)) fail('NOT_FOUND', `${full}: refs[${i}] is on component ${f.id}, which is not in the document`);
   if (!f.auto && (f.mi == null || !f.k || !Array.isArray(f.n))) fail('BAD_ARG', `${full}: refs[${i}] is incomplete (it has ${Object.keys(f).join(', ') || 'nothing'}): give the whole ref object that sim.mates.features() returns, or { item, face: 'top' | 'bottom' }`);
   if (!featWorld(world, f)) fail('BAD_ARG', `${full}: refs[${i}] is not on ${item(f.id).name} any more (its geometry changed). Get it again with sim.mates.features().`);
   return clone(f);
@@ -205,7 +206,7 @@ M('update', {
   params: [{ name: 'id', type: 'string', required: true, desc: 'Mate id' }, { name: 'patch', type: 'object', required: true }, ...OPTS.map(p => ({ ...p, name: p.name.replace(/^opts\./, 'patch.') })),
     { name: 'patch.suppressed', type: 'boolean', desc: 'Assembly and Library: suppress (true) or unsuppress (false)' }],
   returns: 'the mate, as sim.mates.get, with note (what the app said, or null)',
-  example: "sim.mates.update(id, { value: 25 }); sim.mates.update(id, { suppressed: true })",
+  example: "sim.mates.update(id, { value: 25 });\nif (sim.app.getMode() !== 'line') sim.mates.update(id, { suppressed: true }); // suppressed: Assembly and Library only (WRONG_MODE in Layout)",
 }, (id, o) => {
   const full = 'sim.mates.update';
   if (o.suppressed != null && mode() === 'line') fail('WRONG_MODE', `${full}: patch.suppressed works in 'assembly' or 'library' mode (the line has no suppressed mates). Call sim.app.setMode('assembly') first.`);
@@ -254,6 +255,6 @@ M('dof', {
 
 M('allowed', {
   summary: 'The standard mate types two features can take (as the PropertyManager offers them).',
-  params: [{ name: 'a', type: 'object', required: true }, { name: 'b', type: 'object', required: true }],
+  params: [{ name: 'a', type: 'object', required: true, desc: 'A feature: a ref from sim.mates.features() (or the whole entry), or { item, face: \'top\' | \'bottom\' }' }, { name: 'b', type: 'object', required: true, desc: 'The other feature, as a' }],
   returns: 'string[]', example: "sim.mates.allowed(refA, refB) // → ['coin', 'para', 'perp', 'dist', 'angle', 'lock']",
 }, (a, b) => { const full = 'sim.mates.allowed', A = toRef(full, a, 0), B = toRef(full, b, 1); const ka = featWorld(world, A).k, kb = featWorld(world, B).k; return allowed(ka, kb, !!(A.ek && B.ek)); });

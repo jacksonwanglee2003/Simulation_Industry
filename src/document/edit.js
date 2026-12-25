@@ -57,6 +57,9 @@ export function addPreset(pr, at) {
     it.pos = [sn(local.x), sn(local.y), 0];
     if (hang) it.pos[2] = host.type === 'arm' ? -host.p.H : it.type === 'camera' ? +it.p.wd + 100 : 200;
     if (host.type === 'conveyor' && it.type === 'product') it.pos[1] = 0;
+    // a Reject Pusher put on a conveyor from the library (not dropped on a spot) stands at the near belt edge
+    // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side
+    if (host.type === 'conveyor' && it.type === 'pusher' && !at) it.pos[1] = -(+host.p.W) / 2;
   } else {
     let p = at && at.ground;
     if (!p) { p = controls.target.clone(); p.z = 0; const n = S.doc.items.filter(i => !i.parent).length; p.x += (n % 5) * 60; }

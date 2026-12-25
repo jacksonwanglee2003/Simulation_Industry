@@ -45,7 +45,7 @@ export function checkParams(full, type, params) {
 
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, options?, default }] }]',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, options?, color?, hint?, default }] }]',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
@@ -65,20 +65,20 @@ L('list', {
 }, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => itemJSON(i, { D })); });
 
 L('get', {
-  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
+  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }],
-  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts }',
+  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus)',
   example: "sim.line.get(id).params.v // belt speed",
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
 L('add', {
-  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos); with opts.on it is mounted on that component (its belt, table top, carriage or top) and moves with it. One Undo step.',
+  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so lower it by a product\'s height to see that top in focus; sim.line.get(cam).aim is the point in focus); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2. One Undo step.',
   params: [{ name: 'opts', type: 'object', required: true },
     { name: 'opts.preset', type: 'string', desc: 'Preset id from sim.line.presets() (or give opts.type)' },
     { name: 'opts.type', type: 'string', desc: 'Equipment type from sim.line.types(), with its default parameters' },
     { name: 'opts.name', type: 'string', desc: 'Name (a number is added when the name is taken)' },
-    { name: 'opts.on', type: 'string', desc: 'Id of the component to mount it on' },
-    { name: 'opts.pos', type: 'number[3]', desc: 'Position in mm, in the frame of what it stands on (the floor, or the mount of opts.on)' },
+    { name: 'opts.on', type: 'string', desc: 'Id of the component to mount it on (it moves with that component; on a conveyor it stays put on the belt frame, it does not ride the belt)' },
+    { name: 'opts.pos', type: 'number[3]', desc: 'Position in mm, in the frame of what it stands on (the floor, or the mount of opts.on: on a conveyor x along the belt from its centre, y across, z 0 = belt top)' },
     { name: 'opts.rot', type: 'number[3]', desc: 'Rotation in degrees about X, Y, Z (ZYX order)' },
     { name: 'opts.params', type: 'object', desc: 'Parameters to set, keys from sim.line.types()' },
     { name: 'opts.color', type: 'string', desc: "Color '#rrggbb'" }],

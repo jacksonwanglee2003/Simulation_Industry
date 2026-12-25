@@ -18,7 +18,7 @@ import { onRunEvents } from '../document/playback.js';
 import { select } from '../viewport/selection.js';
 import { $ } from '../core/util.js';
 import { oneStep } from './line.js';
-import { MODES, clone, def, fail, idle, listen, listenAsync, mode, oneOf, partFree, passOn, round, said, until } from './core.js';
+import { MODES, clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, passOn, round, said, until } from './core.js';
 import { resetSim } from '../document/playback.js';
 
 export const API_VERSION = '1.0';
@@ -39,14 +39,14 @@ A('getMode', {
 // Leave Part (back to where it was opened from), then the Library or Assembly environment, as Back and Back to Line do.
 function leavePart() { if (S.mode === 'part') { closePart(); } }
 A('setMode', {
-  summary: "Switch environment, as the toolbar buttons Part, Assembly, Library and Back to Line do. The line, assembly, component and part each keep their state (the assembly and the Library component are kept as drafts in the browser). Going to 'part' from Assembly or Library goes back to the line first, as the Part button is on the Layout toolbar.",
+  summary: "Switch environment, as the toolbar buttons Part, Assembly, Library and Back to Line do. The line, assembly, component and part each keep their state (the assembly and the Library component are kept as drafts in the browser). Going to 'part' from Assembly or Library goes back to the line first, as the Part button is on the Layout toolbar. During a run (running or paused mid-run) it is RUNNING (call sim.run.reset() first: it never ends a run silently), with a Mate PropertyManager open REFUSED (sim.mates.cancel()); the same mode again does nothing.",
   params: [{ name: 'mode', type: 'string', required: true, desc: "'line', 'assembly', 'library' or 'part'" }],
   returns: 'the new mode',
   example: "sim.app.setMode('assembly')",
 }, m => {
   oneOf('sim.app.setMode', 'mode', m, MODES);
   if (mode() === m) return m;
-  partFree('sim.app.setMode');
+  leaving('sim.app.setMode');
   if (m === 'line') { leavePart(); if (S.mode === 'design') closeDesigner(); }
   else if (m === 'assembly') { leavePart(); openAssembly(); }
   else if (m === 'library') { leavePart(); openDesigner(); }
@@ -235,7 +235,7 @@ onPoke(() => {
   for (const id of fresh) { const r = S.mres[id]; emit('error', { source: 'mates', mate: id, code: 'UNSATISFIED', message: `Mate ${id} is not satisfied${r.why ? ': ' + r.why : ''}${r.over ? ' (it over-defines the assembly)' : ''}` }); }
 });
 // the run's events (photo eyes, inspections, rejects, rules, transfers), as they happen
-onRunEvents.push(evs => { if (subs.get('event').size) for (const e of evs) emit('event', { ...clone(e), t: round(e.t, 1000) }); });
+onRunEvents.push(evs => { if (subs.get('event').size) for (const e of evs) emit('event', { ...clone(e), t: round(e.t, 1000), ...(e.dur != null ? { dur: round(e.dur, 1e6) } : {}) }); });
 A('on', {
   summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw (code: the SimError's code), { source: 'mates', mate, code: 'UNSATISFIED', message } when a mate stops being satisfied, { source: 'part', feature, name, code: 'BUILD_FAILED', message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, right after the simulation step that made it).",
   params: [{ name: 'event', type: 'string', required: true, desc: EVENTS.join(', ') }, { name: 'handler', type: 'function', required: true, desc: 'Called with one plain object' }],

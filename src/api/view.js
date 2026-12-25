@@ -96,6 +96,7 @@ V('setTheme', {
   returns: "'dark' | 'light'", example: "sim.view.setTheme('light')",
 }, t => { oneOf('sim.view.setTheme', 'theme', t, ['dark', 'light']); if ((document.documentElement.dataset.theme === 'light' ? 'light' : 'dark') !== t) listen(() => $('#bTheme').click()); return t; });
 const SETS = { grid: 'grid', snap: 'snap', fov: 'fieldOfView', hall: 'building', shadow: 'shadows', axes: 'origin' };
+const SET_DESC = { grid: 'The floor grid', snap: 'Snap to 10 mm when placing and moving', fieldOfView: 'The cameras\' fields of view', building: 'The factory hall', shadows: 'Shadows', origin: 'The origin axes' };
 const settings = () => Object.fromEntries(Object.entries(SETS).map(([k, n]) => [n, !!S.set[k]]));
 V('settings', {
   summary: 'The view toggles of the status bar: grid, snap, fieldOfView (camera fields of view), building (the factory hall), shadows, origin (axes).',
@@ -103,7 +104,7 @@ V('settings', {
 }, settings);
 V('setSettings', {
   summary: 'Turn view toggles on or off, as their buttons on the status bar do (kept in this browser).',
-  params: [{ name: 'opts', type: 'object', required: true }, ...Object.values(SETS).map(n => ({ name: 'opts.' + n, type: 'boolean' }))],
+  params: [{ name: 'opts', type: 'object', required: true }, ...Object.values(SETS).map(n => ({ name: 'opts.' + n, type: 'boolean', desc: SET_DESC[n] }))],
   returns: 'the settings', example: 'sim.view.setSettings({ building: false, shadows: false })',
 }, o => {
   for (const [k, n] of Object.entries(SETS)) if (o[n] != null && !!S.set[k] !== o[n]) { const b = document.querySelector(`[data-set="${k}"]`); if (b) b.click(); }

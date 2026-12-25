@@ -4,6 +4,7 @@
 import { S, run } from '../core/state.js';
 import { exportAsmStep, inAsm, insertAgain, insertCurrentPart, insertFile, newAssembly, openAssembly, openAsmFile } from '../document/asm.js';
 import { closeDesigner } from '../document/designer.js';
+import { persist } from '../document/lifecycle.js';
 import { asmToLibrary } from '../document/lib-env.js';
 import { saveAsmToLibrary } from '../document/lib-asm.js';
 import { closePart } from '../document/part.js';
@@ -19,10 +20,11 @@ import { defMap } from '../ui/properties.js';
 import { featWorld } from '../mates/features.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
-import { clone, def, fail, idle, listen, listenAsync, mode, oneOf, partFree, round, said, worldPose } from './core.js';
+import { clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, round, said, worldPose } from './core.js';
 import { itemJSON, need } from './items.js';
 import { oneStep, placed, removeItem, updateItem } from './line.js';
-import { libJSON } from './library.js';
+import { libFull } from './library.js';
+import { libGet } from '../document/library.js';
 import { stateOf } from './app.js';
 
 const ASM = ['assembly'], DES = ['assembly', 'library'];
@@ -35,7 +37,7 @@ A('open', {
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.doc', type: 'object', desc: 'An .asm.json document (from sim.app.getDocument() in Assembly, or a file)' }],
   returns: 'Promise<sim.app.state()>', example: 'await sim.assembly.open()',
 }, async (o = {}) => {
-  const full = 'sim.assembly.open'; partFree(full); idle(full);
+  const full = 'sim.assembly.open'; leaving(full);
   if (S.mode === 'part') closePart();
   if (o.doc) { if (o.doc.kind !== 'assembly') fail('BAD_ARG', `${full}: opts.doc must be an assembly document (kind 'assembly')`); const ok = await listenAsync(() => openAsmFile((o.doc.title || 'Assembly') + '.asm.json', JSON.stringify(o.doc))); if (!ok) fail('REFUSED', `${full}: ${said() || 'could not read the assembly'}`); }
   else if (!inAsm()) openAssembly();
@@ -49,7 +51,12 @@ A('new', {
   summary: 'Start a new empty assembly (New in Assembly).',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.title', type: 'string', desc: 'Assembly name' }],
   returns: 'sim.app.state()', example: "sim.assembly.new({ title: 'Gripper' })",
-}, (o = {}) => { busy('sim.assembly.new'); newAssembly(); if (o.title) { S.doc.title = o.title; document.getElementById('title').value = o.title; } return stateOf(); });
+}, (o = {}) => {
+  if (o.title != null && !o.title.trim()) fail('BAD_ARG', 'sim.assembly.new: opts.title must not be empty');
+  busy('sim.assembly.new'); newAssembly();
+  if (o.title) { S.doc.title = o.title.trim(); document.getElementById('title').value = S.doc.title; persist(); }
+  return stateOf();
+});
 
 A('insert', {
   summary: "Insert Components: a STEP file (its assembly structure kept: each part placed, named and colored as in the file), a part (.part.json object), an assembly (.asm.json object, comes in as a rigid sub-assembly when the assembly has components), the part open in the Part environment (current: true) or another copy of a part already in the assembly (source key). The first component of an empty assembly is fixed; later ones go beside the assembly (or around opts.at). Library components: sim.library.insert. One Undo step.",
@@ -90,7 +97,7 @@ async function built(ids) {
 
 A('list', {
   summary: 'The components of the assembly (or the parts in the Library environment): id, name, pose, fixed, hidden, suppressed, constraint state and degrees of freedom, sub-assembly, part source.',
-  modes: DES, params: [], returns: '[{ id, name, type, pos, rot, world, parent, fixed, hidden, suppressed, spawned, state, dof, subassembly?, source?, body? }] (subassembly: a component in one; source and body: parts)',
+  modes: DES, params: [], returns: '[{ id, name, type, label, pos, rot, world, parent, fixed, hidden, suppressed, spawned, state, dof, subassembly?, source?, body?, library?, parts? }] (label: the kind of component as the app names it, or null; subassembly: a component in one; source and body: parts; library and parts: library components)',
   example: 'sim.assembly.list()',
 }, () => { const D = defMap(); return S.doc.items.map(i => itemJSON(i, { D })); });
 A('get', {
@@ -100,7 +107,7 @@ A('get', {
 A('update', {
   summary: 'Change a component as Properties and its tree row do: rename it, change its color, type its position and rotation (mates hold; a move they do not allow is refused), Fix / Float it (fixed), hide or show it (hidden), suppress or unsuppress it (suppressed: left out of the assembly, not shown, mated, exported or counted, but kept in the file). One Undo step.',
   modes: DES,
-  params: [{ name: 'id', type: 'string', required: true }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string' }, { name: 'patch.color', type: 'string', desc: "'#rrggbb'" },
+  params: [{ name: 'id', type: 'string', required: true }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string', desc: 'New name' }, { name: 'patch.color', type: 'string', desc: "'#rrggbb'" },
     { name: 'patch.pos', type: 'number[3]', desc: 'Origin position (mm)' }, { name: 'patch.rot', type: 'number[3]', desc: 'Rotation (degrees, ZYX)' },
     { name: 'patch.fixed', type: 'boolean', desc: 'Fix it where it is (true) or float it (false), as the lock on its tree row' },
     { name: 'patch.hidden', type: 'boolean', desc: 'Hide (true) or show (false), as the eye on its tree row; its mates stay' },
@@ -158,7 +165,7 @@ A('remove', {
 }, id => removeItem('sim.assembly.remove', id));
 A('fixAll', {
   summary: 'Fix All Components (true) or Float All Components (false: every one floats but the first, which stays fixed).',
-  params: [{ name: 'fixed', type: 'boolean', default: true }], returns: 'number of components fixed', example: 'sim.assembly.fixAll(false)',
+  params: [{ name: 'fixed', type: 'boolean', default: true, desc: 'true: Fix all the components; false: Float all but the first' }], returns: 'number of components fixed', example: 'sim.assembly.fixAll(false)',
 }, (v = true) => { busy('sim.assembly.fixAll'); listen(() => fixAll(v)); return S.doc.items.filter(i => i.fixed).length; });
 // ---- sub-assemblies
 const subJSON = s => { const its = subItems(S.doc, s.id); return { id: s.id, name: s.name, label: subLabel(S.doc, s), rigid: !s.flex, components: its.map(i => i.id), fixed: its.length > 0 && its.every(i => i.fixed), suppressed: its.length > 0 && its.every(i => i.sup), file: s.file || null, library: s.lib ? clone(s.lib) : null }; };
@@ -175,7 +182,7 @@ A('formSubassembly', {
 A('updateSubassembly', {
   summary: 'Change a sub-assembly as its tree row does: Make Sub-assembly Rigid (rigid true: it moves as one body, its mates held as they are) or Flexible (false: its parts move as its own mates allow), Fix / Float it (fixed), Suppress / Unsuppress it (suppressed: all its components). One Undo step.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Sub-assembly id' }, { name: 'patch', type: 'object', required: true },
-    { name: 'patch.rigid', type: 'boolean' }, { name: 'patch.fixed', type: 'boolean' }, { name: 'patch.suppressed', type: 'boolean' }],
+    { name: 'patch.rigid', type: 'boolean', desc: 'Rigid (true: moves as one) or flexible (false: its parts move by their own mates)' }, { name: 'patch.fixed', type: 'boolean', desc: 'Fix (true) or float (false) the sub-assembly' }, { name: 'patch.suppressed', type: 'boolean', desc: 'Suppress (true) or unsuppress (false) it with its components' }],
   returns: 'sub-assembly, as sim.assembly.subassemblies gives it', example: 'sim.assembly.updateSubassembly(sid, { rigid: false })',
 }, (sid, p) => {
   const full = 'sim.assembly.updateSubassembly'; busy(full); needSub(full, sid);
@@ -221,7 +228,7 @@ A('removeExplodeStep', {
 }, id => { const full = 'sim.assembly.removeExplodeStep'; busy(full); if (!((S.doc.explode && S.doc.explode.steps) || []).some(s => s.id === id)) fail('NOT_FOUND', `${full}: no step ${id}`); delStep(id); return { removed: [id] }; });
 A('explode', {
   summary: 'Explode (true) or Collapse (false) the exploded view in the 3D view.',
-  params: [{ name: 'exploded', type: 'boolean', default: true }], returns: 'boolean: exploded', example: 'sim.assembly.explode(true)',
+  params: [{ name: 'exploded', type: 'boolean', default: true, desc: 'true: show the exploded view; false: collapse it' }], returns: 'boolean: exploded', example: 'sim.assembly.explode(true)',
 }, (on = true) => { if (on && !((S.doc.explode && S.doc.explode.steps) || []).length) fail('REFUSED', 'sim.assembly.explode: the assembly has no exploded view yet. Add steps with sim.assembly.addExplodeStep().'); return toggleExplode(on); });
 
 // ---- BOM, Positions, Interference, Pattern
@@ -243,7 +250,7 @@ A('goToPosition', {
   returns: 'true', example: 'sim.assembly.goToPosition(posId)',
 }, id => { const full = 'sim.assembly.goToPosition'; busy(full); if (!(S.doc.positions || []).some(p => p.id === id)) fail('NOT_FOUND', `${full}: no position ${id}`); if (!listen(() => applyPos(id))) fail('REFUSED', `${full}: ${said()}`); return true; });
 A('removePosition', {
-  summary: 'Delete a saved Position.', params: [{ name: 'id', type: 'string', required: true }], returns: '{ removed: [id] }', example: 'sim.assembly.removePosition(posId)',
+  summary: 'Delete a saved Position.', params: [{ name: 'id', type: 'string', required: true, desc: 'Position id (sim.assembly.positions())' }], returns: '{ removed: [id] }', example: 'sim.assembly.removePosition(posId)',
 }, id => { const full = 'sim.assembly.removePosition'; busy(full); if (!(S.doc.positions || []).some(p => p.id === id)) fail('NOT_FOUND', `${full}: no position ${id}`); delPos(id); return { removed: [id] }; });
 A('interference', {
   summary: 'Interference Detection: every pair of components whose solids overlap, with the shared volume (mm³), computed on the CAD kernel. Touching faces do not count; hidden and suppressed components are left out. Changes nothing.',
@@ -265,7 +272,7 @@ A('pattern', {
     { name: 'opts.ids', type: 'string[]', required: true, desc: 'Seed components' }, { name: 'opts.ref', type: 'object', required: true, desc: 'Direction (edge, axis, face), axis or mirror plane: a ref from sim.mates.features()' },
     { name: 'opts.count', type: 'number', desc: 'Instances, seed included (linear, circular; default 3 / 4)' }, { name: 'opts.spacing', type: 'number', desc: 'Linear: mm between instances (default 100)' },
     { name: 'opts.angle', type: 'number', desc: 'Circular: degrees between instances (when equal is false)' }, { name: 'opts.equal', type: 'boolean', desc: 'Circular: spread equally over 360° (default true)' },
-    { name: 'opts.reverse', type: 'boolean', desc: 'Reverse the direction' }, { name: 'opts.keepWithSeed', type: 'boolean', default: true }, { name: 'opts.oppositeHand', type: 'boolean', desc: 'Mirror: create opposite-hand versions' }],
+    { name: 'opts.reverse', type: 'boolean', desc: 'Reverse the direction' }, { name: 'opts.keepWithSeed', type: 'boolean', default: true, desc: 'Hold each copy to its seed with a Lock mate' }, { name: 'opts.oppositeHand', type: 'boolean', desc: 'Mirror: create opposite-hand versions' }],
   returns: 'Promise<component[]> (the copies)', example: "await sim.assembly.pattern({ type: 'linear', ids: [pin.id], ref: edgeRef, count: 4, spacing: 50 })",
 }, async o => {
   const full = 'sim.assembly.pattern'; busy(full);
@@ -309,7 +316,7 @@ A('saveToLibrary', {
   if (o.update && !S.doc.fromLib) fail('BAD_ARG', `${full}: this assembly was not opened from a library component, so there is nothing to update (leave out update to save a new one)`);
   const e = listen(() => saveAsmToLibrary({ name: o.name, cat: o.category, update: !!o.update }));
   if (!e) fail('REFUSED', `${full}: ${said() || 'not saved'}`);
-  return libJSON(e);
+  return libFull(libGet(e.id) || e);
 });
 A('addMotion', {
   summary: 'Add Motion: open the assembly in the Library environment to give its free degrees of freedom motion (sim.library.addMotion), test it with sim.run and save it with sim.library.save.',

@@ -8,7 +8,7 @@ const status = () => { const i = recInfo(); return i ? { recording: true, second
 R('start', {
   summary: 'Start recording the 3D view (Record). Everything the view shows goes in: runs, camera moves, view changes. MP4 (H.264) where the browser can, else WebM.',
   params: [], returns: '{ recording, seconds, type, width, height, bitrate }',
-  example: "sim.record.start(); sim.run.play(); /* ... */ sim.record.stop();",
+  example: "sim.record.start(); sim.run.play(); /* ... */ const video = await sim.record.stop(); // resolves once the file is saved",
 }, () => {
   if (recording()) return status();
   if (!listen(() => startRec())) fail('UNSUPPORTED', `sim.record.start: ${said() || 'this browser cannot record video'}`);

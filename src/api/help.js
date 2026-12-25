@@ -1,6 +1,6 @@
 // sim.help: the Help panel (the usage guide). The API's own reference is sim.describe().
-import { closeHelp, helpBack, helpContext, helpHistory, helpOpen, helpTopic, openHelp, searchHelp, searchTopics, showTopic } from '../help/panel.js';
-import { TOPICS, topicFor, topicText } from '../help/content.js';
+import { closeHelp, helpBack, helpContext, helpHistory, helpOpen, helpText, helpTopic, openHelp, searchHelp, searchTopics, showTopic } from '../help/panel.js';
+import { TOPICS, topicFor } from '../help/content.js';
 import { def, fail } from './core.js';
 
 const H = (name, meta, fn) => def('help', name, meta, fn);
@@ -13,13 +13,13 @@ H('topic', {
   summary: 'One Help topic as plain text (Vietnamese; command names in English as on the buttons).',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Topic id from sim.help.topics()' }],
   returns: '{ id, title, text }', example: "sim.help.topic('mates').text",
-}, id => { const t = TOPICS.find(x => x.id === id); if (!t) fail('NOT_FOUND', `sim.help.topic: no topic ${id}. Topics: ${ids().join(', ')}`); return { id, title: t.title, text: topicText(t) }; });
+}, id => { const t = TOPICS.find(x => x.id === id); if (!t) fail('NOT_FOUND', `sim.help.topic: no topic ${id}. Topics: ${ids().join(', ')}`); return { id, title: t.title, text: helpText(t) }; });
 H('open', {
   summary: 'Open the Help panel on a topic (F1, the ? button). Without a topic it opens on the topic of the current environment (Layout, Assembly, Library, Part, sketch).',
-  params: [{ name: 'topic', type: 'string', desc: 'Topic id' }], returns: '{ open, topic }', example: "sim.help.open('keys')",
-}, topic => {
-  if (topic && !ids().includes(topic)) fail('NOT_FOUND', `sim.help.open: no topic ${topic}. Topics: ${ids().join(', ')}`);
-  if (helpOpen() && topic) showTopic(topic); else openHelp(topic);
+  params: [{ name: 'id', type: 'string', desc: 'Topic id from sim.help.topics() (default: the topic of the current environment)' }], returns: '{ open, topic }', example: "sim.help.open('keys')",
+}, id => {
+  if (id && !ids().includes(id)) fail('NOT_FOUND', `sim.help.open: no topic ${id}. Topics: ${ids().join(', ')}`);
+  if (helpOpen() && id) showTopic(id); else openHelp(id);
   return { open: helpOpen(), topic: helpTopic() };
 });
 H('close', {
@@ -35,5 +35,5 @@ for (const fwd of [false, true]) H(fwd ? 'forward' : 'back', {
 }, () => ({ moved: helpBack(fwd), topic: helpTopic() }));
 H('search', {
   summary: 'Search the Help (titles and text, every word must appear), best match first. With the panel open, the results show there too.',
-  params: [{ name: 'text', type: 'string', required: true }], returns: '[{ id, title, snippet }]', example: "sim.help.search('Hinge')",
+  params: [{ name: 'text', type: 'string', required: true, desc: 'Words to look for' }], returns: '[{ id, title, snippet }]', example: "sim.help.search('Hinge')",
 }, q => (helpOpen() ? searchHelp(q) : searchTopics(q)).map(({ id, title, snippet }) => ({ id, title, snippet })));

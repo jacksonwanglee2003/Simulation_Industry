@@ -16,7 +16,7 @@ import { renderLib } from '../ui/library.js';
 import { applyPartField, partAction } from '../ui/part-editor.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
-import { clone, def, fail, idle, listen, listenAsync, mode, oneOf, partFree, round, said } from './core.js';
+import { clone, def, fail, idle, leaving, listen, listenAsync, mode, oneOf, partFree, round, said } from './core.js';
 import { itemJSON, need } from './items.js';
 import { addVia, oneStep } from './line.js';
 
@@ -32,7 +32,7 @@ const needLib = (full, id) => { const c = libGet(id); if (!c) fail('NOT_FOUND', 
 
 L('list', {
   summary: 'The library components (bundled ones and My Components): id, name, category, version, parts, mates, motions, degrees of freedom of the mechanism, maker, part number, tags, description, favourite. Filter by category, search text (name, category, maker, part number, tags, description) or favourites.',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.category', type: 'string' }, { name: 'opts.search', type: 'string', desc: 'Words that must all appear (any case)' }, { name: 'opts.favourite', type: 'boolean', desc: 'true: only the Favourites' }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.category', type: 'string', desc: 'Only this category (as list() gives it)' }, { name: 'opts.search', type: 'string', desc: 'Words that must all appear (any case)' }, { name: 'opts.favourite', type: 'boolean', desc: 'true: only the Favourites' }],
   returns: '[{ id, name, category, summary, version, parts, mates, motions, dof?, maker?, partNumber?, tags?, description?, favourite, builtIn, assemblyReady }]',
   example: "sim.library.list({ search: 'slide' })",
 }, (o = {}) => {
@@ -45,10 +45,13 @@ L('get', {
   returns: '{ ...list entry, partList: [{ id, name }], mateList: [{ id, type }], motionList: [{ id, part, kind, mode }], versions: [{ v, at, parts, motions }] }',
   example: 'sim.library.get(id)',
 }, id => {
-  const c = needLib('sim.library.get', id);
-  return { ...libJSON(c), partList: c.def.items.map(i => ({ id: i.id, name: i.name })), mateList: c.def.mates.map(m => ({ id: m.id, type: m.t })),
-    motionList: (c.def.drivers || []).map(d => ({ id: d.id, part: d.part, kind: d.k === 'lin' ? 'linear' : 'rotary', mode: d.mode })), versions: libVersions(id) };
+  return libFull(needLib('sim.library.get', id));
 });
+// One library component as sim.library.get gives it (also the result of sim.assembly.saveToLibrary).
+export function libFull(c) {
+  return { ...libJSON(c), partList: c.def.items.map(i => ({ id: i.id, name: i.name })), mateList: c.def.mates.map(m => ({ id: m.id, type: m.t })),
+    motionList: (c.def.drivers || []).map(d => ({ id: d.id, part: d.part, kind: d.k === 'lin' ? 'linear' : 'rotary', mode: d.mode })), versions: libVersions(c.id) };
+}
 
 L('insert', {
   summary: 'Insert a library component: in Layout it is placed in the line like a click on it in the Component Library (on the floor, or mounted on opts.on), and its motions run with the line; in Assembly it comes in as a sub-assembly named after it (rigid, or flexible when it moves), beside the assembly or at opts.at. One Undo step.',
@@ -77,8 +80,8 @@ L('insert', {
 });
 L('update', {
   summary: 'Change a library component\'s name and properties (Properties…: category, description, tags, maker, part number) and whether it is in Favourites (favourite). Same version: its parts do not change.',
-  params: [{ name: 'id', type: 'string', required: true }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string' }, { name: 'patch.category', type: 'string' },
-    { name: 'patch.description', type: 'string' }, { name: 'patch.tags', type: 'string' }, { name: 'patch.maker', type: 'string' }, { name: 'patch.partNumber', type: 'string' },
+  params: [{ name: 'id', type: 'string', required: true }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string', desc: 'New name (not empty)' }, { name: 'patch.category', type: 'string', desc: 'Category' },
+    { name: 'patch.description', type: 'string', desc: 'Description' }, { name: 'patch.tags', type: 'string', desc: 'Tags, separated by spaces' }, { name: 'patch.maker', type: 'string', desc: 'Maker (brand)' }, { name: 'patch.partNumber', type: 'string', desc: 'Maker\'s part number' },
     { name: 'patch.favourite', type: 'boolean', desc: 'Add to Favourites (true) or remove from them (false)' }],
   returns: 'the component, as sim.library.list', example: "sim.library.update(id, { category: 'Grippers', tags: 'pneumatic 2-jaw' })",
 }, (id, p) => {
@@ -105,9 +108,9 @@ L('versions', {
 }, id => { needLib('sim.library.versions', id); return libVersions(id); });
 L('revert', {
   summary: 'Revert to version v: its parts, mates and motions become the newest version (Version History). Copies placed in a line see a newer version.',
-  params: [{ name: 'id', type: 'string', required: true }, { name: 'version', type: 'number', required: true }],
-  returns: 'the component', example: 'sim.library.revert(id, 2)',
-}, (id, v) => { const full = 'sim.library.revert'; needLib(full, id); if (!libVersions(id).some(x => x.v === v)) fail('NOT_FOUND', `${full}: version ${v} is not kept. Versions: ${libVersions(id).map(x => x.v).join(', ') || 'none'}`); const e = libRevert(id, v); if (!e) fail('REFUSED', `${full}: not saved`); renderLib(); return libJSON(libGet(id)); });
+  params: [{ name: 'id', type: 'string', required: true }, { name: 'version', type: 'number', required: true, desc: 'A version kept (sim.library.versions(id))' }],
+  returns: 'the component, as sim.library.get (version: the new newest version)', example: 'sim.library.revert(id, 2)',
+}, (id, v) => { const full = 'sim.library.revert'; needLib(full, id); if (!libVersions(id).some(x => x.v === v)) fail('NOT_FOUND', `${full}: version ${v} is not kept. Versions: ${libVersions(id).map(x => x.v).join(', ') || 'none'}`); const e = libRevert(id, v); if (!e) fail('REFUSED', `${full}: not saved`); renderLib(); return libFull(libGet(id)); });
 L('export', {
   summary: 'The library (or some components) as the library file Export Library writes (components.json format, with the part files they use).',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.ids', type: 'string[]', desc: 'Only these components' }],
@@ -115,7 +118,7 @@ L('export', {
 }, (o = {}) => { if (o.ids) for (const id of o.ids) needLib('sim.library.export', id); return clone(libFile(o.ids)); });
 L('import', {
   summary: "Import the components of a library file, a .component.json or a Pack and Go file: new ones are added, newer versions update, identical ones are skipped. A component here in another version is kept ('keep'), replaced ('replace') or both kept, the file's as \"… (imported)\" ('both').",
-  params: [{ name: 'file', type: 'object', required: true }, { name: 'opts', type: 'object' }, { name: 'opts.onConflict', type: 'string', default: "'keep'", desc: "'keep', 'replace' or 'both'" }],
+  params: [{ name: 'file', type: 'object', required: true, desc: 'The file content: from sim.library.export(), a .component.json or a Pack and Go file (sim.library.packAndGo())' }, { name: 'opts', type: 'object' }, { name: 'opts.onConflict', type: 'string', default: "'keep'", desc: "'keep', 'replace' or 'both'" }],
   returns: '{ added: [ids], updated: [ids], copies: [ids], skipped, kept, failed }', example: "sim.library.import(file, { onConflict: 'replace' })",
 }, (f, o = {}) => {
   const full = 'sim.library.import', ch = oneOf(full, 'opts.onConflict', o.onConflict || 'keep', ['keep', 'replace', 'both']);
@@ -154,13 +157,13 @@ L('updateCopies', {
 L('openInAssembly', {
   summary: 'Open in Assembly: the component\'s parts and mates open in the Assembly environment, linked to it (sim.assembly.saveToLibrary({ update: true }) makes a new version).',
   params: [{ name: 'id', type: 'string', required: true }], returns: "'assembly'", example: 'sim.library.openInAssembly(id)',
-}, id => { const full = 'sim.library.openInAssembly'; needLib(full, id); partFree(full); idle(full); if (S.mode === 'part') closePart(); if (!listen(() => openEntryInAssembly(id))) fail('REFUSED', `${full}: ${said()}`); return mode(); });
+}, id => { const full = 'sim.library.openInAssembly'; needLib(full, id); leaving(full); if (S.mode === 'part') closePart(); if (!listen(() => openEntryInAssembly(id))) fail('REFUSED', `${full}: ${said()}`); return mode(); });
 
 // ---- the Library environment
 L('edit', {
   summary: 'Edit in Library: open a component in the Library environment (mates, motions, properties). Without an id, the Library environment opens on the last draft (the Library button).',
   params: [{ name: 'id', type: 'string', desc: 'Library component id' }], returns: "'library'", example: 'sim.library.edit(id)',
-}, id => { const full = 'sim.library.edit'; if (id) needLib(full, id); partFree(full); idle(full); if (S.mode === 'part') closePart(); listen(() => openDesigner(id ? { lib: id } : {})); if (mode() !== 'library') fail('REFUSED', `${full}: ${said()}`); return mode(); });
+}, id => { const full = 'sim.library.edit'; if (id) needLib(full, id); leaving(full); if (S.mode === 'part') closePart(); listen(() => openDesigner(id ? { lib: id } : {})); if (mode() !== 'library') fail('REFUSED', `${full}: ${said()}`); return mode(); });
 const DM = ['library'];
 const drvJSON = d => { const fields = {}; for (const f of DRV[d.k]) fields[f.k] = d[f.k]; return { id: d.id, part: d.part, name: item(d.part)?.name || null, kind: d.k === 'lin' ? 'linear' : 'rotary', axis: d.ax.map(x => round(x, 1e6)), point: d.pt.map(x => round(x)), ...fields }; };
 L('motions', {
@@ -214,7 +217,7 @@ L('updateMotion', {
   return drvJSON(S.doc.drivers.find(x => x.id === id));
 });
 L('removeMotion', {
-  summary: 'Remove a motion (Remove in the motion panel).', modes: DM, params: [{ name: 'id', type: 'string', required: true }], returns: '{ removed: [id] }', example: 'sim.library.removeMotion(mid)',
+  summary: 'Remove a motion (Remove in the motion panel).', modes: DM, params: [{ name: 'id', type: 'string', required: true, desc: 'Motion id (sim.library.motions())' }], returns: '{ removed: [id] }', example: 'sim.library.removeMotion(mid)',
 }, id => {
   const full = 'sim.library.removeMotion'; idle(full);
   const d = (S.doc.drivers || []).find(x => x.id === id); if (!d) fail('NOT_FOUND', `${full}: no motion ${id}`);
@@ -236,4 +239,4 @@ L('save', {
 L('close', {
   summary: 'Back to Line from the Library environment (the component stays as a draft unless it is a library component being edited).',
   modes: DM, params: [], returns: "'line'", example: 'sim.library.close()',
-}, () => { idle('sim.library.close'); closeDesigner(); return mode(); });
+}, () => { leaving('sim.library.close'); closeDesigner(); return mode(); });

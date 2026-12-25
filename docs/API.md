@@ -19,8 +19,8 @@ The rules every function follows (the same list is in the Help topic **API cho a
 - **Fields always there.** Booleans are always present (`false`, never left out). A field with no value is `null`. A field written `x?` in a result belongs only to some kinds of item (for example `library` on library components, `ok` on solid features).
 - **Result shapes.** Every remove returns `{ removed: [ids] }` (what was deleted, what went with it included). A move or a rotation returns `{ id, pos, rot, world: { pos, rot }, limited, note }` in the line and the assembly alike (`by` is an offset `[x, y, z]` in mm or angles `[x, y, z]` in degrees about X, Y, Z; `to` is a position or rotation in the parent frame). Calls that add or change one thing return it as `get` would.
 - **Async.** In `sim.describe()`, `async: true` means the function always returns a Promise (even its argument and mode errors reject it); `async: false` means it never does. Work on the CAD kernel (inserting STEP files and library components, features, rebuilds, STEP export, interference), opening documents and saving a video are async; their Promise resolves only when the work is done (the part rebuilt, the parts read, the file saved). The Part calls that return a Promise run one after another, so `Promise.all` on them is safe.
-- **Modes.** The app has four environments: `line` (Layout), `assembly`, `library` (the Library environment, where components get motion) and `part`. Each function lists the modes it works in; called in another mode it throws `WRONG_MODE` with `details.fix` = the `sim.app.setMode(...)` call. Functions that open an environment (`sim.app.setMode`, `sim.assembly.open`, `sim.part.open`, `sim.library.edit`, `sim.app.loadDocument`) switch by themselves.
-- **Runs.** While a simulation runs or stands paused mid-run, editing calls throw `RUNNING` (`details.fix`: `sim.run.reset()`, which ends the run and puts the design back, as Reset does). A paused run never ends by itself, so do not wait for it.
+- **Modes.** The app has four environments: `line` (Layout), `assembly`, `library` (the Library environment, where components get motion) and `part`. Each function lists the modes it works in; called in another mode it throws `WRONG_MODE` with `details.fix` = the `sim.app.setMode(...)` call. Functions that open an environment (`sim.app.setMode`, `sim.assembly.open`, `sim.part.open`, `sim.library.edit`, `sim.library.openInAssembly`, `sim.app.loadDocument`) switch by themselves; the line, the assembly, the Library component and the part each keep their state while another is open (going to Part or Assembly and back keeps the line and its Undo history). With a Mate PropertyManager open they are `REFUSED` (`details.fix`: `sim.mates.cancel()`), as `sim.app.new` and `sim.app.loadDocument` are.
+- **Runs.** While a simulation runs or stands paused mid-run, editing calls throw `RUNNING` (`details.fix`: `sim.run.reset()`, which ends the run and puts the design back, as Reset does), and so do the calls that leave for another environment (`sim.app.setMode`, `sim.assembly.open`, `sim.part.open`, `sim.library.edit`, `sim.library.openInAssembly`, `close`): no call ends a run silently and loses its statistics and events. (The app's own buttons that switch environment do a Reset first, as before.) A paused run never ends by itself, so do not wait for it.
 - **Undo.** Each changing call is one Undo step (`sim.app.undo()`), as one command in the app, and a call that fails changes nothing. `sim.app.batch(fn)` makes several calls one step, all or nothing; a second batch started while one is still working is `BUSY`.
 - **Errors.** Every failure is a `sim.SimError` with `code`, `message` (what went wrong and what to do) and `details: { retry, fix? }`. `retry` is true only for `BUSY` (another command is still working: retry the same call once its Promise has settled). `fix` is the call that puts the state right first, when there is one (`sim.run.reset()`, `sim.mates.cancel()`, `sim.app.setMode('part')`...). `BAD_ARG` and `NOT_FOUND` mean the call itself must change. The codes are in `sim.errorCodes`.
 - **Self-describing.** `sim.describe()` is the one machine-readable reference: every function with its modes, params, returns, async flag and an example (this document and the Help topic are made from it). `sim.describe('logic')` gives one namespace, `sim.describe('logic.add')` one function (a list of one); a name that names nothing is `NOT_FOUND`. The version is `sim.app.version().api`.
@@ -90,6 +90,60 @@ sim.mates.dof();                              // b: 1 degree of freedom left (it
 const { text } = await sim.assembly.exportStep();
 ```
 
+## Placing equipment
+
+Where things are in the line and how the equipment that works on products is placed (the same list is in the Help topic **API cho agent**):
+
+- **Frames.** A line component's `pos` / `rot` are in its parent's frame: the floor (origin on the floor, Z up) or the mount of the component it is on (`opts.on` in `sim.line.add`, `sim.line.attach`). `world` in results is the same pose in the line frame. Going to Part or Assembly and back keeps the line as it was (its Undo history too).
+- **opts.on.** Mounts the new component on that component's mount (a conveyor's belt surface, a rotary table's top, a linear axis's carriage, a base's or post's top): `pos` is then in the mount's frame and the component moves when the mount moves (a carriage, a turning table). It does **not** ride a conveyor's belt: a photo eye or a pusher put on a conveyor stays where it is put; only products are carried.
+- **Conveyor.** Its origin is on the floor under the centre of the belt; its mount (`belt`) is the belt top, `H` above the floor. In the mount's frame x runs along the belt from −L/2 to +L/2 (products go +X with `dir` 1; the feeder puts products at the start end, x −L/2 with dir 1), y across from −W/2 to +W/2, z 0 = belt top. A product added with `on` is centred across the belt (y 0).
+- **Camera.** It looks down its own −Z. The lens is **100 mm under the camera's origin**, and the working distance `wd` is measured **from the lens**; a product is in focus when its top is within wd ± dof/2 of the lens, and seen whole when its outline is inside the fw × fh field at that distance. Added with `on`, it hangs with the lens wd above the mount surface (pos z = wd + 100), so lower it by the product height to see a product's top in focus. `sim.line.get(id)` gives `lens` and `aim` (the centre of the field of view at wd, where a top is in focus) in the line frame, also during a run (a camera on an axis moves).
+- **Photo eye.** Its origin is on the surface it stands on; the beam runs across its local Y (`dir` 'y', or along X with 'x') from −L/2 to +L/2 at height `h`. On a conveyor (pos [x, 0, 0]) it spans the belt when L ≥ W, and turns ON while a product's body crosses the beam (sim.run.equipment().photoEyes, events `sensor` with `dur` on the OFF row).
+- **Reject pusher.** Its origin is on the surface it stands on, at the paddle face when retracted; the paddle pushes along the pusher's local **+Y** by the stroke `S` at speed `v`. Added with `on: conveyorId` and no `pos`, it stands at the near belt edge (y −W/2, facing across), so a full stroke takes a product off the far side. A pushed product leaves the belt when its centre ends beyond the belt edge (|y| > W/2): put the pusher so that y + S + half the product width > W/2. A product pushed off goes to the carrier under it (another conveyor, a table) or out of the line (event `reject` with `to: null`: it is gone until Reset).
+- **Line Logic timing.** A rule `fires` when its trigger happens; its actions run then, or after `delay` and any `wait` actions. `fired` (sim.logic.list, sim.run.stats().rules) counts the triggers, so it may be ahead of what the actions did: read the result of an action from the equipment (sim.run.equipment()) or the events (`reject`, `inspect`...).
+
+## Equipment types and presets
+
+Generated from `sim.line.types()` and `sim.line.presets()`. `sim.line.add({ preset })` takes a preset id, `sim.line.add({ type })` a type with its defaults; `params` in `add` / `update` take the keys below (lengths in mm, speeds in mm/s or °/s, times in s).
+
+### Presets
+
+| preset id | type | name | summary | params that differ from the type's defaults |
+|---|---|---|---|---|
+| `conv` | `conveyor` | Conveyor | 1500 × 300 mm, 150 mm/s | (the type's defaults) |
+| `convFeed` | `conveyor` | Conveyor with Feeder | Feeds one product every 3 s | feed: 3 |
+| `convRoll` | `conveyor` | Roller Conveyor | 1500 × 400 mm, rollers every 75 mm | W: 400, style: 'roller' |
+| `rot` | `rotary` | Indexing Rotary Table | Ø500, 90° index | (the type's defaults) |
+| `rotC` | `rotary` | Continuous Rotary Table | Ø400, 30°/s | D: 400, mode: 'cont', w: 30 |
+| `linX` | `linear` | Horizontal Linear Axis | 640 mm stroke | (the type's defaults) |
+| `linZ` | `linear` | Vertical Z Axis | 240 mm stroke | orient: 'v', L: 400, W: 80, Hb: 60, A: 100, B: -100, v: 150, acc: 800 |
+| `cyl` | `linear` | Pneumatic Cylinder | 100 mm stroke, fast | L: 260, Lc: 60, W: 40, Hb: 40, A: -50, B: 50, v: 400, acc: 8000, dA: 1, dB: 1 |
+| `base` | `base` | Base | 600 × 400 × 700 mm | (the type's defaults) |
+| `post` | `post` | Post | 60 × 60 × 1000 mm | (the type's defaults) |
+| `arm` | `arm` | Bracket | 60 × 300 × 20 mm | (the type's defaults) |
+| `cam` | `camera` | Camera | 200 × 150 mm field of view | (the type's defaults) |
+| `ring` | `light` | Ring Light | Ø120 mm | (the type's defaults) |
+| `eye` | `sensor` | Photo Eye | Beam 400 mm across the belt | (the type's defaults) |
+| `pusher` | `pusher` | Reject Pusher | 300 mm stroke, 600 mm/s | (the type's defaults) |
+| `box` | `product` | Box Product | 120 × 100 × 80 mm | (the type's defaults) |
+| `can` | `product` | Cylinder Product | Ø80 × 120 mm | shape: 'cyl', L: 80, H: 120 |
+
+### Types and their parameters
+
+| type | label | mount (for opts.on) | params: key, label (unit): options, minimum, default (hint) |
+|---|---|---|---|
+| `conveyor` | Conveyor | `belt` (Belt surface) | `style` Style: 'belt' Belt conveyor, 'roller' Roller conveyor, default 'belt'; `L` Length (mm), ≥ 200, default 1500; `W` Belt width (mm), ≥ 50, default 300; `H` Belt height (mm), ≥ 50, default 750; `run` State: 1 Running, 0 Stopped, default 1; `v` Belt speed (mm/s), ≥ 0, default 150; `dir` Direction: 1 Forward (+X), -1 Reverse (−X), default 1; `end` At the end of the belt: 'stop' Stop and accumulate, 'loop' Return to the start, 'remove' Remove from the system, default 'stop'; `feed` Feed one product every (s), ≥ 0, default 0 (0 = off); `fShape` Product shape: 'box' Box, 'cyl' Cylinder, default 'box'; `fL` Length (or diameter) (mm), ≥ 5, default 120; `fW` Width (mm), ≥ 5, default 100; `fH` Height (mm), ≥ 5, default 80; `fColor` Product color, a color #rrggbb, default '#b98b5e'; `ngEvery` Every N-th product is NG, ≥ 0, default 0 (0 = all good; 3 = every 3rd product fed is defective (NG)) |
+| `rotary` | Rotary Table | `plate` (Table top) | `D` Table diameter (mm), ≥ 50, default 500; `H` Height (mm), ≥ 40, default 180; `mode` Motion type: 'index' Indexing, 'cont' Continuous, 'osc' Oscillate between 2 angles, 'trig' Triggered (index on Line Logic), 'stop' Stationary, default 'index'; `A` Start angle (°), default 0; `B` Angle B (°), default 180; `step` Index angle (°), ≥ 1, default 90; `w` Rotation speed (°/s), ≥ 0, default 90; `acc` Acceleration (°/s²), ≥ 0, default 360; `dwell` Dwell time (s), ≥ 0, default 1; `dir` Direction: 1 Counterclockwise, -1 Clockwise, default 1; `delay` Start delay (s), ≥ 0, default 0; `out` Unload products after turning (°), ≥ 0, default 0 (0 = keep on the table) |
+| `linear` | Linear Axis | `car` (Carriage) | `orient` Orientation: 'h' Horizontal (travels along X), 'v' Vertical (travels along Z), default 'h'; `L` Body length (mm), ≥ 150, default 800; `Lc` Carriage length (mm), ≥ 30, default 160; `W` Body width (mm), ≥ 20, default 100; `Hb` Body height (mm), ≥ 20, default 70; `mode` Motion type: 'recip' Back and forth A ↔ B, 'once' Once from A → B, 'trig' Triggered (Go to A / B on Line Logic), 'stop' Stay at A, default 'recip'; `A` Position A (mm), default -250; `B` Position B (mm), default 250; `v` Speed (mm/s), ≥ 0, default 250; `acc` Acceleration (mm/s²), ≥ 0, default 1000; `dA` Dwell at A (s), ≥ 0, default 0.5; `dB` Dwell at B (s), ≥ 0, default 0.5; `delay` Start delay (s), ≥ 0, default 0 |
+| `base` | Base | `top` (Top) | `L` Length (X) (mm), ≥ 20, default 600; `W` Width (Y) (mm), ≥ 20, default 400; `H` Height (mm), ≥ 20, default 700 |
+| `post` | Post | `top` (Post top) | `S` Square section (mm), ≥ 10, default 60; `H` Height (mm), ≥ 20, default 1000 |
+| `arm` | Bracket | `top` (Top) | `L` Length (X) (mm), ≥ 1, default 60; `W` Width (Y) (mm), ≥ 1, default 300; `H` Thickness (mm), ≥ 1, default 20 |
+| `camera` | Camera | — | `wd` Working distance (mm), ≥ 10, default 300; `fw` Field of view width (mm), ≥ 1, default 200; `fh` Field of view height (mm), ≥ 1, default 150; `show` Show field of view: 1 Yes, 0 No, default 1; `trig` Trigger: 'off' Off (no inspection), 'every' Every period, 'logic' By Line Logic, default 'off'; `period` Trigger every (s), ≥ 0.05, default 1; `dof` Depth of field (mm), ≥ 0, default 40 (In focus: product top within working distance ± half of this) |
+| `light` | Ring Light | — | `D` Outer diameter (mm), ≥ 20, default 120 |
+| `sensor` | Photo Eye | — | `L` Beam length (mm), ≥ 10, default 400; `dir` Beam direction: 'y' Across (local Y), 'x' Along (local X), default 'y'; `h` Beam height (mm), ≥ 0, default 40 (Above the sensor origin (the surface it is mounted on)); `show` Show beam: 1 Yes, 0 No, default 1 |
+| `pusher` | Reject Pusher | — | `Wp` Paddle width (mm), ≥ 10, default 160; `Hp` Paddle height (mm), ≥ 5, default 60; `H` Paddle above origin (mm), ≥ 0, default 0 (0 on a belt; the belt height when it stands on the floor); `S` Stroke (mm), ≥ 10, default 300; `v` Speed (mm/s), ≥ 1, default 600; `dwell` Dwell at full stroke (s), ≥ 0, default 0.2 |
+| `product` | Product | — | `shape` Shape: 'box' Box, 'cyl' Cylinder, default 'box'; `L` Length (or diameter) (mm), ≥ 1, default 120; `W` Width (mm), ≥ 1, default 100; `H` Height (mm), ≥ 1, default 80; `q` Quality: 'OK' Good (OK), 'NG' Defective (NG), default 'OK' |
+
 ## Reference
 
 ### `sim.line`
@@ -108,7 +162,7 @@ The equipment types of the line with their parameters (key, label, unit, minimum
 
 Modes: any
 
-Returns: `[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, options?, default }] }]`
+Returns: `[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, options?, color?, hint?, default }] }]`
 
 ```js
 sim.line.types().find(t => t.type === 'conveyor').params
@@ -142,7 +196,7 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: type |
 | `opts.type` | string |  |  | Only this type (conveyor, rotary, linear, base, post, arm, camera, light, product, custom) |
 
 Returns: `[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } \| null, fixed, hidden, suppressed, spawned, state, dof, library?, parts? }] (library and parts: library components only)`
@@ -157,7 +211,7 @@ sim.line.list({ type: 'conveyor' })
 sim.line.get(id)
 ```
 
-One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.
+One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.
 
 Modes: `line`
 
@@ -165,7 +219,7 @@ Modes: `line`
 |---|---|---|---|---|
 | `id` | string | yes |  | Component id |
 
-Returns: `{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } \| null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts }`
+Returns: `{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } \| null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus)`
 
 ```js
 sim.line.get(id).params.v // belt speed
@@ -177,18 +231,18 @@ sim.line.get(id).params.v // belt speed
 sim.line.add(opts)
 ```
 
-Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos); with opts.on it is mounted on that component (its belt, table top, carriage or top) and moves with it. One Undo step.
+Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor's belt surface, a table top, a carriage, a top): opts.pos is then in the mount's frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor's belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor's origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so lower it by a product's height to see that top in focus; sim.line.get(cam).aim is the point in focus); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2. One Undo step.
 
 Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: preset, type, name, on, pos, rot, params, color |
 | `opts.preset` | string |  |  | Preset id from sim.line.presets() (or give opts.type) |
 | `opts.type` | string |  |  | Equipment type from sim.line.types(), with its default parameters |
 | `opts.name` | string |  |  | Name (a number is added when the name is taken) |
-| `opts.on` | string |  |  | Id of the component to mount it on |
-| `opts.pos` | number[3] |  |  | Position in mm, in the frame of what it stands on (the floor, or the mount of opts.on) |
+| `opts.on` | string |  |  | Id of the component to mount it on (it moves with that component; on a conveyor it stays put on the belt frame, it does not ride the belt) |
+| `opts.pos` | number[3] |  |  | Position in mm, in the frame of what it stands on (the floor, or the mount of opts.on: on a conveyor x along the belt from its centre, y across, z 0 = belt top) |
 | `opts.rot` | number[3] |  |  | Rotation in degrees about X, Y, Z (ZYX order) |
 | `opts.params` | object |  |  | Parameters to set, keys from sim.line.types() |
 | `opts.color` | string |  |  | Color '#rrggbb' |
@@ -213,7 +267,7 @@ Modes: `line`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Component id |
-| `patch` | object | yes |  |  |
+| `patch` | object | yes |  | The fields to change (the others stay): name, color, brand, model, pos, rot, params, fixed, hidden |
 | `patch.name` | string |  |  | New name |
 | `patch.color` | string |  |  | '#rrggbb' |
 | `patch.brand` | string |  |  | Manufacturer |
@@ -242,8 +296,8 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object | yes |  |  |
+| `id` | string | yes |  | Component id (sim.line.list()) |
+| `opts` | object | yes |  | Options: by, to |
 | `opts.by` | number[3] |  |  | Offset in mm along the line X, Y, Z |
 | `opts.to` | number[3] |  |  | Position in mm in the parent frame |
 
@@ -265,8 +319,8 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object | yes |  |  |
+| `id` | string | yes |  | Component id (sim.line.list()) |
+| `opts` | object | yes |  | Options: by, to |
 | `opts.by` | number[3] |  |  | Degrees about X, Y, Z (counterclockwise seen from the + side of each axis) |
 | `opts.to` | number[3] |  |  | Rotation in degrees about X, Y, Z (ZYX order) |
 
@@ -288,7 +342,7 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Component id (sim.line.list()) |
 
 Returns: `{ removed: [ids] } (the component and the components mounted on it)`
 
@@ -308,7 +362,7 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Component id (sim.line.list()) |
 
 Returns: `the copy, as sim.line.get(id)`
 
@@ -328,8 +382,8 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object | yes |  |  |
+| `id` | string | yes |  | Component id (sim.line.list()) |
+| `opts` | object | yes |  | Options: to, mount |
 | `opts.to` | string | yes |  | Id of the component it moves with |
 | `opts.mount` | string |  |  | Mount name, default the host's main mount |
 
@@ -351,7 +405,7 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Component id (sim.line.list()) |
 
 Returns: `the component, as sim.line.get(id)`
 
@@ -419,7 +473,7 @@ sim.app.getMode() // → 'line'
 sim.app.setMode(mode)
 ```
 
-Switch environment, as the toolbar buttons Part, Assembly, Library and Back to Line do. The line, assembly, component and part each keep their state (the assembly and the Library component are kept as drafts in the browser). Going to 'part' from Assembly or Library goes back to the line first, as the Part button is on the Layout toolbar.
+Switch environment, as the toolbar buttons Part, Assembly, Library and Back to Line do. The line, assembly, component and part each keep their state (the assembly and the Library component are kept as drafts in the browser). Going to 'part' from Assembly or Library goes back to the line first, as the Part button is on the Layout toolbar. During a run (running or paused mid-run) it is RUNNING (call sim.run.reset() first: it never ends a run silently), with a Mate PropertyManager open REFUSED (sim.mates.cancel()); the same mode again does nothing.
 
 Modes: any
 
@@ -679,7 +733,7 @@ Modes: `line`, `assembly`, `library`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Component id |
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: kind, entity, normal, radius, near, limit |
 | `opts.kind` | string |  |  | 'plane', 'axis' or 'point' |
 | `opts.entity` | string |  |  | 'face', 'cylinder', 'edge' or 'vertex' |
 | `opts.normal` | number[3] |  |  | World direction the face faces (or the axis runs along) |
@@ -705,7 +759,7 @@ Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: item |
 | `opts.item` | string |  |  | Only the mates of this component |
 
 Returns: `[{ id, type, label, group, refs: [{ slot, item, name, label, ref }], values, align, flip, limit?, ok, why, over, error: { mm, deg }, suppressed, attaches }] · why: the reason when not ok, else null; limit: Hinge only; attaches: true when this mate made its moving part move with the other part (Layout: the OK set Moves with); deleting the mate frees that part`
@@ -746,7 +800,7 @@ Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: type, refs, value, values, align, flip, limit, slot |
 | `opts.type` | string | yes |  | Mate type key: coin, para, perp, conc, dist, angle, lock, tan, profile, sym, width, coupler, limdist, limang, hinge, slot, gear, rack, screw |
 | `opts.refs` | object[] | yes |  | Selections: refs from sim.mates.features(), or { item, face: 'top' \| 'bottom' } |
 | `opts.value` | number |  |  | The first value of the type (distance mm, angle °, ratio...), same as values[first key] |
@@ -777,7 +831,7 @@ Modes: `line`, `assembly`, `library`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Mate id |
-| `patch` | object | yes |  |  |
+| `patch` | object | yes |  | The fields to change (the others stay): value, values, align, flip, limit, slot, suppressed |
 | `patch.value` | number |  |  | The first value of the type (distance mm, angle °, ratio...), same as values[first key] |
 | `patch.values` | object |  |  | Values by key, see sim.mates.types() (dist, angle, off, ratio, dmin, dmax, amin, amax, hmin, hmax, sd, sp, ga, gb, pd, pitch) |
 | `patch.align` | string |  |  | 'aligned' or 'anti-aligned' (default: the one that turns the parts least, as SolidWorks) |
@@ -789,7 +843,8 @@ Modes: `line`, `assembly`, `library`
 Returns: `the mate, as sim.mates.get, with note (what the app said, or null)`
 
 ```js
-sim.mates.update(id, { value: 25 }); sim.mates.update(id, { suppressed: true })
+sim.mates.update(id, { value: 25 });
+if (sim.app.getMode() !== 'line') sim.mates.update(id, { suppressed: true }); // suppressed: Assembly and Library only (WRONG_MODE in Layout)
 ```
 
 #### sim.mates.remove
@@ -840,7 +895,7 @@ Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: item |
 | `opts.item` | string |  |  | Only this component |
 
 Returns: `[{ id, name, state, dof, free?: [{ index, kind: "linear"\|"rotary", axis, point, label }] }]`
@@ -861,8 +916,8 @@ Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `a` | object | yes |  |  |
-| `b` | object | yes |  |  |
+| `a` | object | yes |  | A feature: a ref from sim.mates.features() (or the whole entry), or { item, face: 'top' \| 'bottom' } |
+| `b` | object | yes |  | The other feature, as a |
 
 Returns: `string[]`
 
@@ -1012,7 +1067,7 @@ Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: ids, parts |
 | `opts.ids` | string[] |  |  | Only these components (and the parts inside them) |
 | `opts.parts` | boolean |  | `true` | Include the parts inside library components |
 
@@ -1044,18 +1099,18 @@ sim.run.advance(3); sim.run.equipment().cameras[0].inView
 sim.run.events(opts?)
 ```
 
-What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id product, from, to), left the line at a belt end ('remove': id product, from), unloaded by a table ('unload'), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name). opts.names adds the names (as the event log shows them).
+What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id product, from, to), left the line at a belt end ('remove': id product, from), unloaded by a table ('unload'), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. opts.names adds the names (as the event log shows them).
 
 Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: since, kind, names |
 | `opts.since` | number |  |  | Only events after this time (s) |
 | `opts.kind` | string\|string[] |  |  | Only these kinds: transfer, remove, unload, sensor, inspect, reject, rule |
 | `opts.names` | boolean |  | `false` | Add row: { item, product, from, to, state, result, detail } with names, as the event log shows |
 
-Returns: `[{ t, kind, id, from?, to?, on?, product?, result?, products?, row? }]`
+Returns: `[{ t, kind, id, from?, to?, on?, product?, dur?, result?, products?, name?, row? }] (from, to: transfer, remove, unload, reject; on, product, dur (s, on the OFF row): sensor; result, products: inspect; name: rule; row: with opts.names)`
 
 ```js
 sim.run.events({ since: 1, kind: ['sensor', 'reject'] })
@@ -1089,7 +1144,7 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: download |
 | `opts.download` | boolean |  | `false` | Also download the .csv file |
 
 Returns: `{ name, text, rows }`
@@ -1228,7 +1283,7 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `rule` | object | yes |  |  |
+| `rule` | object | yes |  | Fields: name, enabled, when, delay, then |
 | `rule.name` | string |  |  | Name (default Rule N) |
 | `rule.enabled` | boolean |  | `true` | false: the rule stays in the line but does not run |
 | `rule.when` | object | yes |  | The trigger |
@@ -1254,7 +1309,7 @@ Modes: `line`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Rule id |
-| `patch` | object | yes |  |  |
+| `patch` | object | yes |  | The fields to change (the others stay): name, enabled, when, delay, then |
 | `patch.name` | string |  |  | Name |
 | `patch.enabled` | boolean |  |  | true: enabled, false: disabled |
 | `patch.when` | object |  |  | The trigger (whole) |
@@ -1389,7 +1444,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: position, target, fov |
 | `opts.position` | number[3] |  |  | Camera position (mm) |
 | `opts.target` | number[3] |  |  | Point looked at (mm) |
 | `opts.fov` | number |  |  | Vertical field of view (degrees) |
@@ -1432,7 +1487,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: type, width, height |
 | `opts.type` | string |  | `'png'` | 'png' or 'jpeg' |
 | `opts.width` | number |  |  | Width in pixels (16 to 4096) |
 | `opts.height` | number |  |  | Height in pixels (16 to 4096) |
@@ -1507,13 +1562,13 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
-| `opts.grid` | boolean |  |  |  |
-| `opts.snap` | boolean |  |  |  |
-| `opts.fieldOfView` | boolean |  |  |  |
-| `opts.building` | boolean |  |  |  |
-| `opts.shadows` | boolean |  |  |  |
-| `opts.origin` | boolean |  |  |  |
+| `opts` | object | yes |  | Options: grid, snap, fieldOfView, building, shadows, origin |
+| `opts.grid` | boolean |  |  | The floor grid |
+| `opts.snap` | boolean |  |  | Snap to 10 mm when placing and moving |
+| `opts.fieldOfView` | boolean |  |  | The cameras' fields of view |
+| `opts.building` | boolean |  |  | The factory hall |
+| `opts.shadows` | boolean |  |  | Shadows |
+| `opts.origin` | boolean |  |  | The origin axes |
 
 Returns: `the settings`
 
@@ -1540,7 +1595,7 @@ Modes: any
 Returns: `{ recording, seconds, type, width, height, bitrate }`
 
 ```js
-sim.record.start(); sim.run.play(); /* ... */ sim.record.stop();
+sim.record.start(); sim.run.play(); /* ... */ const video = await sim.record.stop(); // resolves once the file is saved
 ```
 
 #### sim.record.stop
@@ -1609,8 +1664,8 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
-| `opts.category` | string |  |  |  |
+| `opts` | object |  |  | Options: category, search, favourite |
+| `opts.category` | string |  |  | Only this category (as list() gives it) |
 | `opts.search` | string |  |  | Words that must all appear (any case) |
 | `opts.favourite` | boolean |  |  | true: only the Favourites |
 
@@ -1632,7 +1687,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
 
 Returns: `{ ...list entry, partList: [{ id, name }], mateList: [{ id, type }], motionList: [{ id, part, kind, mode }], versions: [{ v, at, parts, motions }] }`
 
@@ -1652,8 +1707,8 @@ Modes: `line`, `assembly` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object |  |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
+| `opts` | object |  |  | Options: on, pos, rot, at |
 | `opts.on` | string |  |  | Layout: id of the component to mount it on |
 | `opts.pos` | number[3] |  |  | Layout: position (mm, parent frame) |
 | `opts.rot` | number[3] |  |  | Layout: rotation (degrees) |
@@ -1677,14 +1732,14 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `patch` | object | yes |  |  |
-| `patch.name` | string |  |  |  |
-| `patch.category` | string |  |  |  |
-| `patch.description` | string |  |  |  |
-| `patch.tags` | string |  |  |  |
-| `patch.maker` | string |  |  |  |
-| `patch.partNumber` | string |  |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
+| `patch` | object | yes |  | The fields to change (the others stay): name, category, description, tags, maker, partNumber, favourite |
+| `patch.name` | string |  |  | New name (not empty) |
+| `patch.category` | string |  |  | Category |
+| `patch.description` | string |  |  | Description |
+| `patch.tags` | string |  |  | Tags, separated by spaces |
+| `patch.maker` | string |  |  | Maker (brand) |
+| `patch.partNumber` | string |  |  | Maker's part number |
 | `patch.favourite` | boolean |  |  | Add to Favourites (true) or remove from them (false) |
 
 Returns: `the component, as sim.library.list`
@@ -1705,7 +1760,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
 | `name` | string |  |  | Name of the copy |
 
 Returns: `the copy, as sim.library.list`
@@ -1726,7 +1781,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
 
 Returns: `{ removed: [id] }`
 
@@ -1746,7 +1801,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
 
 Returns: `[{ v, at, parts, motions, dof? }]`
 
@@ -1766,10 +1821,10 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `version` | number | yes |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
+| `version` | number | yes |  | A version kept (sim.library.versions(id)) |
 
-Returns: `the component`
+Returns: `the component, as sim.library.get (version: the new newest version)`
 
 ```js
 sim.library.revert(id, 2)
@@ -1787,7 +1842,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: ids |
 | `opts.ids` | string[] |  |  | Only these components |
 
 Returns: `{ app, kind: "library", v, components: [...] }`
@@ -1808,8 +1863,8 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `file` | object | yes |  |  |
-| `opts` | object |  |  |  |
+| `file` | object | yes |  | The file content: from sim.library.export(), a .component.json or a Pack and Go file (sim.library.packAndGo()) |
+| `opts` | object |  |  | Options: onConflict |
 | `opts.onConflict` | string |  | `'keep'` | 'keep', 'replace' or 'both' |
 
 Returns: `{ added: [ids], updated: [ids], copies: [ids], skipped, kept, failed }`
@@ -1847,7 +1902,7 @@ Modes: `line`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Id of the library component in the line (type custom) |
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: all |
 | `opts.all` | boolean |  | `false` | Update all copies of it in the line |
 
 Returns: `{ updated: [ids], version }`
@@ -1868,7 +1923,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Library component id (sim.library.list()) |
 
 Returns: `'assembly'`
 
@@ -1945,7 +2000,7 @@ Modes: `library`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Part id |
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: index, settings |
 | `opts.index` | number |  | `0` | Which free degree of freedom |
 | `opts.settings` | object |  |  | Motion settings, keys from sim.library.motionFields(kind) |
 
@@ -1988,7 +2043,7 @@ Modes: `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Motion id (sim.library.motions()) |
 
 Returns: `{ removed: [id] }`
 
@@ -2008,7 +2063,7 @@ Modes: `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: name |
 | `opts.name` | string |  |  | Component name (the title box); a number is added when taken |
 
 Returns: `the component, as sim.library.list`
@@ -2051,7 +2106,7 @@ Modes: any · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: doc |
 | `opts.doc` | object |  |  | An .asm.json document (from sim.app.getDocument() in Assembly, or a file) |
 
 Returns: `Promise<sim.app.state()>`
@@ -2088,7 +2143,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: title |
 | `opts.title` | string |  |  | Assembly name |
 
 Returns: `sim.app.state()`
@@ -2109,7 +2164,7 @@ Modes: `assembly`, `library` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: step, part, assembly, current, source, name, at |
 | `opts.step` | string |  |  | STEP file text |
 | `opts.part` | object |  |  | A .part.json document (kind "part") |
 | `opts.assembly` | object |  |  | An .asm.json document (kind "assembly") |
@@ -2134,7 +2189,7 @@ The components of the assembly (or the parts in the Library environment): id, na
 
 Modes: `assembly`, `library`
 
-Returns: `[{ id, name, type, pos, rot, world, parent, fixed, hidden, suppressed, spawned, state, dof, subassembly?, source?, body? }] (subassembly: a component in one; source and body: parts)`
+Returns: `[{ id, name, type, label, pos, rot, world, parent, fixed, hidden, suppressed, spawned, state, dof, subassembly?, source?, body?, library?, parts? }] (label: the kind of component as the app names it, or null; subassembly: a component in one; source and body: parts; library and parts: library components)`
 
 ```js
 sim.assembly.list()
@@ -2152,7 +2207,7 @@ Modes: `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Component id (sim.assembly.list()) |
 
 Returns: `component, as sim.assembly.list gives it, with color, brand, model, params, mounts`
 
@@ -2172,9 +2227,9 @@ Modes: `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `patch` | object | yes |  |  |
-| `patch.name` | string |  |  |  |
+| `id` | string | yes |  | Component id (sim.assembly.list()) |
+| `patch` | object | yes |  | The fields to change (the others stay): name, color, pos, rot, fixed, hidden, suppressed |
+| `patch.name` | string |  |  | New name |
 | `patch.color` | string |  |  | '#rrggbb' |
 | `patch.pos` | number[3] |  |  | Origin position (mm) |
 | `patch.rot` | number[3] |  |  | Rotation (degrees, ZYX) |
@@ -2200,8 +2255,8 @@ Modes: `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object | yes |  |  |
+| `id` | string | yes |  | Component id (sim.assembly.list()) |
+| `opts` | object | yes |  | Options: by, to, along, distance |
 | `opts.by` | number[3] |  |  | Offset (mm) |
 | `opts.to` | number[3] |  |  | Origin position (mm) |
 | `opts.along` | object |  |  | Direction: an edge, axis or face ref |
@@ -2225,8 +2280,8 @@ Modes: `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object | yes |  |  |
+| `id` | string | yes |  | Component id (sim.assembly.list()) |
+| `opts` | object | yes |  | Options: by, to, about, angle |
 | `opts.by` | number[3] |  |  | Degrees about X, Y, Z |
 | `opts.to` | number[3] |  |  | Rotation in degrees about X, Y, Z (ZYX order) |
 | `opts.about` | object |  |  | Axis: an edge, axis or face ref |
@@ -2250,7 +2305,7 @@ Modes: `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Component id (sim.assembly.list()) |
 
 Returns: `{ removed: [ids] }`
 
@@ -2270,7 +2325,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `fixed` | boolean |  | `true` |  |
+| `fixed` | boolean |  | `true` | true: Fix all the components; false: Float all but the first |
 
 Returns: `number of components fixed`
 
@@ -2328,10 +2383,10 @@ Modes: `assembly`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `id` | string | yes |  | Sub-assembly id |
-| `patch` | object | yes |  |  |
-| `patch.rigid` | boolean |  |  |  |
-| `patch.fixed` | boolean |  |  |  |
-| `patch.suppressed` | boolean |  |  |  |
+| `patch` | object | yes |  | The fields to change (the others stay): rigid, fixed, suppressed |
+| `patch.rigid` | boolean |  |  | Rigid (true: moves as one) or flexible (false: its parts move by their own mates) |
+| `patch.fixed` | boolean |  |  | Fix (true) or float (false) the sub-assembly |
+| `patch.suppressed` | boolean |  |  | Suppress (true) or unsuppress (false) it with its components |
 
 Returns: `sub-assembly, as sim.assembly.subassemblies gives it`
 
@@ -2387,7 +2442,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: ids, axis, reverse, distance |
 | `opts.ids` | string[] | yes |  | Components the step moves |
 | `opts.axis` | string |  | `'z'` | 'x', 'y' or 'z' |
 | `opts.reverse` | boolean |  |  | Along −axis |
@@ -2431,7 +2486,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `exploded` | boolean |  | `true` |  |
+| `exploded` | boolean |  | `true` | true: show the exploded view; false: collapse it |
 
 Returns: `boolean: exploded`
 
@@ -2451,7 +2506,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: mode, csv |
 | `opts.mode` | string |  | `'parts'` | 'parts', 'top' or 'indented' |
 | `opts.csv` | boolean |  |  | Return CSV text |
 
@@ -2529,7 +2584,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
+| `id` | string | yes |  | Position id (sim.assembly.positions()) |
 
 Returns: `{ removed: [id] }`
 
@@ -2549,7 +2604,7 @@ Modes: `assembly` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: withinSubassemblies |
 | `opts.withinSubassemblies` | boolean |  | `true` | false: leave out pairs inside one sub-assembly |
 
 Returns: `Promise<[{ a, b, volume }]>`
@@ -2570,7 +2625,7 @@ Modes: `assembly` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: type, ids, ref, count, spacing, angle, equal, reverse, keepWithSeed, oppositeHand |
 | `opts.type` | string | yes |  | 'linear', 'circular' or 'mirror' |
 | `opts.ids` | string[] | yes |  | Seed components |
 | `opts.ref` | object | yes |  | Direction (edge, axis, face), axis or mirror plane: a ref from sim.mates.features() |
@@ -2579,7 +2634,7 @@ Modes: `assembly` · returns a Promise
 | `opts.angle` | number |  |  | Circular: degrees between instances (when equal is false) |
 | `opts.equal` | boolean |  |  | Circular: spread equally over 360° (default true) |
 | `opts.reverse` | boolean |  |  | Reverse the direction |
-| `opts.keepWithSeed` | boolean |  | `true` |  |
+| `opts.keepWithSeed` | boolean |  | `true` | Hold each copy to its seed with a Lock mate |
 | `opts.oppositeHand` | boolean |  |  | Mirror: create opposite-hand versions |
 
 Returns: `Promise<component[]> (the copies)`
@@ -2616,7 +2671,7 @@ Modes: `assembly`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: name, category, update |
 | `opts.name` | string |  |  | Component name (default: with update, the name the entry has; else the assembly title; a number is added when taken) |
 | `opts.category` | string |  |  | Category |
 | `opts.update` | boolean |  |  | Update the entry it came from |
@@ -2661,7 +2716,7 @@ Modes: any · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: doc |
 | `opts.doc` | object |  |  | A .part.json document (kind "part") |
 
 Returns: `Promise<sim.part.get()>`
@@ -2698,7 +2753,7 @@ Modes: `part`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: name |
 | `opts.name` | string |  |  | Part name |
 
 Returns: `sim.part.get()`
@@ -2735,11 +2790,11 @@ Modes: `part` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: type, normal |
 | `opts.type` | string |  |  | Only 'plane', 'cylinder', 'cone' or 'other' |
 | `opts.normal` | number[3] |  |  | Only planes facing this way |
 
-Returns: `Promise<[{ index, type, point, normal?, radius?, area, ref }]>`
+Returns: `Promise<[{ index, kind: 'face', type, point, normal?, radius?, area, ref }]>`
 
 ```js
 (await sim.part.faces({ normal: [0, 0, 1] }))[0].ref
@@ -2757,10 +2812,10 @@ Modes: `part` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object |  |  |  |
+| `opts` | object |  |  | Options: type |
 | `opts.type` | string |  |  | Only 'line', 'circle' or 'curve' |
 
-Returns: `Promise<[{ index, type, point, a?, b?, center?, normal?, radius?, length, ref }]>`
+Returns: `Promise<[{ index, kind: 'edge', type, point, a?, b?, center?, normal?, radius?, length, ref }]>`
 
 ```js
 await sim.part.edges({ type: 'line' })
@@ -2778,14 +2833,14 @@ Modes: `part` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: plane, entities, relations, name, keepOpen |
 | `opts.plane` | string\|object | yes |  | 'XY', 'XZ', 'YZ', or a flat face { face: index } / ref |
 | `opts.entities` | object[] |  |  | line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true; coordinates [u, v] in mm on the plane |
 | `opts.relations` | object[] |  |  | [{ type, refs: ['L1', 'H'] }] and dimensions [{ type: 'distance', refs: ['L1'], value: 40 }] |
 | `opts.name` | string |  |  | Sketch name |
 | `opts.keepOpen` | boolean |  |  | Leave the sketch open for more |
 
-Returns: `Promise<{ id, name, plane, state, dof, entities, relations }>`
+Returns: `Promise<the sketch, as sim.part.sketch> (editing: true only with keepOpen)`
 
 ```js
 const sk = await sim.part.addSketch({ plane: 'XY', entities: [{ type: 'rect', p1: [0, 0], p2: [100, 60] }, { type: 'circle', c: [50, 30], r: 10 }],
@@ -2806,7 +2861,7 @@ Modes: `part` · returns a Promise
 |---|---|---|---|---|
 | `id` | string | yes |  | Sketch feature id or name |
 
-Returns: `Promise<sketch>`
+Returns: `Promise<the sketch, as sim.part.sketch>`
 
 ```js
 await sim.part.editSketch('Sketch1')
@@ -2826,7 +2881,7 @@ Modes: `part`
 |---|---|---|---|---|
 | `id` | string |  |  | Sketch id or name (default: the open sketch) |
 
-Returns: `sketch`
+Returns: `{ id, name, plane, editing, state, dof, entities: [{ id, type, a?, b?, c?, p?, r?, start?, end?, construction? }], relations: [{ id, type, refs, value? }], conflicting?, redundant? } (plane: 'XY' \| 'XZ' \| 'YZ' or { origin, x, y, normal } on a face; state: 'under' \| 'full' \| 'over'; dof: degrees of freedom left, null when the sketch is not open; value: dimensions; conflicting, redundant: relation ids that over-define it)`
 
 ```js
 sim.part.sketch()
@@ -2844,12 +2899,12 @@ Modes: `part`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `entities` | object[] | yes |  |  |
+| `entities` | object[] | yes |  | The entities, as sim.part.addSketch takes them: line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true; [u, v] in mm. Degenerate ones (two equal points, radius 0, no sweep) are BAD_ARG |
 
 Returns: `[{ id, type }]`
 
 ```js
-sim.part.sketchAdd([{ type: 'circle', c: [20, 20], r: 5 }])
+const [c] = sim.part.sketchAdd([{ type: 'circle', c: [20, 20], r: 5 }]); // c.id: the new circle's id ('C…')
 ```
 
 #### sim.part.sketchRelate
@@ -2864,15 +2919,16 @@ Modes: `part`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
-| `opts.type` | string | yes |  |  |
-| `opts.refs` | string[] | yes |  |  |
+| `opts` | object | yes |  | Options: type, refs, value |
+| `opts.type` | string | yes |  | A relation (coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, symmetric, midpoint, concentric, coradial, collinear, fix) or a dimension (distance, dx, dy, radius, diameter, angle) |
+| `opts.refs` | string[] | yes |  | The sketch items: entity ids (L1, C5), points (L1.a, L1.b, C5.c, A3.s, A3.e, P4.p), O (origin), H and V (axes) |
 | `opts.value` | number |  |  | Dimensions: mm or degrees |
 
 Returns: `{ id, state, dof }`
 
 ```js
-sim.part.sketchRelate({ type: 'diameter', refs: ['C5'], value: 12 })
+const [c] = sim.part.sketchAdd([{ type: 'circle', c: [80, 20], r: 5 }]);
+sim.part.sketchRelate({ type: 'diameter', refs: [c.id], value: 12 });
 ```
 
 #### sim.part.setDimension
@@ -2893,7 +2949,9 @@ Modes: `part`
 Returns: `{ id, value, state, dof }`
 
 ```js
-sim.part.setDimension('K12', 45)
+const [c] = sim.part.sketchAdd([{ type: 'circle', c: [20, 40], r: 4 }]);
+const d = sim.part.sketchRelate({ type: 'radius', refs: [c.id], value: 4 });
+sim.part.setDimension(d.id, 6);
 ```
 
 #### sim.part.sketchRemove
@@ -2908,12 +2966,13 @@ Modes: `part`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `ids` | string[] | yes |  |  |
+| `ids` | string[] | yes |  | Entity and relation ids (L1, C5, K12...) from sim.part.sketch() |
 
 Returns: `{ removed: [ids] } (the entities and relations deleted, those that went with them included)`
 
 ```js
-sim.part.sketchRemove(['C5'])
+const [c] = sim.part.sketchAdd([{ type: 'circle', c: [70, 40], r: 3 }]);
+sim.part.sketchRemove([c.id]); // → { removed: [c.id] }
 ```
 
 #### sim.part.exitSketch
@@ -2946,7 +3005,7 @@ Modes: `part` · returns a Promise
 |---|---|---|---|---|
 | `opts` | object | yes |  | type plus the options of that feature |
 
-Returns: `Promise<{ id, name, type, ok, error?, warning? }>`
+Returns: `Promise<{ id, name, type, suppressed, ok, error?, warning? }> (as sim.part.get().features lists it)`
 
 ```js
 await sim.part.addFeature({ type: 'extrude', sketch: sk.id, d: 10 });
@@ -2987,14 +3046,15 @@ Modes: `part` · returns a Promise
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  |  |
-| `opts` | object |  |  |  |
-| `opts.children` | boolean |  |  |  |
+| `id` | string | yes |  | Feature or sketch id or name (sim.part.get().features) |
+| `opts` | object |  |  | Options: children |
+| `opts.children` | boolean |  |  | Also delete the features that use it (Delete all) |
 
 Returns: `Promise<{ removed: [ids] }> (resolved once the part is rebuilt)`
 
 ```js
-await sim.part.removeFeature('Sketch2', { children: true })
+const s2 = await sim.part.addSketch({ plane: 'XZ', entities: [{ type: 'circle', c: [0, 0], r: 5 }] });
+await sim.part.removeFeature(s2.id, { children: true });
 ```
 
 #### sim.part.cancel
@@ -3090,7 +3150,7 @@ sim.help.topic('mates').text
 #### sim.help.open
 
 ```js
-sim.help.open(topic?)
+sim.help.open(id?)
 ```
 
 Open the Help panel on a topic (F1, the ? button). Without a topic it opens on the topic of the current environment (Layout, Assembly, Library, Part, sketch).
@@ -3099,7 +3159,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `topic` | string |  |  | Topic id |
+| `id` | string |  |  | Topic id from sim.help.topics() (default: the topic of the current environment) |
 
 Returns: `{ open, topic }`
 
@@ -3183,7 +3243,7 @@ Modes: any
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `text` | string | yes |  |  |
+| `text` | string | yes |  | Words to look for |
 
 Returns: `[{ id, title, snippet }]`
 
@@ -3209,7 +3269,7 @@ Modes: `line`, `assembly`, `library`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `opts` | object | yes |  |  |
+| `opts` | object | yes |  | Options: a, b |
 | `opts.a` | object | yes |  | A feature: a ref from sim.mates.features() (or the whole entry), { item, face: 'top' \| 'bottom' }, { item, origin: true } (the component's origin) or { point: [x, y, z] } (mm) |
 | `opts.b` | object | yes |  | The second feature (same forms as a) |
 
@@ -3309,7 +3369,7 @@ Modes: `line`, `assembly`, `library`
 Returns: `{ open, selections, entities }`
 
 ```js
-sim.measure.clear()
+sim.measure.open(); sim.measure.pick(faceA); sim.measure.clear().selections // → [] (Measure must be open: clear() is REFUSED when it is closed)
 ```
 
 #### sim.measure.state

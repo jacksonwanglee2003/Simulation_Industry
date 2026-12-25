@@ -45,8 +45,20 @@ export const passOn = e => e instanceof SimError ? e : new PassOn(e);
 // ---- the registry
 export const REG = [];
 const TYPES = new Set(['string', 'number', 'boolean', 'object', 'array', 'any', 'function', 'number[3]', 'string[]', 'object[]']);
+// A parameter with no description of its own gets the plain one its name says: an options object or a patch lists its
+// fields, a positional id says what it is the id of (by namespace).
+const ID_OF = { line: 'Component id (sim.line.list())', assembly: 'Component id (sim.assembly.list())', library: 'Library component id (sim.library.list())', part: 'Feature or sketch id or name (sim.part.get().features)' };
+function describeParams(ns, meta) {
+  for (const p of meta.params || []) {
+    if (p.desc) continue;
+    const subs = meta.params.filter(q => q.name.startsWith(p.name + '.')).map(q => q.name.slice(p.name.length + 1));
+    if (p.name === 'id' && ID_OF[ns]) p.desc = ID_OF[ns];
+    else if (subs.length) p.desc = `${p.name === 'patch' ? 'The fields to change (the others stay)' : p.name === 'opts' ? 'Options' : 'Fields'}: ${subs.join(', ')}`;
+  }
+}
 export function def(ns, name, meta, fn) {
   for (const p of meta.params || []) if (!p.type.split('|').every(t => TYPES.has(t))) throw new Error(`api ${ns}.${name}: bad type ${p.type}`);
+  describeParams(ns, meta);
   REG.push({ ns, name, meta, fn });
 }
 
@@ -127,6 +139,13 @@ export function guardMode(full, modes) {
 // a call that changes the part or leaves the Part environment throws BUSY.
 export const partQ = { pending: 0 };
 export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };
+// A call that leaves the open document for another environment (setMode, assembly.open, part.open, library.edit,
+// library.openInAssembly, close): refused during a run (RUNNING) and with a Mate PropertyManager open (REFUSED), as
+// the calls that open another document are. The app's own buttons end the run / cancel the PropertyManager instead.
+export function leaving(full) {
+  partFree(full); idle(full);
+  if (S.mode !== 'part' && S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`);
+}
 export function idle(full) { if (S.mode !== 'part' && S.doc && locked()) fail('RUNNING', `${full}: the simulation is running or paused at ${r(world.t, 100)} s. Call sim.run.reset() first (edits are not allowed during a run).`); }
 
 // ---- what the app said: the toasts during a call, for error messages and results

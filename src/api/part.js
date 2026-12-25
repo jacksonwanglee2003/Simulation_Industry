@@ -8,7 +8,7 @@ import { closeDesigner } from '../document/designer.js';
 import { addRelation, closePart, deleteFeature, editSketch, editing, exitSketch, newPart, openPart, persistPart, setDim, skEdit, sketchSolver, startSketch } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { KINDS, bodySig, cancelFeature, editFeature, exportStep, kindOf, newFeature, okFeature, openPartFile, previewNow, rebuild, setDraft } from '../document/part-features.js';
-import { SimError, def, fail, listen, listenAsync, mode, oneOf, partFree, partQ, round, said, until, clone } from './core.js';
+import { SimError, def, fail, idle, listen, listenAsync, mode, oneOf, partFree, partQ, round, said, until, clone } from './core.js';
 import { partStep } from './app.js';
 
 const P = (name, meta, fn) => def('part', name, { modes: ['part'], ...meta }, fn);
@@ -45,6 +45,7 @@ P('open', {
   returns: 'Promise<sim.part.get()>', example: 'await sim.part.open()',
 }, serial('sim.part.open', async (o = {}) => {
   if (o.doc && o.doc.kind !== 'part') fail('BAD_ARG', "sim.part.open: opts.doc must be a part document (kind 'part')");
+  if (S.mode !== 'part') { idle('sim.part.open'); if (S.mate) fail('REFUSED', 'sim.part.open: a Mate PropertyManager is open. Call sim.mates.cancel() first.'); }
   if (S.mode === 'design') closeDesigner();
   if (S.mode !== 'part') openPart(o.doc ? clone(o.doc) : undefined);
   else if (o.doc) { if (!listen(() => openPartFile((o.doc.name || 'Part') + '.part.json', JSON.stringify(o.doc)))) fail('REFUSED', `sim.part.open: ${said()}`); }
@@ -58,7 +59,12 @@ P('close', {
 P('new', {
   summary: 'Start a new empty part (New Part). Undo brings the last one back.',
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.name', type: 'string', desc: 'Part name' }], returns: 'sim.part.get()', example: "sim.part.new({ name: 'Bracket' })",
-}, (o = {}) => { notBusy('sim.part.new'); noDlg('sim.part.new'); if (editing()) exitSketch(); newPart(); if (o.name) S.part.name = o.name; return get(); });
+}, (o = {}) => {
+  if (o.name != null && !o.name.trim()) fail('BAD_ARG', 'sim.part.new: opts.name must not be empty');
+  notBusy('sim.part.new'); noDlg('sim.part.new'); if (editing()) exitSketch(); newPart();
+  if (o.name) { S.part.name = o.name.trim(); const el = document.getElementById('pName'); if (el) el.value = S.part.name; persistPart(); }
+  return get();
+});
 function get() {
   const F = S.pe.full;
   return { name: S.part.name, features: S.part.feats.map(featJSON), sketch: editing() ? editing().id : null, busy: !!S.pe.busy,
@@ -85,7 +91,7 @@ function bodyList(kind) {
 P('faces', {
   summary: "The faces of the solid (after the last rebuild): index, type ('plane', 'cylinder', 'cone', 'other'), a point and the normal (planes) or the axis (cylinders), radius, area, and a ref for features (Fillet, Chamfer, Hole face, Mirror plane, Up To Face) or sketchOn.",
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: "Only 'plane', 'cylinder', 'cone' or 'other'" }, { name: 'opts.normal', type: 'number[3]', desc: 'Only planes facing this way' }],
-  returns: 'Promise<[{ index, type, point, normal?, radius?, area, ref }]>', example: "(await sim.part.faces({ normal: [0, 0, 1] }))[0].ref",
+  returns: "Promise<[{ index, kind: 'face', type, point, normal?, radius?, area, ref }]>", example: "(await sim.part.faces({ normal: [0, 0, 1] }))[0].ref",
 }, serial('sim.part.faces', async (o = {}) => {
   await settle();
   let l = bodyList('face');
@@ -96,7 +102,7 @@ P('faces', {
 P('edges', {
   summary: "The edges of the solid: index, type ('line', 'circle', 'curve'), midpoint, ends (lines), centre, normal and radius (circles), length, and a ref for Fillet and Chamfer or a pattern direction.",
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: "Only 'line', 'circle' or 'curve'" }],
-  returns: 'Promise<[{ index, type, point, a?, b?, center?, normal?, radius?, length, ref }]>', example: "await sim.part.edges({ type: 'line' })",
+  returns: "Promise<[{ index, kind: 'edge', type, point, a?, b?, center?, normal?, radius?, length, ref }]>", example: "await sim.part.edges({ type: 'line' })",
 }, serial('sim.part.edges', async (o = {}) => { await settle(); const l = bodyList('edge'); return o.type ? l.filter(e => e.type === o.type) : l; }));
 // a face or edge given as { face: i } / { edge: i } or a ref from faces() / edges()
 function bodyRef(full, r, want) {
@@ -125,6 +131,8 @@ function sketchJSON(f) {
     ...(st && (st.conflict || []).length ? { conflicting: st.conflict.slice() } : {}), ...(st && (st.redundant || []).length ? { redundant: st.redundant.slice() } : {}) };
 }
 const needSketch = full => { const f = editing(); if (!f) fail('REFUSED', `${full}: no sketch is open. Open one with sim.part.addSketch({ keepOpen: true }) or sim.part.editSketch(id).`, { fix: 'sim.part.editSketch(id)' }); return f; };
+// degenerate geometry (a line of length 0, a flat rectangle, an arc of no sweep) is refused: the kernel can not build it
+const EPS = 1e-6, apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const finite2 = (full, v, nm) => { if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isFinite)) fail('BAD_ARG', `${full}: ${nm} must be [u, v] in mm on the sketch plane`); return v; };
 // Entities into the open sketch (one Undo step): line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} (degrees,
 // counterclockwise) or {p1, p2, mid} (3 points), point {p}, slot {p1, p2, width}. construction: true for construction geometry.
@@ -136,13 +144,13 @@ function addEnts(full, list) {
   try { skEdit(sk => {
     for (const [i, e] of list.entries()) {
       const nm = `entities[${i}]`, cn = !!e.construction;
-      if (e.type === 'line') made.push(K.addLine(sk, finite2(full, e.a, nm + '.a'), finite2(full, e.b, nm + '.b'), cn));
-      else if (e.type === 'rect') made.push(...K.addRect(sk, finite2(full, e.p1, nm + '.p1'), finite2(full, e.p2, nm + '.p2'), cn));
+      if (e.type === 'line') { const a = finite2(full, e.a, nm + '.a'), b = finite2(full, e.b, nm + '.b'); if (apart(a, b) < EPS) fail('BAD_ARG', `${full}: ${nm}: a line needs two different points (a and b are the same)`); made.push(K.addLine(sk, a, b, cn)); }
+      else if (e.type === 'rect') { const a = finite2(full, e.p1, nm + '.p1'), b = finite2(full, e.p2, nm + '.p2'); if (Math.abs(a[0] - b[0]) < EPS || Math.abs(a[1] - b[1]) < EPS) fail('BAD_ARG', `${full}: ${nm}: a rectangle needs a width and a height (p1 and p2 are opposite corners and must differ in u and in v)`); made.push(...K.addRect(sk, a, b, cn)); }
       else if (e.type === 'circle') { if (!(e.r > 0)) fail('BAD_ARG', `${full}: ${nm}.r must be above 0`); made.push(K.addCircle(sk, finite2(full, e.c, nm + '.c'), e.r, cn)); }
       else if (e.type === 'point') made.push(K.addPoint(sk, finite2(full, e.p, nm + '.p'), cn));
       else if (e.type === 'slot') { const a = finite2(full, e.p1, nm + '.p1'), b = finite2(full, e.p2, nm + '.p2'); if (!(e.width > 0)) fail('BAD_ARG', `${full}: ${nm}.width must be above 0`); const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d); if (l < 1e-6) fail('BAD_ARG', `${full}: ${nm}: p1 and p2 must differ`); const pw = [a[0] - d[1] / l * e.width / 2, a[1] + d[0] / l * e.width / 2]; made.push(...K.addSlot(sk, a, b, pw, cn)); }
-      else if (e.c) { if (!(e.r > 0)) fail('BAD_ARG', `${full}: ${nm}.r must be above 0`); const D = Math.PI / 180; made.push(K.addArc(sk, finite2(full, e.c, nm + '.c'), e.r, (+e.start || 0) * D, (+e.end || 0) * D, cn)); }
-      else { const r = K.arc3(sk, finite2(full, e.p1, nm + '.p1'), finite2(full, e.p2, nm + '.p2'), finite2(full, e.mid, nm + '.mid'), cn); if (!r) fail('BAD_ARG', `${full}: ${nm}: the three points are on one line`); made.push(r); }
+      else if (e.c) { if (!(e.r > 0)) fail('BAD_ARG', `${full}: ${nm}.r must be above 0`); const sw = (((+e.end || 0) - (+e.start || 0)) % 360 + 360) % 360; if (sw < 1e-6 || sw > 360 - 1e-6) fail('BAD_ARG', `${full}: ${nm}: an arc needs start and end angles that differ (a whole turn is a circle: type 'circle')`); const D = Math.PI / 180; made.push(K.addArc(sk, finite2(full, e.c, nm + '.c'), e.r, (+e.start || 0) * D, (+e.end || 0) * D, cn)); }
+      else { const a = finite2(full, e.p1, nm + '.p1'), b = finite2(full, e.p2, nm + '.p2'), m = finite2(full, e.mid, nm + '.mid'); if (apart(a, b) < EPS || apart(a, m) < EPS || apart(b, m) < EPS) fail('BAD_ARG', `${full}: ${nm}: an arc needs three different points (p1, p2, mid)`); const r = K.arc3(sk, a, b, m, cn); if (!r) fail('BAD_ARG', `${full}: ${nm}: the three points are on one line`); made.push(r); }
     }
   }); } catch (err) {
     S.pe.undo.length = u0;
@@ -183,7 +191,7 @@ P('addSketch', {
     { name: 'opts.entities', type: 'object[]', desc: 'line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true; coordinates [u, v] in mm on the plane' },
     { name: 'opts.relations', type: 'object[]', desc: "[{ type, refs: ['L1', 'H'] }] and dimensions [{ type: 'distance', refs: ['L1'], value: 40 }]" },
     { name: 'opts.name', type: 'string', desc: 'Sketch name' }, { name: 'opts.keepOpen', type: 'boolean', desc: 'Leave the sketch open for more' }],
-  returns: 'Promise<{ id, name, plane, state, dof, entities, relations }>',
+  returns: 'Promise<the sketch, as sim.part.sketch> (editing: true only with keepOpen)',
   example: "const sk = await sim.part.addSketch({ plane: 'XY', entities: [{ type: 'rect', p1: [0, 0], p2: [100, 60] }, { type: 'circle', c: [50, 30], r: 10 }],\n  relations: [{ type: 'coincident', refs: ['L1.a', 'O'] }, { type: 'distance', refs: ['L1'], value: 100 }, { type: 'distance', refs: ['L2'], value: 60 }] });",
 }, serial('sim.part.addSketch', async o => {
   const full = 'sim.part.addSketch'; noDlg(full);
@@ -213,25 +221,25 @@ P('addSketch', {
 }));
 P('editSketch', {
   summary: 'Open a sketch for editing (Edit Sketch, double-click in the tree).', params: [{ name: 'id', type: 'string', required: true, desc: 'Sketch feature id or name' }],
-  returns: 'Promise<sketch>', example: "await sim.part.editSketch('Sketch1')",
+  returns: 'Promise<the sketch, as sim.part.sketch>', example: "await sim.part.editSketch('Sketch1')",
 }, serial('sim.part.editSketch', async id => { const full = 'sim.part.editSketch'; noDlg(full); const i = needFeat(full, id); if (S.part.feats[i].t !== 'sketch') fail('BAD_ARG', `${full}: ${id} is not a sketch`); await sketchSolver(); if (editing()) exitSketch(); editSketch(i); return sketchJSON(editing()); }));
 P('sketch', {
   summary: 'The sketch being edited (or the one given): entities with coordinates, relations and dimensions, state (under, full, over) and degrees of freedom left.',
-  params: [{ name: 'id', type: 'string', desc: 'Sketch id or name (default: the open sketch)' }], returns: 'sketch', example: 'sim.part.sketch()',
+  params: [{ name: 'id', type: 'string', desc: 'Sketch id or name (default: the open sketch)' }], returns: "{ id, name, plane, editing, state, dof, entities: [{ id, type, a?, b?, c?, p?, r?, start?, end?, construction? }], relations: [{ id, type, refs, value? }], conflicting?, redundant? } (plane: 'XY' | 'XZ' | 'YZ' or { origin, x, y, normal } on a face; state: 'under' | 'full' | 'over'; dof: degrees of freedom left, null when the sketch is not open; value: dimensions; conflicting, redundant: relation ids that over-define it)", example: 'sim.part.sketch()',
 }, id => { if (id) { const f = S.part.feats[needFeat('sim.part.sketch', id)]; if (f.t !== 'sketch') fail('BAD_ARG', `sim.part.sketch: ${id} is not a sketch`); return sketchJSON(f); } return sketchJSON(needSketch('sim.part.sketch')); });
 P('sketchAdd', {
   summary: 'Add entities to the open sketch (see addSketch for the entity forms). One Undo step.',
-  params: [{ name: 'entities', type: 'object[]', required: true }], returns: '[{ id, type }]', example: "sim.part.sketchAdd([{ type: 'circle', c: [20, 20], r: 5 }])",
+  params: [{ name: 'entities', type: 'object[]', required: true, desc: 'The entities, as sim.part.addSketch takes them: line {a, b}, rect {p1, p2}, circle {c, r}, arc {c, r, start, end} or {p1, p2, mid}, point {p}, slot {p1, p2, width}; construction: true; [u, v] in mm. Degenerate ones (two equal points, radius 0, no sweep) are BAD_ARG' }], returns: '[{ id, type }]', example: "const [c] = sim.part.sketchAdd([{ type: 'circle', c: [20, 20], r: 5 }]); // c.id: the new circle's id ('C…')",
 }, list => { notBusy('sim.part.sketchAdd'); needSketch('sim.part.sketchAdd'); return addEnts('sim.part.sketchAdd', list); });
 P('sketchRelate', {
   summary: 'Add a relation or a dimension to the open sketch (Add Relations, Smart Dimension). Refused when it over-defines the sketch.',
-  params: [{ name: 'opts', type: 'object', required: true }, { name: 'opts.type', type: 'string', required: true }, { name: 'opts.refs', type: 'string[]', required: true }, { name: 'opts.value', type: 'number', desc: 'Dimensions: mm or degrees' }],
-  returns: '{ id, state, dof }', example: "sim.part.sketchRelate({ type: 'diameter', refs: ['C5'], value: 12 })",
+  params: [{ name: 'opts', type: 'object', required: true }, { name: 'opts.type', type: 'string', required: true, desc: 'A relation (coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, symmetric, midpoint, concentric, coradial, collinear, fix) or a dimension (distance, dx, dy, radius, diameter, angle)' }, { name: 'opts.refs', type: 'string[]', required: true, desc: 'The sketch items: entity ids (L1, C5), points (L1.a, L1.b, C5.c, A3.s, A3.e, P4.p), O (origin), H and V (axes)' }, { name: 'opts.value', type: 'number', desc: 'Dimensions: mm or degrees' }],
+  returns: '{ id, state, dof }', example: "const [c] = sim.part.sketchAdd([{ type: 'circle', c: [80, 20], r: 5 }]);\nsim.part.sketchRelate({ type: 'diameter', refs: [c.id], value: 12 });",
 }, o => { notBusy('sim.part.sketchRelate'); const id = partStep(() => relate('sim.part.sketchRelate', o)); const st = S.pe.st || {}; return { id, state: st.state || null, dof: st.dof ?? null }; });
 P('setDimension', {
   summary: 'Change the value of a dimension of the open sketch (Modify box). Refused when the sketch can not take it.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Dimension id (K…) from sim.part.sketch().relations' }, { name: 'value', type: 'number', required: true, desc: 'mm, or degrees for an angle' }],
-  returns: '{ id, value, state, dof }', example: "sim.part.setDimension('K12', 45)",
+  returns: '{ id, value, state, dof }', example: "const [c] = sim.part.sketchAdd([{ type: 'circle', c: [20, 40], r: 4 }]);\nconst d = sim.part.sketchRelate({ type: 'radius', refs: [c.id], value: 4 });\nsim.part.setDimension(d.id, 6);",
 }, (id, v) => {
   const full = 'sim.part.setDimension'; notBusy(full); const f = needSketch(full), k = f.sk.cons.find(x => x.id === id);
   if (!k || !K.DIMS.has(k.t)) fail('NOT_FOUND', `${full}: no dimension ${id} in the open sketch`);
@@ -241,7 +249,7 @@ P('setDimension', {
 });
 P('sketchRemove', {
   summary: 'Delete entities or relations from the open sketch (the relations on a deleted entity go too). One Undo step.',
-  params: [{ name: 'ids', type: 'string[]', required: true }], returns: '{ removed: [ids] } (the entities and relations deleted, those that went with them included)', example: "sim.part.sketchRemove(['C5'])",
+  params: [{ name: 'ids', type: 'string[]', required: true, desc: 'Entity and relation ids (L1, C5, K12...) from sim.part.sketch()' }], returns: '{ removed: [ids] } (the entities and relations deleted, those that went with them included)', example: "const [c] = sim.part.sketchAdd([{ type: 'circle', c: [70, 40], r: 3 }]);\nsim.part.sketchRemove([c.id]); // → { removed: [c.id] }",
 }, ids => {
   const full = 'sim.part.sketchRemove'; notBusy(full); const f = needSketch(full);
   for (const id of ids) if (!K.ent(f.sk, id) && !f.sk.cons.some(k => k.id === id)) fail('NOT_FOUND', `${full}: no ${id} in the open sketch`);
@@ -297,7 +305,7 @@ async function finish(full, nameAfter) {
 P('addFeature', {
   summary: "Make a feature through its PropertyManager (the ribbon buttons): extrude (Extruded Boss/Base), cut (Extruded Cut), revolve, rcut (Revolved Cut), fillet, chamfer, hole (Hole Wizard), lpattern, cpattern, mirror. Options are the PropertyManager's fields: extrude/cut { sketch, end: 'blind'|'mid'|'through'|'upto', d (mm), flip, both, face }, revolve/rcut { sketch, axis: 'H'|'V'|line id, ang (°), flip, mid }, fillet { refs, r }, chamfer { refs, d, d2 }, hole { face, pts: [[x, y, z]], holeType: 'simple'|'cbore'|'csink', dia, end: 'blind'|'through', depth, tip, cbDia, cbDepth, csDia, csAng }, lpattern { feats, dir: 'X'|'Y'|'Z'|edge/face, flip, n, d, dir2, flip2, n2, d2 }, cpattern { feats, axis: 'X'|'Y'|'Z'|edge/face, n, ang, equal }, mirror { feats, plane: 'XY'|'XZ'|'YZ'|face }. Faces and edges: refs from sim.part.faces()/edges() (they are found again after a rebuild), or { face: i } / { edge: i } (an index into the current solid's faces() / edges(): indices change when the solid changes). The preview is built first; a feature that fails throws REFUSED with the kernel's reason and is not added.",
   params: [{ name: 'opts', type: 'object', required: true, desc: 'type plus the options of that feature' }],
-  returns: 'Promise<{ id, name, type, ok, error?, warning? }>',
+  returns: 'Promise<{ id, name, type, suppressed, ok, error?, warning? }> (as sim.part.get().features lists it)',
   example: "await sim.part.addFeature({ type: 'extrude', sketch: sk.id, d: 10 });\nconst top = (await sim.part.faces({ normal: [0, 0, 1] }))[0];\nawait sim.part.addFeature({ type: 'hole', face: top.ref, pts: [[20, 20, 10]], dia: 6, end: 'through' });",
 }, serial('sim.part.addFeature', async o => {
   const full = 'sim.part.addFeature';
@@ -324,8 +332,8 @@ P('updateFeature', {
 }));
 P('removeFeature', {
   summary: 'Delete a feature or sketch. children: also the features that use it (as Delete all in the confirm dialog); otherwise they stay and show an error.',
-  params: [{ name: 'id', type: 'string', required: true }, { name: 'opts', type: 'object' }, { name: 'opts.children', type: 'boolean' }],
-  returns: 'Promise<{ removed: [ids] }> (resolved once the part is rebuilt)', example: "await sim.part.removeFeature('Sketch2', { children: true })",
+  params: [{ name: 'id', type: 'string', required: true }, { name: 'opts', type: 'object' }, { name: 'opts.children', type: 'boolean', desc: 'Also delete the features that use it (Delete all)' }],
+  returns: 'Promise<{ removed: [ids] }> (resolved once the part is rebuilt)', example: "const s2 = await sim.part.addSketch({ plane: 'XZ', entities: [{ type: 'circle', c: [0, 0], r: 5 }] });\nawait sim.part.removeFeature(s2.id, { children: true });",
 }, serial('sim.part.removeFeature', async (id, o = {}) => {
   const full = 'sim.part.removeFeature'; noDlg(full);
   const had = S.part.feats.map(f => f.id); deleteFeature(needFeat(full, id), { children: !!o.children }); await settle();

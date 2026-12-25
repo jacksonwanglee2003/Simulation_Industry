@@ -105,6 +105,14 @@ export const TOPICS = [
         ['Product', '**Shape** (Box / Cylinder), **Length (or diameter)**, Width (hộp), Height và **Quality** (Good (OK) / Defective (NG)).'],
         ['Base, Post, Bracket, Ring Light', 'Kích thước.'],
       ], head: ['Thiết bị', 'Tham số chính'] },
+      { h: 'Hệ tọa độ và cách đặt thiết bị' },
+      { ul: [
+        'X, Y, Z và góc trong **Properties** (và `pos` / `rot` trong API) tính theo khung của chỗ thiết bị đứng: sàn (gốc ở sàn, Z hướng lên) hoặc mặt gắn của thiết bị mà nó gắn lên (**Moves with**, `opts.on`). Gắn lên trục hay bàn xoay thì nó đi theo khi trục, bàn chuyển động; gắn lên băng tải thì nó đứng yên trên khung băng tải, không bị băng chở đi (chỉ sản phẩm được chở).',
+        '**Conveyor**: gốc ở sàn, dưới tâm mặt băng; mặt gắn (**Belt surface**) là mặt trên của băng, cao **Belt height** (H). Trên mặt gắn: X dọc băng từ −L/2 tới +L/2 (sản phẩm đi theo +X khi Direction = Forward, bộ cấp đặt sản phẩm ở đầu −L/2), Y ngang băng từ −W/2 tới +W/2, Z = 0 là mặt băng.',
+        '**Camera** nhìn theo trục −Z của nó. Ống kính nằm dưới gốc camera 100 mm, và **Working distance** tính từ ống kính: sản phẩm rõ nét khi mặt trên cách ống kính trong khoảng Working distance ± Depth of field / 2. Bấm Camera khi đang chọn băng tải thì nó treo với ống kính cách mặt băng đúng Working distance (Z = Working distance + 100); muốn mặt trên sản phẩm cao 80 mm rõ nét thì hạ camera 80 mm. API: `sim.line.get(id).lens` và `.aim` (tâm vùng nhìn ở khoảng cách làm việc) theo tọa độ dây chuyền.',
+        '**Photo Eye**: gốc ở mặt nó đứng; chùm tia chạy theo Y của nó (Across) từ −L/2 tới +L/2, cao **Beam height** trên mặt đó.',
+        '**Reject Pusher**: gốc ở mặt nó đứng, tại mặt tấm đẩy khi thu vào; tấm đẩy chạy theo **+Y** của nó một đoạn **Stroke**. Bấm Reject Pusher trong Component Library khi đang chọn băng tải (hoặc `sim.line.add({ preset: \'pusher\', on: convId })` không có `pos`) thì nó đứng ở mép gần của băng (Y = −W/2), đẩy ngang qua băng. Sản phẩm rời băng khi tâm của nó ra quá mép băng (|Y| > W/2): Y của pusher + Stroke + nửa bề rộng sản phẩm phải lớn hơn W/2.',
+      ] },
       { h: 'Gắn, tháo, cố định' },
       { ul: [
         '**Moves with** trong Properties chọn thiết bị mà nó đi theo (băng tải, bàn xoay, bàn trượt, đế, hay một part của linh kiện thư viện). Vị trí hiện tại được giữ.',
@@ -409,7 +417,7 @@ export const TOPICS = [
       { ul: [
         'Ví dụ: When Photo Eye 1 turns ON → Then Stop Infeed Conveyor, Wait 2 s, Run Infeed Conveyor: sản phẩm dừng với mặt trước ngay tại tia, băng đứng yên 2 giây rồi chạy tiếp.',
         'Luật tham chiếu thiết bị đã bị xóa hiện đỏ (⛔) và bị bỏ qua khi chạy; cảnh báo cam (⚠) là hành động không có tác dụng, ví dụ trục chưa ở chế độ Triggered.',
-        'Khi đang chạy các ô bị khóa và mỗi luật ghi số lần đã kích hoạt; mỗi lần kích hoạt là một sự kiện `rule`.',
+        'Khi đang chạy các ô bị khóa và mỗi luật ghi số lần đã kích hoạt; mỗi lần kích hoạt là một sự kiện `rule`. Số này (`fired` trong API) đếm lúc điều kiện xảy ra: hành động sau **Delay** hay **Wait** có thể chưa chạy, nên muốn biết hành động đã xong thì xem thiết bị (`sim.run.equipment()`) hay sự kiện của nó (`reject`, `inspect`...).',
         'Thiết bị không do luật điều khiển vẫn chạy theo chuyển động của nó như trước; dây chuyền cũ không có luật chạy y hệt.',
       ] },
       { h: 'Camera kiểm tra khi có trigger' },
@@ -422,7 +430,7 @@ export const TOPICS = [
       { h: 'Sản phẩm NG và Reject Pusher' },
       { ul: [
         'Bộ cấp của băng tải: **Every N-th product is NG** (0 = tất cả tốt; 3 = cứ sản phẩm thứ 3, 6, 9... là NG), lặp lại đúng như nhau mỗi lần chạy. Sản phẩm NG có nhãn đỏ trên nắp và cạnh. Sản phẩm đặt tay có **Quality** = Good (OK) / Defective (NG).',
-        '**Reject Pusher**: xi lanh khí nén với tấm đẩy, đẩy theo trục +Y của nó. Đặt cạnh băng tải với mặt tấm đẩy ở mép băng (ví dụ trên băng rộng 300 mm: Y = −150). Tham số **Stroke**, Speed, Dwell at full stroke, kích thước tấm đẩy, và Paddle above origin khi nó đứng trên sàn.',
+        '**Reject Pusher**: xi lanh khí nén với tấm đẩy, đẩy theo trục +Y của nó. Đặt cạnh băng tải với mặt tấm đẩy ở mép băng (ví dụ trên băng rộng 300 mm: Y = −150); bấm nó trong Component Library khi đang chọn băng tải thì nó tự đứng ở đó. Sản phẩm chỉ rời băng khi hết hành trình tâm của nó ra quá mép băng; nếu không nó nằm lại trên băng. Tham số **Stroke**, Speed, Dwell at full stroke, kích thước tấm đẩy, và Paddle above origin khi nó đứng trên sàn.',
         'Khi bắn (hành động Pusher Fire): tấm đẩy chạy ra, sản phẩm trước nó bị đẩy ngang; hết hành trình, sản phẩm sang băng tải hay bàn xoay ở phía đó, hoặc ra khỏi hệ (thùng loại). Sự kiện `reject`. Bắn khi không có gì phía trước: không sao cả.',
         'Trạm loại NG điển hình: Photo Eye ON → Camera Trigger; Camera result NG → Delay (quãng đường tới pusher / tốc độ băng) → Pusher Fire. Hoặc đặt cảm biến thứ hai ngay trước pusher với luật "turns ON, product inspected NG → Pusher Fire".',
       ] },
@@ -520,6 +528,8 @@ export const TOPICS = [
         'Lỗi là `SimError` có `code` (BAD_ARG, NOT_FOUND, WRONG_MODE, RUNNING, BUSY, REFUSED, UNSUPPORTED, INTERNAL), message nói cách sửa và `details: { retry, fix? }`: chỉ BUSY đáng thử lại; `fix` là lệnh cần gọi trước (ví dụ `sim.run.reset()`).',
         'Hàm có `async: true` trong `sim.describe()` luôn trả về Promise; hàm khác không bao giờ.',
         '`sim.describe()` là tài liệu tra cứu duy nhất cho máy: mọi hàm với tham số, kết quả và ví dụ; `sim.describe(\'logic\')` một namespace, `sim.describe(\'logic.add\')` một hàm. Quy ước đầy đủ ở mục **Quy ước của API** bên dưới và trong `docs/API.md`.',
+        'Gọi một hàm chuyển môi trường (`sim.app.setMode`, `sim.assembly.open`, `sim.part.open`, `sim.library.edit`, `sim.library.openInAssembly`, các hàm `close`) khi mô phỏng đang chạy hay đang dừng giữa chừng thì bị từ chối (`RUNNING`, sửa bằng `sim.run.reset()`), khi Mate PropertyManager đang mở thì `REFUSED` (sửa bằng `sim.mates.cancel()`). Các nút trên giao diện thì tự Reset hay tự đóng PropertyManager như trước.',
+        'Cách đặt thiết bị (khung tọa độ, `opts.on`, ống kính camera nằm dưới gốc 100 mm, hướng đẩy của Reject Pusher, `fired` của luật) ở mục Đặt thiết bị bên dưới; bảng preset và tham số ở mục Preset và tham số.',
       ] },
       { h: 'Ví dụ: một dây chuyền nhỏ' },
       { code: EXAMPLE },
@@ -535,7 +545,7 @@ export function topicText(t) {
   const strip = s => String(s).replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[\[([\w-]+)(?:\|([^\]]+))?\]\]/g, (_, id, l) => l || (TOPICS.find(x => x.id === id) || { title: id }).title);
   const out = [t.title, t.summary];
   for (const b of t.blocks) {
-    if (b.h) out.push(b.h); if (b.p) out.push(b.p); if (b.note) out.push(b.note); if (b.code) out.push(b.code);
+    if (b.h) out.push(b.h); if (b.p) out.push(b.p); if (b.note) out.push(b.note); if (b.code) out.push(b.code); if (b.text) out.push(b.text);
     for (const k of ['ul', 'ol']) if (b[k]) out.push(...b[k]);
     if (b.table) { if (b.head) out.push(b.head.join(' · ')); for (const r of b.table) out.push(r.join(' · ')); }
   }

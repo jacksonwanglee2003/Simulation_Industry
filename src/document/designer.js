@@ -48,7 +48,9 @@ export function enterDesign(env) {
 }
 export const draftKey = () => S.design && S.design.env === 'asm' ? KEYASM : KEYDRAFT;
 // The document open in the designer, kept as its environment's draft (a library component being edited is not).
-function keepDraft() { if (S.doc && S.doc.items.length && !S.doc.lib) store.set(draftKey(), JSON.parse(JSON.stringify(S.doc))); }
+// An assembly is kept even when it is empty (it is still the assembly last worked on: its title, a new one);
+// an empty component is not (the Library environment then starts on an empty component anyway).
+function keepDraft() { if (S.doc && (S.doc.items.length || draftKey() === KEYASM) && !S.doc.lib) store.set(draftKey(), JSON.parse(JSON.stringify(S.doc))); }
 export function closeDesigner({ keep = true } = {}) {
   if (S.mode !== 'design') return;
   if (locked()) resetSim();
