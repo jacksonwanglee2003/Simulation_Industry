@@ -8,6 +8,7 @@ import { featFromEdge, featFromHit } from '../mates/features.js';
 import { closeMenu, menuAt } from '../ui/context-menu.js';
 import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
+import { agentWorking, held } from '../ui/agent-hold.js';
 import { featName, mateClick, setOverlays } from '../ui/mate-manager.js';
 import { mcDragMove, mcDragStart, mcEntity, mcFreeStep, mcWantsEntity } from '../ui/move-pm.js';
 import { patPick, patWants } from '../ui/pattern-pm.js';
@@ -178,6 +179,7 @@ export function init() {
       const pf = pickFeat(e);
       if (!pf) return; // empty space: let the view rotate
       e.stopImmediatePropagation();
+      if (held()) return; // an agent's batch works: the person's edits wait (ui/agent-hold.js)
       mateClick(pf.f, pf.h);
       return;
     }
@@ -190,12 +192,12 @@ export function init() {
     }
     if (patWants()) { // Component Pattern / Mirror: the direction, axis or plane, and the components to copy
       const pf = pickFeat(e);
-      if (pf && pf.f && patPick(pf.f)) { e.stopImmediatePropagation(); return; }
+      if (pf && pf.f && (held() || patPick(pf.f))) { e.stopImmediatePropagation(); return; }
     }
-    if (atWants()) { const h = pick(e); if (h && atPick(h.object.userData.id)) { e.stopImmediatePropagation(); return; } } // Exploded View: the components of the step
+    if (atWants()) { const h = pick(e); if (h && (held() || atPick(h.object.userData.id))) { e.stopImmediatePropagation(); return; } } // Exploded View: the components of the step
     if (mcWantsEntity() && !S.mc.ent) { // Move/Rotate Component: the edge, axis or face to move along or turn about
       const pf = pickFeat(e);
-      if (pf && pf.f) { e.stopImmediatePropagation(); mcEntity(pf.f); return; }
+      if (pf && pf.f) { e.stopImmediatePropagation(); if (!held()) mcEntity(pf.f); return; }
     }
     const h = pick(e);
     down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, hit: !!h };
@@ -204,6 +206,8 @@ export function init() {
     if (id !== S.sel) select(id);
     if (S.tool === 'select' && !locked()) {
       controls.enabled = false;
+      // an agent's batch works: the press selects, a drag does nothing but say why (ui/agent-hold.js)
+      if (agentWorking()) { drag = { id, noop: true, held: true, moved: false }; try { canvas.setPointerCapture(e.pointerId) } catch (_) { } return; }
       const g = world.rt.get(id).g;
       drag = (S.mc && mcDragStart(id, e, h.point)) || { id, P: dragPlane(), p0: h.point.clone(), w0: g.getWorldPosition(new V3()), moved: false, fixed: !!item(id).fixed };
       try { canvas.setPointerCapture(e.pointerId) } catch (_) { }
@@ -214,7 +218,7 @@ export function init() {
     if (down) { down.lx = e.clientX; down.ly = e.clientY; }
     if (drag && e.pointerType === 'mouse' && !(e.buttons & 1)) { endDrag({ type: 'pointerup', button: 0, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }); return; }
     if (drag && drag.mc) { setRay(e); mcDragMove(drag, e, ray.ray); livePos(); return; }
-    if (drag && drag.noop) return;
+    if (drag && drag.noop) { if (drag.held && !drag.told && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 4) { drag.told = 1; held(); } return; }
     if (drag) {
       const p = planeAt(e, drag.P, drag.p0); if (!p) return;
       if (!drag.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) return;

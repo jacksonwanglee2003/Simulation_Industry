@@ -27,6 +27,7 @@ import { logicOf } from '../simulation/logic.js';
 import { groundAt, overCanvas, pick } from '../viewport/pointer.js';
 import { showMenu } from './context-menu.js';
 import { download, modal, slug, toast } from './dialogs.js';
+import { held } from './agent-hold.js';
 
 const ICON = {
   conveyor: '<path d="M6 30l34-14 18 8-34 14z"/><path d="M6 30v4l18 8v-4M58 24v4L24 42"/><path d="M14 27l6 3M22 24l6 3M30 21l6 3M38 18l6 3"/><path d="M12 36v8M50 31v8"/>',
@@ -419,6 +420,7 @@ export function init() {
   window.addEventListener('pointerup', e => {
     if (!libDrag) return;
     const d = libDrag; libDrag = null; $('#ghost').style.display = 'none';
+    if (held()) return; // an agent's batch started meanwhile: the person's insert waits (ui/agent-hold.js)
     if (d.pr.type === 'libasm') { if (d.on && overCanvas(e)) insertLibComponent(d.pr.lib, { ground: groundAt(e, 0) }); return; } // a click inserts it (the click handler)
     if (!d.on) { if (e.target.closest && e.target.closest('.ent')) { addPreset(d.pr); document.body.classList.remove('libOpen'); if (d.pr.lib) warnMiss(d.pr.lib); } return; }
     if (!overCanvas(e)) return;

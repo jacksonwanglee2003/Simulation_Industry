@@ -28,6 +28,7 @@ import * as libEnv from './document/lib-env.js';
 import { partAction } from './ui/part-editor.js';
 import { cad, cadReady } from './cad/client.js';
 import { init as initUiDialogs } from './ui/dialogs.js';
+import { init as initAgentHold } from './ui/agent-hold.js';
 import { fillIcons } from './ui/icons.js';
 import { init as initViewportPointer } from './viewport/pointer.js';
 import { init as initViewportCameraControls } from './viewport/camera-controls.js';
@@ -63,6 +64,7 @@ import sim from './api/index.js';
 
 // Draw the toolbar icons, then wire up the interface, in the order the handlers were registered before the split.
 fillIcons();
+initAgentHold(tc); // first: the person's edits are held off while an agent's batch works, before any handler hears them
 initUiDialogs();
 initViewportPointer();
 initViewportCameraControls();

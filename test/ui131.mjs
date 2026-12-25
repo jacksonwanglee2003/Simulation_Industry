@@ -28,7 +28,8 @@ const R = {};
   const b = JSON.stringify(sim.describe('app.batch'));
   ok(/or from elsewhere/.test(b) && /an await/.test(b) && /REFUSED while a batch works/.test(b) && /all taken back/.test(b) && /keeps every change, the nested fn's too/.test(b), 'describe(app.batch): joins from anywhere, after-await calls, REFUSED switches, unhandled → all back, handled → all kept');
   const conv = sim.help.topic('api').text;
-  ok(/let one client work at a time/.test(conv) && /also by the person or another client/.test(conv), 'the conventions (Help "api") say every call made while a batch works, also by the person or another client, is part of it: let one client work at a time');
+  // rewritten round 12 (B): the person's own edits are held off while a batch works, so only calls (also another client's) join it
+  ok(/let one client work at a time/.test(conv) && /also by another client/.test(conv) && /held off/.test(conv) && /state\(\)\.batch/.test(conv), 'the conventions (Help "api") say every call made while a batch works, also by another client, is part of it, the person\'s edits are held off: let one client work at a time (state().batch)');
 }
 
 // ======== 2. nested batch × {before, after the first await} × {handled on the nested batch, unhandled, handled at the call}
@@ -113,14 +114,17 @@ await reset();
 {
   const p = sim.app.batch(async () => { add('A1'); await H.sleep(60); add('A2'); });
   await tick();
+  const t0 = toasts.length;
   d.querySelector('#bAsm').click(); await tick();
+  const mid = sim.app.getMode(), heldOff = toasts.slice(t0).some(t => /An agent is making changes/.test(t));
   const x = await err(() => p); await tick();
   const m = sim.app.getMode();
   await err(() => sim.app.setMode('line')); await tick();
   R.c95 = `${code(x)} in ${m}; line [${names()}] steps ${steps()}`;
   H.log('C95', R.c95, x.message);
-  const kept = names() !== '';
-  ok(!kept || (x.code === 'REFUSED' && /stay/.test(x.message)), `C95 the person switched to Assembly while an agent's batch worked: the batch fails with ${code(x)} ("${String(x.message).slice(0, 90)}…") but its add A1 stays in the line (${names()}); a failed batch is documented as taking everything back, so the agent, retrying after the error's fix (setMode('line')), adds A1 twice. The error should say that the changes stay (as the REFUSED "fn left mode" does), or the switch should wait`);
+  // rewritten round 12 (B), the lead's decision: the person's switch is held off while the batch works (a toast says
+  // why), so the batch is never pulled out of its mode and ends as one step
+  ok(mid === 'line' && heldOff && R.c95 === 'resolved in line; line [A1,A2] steps 1', `C95 the person's Assembly click while an agent's batch works is held off (toast "An agent is making changes…"): the batch stays in Layout and ends as one step · ${mid} ${heldOff} · ${R.c95}`);
 }
 
 // ======== 6. C92: the person's own edit made while a batch works, taken back without a word when the batch fails
@@ -136,8 +140,11 @@ await reset();
   const told = toasts.slice(t0).filter(t => /back|batch|agent|undone/i.test(t));
   R.c92 = `mid [${mid}]; ${code(x)} [${names()}]; toasts after ${JSON.stringify(toasts.slice(t0))}`;
   H.log('C92', R.c92);
-  ok(mid === 'U,Agent,U (copy)', `the person's Ctrl+D while the batch works makes the copy (toast "${toasts.find(t => /Copied/.test(t)) || ''}") · [${mid}]`);
-  ok(/U \(copy\)/.test(names()) || told.length > 0, `C92 the person's copy (Ctrl+D, toast "Copied U") made while an agent's batch worked is taken back when the batch fails, and nothing tells the person (no toast; only the English API conventions shown in Help "api" say so, the Vietnamese Help bullets do not): [${names()}]. Nothing done should vanish without a word`);
+  // rewritten round 12 (B), the lead's decision: the person's Ctrl+D is held off while the batch works (a toast says
+  // why), so nothing of the person's is taken back with the batch; the batch's own add that the person saw is
+  // announced when it is taken back
+  ok(mid === 'U,Agent' && toasts.some(t => /An agent is making changes/.test(t)), `the person's Ctrl+D while the batch works is held off with a toast · [${mid}] ${JSON.stringify(toasts)}`);
+  ok(names() === 'U' && told.length > 0, `C92 the batch fails: only its own add is taken back (the person's copy was never made), and a toast tells the person, who saw it appear: [${names()}] ${JSON.stringify(told)}`);
 }
 
 // ======== 7. Part: C93 (the open sketch), C91 variations, C94
@@ -209,14 +216,19 @@ async function setup() {
   const [d1, d2] = await setup(); const u1 = S.pe.undo.length;
   const pb = sim.app.batch(async () => { sim.part.setDimension(d2, 6); await H.sleep(150); });
   await tick();
-  A.editDim(d1); await tick(); box().querySelector('.dimed').value = '12'; press('rebuild'); await tick(); await settle();
+  const t0 = toasts.length;
+  A.editDim(d1); await tick();
+  const opened = !!box(), heldOff = toasts.slice(t0).some(t => /An agent is making changes/.test(t));
+  if (opened) { box().querySelector('.dimed').value = '12'; press('rebuild'); await tick(); await settle(); }
   const xb = await err(() => pb); await settle();
   const open = !!box();
   const mid = `${code(xb)} box ${open} ${v(d1)},${v(d2)} steps ${S.pe.undo.length - u1}`;
   if (open) { press('cancel'); await tick(); await settle(); }
   R.c94 = `${mid} | after Cancel ${v(d1)},${v(d2)}`;
   H.log('C94', R.c94);
-  ok(!open || (v(d1) === 10 && v(d2) === 6), `C94 a Modify box opened while a Part batch works: its Rebuild 12 is folded into the batch's one step, the box stays open after the batch, and its Cancel does nothing (D1 stays 12; one undo then takes back the batch and the box's value together) · ${R.c94}`);
+  // rewritten round 12 (B), the lead's decision: opening the Modify box is held off while the batch works (a toast
+  // says why), so nothing of the person's is folded into the batch's step
+  ok(!opened && heldOff && mid === 'resolved box false 10,6 steps 1', `C94 the Modify box is not opened while a Part batch works (held off with a toast); the batch ends as one step · opened ${opened} · ${R.c94}`);
 }
 if (S.mode === 'part') { if (S.pe.fi >= 0) { await sim.part.exitSketch(); await settle(); } sim.part.close(); await tick(); }
 H.log(JSON.stringify(R));

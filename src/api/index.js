@@ -5,7 +5,7 @@
 // (npm run docs). window.__app stays as the tests' handle on the internals.
 import { CODES, PassOn, REG, SimError, batchQ, check, curSub, def, guardMode, trackCall } from './core.js';
 import { describeAll, entryName } from './describe.js';
-import { S, holdUndo, reapHolds } from '../core/state.js';
+import { S, agent, holdUndo, reapHolds } from '../core/state.js';
 import { emitError } from './app.js';
 import './line.js';
 import './mates.js';
@@ -53,6 +53,7 @@ function wrap(e) {
     reapHolds(); // safety: a hold whose owner is gone (a Modify box of a sketch no longer edited) ends here at the latest
     const rev0 = S.rev, calls = batchQ.calls, owner = calls ? curSub() : null, end = holdUndo();
     let working = false;
+    agent.api++; // the UI events this call dispatches (a toolbar button it clicks) are the API's, not the person's
     try {
       args = check(full, e.meta, args);
       guardMode(full, e.meta.modes);
@@ -65,7 +66,7 @@ function wrap(e) {
     } catch (err) {
       if (!(err instanceof PassOn) && S.rev !== rev0) S.rev = rev0;
       if (async) return trackCall(Promise.reject(out(err)), calls, owner); throw out(err);
-    } finally { if (!working) end(); }
+    } finally { agent.api--; if (!working) end(); }
   };
   Object.defineProperty(f, 'name', { value: e.name });
   return Object.freeze(f);

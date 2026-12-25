@@ -14,6 +14,11 @@ export const S = {
   rev: 0, doc: null, sel: null, pm: null, thru: null, tool: 'select', mate: null, mc: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
   set: { grid: 1, snap: 1, fov: 1, shadow: 0, axes: 1, hall: 1, ...savedSet },
 };
+// An agent's batch and the person (ui/agent-hold.js): batch counts the API batches open now (sim.app.batch, the
+// outermost and the ones that joined it), api the API calls running synchronously right now (the JS call stack). While
+// a batch works, the person's own editing commands are held off: a UI event that comes when api is 0 is the person's.
+// onBatch: called with true when the outermost batch starts, false when it has ended.
+export const agent = { batch: 0, api: 0, onBatch: [] };
 export const run = { snap0: null, follow: null, gen: 0 }; // design before the simulation started, followers during it; gen counts documents opened (loadDoc)
 export const undoS = [], redoS = [];
 // The Undo history keeps the last UNDO_MAX steps (Layout, Assembly, Library and Part alike: every push goes through

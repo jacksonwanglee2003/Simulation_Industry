@@ -5,12 +5,13 @@
 // vertices and the edges in the sketch plane, shows what it snapped to beside the cursor (a model edge it
 // snaps to lights up), and the click adds the matching relations.
 import * as THREE from 'three';
-import { S, holdUndo } from '../core/state.js';
+import { S, agent, holdUndo } from '../core/state.js';
 import { $, V3, nf } from '../core/util.js';
 import * as K from '../cad/sketch.js';
 import { editing, pushPartUndo, persistPart, resolve, setDim, deleteSel } from '../document/part.js';
 import { partHooks } from '../document/part-hooks.js';
 import { toast } from '../ui/dialogs.js';
+import { agentWorking, held } from '../ui/agent-hold.js';
 import { ic } from '../ui/icons.js';
 import { basis, dimText, ov, planeMeshes as allPlanes, pxAt, w3 } from './cad-view.js';
 import { pickBody } from './body-view.js';
@@ -305,7 +306,11 @@ export function closeModify(ok) { if (modify) modify(ok); }
 // as the box's own Undo step. So such a change is its own step, never folded into the box's step, and the box's
 // Cancel never takes it back.
 partHooks.beforePush = () => { if (modify && !boxApplying) modify('outside'); };
+// The same when an agent's batch starts (the person can not open the box while it works, ui/agent-hold.js): the box
+// never stays open across a batch, so nothing the person does in it is folded into the batch or taken back with it.
+agent.onBatch.push(on => { if (on && modify) modify('outside'); });
 export function editDim(cid) {
+  if (held()) return; // an agent's batch works: the person's edits wait (ui/agent-hold.js)
   const f = editing(); if (!f) return;
   const k = f.sk.cons.find(x => x.id === cid); if (!k) return;
   closeModify(true);
@@ -430,7 +435,7 @@ function onDown(e) {
   if (!f) {
     const add = e.ctrlKey || e.metaKey || e.shiftKey;
     // a face or edge of the body: for the open feature's active selection box, or to select it
-    if (P.dlg && P.dlg.pick) { const b = pickBody(e, pickWants(P.dlg.pick)); P.down = { x: e.clientX, y: e.clientY, pick: b, empty: !b }; return; }
+    if (P.dlg && P.dlg.pick) { if (held()) return; const b = pickBody(e, pickWants(P.dlg.pick)); P.down = { x: e.clientX, y: e.clientY, pick: b, empty: !b }; return; }
     const b = pickBody(e);
     if (b && !P.dlg) { P.down = { x: e.clientX, y: e.clientY, sel: b, add }; return; }
     // else an origin plane to sketch on
@@ -449,10 +454,11 @@ function onDown(e) {
     // the origin cannot be dragged, and a Ctrl- or Shift-click only adds to the selection (a hand that shakes
     // a little while picking must not move the point); leave the view's controls on for the next drag
     if (h.ref === 'O' || e.ctrlKey || e.metaKey || e.shiftKey) { controls.enabled = true; return; }
-    drag = { f, ref: h.ref, k: h.k === 'pt' ? 'pt' : 'ent', p0: p, q0: h.k === 'pt' ? [...K.pt(f.sk, h.ref)] : null, a0: ent && ent.a ? [...ent.a] : null, b0: ent && ent.b ? [...ent.b] : null, moved: false, x: e.clientX, y: e.clientY };
+    drag = { held: agentWorking(), f, ref: h.ref, k: h.k === 'pt' ? 'pt' : 'ent', p0: p, q0: h.k === 'pt' ? [...K.pt(f.sk, h.ref)] : null, a0: ent && ent.a ? [...ent.a] : null, b0: ent && ent.b ? [...ent.b] : null, moved: false, x: e.clientX, y: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
     return;
   }
+  if (held()) return; // a drawing tool's click is an edit: it waits for the agent's batch (the view still turns)
   e.stopImmediatePropagation(); controls.enabled = false;
   P.down = { x: e.clientX, y: e.clientY, tool: 1 };
   // keep the release on the canvas even when it happens outside it, or the view stayed locked after the click
@@ -465,6 +471,7 @@ function onMove(e) {
   if (drag && e.pointerType === 'mouse' && !(e.buttons & 1)) { onUp({ button: 0, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }); return; }
   if (drag) {
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3) return;
+    if (drag.held) { if (!drag.told) { drag.told = 1; held(); } return; } // an agent's batch works: no drag edit
     if (!drag.moved) { drag.moved = true; pushPartUndo(); }
     const p = at2(e, f.plane); if (!p) return;
     resolve(dragPulls(f, drag, p)); partHooks.redraw(true);
