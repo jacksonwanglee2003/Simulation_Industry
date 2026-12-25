@@ -95,7 +95,7 @@ L('presets', {
 
 L('list', {
   summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: 'Only this type (conveyor, rotary, linear, base, post, arm, camera, light, product, custom)' }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: `Only this type: a type from sim.line.types() (${Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)).join(', ')}), or custom (a library component)` }],
   returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts? }] (library and parts: library components only)',
   example: "sim.line.list({ type: 'conveyor' })",
 }, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => itemJSON(i, { D })); });

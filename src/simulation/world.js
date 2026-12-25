@@ -350,10 +350,10 @@ export class World {
               if (tgt.type === 'conveyor') { const hy2 = halfXY(it)[1]; const lim = Math.max(0, tgt.p.W / 2 - hy2); it.pos[1] = Math.max(-lim, Math.min(lim, it.pos[1])); }
               if (tgt.type === 'rotary') it.arr = this.rotAngle(tgt);
               this.place(it);
-              this.emit({ t: this.t, kind: 'transfer', id: it.id, from: conv.id, to: tgt.id });
+              this.emit({ t: this.t, kind: 'transfer', id: it.id, product: it.id, from: conv.id, to: tgt.id });
               gone = true;
             }
-          } else if (p.end === 'remove') { if (x >= L / 2 + hx) { this.names.set(it.id, it.name); this.qual.set(it.id, it.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(it); this.emit({ t: this.t, kind: 'remove', id: it.id, from: conv.id }); gone = true; } }
+          } else if (p.end === 'remove') { if (x >= L / 2 + hx) { this.names.set(it.id, it.name); this.qual.set(it.id, it.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(it); this.emit({ t: this.t, kind: 'remove', id: it.id, product: it.id, from: conv.id }); gone = true; } }
           else if (p.end === 'loop') { x = -L / 2 + hx; looped = true; (this.jumped || (this.jumped = new Set())).add(it.id); }
           else x = L / 2 - hx;
         }
@@ -368,7 +368,7 @@ export class World {
       if (!this.rotaryIdle(rt)) continue;
       const a = this.rotAngle(rt);
       for (const c of this.children(rt.id)) if (c.type === 'product' && !c.fixed && c.arr !== undefined && Math.abs(a - c.arr) >= +rt.p.out - 0.01) {
-        this.names.set(c.id, c.name); this.qual.set(c.id, c.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(c); this.emit({ t: this.t, kind: 'unload', id: c.id, from: rt.id });
+        this.names.set(c.id, c.name); this.qual.set(c.id, c.p.q === 'NG' ? 'NG' : 'OK'); this.removeItem(c); this.emit({ t: this.t, kind: 'unload', id: c.id, product: c.id, from: rt.id });
       }
     }
     const items = this.doc.items, has = t => items.some(i => i.type === t);
