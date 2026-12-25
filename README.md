@@ -175,7 +175,7 @@ test/
   ui43–ui46.mjs         Library vòng 2: mục thư viện trong IndexedDB (tải lại, chuyển dữ liệu cũ, đóng trang giữa chừng, bảng Storage, dọn file part), Import có xung đột và Pack and Go, Grid / Favourites / Select / Properties, linh kiện có Gear và Rack Pinion chạy trong dây chuyền
   lib/fake-idb.mjs      IndexedDB giả trong bộ nhớ và localStorage có giới hạn, cho các bài kiểm tra bộ nhớ
   lib/sim-page.mjs      bản build trong jsdom không có lõi CAD, cho các bài kiểm tra window.sim và Help
-  t45.mjs, ui78–ui79    Measure: hình học trên Node (điểm, đoạn, tam giác, mặt cong chính xác), Measure trong Assembly và Library trên lõi CAD, trong Layout; Save to Library giữ tên linh kiện sau Add Motion
+  t45.mjs, ui68–ui69    Measure: hình học trên Node (điểm, đoạn, tam giác, mặt cong chính xác), Measure trong Assembly và Library trên lõi CAD, trong Layout; Save to Library giữ tên linh kiện sau Add Motion
   ui70–ui74.mjs         Help (F1, chủ đề theo môi trường, tìm kiếm, liên kết, Esc, lệnh in đậm có thật) và API window.sim: mô tả đầy đủ, mã lỗi, docs/API.md cập nhật, phiên làm việc qua API ở Layout, Assembly, Library và Part
   old/                  bản mô hình cũ, để t4 kiểm tra file thiết kế cũ vẫn mở đúng
 
@@ -473,8 +473,8 @@ Bấm **Assembly** trên thanh công cụ để mở môi trường lắp ghép.
 - Khoảng cách nhỏ nhất tính trên tam giác của mặt và đoạn của cạnh (cặp gần nhất trước, dừng khi không cặp nào có thể gần hơn); với mặt trụ và cạnh tròn, kết quả được thay bằng giá trị trên bề mặt thật (trụ với mặt phẳng hay trục song song, trụ hay đường tròn với một điểm) khi hai cách tính khớp trong sai số của lưới.
 - Không thay đổi tài liệu, không thêm bước Undo; kết quả đi theo part khi part chạy trong mô phỏng (tối đa 10 lần mỗi giây), sau Undo hay khi part dựng lại. Mở lệnh khác (Mate, Interference Detection, Component Pattern, Move Component, Exploded View) thì Measure đóng. Lớp vẽ chỉ dựng lại khi có thay đổi, không thêm lượt render.
 - API: `sim.measure.between({ a, b })`, `sim.measure.entity(ref)` (đo thẳng, không mở PropertyManager), `open`, `pick`, `remove`, `clear`, `state`, `close` (điều khiển PropertyManager như người dùng). `ref` là mục của `sim.mates.features()` (hoặc `.ref` của nó), `{ item, face: 'top' | 'bottom' }`, `{ item, origin: true }` hay `{ point: [x, y, z] }`.
-- Mã: `src/mates/measure-core.js` (hình học thuần, không three.js), `src/mates/measure.js` (thực thể từ feature), `src/ui/measure-pm.js`, `src/api/measure.js`. Bài `t45`, `ui78` (Assembly, Library), `ui79` (Layout).
-- Sửa lỗi: assembly đã lưu vào thư viện dưới tên khác (ví dụ assembly "Mechanism" lưu thành "Gear plate") không còn bị đổi tên theo tiêu đề assembly khi Save to Library với Update, hay khi Add Motion rồi Save to Library trong Library; môi trường Library mang tên linh kiện, người dùng vẫn đổi tên được ở ô tiêu đề (bài `ui79`).
+- Mã: `src/mates/measure-core.js` (hình học thuần, không three.js), `src/mates/measure.js` (thực thể từ feature), `src/ui/measure-pm.js`, `src/api/measure.js`. Bài `t45`, `ui68` (Assembly, Library), `ui69` (Layout).
+- Sửa lỗi: assembly đã lưu vào thư viện dưới tên khác (ví dụ assembly "Mechanism" lưu thành "Gear plate") không còn bị đổi tên theo tiêu đề assembly khi Save to Library với Update, hay khi Add Motion rồi Save to Library trong Library; môi trường Library mang tên linh kiện, người dùng vẫn đổi tên được ở ô tiêu đề (bài `ui69`).
 
 ## Ghi chú
 
