@@ -39,6 +39,19 @@ export function resetSim() {
   if (S.sel && !item(S.sel)) S.sel = null;
   refreshGizmo(); ui(); repane();
 }
-// Listeners of the run's events (world.events), told after each advance with the new ones.
+// Listeners of the run's events (world.events), told with the new ones. One path for every event (C105):
+// flushRunEvents sends the events made since it last ran, whoever made them (a step of advance, sim.run.trigger's
+// inspect, any other direct call into the World). advance calls it at its end, the API wrapper after every call.
+// The cursor follows the events array (a Reset starts a new one), and moves before the listeners are told, so a
+// listener that advances the run again (re-entrant) never gets an event twice.
 export const onRunEvents = [];
-export function advance(d) { const n0 = world.events.length; while (d > 1e-9) { const h = Math.min(d, 1 / 60); world.step(h); couplerStep(world, S.doc); if (run.follow && run.follow.length) { world.root.updateMatrixWorld(true); applyFollow(world, run.follow); } d -= h; } if (S.sel && !item(S.sel)) { S.sel = null; repane(); } if (world.events.length > n0) { const evs = world.events.slice(n0); for (const f of onRunEvents) { try { f(evs); } catch (_) { } } } }
+let sentArr = null, sent = 0;
+export function flushRunEvents() {
+  const ev = world.events; if (!ev) return;
+  if (ev !== sentArr) { sentArr = ev; sent = 0; }
+  if (sent > ev.length) sent = ev.length;
+  if (ev.length === sent) return;
+  const evs = ev.slice(sent); sent = ev.length;
+  for (const f of onRunEvents) { try { f(evs); } catch (_) { } }
+}
+export function advance(d) { while (d > 1e-9) { const h = Math.min(d, 1 / 60); world.step(h); couplerStep(world, S.doc); if (run.follow && run.follow.length) { world.root.updateMatrixWorld(true); applyFollow(world, run.follow); } d -= h; } if (S.sel && !item(S.sel)) { S.sel = null; repane(); } flushRunEvents(); }

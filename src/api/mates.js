@@ -123,10 +123,10 @@ const needMate = (full, id) => { const m = S.doc.mates.find(x => x.id === id); i
 
 M('list', {
   summary: 'The mates of the open document, with their selections, values, alignment and whether the solver satisfies them (ok; why and error when not; over: it over-defines and is red in the tree).',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.item', type: 'string', desc: 'Only the mates of this component' }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.item', type: 'string', desc: 'Only the mates of this component (an id that is no component is NOT_FOUND)' }],
   returns: '[{ id, type, label, group, refs: [{ slot, item, name, label, ref }], values, align, flip, limit?, ok, why, over, error: { mm, deg }, suppressed, attaches }] · why: the reason when not ok, else null; limit: Hinge only; attaches: true when this mate made its moving part move with the other part (Layout: the OK set Moves with); deleting the mate frees that part',
   example: 'sim.mates.list().filter(m => !m.ok)',
-}, (o = {}) => S.doc.mates.filter(m => !o.item || slotKeys(m).some(k => m[k].id === o.item)).map(mateJSON));
+}, (o = {}) => { if (o.item != null) need('sim.mates.list', o.item); return S.doc.mates.filter(m => !o.item || slotKeys(m).some(k => m[k].id === o.item)).map(mateJSON); });
 M('get', {
   summary: 'One mate, as sim.mates.list() gives it.', params: [{ name: 'id', type: 'string', required: true, desc: 'Mate id' }],
   returns: 'mate', example: 'sim.mates.get(id).ok',

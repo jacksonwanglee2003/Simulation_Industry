@@ -7,6 +7,7 @@ import { CODES, PassOn, REG, SimError, batchQ, check, curSub, def, guardMode, st
 import { describeAll, entryName } from './describe.js';
 import { S, agent, holdUndo, reapHolds } from '../core/state.js';
 import { emitError } from './app.js';
+import { flushRunEvents } from '../document/playback.js';
 import './line.js';
 import './mates.js';
 import './run.js';
@@ -22,7 +23,7 @@ import './measure.js';
 def('', 'describe', {
   summary: "Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, async (true: it always returns a Promise; false: never), and an example. Plain JSON, the source of docs/API.md and the Help topic \"API cho agent\" (the one place the API describes itself). With a namespace ('logic' or 'sim.logic') only that namespace; with a function name ('logic.add' or 'sim.logic.add') a list of that one function. Always a list; a name that names nothing (also '') is NOT_FOUND.",
   params: [{ name: 'name', type: 'string', key: true, desc: "A namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure', also 'sim.line') or one function ('line.add', 'sim.line.add', 'describe')" }],
-  returns: '[{ name, namespace, summary, modes, params, returns, async, example }]',
+  returns: "[{ name, namespace, summary, modes, params, returns, async, example }] (namespace: the namespace of sim the function is in, 'line' for sim.line.add; null for the one top-level function, sim.describe itself)",
   example: "sim.describe('mates').map(f => f.name); sim.describe('line.add')[0].params",
 }, ns => {
   const all = describeAll(); if (ns == null) return all;
@@ -71,7 +72,7 @@ function wrap(e) {
     } catch (err) {
       if (!(err instanceof PassOn) && S.rev !== rev0) S.rev = rev0;
       if (async) return trackCall(Promise.reject(out(err)), calls, owner); throw out(err);
-    } finally { agent.api--; if (!working) end(); }
+    } finally { agent.api--; if (!working) end(); try { flushRunEvents(); } catch (_) { } } // events a call made (sim.run.trigger's inspect...) reach 'event' listeners (C105)
   };
   Object.defineProperty(f, 'name', { value: e.name });
   return Object.freeze(f);

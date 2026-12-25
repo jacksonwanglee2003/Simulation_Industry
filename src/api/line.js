@@ -93,12 +93,17 @@ L('presets', {
   modes: null,
 }, () => PRESETS.map(p => ({ id: p.id, type: p.type, name: p.name, summary: p.sub, params: { ...TYPES[p.type].p, ...(p.p || {}) } })));
 
+const LIST_TYPES = [...Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)), 'custom'];
 L('list', {
   summary: 'Every component of the line (products a feeder made during a run included, marked spawned): id, name, type and its label (as the library names it), pose (pos/rot in the parent frame, world: in the line frame), parent, fixed and constraint state, hidden; a library component also has library ({ id, version }) and parts ([{ id, name }]). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: `Only this type: a type from sim.line.types() (${Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)).join(', ')}), or custom (a library component)` }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: `Only this type: a type from sim.line.types() (${Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)).join(', ')}), or custom (a library component); any other value (a preset id such as 'eye', a typo) is BAD_ARG naming the types` }],
   returns: '[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts? }] (library and parts: library components only)',
   example: "sim.line.list({ type: 'conveyor' })",
-}, (o = {}) => { const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => itemJSON(i, { D })); });
+}, (o = {}) => {
+  // an unknown type is BAD_ARG naming the types (C107), as sim.run.events refuses an unknown kind: [] would read as "there is none"
+  if (o.type != null && !TYPES[o.type]) fail('BAD_ARG', `sim.line.list: opts.type must be one of ${LIST_TYPES.map(x => JSON.stringify(x)).join(', ')} (the types of sim.line.types(), or custom: a library component), not ${shown(o.type)}${PRESETS.some(p => p.id === o.type) ? ` ('${o.type}' is a preset id: its type is '${PRESETS.find(p => p.id === o.type).type}')` : ''}`);
+  const D = defMap(); return S.doc.items.filter(i => !o.type || i.type === o.type).map(i => itemJSON(i, { D }));
+});
 
 L('get', {
   summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',

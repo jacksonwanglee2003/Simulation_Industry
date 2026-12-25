@@ -103,22 +103,23 @@ function bodyList(kind) {
     return o;
   });
 }
+const FACE_TYPES = ['plane', 'cylinder', 'cone', 'other'], EDGE_TYPES = ['line', 'circle', 'curve']; // list filters: an unknown type is BAD_ARG (C107)
 P('faces', {
   summary: "The faces of the solid (after the last rebuild): index, type ('plane', 'cylinder', 'cone', 'other'), a point and the normal (planes) or the axis (cylinders), radius, area, and a ref for features (Fillet, Chamfer, Hole face, Mirror plane, Up To Face) or sketchOn.",
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: "Only 'plane', 'cylinder', 'cone' or 'other'" }, { name: 'opts.normal', type: 'number[3]', desc: 'Only planes facing this way' }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: "Only 'plane', 'cylinder', 'cone' or 'other' (another value is BAD_ARG)" }, { name: 'opts.normal', type: 'number[3]', desc: 'Only planes facing this way' }],
   returns: "Promise<[{ index, kind: 'face', type, point, normal?, radius?, area, ref }]>", example: "(await sim.part.faces({ normal: [0, 0, 1] }))[0].ref",
 }, serial('sim.part.faces', async (o = {}) => {
   await settle();
   let l = bodyList('face');
-  if (o.type) l = l.filter(f => f.type === o.type);
+  if (o.type != null) { oneOf('sim.part.faces', 'opts.type', o.type, FACE_TYPES); l = l.filter(f => f.type === o.type); }
   if (o.normal) { const n = o.normal, L = Math.hypot(...n) || 1; l = l.filter(f => f.normal && f.type === 'plane' && (f.normal[0] * n[0] + f.normal[1] * n[1] + f.normal[2] * n[2]) / L > 0.99); }
   return l;
 }));
 P('edges', {
   summary: "The edges of the solid: index, type ('line', 'circle', 'curve'), midpoint, ends (lines), centre, normal and radius (circles), length, and a ref for Fillet and Chamfer or a pattern direction.",
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: "Only 'line', 'circle' or 'curve'" }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.type', type: 'string', desc: "Only 'line', 'circle' or 'curve' (another value is BAD_ARG)" }],
   returns: "Promise<[{ index, kind: 'edge', type, point, a?, b?, center?, normal?, radius?, length, ref }]>", example: "await sim.part.edges({ type: 'line' })",
-}, serial('sim.part.edges', async (o = {}) => { await settle(); const l = bodyList('edge'); return o.type ? l.filter(e => e.type === o.type) : l; }));
+}, serial('sim.part.edges', async (o = {}) => { if (o.type != null) oneOf('sim.part.edges', 'opts.type', o.type, EDGE_TYPES); await settle(); const l = bodyList('edge'); return o.type ? l.filter(e => e.type === o.type) : l; }));
 // a face or edge given as { face: i } / { edge: i } or a ref from faces() / edges()
 function bodyRef(full, r, want) {
   if (typeof r === 'string') return r;
@@ -380,13 +381,15 @@ P('addFeature', {
   return finish(full, name);
 }));
 P('updateFeature', {
-  summary: 'Change a feature (Edit Feature): the same options as addFeature. The tree rolls back to it while it is edited, then everything after it is rebuilt. A field given as null: a yes / no field is left as it is; an optional one is cleared (an extrude\'s up-to face, a pattern\'s dir2: Direction 2 off); one the feature always has (sketch, end, axis, dir, plane, holeType, a hole\'s face, a number) is BAD_ARG.',
+  summary: 'Change a feature (Edit Feature): the same options as addFeature (type, if given, must be the feature\'s own: a feature\'s type can not change, BAD_ARG). The tree rolls back to it while it is edited, then everything after it is rebuilt. A field given as null: a yes / no field is left as it is; an optional one is cleared (an extrude\'s up-to face, a pattern\'s dir2: Direction 2 off); one the feature always has (sketch, end, axis, dir, plane, holeType, a hole\'s face, a number) is BAD_ARG.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Feature id or name' }, { name: 'patch', type: 'object', required: true, desc: 'The options to change, as addFeature takes them' }],
   returns: 'Promise<feature> (as sim.part.get().features lists it)', example: "await sim.part.updateFeature('Boss-Extrude1', { d: 25 })",
 }, serial('sim.part.updateFeature', async (id, o) => {
   const full = 'sim.part.updateFeature'; noDlg(full); await settle();
   const i = needFeat(full, id), f = S.part.feats[i]; if (f.t === 'sketch') fail('BAD_ARG', `${full}: ${id} is a sketch: use sim.part.editSketch`);
   const kind = kindOf(f); if (!FIELDS[kind]) fail('BAD_ARG', `${full}: ${f.name} can't be edited here`);
+  // a feature keeps its type (C106): patch.type may only repeat it (null: left out)
+  if (o.type != null && o.type !== kind) fail('BAD_ARG', `${full}: patch.type can not change a feature's type (${f.name} is ${/^[aeio]/.test(kind) ? 'an' : 'a'} ${kind}, not ${shown(o.type)}): delete it (sim.part.removeFeature) and add a new one with sim.part.addFeature, or leave type out`);
   const patch = patchOf(full, kind, o, 'patch'), name = nameArg(full, 'patch.name', o.name);
   editFeature(i); S.pe.dlg.pick = null; setDraft(patch); S.pe.dlg.pick = null;
   return finish(full, name);
