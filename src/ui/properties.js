@@ -222,7 +222,9 @@ export function applyField(el) {
     }
     if (it.p[key] === v) { if (isText(el)) el.value = numStr(v); return; }
     pushUndo(); it.p[key] = v;
-    if (it.type === 'linear' && (key === 'L' || key === 'Lc') && it.p.Lc > it.p.L - 10) it.p.Lc = Math.max(10, it.p.L - 10);
+    // a field whose maximum follows another one (a linear axis's Lc ≤ L − 10): a value typed here is clamped; the API
+    // (el.dataset.api) refuses such a value before it gets here and never clamps (an old file's value stays as it is)
+    if (!el.dataset.api) for (const g of [...T(it).size, ...T(it).motion]) if (g.max && (key === g.k || key === g.max.k) && it.p[g.k] > it.p[g.max.k] + g.max.d) it.p[g.k] = Math.max(g.min || 0, it.p[g.max.k] + g.max.d);
     changed();
   }
 }

@@ -264,7 +264,7 @@ A('off', {
 let batching = 0, inFn = 0;
 export const inBatch = () => batching > 0;
 A('batch', {
-  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first) and the error fn threw comes out unchanged (all or nothing). fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first). While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
+  summary: "Run several calls as one Undo step: fn is called (it may be async), and every change it makes becomes one step, so one sim.app.undo() takes all of it back. When fn throws, the changes it made are taken back (a run it started is reset first), the Undo and Redo stacks are as they were, and the error fn threw comes out unchanged (all or nothing). Await every call that returns a Promise (Part calls, assembly.insert, library.insert) or return its Promise; a call fn started and left working when its value settles is waited for before the batch resolves and is part of the same one step, and if it fails the batch fails with its error and all of it is taken back (a call that had already failed by then is fn's to handle: its own Promise rejects as usual). fn must stay in one mode (no setMode, open or close inside). A batch started inside fn before its first await is part of it (nested); another batch started while one is still working is BUSY (await the first). While fn works, the rev of sim.app.state() stays where it was; one 'change' comes when the batch ends, none when it failed and was taken back.",
   params: [{ name: 'fn', type: 'function', required: true, desc: 'A function that calls the API; it may return a Promise' }],
   returns: 'Promise<the value fn returns>',
   example: "await sim.app.batch(() => { const c = sim.line.add({ preset: 'conv' }); sim.line.update(c.id, { params: { v: 300 } }); sim.line.add({ preset: 'box', on: c.id }); }); sim.app.undo(); // all three gone",
@@ -274,30 +274,45 @@ A('batch', {
   if (!nested) partFree(full);
   if (!part) { idle(full); if (S.mate) fail('REFUSED', `${full}: a Mate PropertyManager is open. Call sim.mates.cancel() first.`); }
   const stack = part ? S.pe.undo : undoS, n0 = stack.length;
+  // the Redo stack as it was: a batch that fails is taken back with it (a call that fails changes nothing, Redo included)
+  const redoStack = part ? S.pe.redo : redoS, redo0 = redoStack.slice();
   const left = () => mode() !== m0 || (part && (!S.pe || S.pe.undo !== stack));
   // the published rev is held while fn works (as for pending Part calls): one 'change' when the batch ends; a batch
   // that fails and is taken back to where it started keeps rev as it was and fires none (a call that fails changes nothing)
   const docNow = () => part ? (S.part ? JSON.stringify(S.part) : null) : (S.doc ? JSON.stringify(S.doc) : null);
   const rev0 = S.rev, doc0 = docNow();
-  if (!nested) { batchQ.rev = publicRev(); batchQ.n++; }
+  if (!nested) { batchQ.rev = publicRev(); batchQ.n++; batchQ.calls = []; }
+  const calls = batchQ.calls;
   batching++;
   try {
-    let r;
+    let r, failed = false, err = null;
     try { let p; inFn++; try { p = fn(); } finally { inFn--; } r = await p; }
-    catch (e) {
+    catch (e) { failed = true; err = e; }
+    // the outermost batch waits for every API call that fn started and left working (a Part call, an insert not
+    // awaited): they are part of its one step, and the first of them that fails fails the batch
+    if (!nested && calls) {
+      calls.owned = true; for (const c of calls) if (!c.done) { c.owned = true; c.p.catch(() => { }); }
+      for (let i = 0; i < calls.length; i++) {
+        const c = calls[i]; if (!c.owned) continue;
+        try { await c.p; } catch (e) { if (!failed) { failed = true; err = e; } }
+      }
+    }
+    if (failed) {
       if (!left()) {
+        const kept = stack.length >= n0; // fn did not step back past where the batch started (sim.app.undo inside)
         if (!part && locked()) resetSim(); // a run started inside: back to the design first (Reset), then take the changes back
         if (stack.length > n0) {
           const snap = stack[n0]; stack.length = n0;
-          if (part) { if (editing()) exitSketch(); S.part = JSON.parse(snap); S.pe.tsel = null; S.pe.redo.length = 0; persistPart(); await rebuild(); partHooks.redraw(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
+          if (part) { if (editing()) exitSketch(); S.part = JSON.parse(snap); S.pe.tsel = null; persistPart(); await rebuild(); partHooks.redraw(); await until(() => !S.pe || !S.pe.busy, 120000, 'the part to rebuild'); }
           else { S.doc = JSON.parse(snap); world.doc = S.doc; changed(); }
         }
+        const rd = part ? S.pe && S.pe.redo : redoS; if (rd && kept) { rd.length = 0; rd.push(...redo0); }
         if (S.rev !== rev0 && docNow() === doc0) S.rev = rev0;
       }
-      throw passOn(e);
+      throw passOn(err);
     }
     if (mode() !== m0) fail('REFUSED', `${full}: fn left '${m0}' mode, so its changes stay as separate Undo steps. Keep a batch in one mode.`);
     if (stack.length > n0 + 1) stack.splice(n0 + 1);
     return r;
-  } finally { batching--; if (!nested) { batchQ.n--; poke(); } }
+  } finally { batching--; if (!nested) { batchQ.n--; batchQ.calls = null; poke(); } }
 });

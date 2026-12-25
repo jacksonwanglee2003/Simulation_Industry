@@ -6,7 +6,7 @@ import { detach, mateCount, setFixed } from '../document/assembly.js';
 import { del, dup, rotZ } from '../document/edit.js';
 import { loadDoc, persist, pushUndo, redo, undo } from '../document/lifecycle.js';
 import { cur, locked } from '../document/query.js';
-import { fixItem } from '../equipment/catalog.js';
+import { fixItem, fixedNumbers } from '../equipment/catalog.js';
 import { closeDesigner, newComponent, openDesigner, saveToLibrary } from '../document/designer.js';
 import { demoDoc } from '../equipment/sample-line.js';
 import { dofOverlay } from '../viewport/dof-overlay.js';
@@ -116,12 +116,12 @@ export function openLineFile(name, text, { onConflict = null } = {}) {
     // a component file opens in the designer
     if (o.kind === 'component' || S.mode === 'design') { if (o.kind !== 'component' && !o.items.every(i => i && (i.type === 'part' || i.type === 'cad'))) { toast('The designer opens component files (.component.json)'); return false; } openDesigner({ comp: { ...o, title: String(o.title || f.name.replace(/(\.component)?\.json$/i, '')), lib: undefined } }); return true; }
     if (locked()) resetSim();
-    const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id)));
+    fixedNumbers(); const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id))), junk = fixedNumbers();
     if (S.mate) mateCancel();
     pushUndo(); S.sel = null; S.isDemo = false;
     const lg = logicOf(o);
     loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates, ...lg }); persist();
-    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}`);
+    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}${junk.length ? `. ${junk.length} value${junk.length === 1 ? ' was' : 's were'} not a number and got the default: ${junk.slice(0, 4).join(', ')}${junk.length > 4 ? ', …' : ''}` : ''}`);
     return true;
   } catch (_) { toast('This file is not in this app\'s format'); return false; }
 }

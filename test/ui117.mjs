@@ -63,11 +63,13 @@ function stringify(preset, k0 = 0) {
   ok(!strs.length, `getDocument writes them as numbers (a file saved now has no strings) · ${strs.slice(0, 5).join(', ')}`);
   const s = sim.line.get('o_strs').params, e = sim.line.get('o_eye2').params, q = sim.line.get('o_q').params;
   ok(s.style === 'roller' && s.end === 'loop' && s.fShape === 'cyl' && s.fColor === '#123456' && e.dir === 'x' && e.L === 350 && q.q === 'NG' && q.L === 120, `string parameters (style, end, fShape, fColor, the eye's dir, quality) are left as they are, number ones beside them read · ${JSON.stringify({ style: s.style, end: s.end, fColor: s.fColor, dir: e.dir, L: e.L, q: q.q, qL: q.L })}`);
-  const j = sim.line.get('o_junk').params, left = Object.entries(JUNK).filter(([k, v]) => j[k] !== v);
+  // B round 8 (C's suggestion): a number parameter that is not a number at all falls back to the type's default
+  const jd = Object.fromEntries(sim.line.types().find(t => t.type === 'conveyor').params.map(f => [f.key, f.default]));
+  const j = sim.line.get('o_junk').params, left = Object.entries(JUNK).filter(([k]) => j[k] !== jd[k]);
   // the junk conveyor draws with NaN sizes (three.js logs it): a file that broken is out of C80's scope (suggestion)
   const nan = H.errs.filter(e => /NaN/.test(e)); for (let i = H.errs.length - 1; i >= 0; i--) if (/NaN/.test(H.errs[i])) H.errs.splice(i, 1);
   H.log(`the junk conveyor logged ${nan.length} NaN geometry errors (left out of 'no errors')`);
-  ok(!left.length, `strings that are not plain numbers ('abc', '', '12px', '0x10', '1e999', 'Infinity', '1,5', '1 2') are not turned into numbers (no NaN, 0 or Infinity made up) · ${left.map(([k]) => `${k}: ${JSON.stringify(j[k])}`).join(', ')}`);
+  ok(!left.length, `strings that are not plain numbers ('abc', '', '12px', '0x10', '1e999', 'Infinity', '1,5', '1 2') are not read as numbers (no NaN, 0 or Infinity made up): the type's default is used · ${left.map(([k]) => `${k}: ${JSON.stringify(j[k])} (default ${jd[k]})`).join(', ')}`);
   // undo of the load goes back; redo brings the numbers back
   const r0 = look();
   sim.app.undo(); await tick(); const gone = !sim.line.list().some(i => i.id === 'o_conv');

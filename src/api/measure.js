@@ -13,30 +13,43 @@ import { need } from './items.js';
 
 const MODES = ['line', 'assembly', 'library'];
 const F = (name, meta, fn) => def('measure', name, { modes: MODES, ...meta }, fn);
-const REF = "A feature: a ref from sim.mates.features() (or the whole entry), { item, face: 'top' | 'bottom' }, { item, origin: true } (the component's origin) or { point: [x, y, z] } (mm)";
+const REF = "A feature: a ref from sim.mates.features() (or the whole entry), { item, face: 'top' | 'bottom' }, { item, origin: true } (the component's origin) or { point: [x, y, z] } (mm). origin, wherever it is given, must be true or false; origin: true always measures the component's origin (it wins over face, the entry's own feature or ref) and needs a component, so { point, origin: true } is BAD_ARG";
 
 // A ref as the API takes it, as the feature Measure works on (checked: it must be on the document now).
+// origin: wherever it is given (next to item, next to a whole features() entry or a raw ref, next to a point, inside
+// { ref }) it must be true or false. origin: true always means the component's origin and wins over face, the entry's
+// own feature or ref; it needs a component (item, id or ref.id), so { point, origin: true } is BAD_ARG.
 function toFeat(full, r, name) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) fail('BAD_ARG', `${full}: ${name} must be an object. ${REF}.`);
+  const hasRef = r.ref != null && typeof r.ref === 'object' && !Array.isArray(r.ref);
+  if (r.ref != null && !hasRef) fail('BAD_ARG', `${full}: ${name}.ref is not a feature. ${REF}.`);
+  if (hasRef && typeof r.ref.id !== 'string') fail('BAD_ARG', `${full}: ${name}.ref is not a feature. ${REF}.`);
+  // the component it names, checked before anything else (an unknown one is NOT_FOUND whatever else is wrong)
+  const comp = hasRef ? r.ref.id : r.item != null ? r.item : r.id;
+  if (r.item != null) need(full, r.item);
+  else if (comp != null) {
+    if (typeof comp !== 'string') fail('BAD_ARG', `${full}: ${name} is not a feature. ${REF}.`);
+    if (!item(comp)) fail('NOT_FOUND', `${full}: ${name} is on component ${comp}, which is not in the open document`);
+  }
+  if (r.origin != null) bool(full, `${name}.origin`, r.origin);
+  if (hasRef && r.ref.origin != null) bool(full, `${name}.ref.origin`, r.ref.origin);
+  const origin = r.origin === true || (hasRef && r.ref.origin === true);
   let f;
-  if (r.ref && typeof r.ref === 'object') { f = r.ref; if (typeof f.id !== 'string') fail('BAD_ARG', `${full}: ${name}.ref is not a feature. ${REF}.`); if (!item(f.id)) fail('NOT_FOUND', `${full}: ${name} is on component ${f.id}, which is not in the open document`); f = clone(f); }
-  else if (r.point != null && r.id == null) {
+  if (origin) {
+    if (comp == null) fail('BAD_ARG', `${full}: ${name}.origin true needs a component: give { item, origin: true } (a point is not on a component; leave origin out to measure the point)`);
+    f = { id: comp, origin: true };
+  } else if (hasRef) f = clone(r.ref);
+  else if (r.point != null && r.id == null && r.item == null) {
     if (!Array.isArray(r.point) || r.point.length !== 3 || !r.point.every(x => typeof x === 'number' && Number.isFinite(x))) fail('BAD_ARG', `${full}: ${name}.point must be [x, y, z] in mm`);
     f = { pt: r.point.slice() };
   } else if (r.item != null) {
-    need(full, r.item);
-    if (r.origin != null) bool(full, `${name}.origin`, r.origin);
-    if (r.origin) f = { id: r.item, origin: true };
-    else if (r.face != null) { oneOf(full, `${name}.face`, r.face, ['top', 'bottom']); f = { id: r.item, auto: r.face === 'top' ? 'up' : 'down' }; }
+    if (r.face != null) { oneOf(full, `${name}.face`, r.face, ['top', 'bottom']); f = { id: r.item, auto: r.face === 'top' ? 'up' : 'down' }; }
     else fail('BAD_ARG', `${full}: ${name} names a component; add face: 'top' | 'bottom' or origin: true, or give a ref from sim.mates.features()`);
   } else {
-    f = r;
-    if (typeof f.id !== 'string') fail('BAD_ARG', `${full}: ${name} is not a feature. ${REF}.`);
-    if (!item(f.id)) fail('NOT_FOUND', `${full}: ${name} is on component ${f.id}, which is not in the open document`);
-    f = clone(f);
+    if (typeof r.id !== 'string') fail('BAD_ARG', `${full}: ${name} is not a feature. ${REF}.`);
+    f = clone(r);
+    delete f.origin;
   }
-  if (r.ref && typeof r.ref === 'object' && r.ref.origin != null) bool(full, `${name}.ref.origin`, r.ref.origin);
-  else if (r.item == null && r.point == null && r.origin != null) bool(full, `${name}.origin`, r.origin);
   if (!entityOf(world, f)) fail('BAD_ARG', `${full}: ${name} can not be measured (it is not on ${f.id ? item(f.id).name : 'the document'} any more, or the part is still being built). Get it again with sim.mates.features().`);
   return f;
 }

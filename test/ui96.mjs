@@ -41,9 +41,10 @@ ok(inner && u() === u0 + 1 && names() === 'Keep A,Keep B', `an inner batch that 
 sim.app.undo();
 
 u0 = u(); n0 = sim.line.list().length;
+const rd0 = sim.app.state().redo; // B r8 (C84): a failed batch keeps the Redo stack as it was
 const late = new Error('late failure');
 let e = await err(() => sim.app.batch(async () => { sim.line.add({ preset: 'conv' }); await tick(); sim.line.add({ preset: 'box' }); await tick(); throw late; }));
-ok(e && sim.line.list().length === n0 && u() === u0 && sim.app.state().redo === 0, 'a throw after two awaits: everything the batch did is taken back, no Undo or Redo step');
+ok(e && sim.line.list().length === n0 && u() === u0 && sim.app.state().redo === rd0, 'a throw after two awaits: everything the batch did is taken back, no Undo or Redo step');
 ok(e === late || (e && e.message === 'late failure' && e.code !== 'INTERNAL'), `the error the caller threw comes back as it was (the summary: "the error is passed on"), not as an INTERNAL error of the app (got ${e && e.code}: ${e && e.message})`);
 const fromApi = await err(() => sim.app.batch(() => { sim.line.add({ preset: 'conv' }); sim.line.add({ preset: 'nope' }); }));
 ok(fromApi && fromApi.code === 'NOT_FOUND' && /^sim\.line\.add: no preset nope/.test(fromApi.message) && sim.line.list().length === n0, 'a failing API call inside: its own SimError (NOT_FOUND, its own message) comes out, the add before it is taken back');

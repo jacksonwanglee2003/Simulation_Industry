@@ -190,7 +190,18 @@ export function guardMode(full, modes) {
 export const partQ = { pending: 0, rev: 0 };
 // A batch (sim.app.batch) holds the published rev the same way while its fn works: one 'change' when it ends, none
 // when it fails and its roll-back leaves the document as it was.
-export const batchQ = { n: 0, rev: 0 };
+export const batchQ = { n: 0, rev: 0, calls: null };
+// The calls that return a Promise made while a batch is open (index.js wrap tracks them in batchQ.calls): the
+// outermost batch waits for every one still working when its fn's value settles (one fn did not await) and makes
+// them part of its one Undo step; one of them that fails fails the batch (all of it is taken back).
+// L: batchQ.calls when the call started (so the outermost batch's own Promise is never in its own list).
+export function trackCall(p, L) {
+  if (!L || L !== batchQ.calls) return;
+  const c = { p, done: false, owned: !!L.owned };
+  p.then(() => { c.done = true; }, () => { c.done = true; });
+  if (c.owned) p.catch(() => { });
+  L.push(c);
+}
 export const publicRev = () => batchQ.n ? batchQ.rev : partQ.pending ? partQ.rev : S.rev;
 export const partFree = full => { if (partQ.pending) fail('BUSY', `${full}: another Part command is still working. Await its Promise first.`); };
 // A call that leaves the open document for another environment (setMode, assembly.open, part.open, library.edit,

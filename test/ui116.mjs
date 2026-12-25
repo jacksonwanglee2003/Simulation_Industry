@@ -197,8 +197,12 @@ const preset = id => sim.line.presets().find(p => p.id === id).params;
   const P = r => r.code ? r.code : `L ${r.ok.params.L} Lc ${r.ok.params.Lc}`;
   res['add Lc 900'] = P(await err(() => sim.line.add({ preset: 'linX', params: { A: 0, B: 0, Lc: 900 } })));
   const c = sim.line.add({ preset: 'linX', params: { A: 0, B: 0 } });
-  res['update Lc 900'] = P(await err(() => sim.line.update(c.id, { params: { Lc: 900 } }))); sim.app.undo();
-  res['update L 150'] = P(await err(() => sim.line.update(c.id, { params: { L: 150 } }))); sim.app.undo();
+  // undo only a step the update made (a refused update adds none: an undo would take the add back)
+  const undoIf = u0 => { if (sim.app.state().undo > u0) sim.app.undo(); };
+  let u0 = sim.app.state().undo;
+  res['update Lc 900'] = P(await err(() => sim.line.update(c.id, { params: { Lc: 900 } }))); undoIf(u0);
+  u0 = sim.app.state().undo;
+  res['update L 150'] = P(await err(() => sim.line.update(c.id, { params: { L: 150 } }))); undoIf(u0);
   res['update L 150 Lc 30'] = P(await err(() => sim.line.update(c.id, { params: { L: 150, Lc: 30 } })));
   const same = k => res[k] === 'BAD_ARG';
   ok(res['update L 150 Lc 30'] === 'L 150 Lc 30', `L 150 with Lc 30 in one patch taken as given`);

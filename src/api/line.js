@@ -1,5 +1,5 @@
 // sim.line: the production line in Layout: presets, items, add, update (fixed, hidden too), move, rotate, remove, attach.
-import { S, undoS } from '../core/state.js';
+import { S, redoS, undoS } from '../core/state.js';
 import { $ } from '../core/util.js';
 import * as THREE from 'three';
 import { attachTo, canHost, detach, setFixed } from '../document/assembly.js';
@@ -19,15 +19,15 @@ const noMate = full => { if (S.mate) fail('REFUSED', `${full}: a Mate PropertyMa
 // Several field changes as one Undo step: the first snapshot stays, the ones after it go.
 // When fn throws, the document goes back to where it was before (the call is all or nothing).
 export function oneStep(fn) {
-  const n0 = undoS.length;
+  const n0 = undoS.length, redo0 = redoS.slice();
   try { const r = fn(); if (undoS.length > n0 + 1) undoS.splice(n0 + 1); return r; }
-  catch (e) { if (undoS.length > n0) { const snap = undoS[n0]; undoS.length = n0; S.doc = JSON.parse(snap); world.doc = S.doc; changed(); } throw e; }
+  catch (e) { if (undoS.length > n0) { const snap = undoS[n0]; undoS.length = n0; S.doc = JSON.parse(snap); world.doc = S.doc; changed(); redoS.length = 0; redoS.push(...redo0); } throw e; }
 }
 // A field change made the way the Properties panel makes it (the same checks, carry along of mated parts,
 // undo and redraw): select the item, then hand the field to applyField.
 export function field(it, k, v, checked) {
   if (S.sel !== it.id) select(it.id);
-  const el = { dataset: { k }, value: String(v), checked: !!checked, tagName: 'INPUT', type: 'text' };
+  const el = { dataset: { k, api: '1' }, value: String(v), checked: !!checked, tagName: 'INPUT', type: 'text' };
   listen(() => applyField(el));
 }
 export function checkParams(full, type, params) {
@@ -54,6 +54,15 @@ export function checkTravel(full, type, p, given, old) {
   if (type !== 'linear') return;
   const moved = k => k in given && (!old || given[k] !== old[k]);
   if (!TRAVEL.some(moved)) return;
+  // the carriage is on the body: Lc ≤ L − 10 (types() gives it as maxOf: { key: 'L', offset: -10 }). Refused only
+  // for what the patch makes invalid, as for A / B: an Lc it changes to a value past it, or an Lc left as it was that a
+  // change of L puts past it (or further past it: an old file with a longer carriage keeps opening and its round
+  // trips are taken). Never clamped by the API.
+  const maxLc = q => q.L - 10, overLc = q => q.Lc - maxLc(q);
+  if (overLc(p) > 1e-9 && (moved('Lc') || !old || overLc(p) > Math.max(0, overLc(old)) + 1e-9)) {
+    const why = moved('Lc') ? '' : !old ? ` (the default Lc: give Lc in the same call)` : ` (it is ${p.Lc} now: L ${p.L} would leave it ${overLc(old) > 1e-9 ? 'further past' : 'past'} that; give Lc on the new length in the same patch)`;
+    fail('BAD_ARG', `${full}: params.Lc (Carriage length) must be at most L − 10 (${+maxLc(p).toFixed(3)} mm with L ${p.L}), got ${p.Lc}${why}`);
+  }
   const lim = Math.max(0, (p.L - p.Lc) / 2), lim0 = old ? Math.max(0, (old.L - old.Lc) / 2) : null;
   const over = (v, l) => Math.abs(v) - l;
   for (const k of ['A', 'B']) {
@@ -69,7 +78,7 @@ export function checkTravel(full, type, p, given, old) {
 
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, options?, color?, hint?, default }] }]',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 })',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));

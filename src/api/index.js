@@ -3,7 +3,7 @@
 // sim.<ns>.<fn>, each call checked against its description (argument types, the mode) and any failure
 // turned into a SimError with a code. sim.describe() lists every function; docs/API.md is generated from it
 // (npm run docs). window.__app stays as the tests' handle on the internals.
-import { CODES, PassOn, REG, SimError, check, def, guardMode } from './core.js';
+import { CODES, PassOn, REG, SimError, batchQ, check, def, guardMode, trackCall } from './core.js';
 import { describeAll, entryName } from './describe.js';
 import { S } from '../core/state.js';
 import { emitError } from './app.js';
@@ -47,12 +47,12 @@ function wrap(e) {
   // (a refused command may have opened and cancelled a PropertyManager on the way). Synchronous failures only:
   // while a Promise is pending the user or another call may change the document for real.
   const f = (...args) => {
-    const rev0 = S.rev;
+    const rev0 = S.rev, calls = batchQ.calls;
     try {
       args = check(full, e.meta, args);
       guardMode(full, e.meta.modes);
       const r = e.fn(...args);
-      if (r && typeof r.then === 'function') return r.catch(err => { throw out(err); });
+      if (r && typeof r.then === 'function') { const pr = r.catch(err => { throw out(err); }); trackCall(pr, calls); return pr; }
       return async ? Promise.resolve(r) : r;
     } catch (err) {
       if (!(err instanceof PassOn) && S.rev !== rev0) S.rev = rev0;
