@@ -32,7 +32,7 @@ const needLib = (full, id) => { const c = libGet(id); if (!c) fail('NOT_FOUND', 
 
 L('list', {
   summary: 'The library components (bundled ones and My Components): id, name, category, version, parts, mates, motions, degrees of freedom of the mechanism, maker, part number, tags, description, favourite. Filter by category, search text (name, category, maker, part number, tags, description) or favourites.',
-  params: [{ name: 'opts', type: 'object' }, { name: 'opts.category', type: 'string', desc: 'Only this category (as list() gives it)' }, { name: 'opts.search', type: 'string', desc: 'Words that must all appear (any case)' }, { name: 'opts.favourite', type: 'boolean', desc: 'true: only the Favourites' }],
+  params: [{ name: 'opts', type: 'object' }, { name: 'opts.category', type: 'string', desc: 'Only this category (as list() gives it). Categories are free text the user types, so a category no component has gives [] (not BAD_ARG)' }, { name: 'opts.search', type: 'string', desc: 'Words that must all appear (any case)' }, { name: 'opts.favourite', type: 'boolean', desc: 'true: only the Favourites' }],
   returns: '[{ id, name, category, summary, version, parts, mates, motions, dof?, maker?, partNumber?, tags?, description?, favourite, builtIn, assemblyReady }]',
   example: "sim.library.list({ search: 'slide' })",
 }, (o = {}) => {

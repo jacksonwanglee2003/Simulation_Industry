@@ -209,18 +209,24 @@ A('select', {
 
 // ---- events
 const EVENTS = ['change', 'mode', 'select', 'run', 'toast', 'event', 'error', 'batch'];
-const subs = new Map(EVENTS.map(e => [e, new Set()]));
+const subs = new Map(EVENTS.map(e => [e, new Map()])); // handler -> the queue number it started listening at
 let seen = null;
 // One event at a time (C104): an event is delivered to every listener before the next one is. An event emitted while
 // another is being delivered (a handler started a batch, made a change, ...) waits in the queue and comes next, so
 // every listener sees the events in the same order (a batch's 'end' before the 'start' of a batch begun from it).
-const queue = []; let delivering = false;
-const emit = (e, data) => {
-  queue.push([e, data]); if (delivering) return;
+// Each queued event has a number; a handler added while events wait gets only those queued after it (C109). Several
+// 'change', 'batch' ... handler added while one is delivered also gets that one; an 'event' handler starts after the
+// run events already made, as sim.app.on says. Several events made together (a step's run events) are queued together before any is delivered, so an event a handler
+// causes comes after all of them (C108).
+const queue = []; let delivering = false, qn = 0, cur = 0;
+const emitAll = items => {
+  for (const [e, data] of items) queue.push([e, data, qn++]);
+  if (delivering) return;
   delivering = true;
-  try { while (queue.length) { const [ev, d] = queue.shift(); for (const f of subs.get(ev)) { try { f(d); } catch (_) { } } } }
+  try { while (queue.length) { const [ev, d, n] = queue.shift(); cur = n; for (const [f, from] of subs.get(ev)) { if (n < from) continue; try { f(d); } catch (_) { } } } }
   finally { delivering = false; queue.length = 0; }
 };
+const emit = (e, data) => emitAll([[e, data]]);
 onPoke(() => {
   const now = { mode: mode(), rev: publicRev(), sel: S.mode === 'part' ? null : S.sel || null, run: S.mode === 'part' || !S.doc ? 'ready' : S.play ? 'running' : world.t > 0 ? 'paused' : 'ready' };
   const was = seen; seen = now; if (!was) return;
@@ -246,9 +252,9 @@ onPoke(() => {
   for (const id of fresh) { const r = S.mres[id]; emit('error', { source: 'mates', mate: id, code: 'UNSATISFIED', message: `Mate ${id} is not satisfied${r.why ? ': ' + r.why : ''}${r.over ? ' (it over-defines the assembly)' : ''}` }); }
 });
 // the run's events (photo eyes, inspections, rejects, rules, transfers), as they happen
-onRunEvents.push(evs => { if (subs.get('event').size) for (const e of evs) emit('event', { ...clone(e), t: round(e.t, 1000), ...(e.dur != null ? { dur: round(e.dur, 1e6) } : {}) }); });
+onRunEvents.push(evs => { if (subs.get('event').size) emitAll(evs.map(e => ['event', { ...clone(e), t: round(e.t, 1000), ...(e.dur != null ? { dur: round(e.dur, 1e6) } : {}) }])); });
 A('on', {
-  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'batch' (a sim.app.batch started: { state: 'start', seq }, or ended: { state: 'end', ok, seq } (ok: false when it failed and was taken back; a batch that was stopped also gives code: 'ABORTED' (the person pressed Stop) or 'TIMEOUT' (its time limit)); seq: the batch's number, one more for each batch, the same in its start and its end, so a client can pair and order them; from any client's batch: a client that wants to work waits for state 'end' (or sim.app.state().batch false)), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw (code: the SimError's code), { source: 'mates', mate, code: 'UNSATISFIED', message } when a mate stops being satisfied, { source: 'part', feature, name, code: 'BUILD_FAILED', message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, in the order sim.run.events() lists them, each one once, delivered when the call that made it ends: at the end of each sim.run.advance / sim.run.step call (all the events of that call), at the end of sim.run.trigger (its inspect), and after each frame while the run plays; whoever made an event, it reaches the listeners). One event at a time: an event is delivered to every handler before the next one is; an event a handler causes (a change it makes, a batch it starts) waits and is delivered right after, so every handler sees the events in the same order (a batch started from a 'batch' end handler: every handler sees that end, then the new start).",
+  summary: "Listen to an event: 'change' (the document changed: { mode, rev }), 'mode' ({ from, to }), 'select' ({ id }), 'run' ({ state: 'ready'|'running'|'paused', time }), 'toast' (a message the app shows the user: { text }), 'batch' (a sim.app.batch started: { state: 'start', seq }, or ended: { state: 'end', ok, seq } (ok: false when it failed and was taken back; a batch that was stopped also gives code: 'ABORTED' (the person pressed Stop) or 'TIMEOUT' (its time limit)); seq: the batch's number, one more for each batch, the same in its start and its end, so a client can pair and order them; from any client's batch: a client that wants to work waits for state 'end' (or sim.app.state().batch false)), 'event' (an event of the run, as sim.run.events() lists them: a photo eye ON/OFF, an inspection, a reject, a rule fired, a transfer), 'error' (something went wrong: { source: 'api', fn, code, message } when a call of the API threw (code: the SimError's code), { source: 'mates', mate, code: 'UNSATISFIED', message } when a mate stops being satisfied, { source: 'part', feature, name, code: 'BUILD_FAILED', message } when a feature of the part fails to build). Handlers run after the change, once per turn of the event loop ('event': once per event, in the order sim.run.events() lists them, each one once, delivered when the call that made it ends: at the end of each sim.run.advance / sim.run.step call (all the events of that call), at the end of sim.run.trigger (its inspect), and after each frame while the run plays; whoever made an event, it reaches the listeners). One event at a time: an event is delivered to every handler before the next one is; an event a handler causes (a change it makes, a batch it starts) waits and is delivered right after, so every handler sees the events in the same order (a batch started from a 'batch' end handler: every handler sees that end, then the new start). A handler added from inside a handler: an 'event' handler gets only the run events made after it was added; any other handler also gets the event being delivered when it was added, and the ones after.",
   params: [{ name: 'event', type: 'string', required: true, desc: EVENTS.join(', ') }, { name: 'handler', type: 'function', required: true, desc: 'Called with one plain object' }],
   returns: 'a function that removes the handler',
   example: "const off = sim.app.on('change', e => console.log('rev', e.rev)); // later: off()",
@@ -260,7 +266,7 @@ A('on', {
     const st = S.mode === 'part' && S.pe && S.pe.full && S.pe.full.status; badFeats = new Set(st ? Object.entries(st).filter(([, r]) => r && !r.ok).map(([id]) => id) : []);
   }
   if (e === 'event') flushRunEvents(); // a new 'event' listener starts from now: what was made before is not sent to it
-  subs.get(e).add(fn); return () => subs.get(e).delete(fn);
+  subs.get(e).set(fn, e === 'event' || !delivering ? qn : cur); return () => subs.get(e).delete(fn);
 });
 A('off', {
   summary: 'Stop listening: remove a handler given to sim.app.on.',

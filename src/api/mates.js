@@ -242,9 +242,9 @@ M('dof', {
   returns: '[{ id, name, state, dof, free?: [{ index, kind: "linear"|"rotary", axis, point, label }] }]',
   example: "sim.mates.dof().filter(d => d.state === 'under')",
 }, (o = {}) => {
-  if (o.item) need('sim.mates.dof', o.item);
+  if (o.item != null) need('sim.mates.dof', o.item);
   const D = defMap();
-  return S.doc.items.filter(i => !i.spawned && (!o.item || i.id === o.item)).map(it => {
+  return S.doc.items.filter(i => !i.spawned && (o.item == null || i.id === o.item)).map(it => {
     const r = { id: it.id, name: it.name, ...defOf(D, it) };
     const F = S.mode === 'design' && S.dof[it.id];
     if (F && F.free) r.free = F.free.map((f, index) => ({ index, kind: f.k === 'lin' ? 'linear' : 'rotary', axis: f.axis.map(x => round(x, 1e6)), point: f.pt.map(x => round(x)), label: f.label || '' }));
