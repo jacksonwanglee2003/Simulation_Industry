@@ -27,7 +27,7 @@ const logNote = n => `Showing the last ${LOG_ROWS} of ${n} events. Export CSV ha
 const headText = () => `${world.t > 0 ? (S.play ? 'Running' : 'Paused') + ' at ' + nf(world.t, 2) + ' s' : 'Ready · click Play or Step to collect numbers'}. Reset clears them.`;
 // What decides the panel's layout (its sections and rows); while it stays the same a refresh only writes numbers.
 const shapeOf = (s, evs) => JSON.stringify([s.sensors.map(x => [x.id, x.name]), camsOf(s).map(c => [c.id, c.name]), s.pushers.map(p => [p.id, p.name]),
-  s.rules.map(r => [r.id, r.name, r.on, r.text]), evs.length > 0, evs.length > LOG_ROWS]);
+  s.rules.map(r => [r.id, r.name, r.on, r.text]), evs.length > 0]);
 let built = null; // { key, n, evs } of the last panel body made by bodyHTML
 
 function bodyHTML(s = lineStats(world)) {
@@ -76,20 +76,38 @@ function patch(b, s, evs, st, atEnd) {
         if (keep) lg.scrollTop -= y0 - keep.offsetTop;
       }
     }
-    const note = lg.nextElementSibling; if (note && note.matches('small.h')) setT(note, logNote(evs.length));
+    const note = lg.nextElementSibling;
+    if (note && note.matches('small.h')) setT(note, logNote(evs.length));
+    else if (evs.length > LOG_ROWS) lg.insertAdjacentHTML('afterend', `<small class="h">${esc(logNote(evs.length))}</small>`);
   }
   st.n = evs.length;
 }
+// The row at the top of a log scrolled up (the first row not above the box), as its event's index and its place in the
+// box, so a log made again can show that row at the same place. null at the end of the log or with no log.
+function logAnchor(lg, st, atEnd) {
+  if (!lg || atEnd || !st) return null;
+  const rs = lg.querySelector('tbody').rows, top = lg.scrollTop;
+  let lo = 0, hi = rs.length - 1; // rows are in order: find the first with offsetTop >= scrollTop
+  if (hi < 0) return null;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (rs[m].offsetTop < top) lo = m + 1; else hi = m; }
+  return { i: st.n - rs.length + lo, dy: rs[lo].offsetTop - top };
+}
 // Refresh the numbers in place (keeps the event log scrolled to its end when it was there). The panel is made again
 // only when its layout changes (a photo eye, camera, pusher or rule added, removed or renamed, the first event,
-// more events than the log shows, a Reset); otherwise only the numbers are written and new events added to the log,
-// so a refresh during Play costs little and keeps hover, focus and the log's scroll position.
+// more events at once than the log shows, a Reset); otherwise only the numbers are written and new events added to
+// the log, so a refresh during Play costs little and keeps hover, focus and the log's scroll position. When the
+// panel is made again in the same run, a reader scrolled up keeps the row they read at the same place (or, when that
+// row is no longer shown, sees the oldest row shown); a log at its end stays at its end.
 export function refreshStats() {
   const b = $('#statsBody'); if (!b || S.pm !== 'stats') return;
   const lg = $('#sLog'), atEnd = !lg || lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 4;
   const s = lineStats(world), evs = world.events, st = b._st || (b._st = built);
-  if (!st || st.evs !== evs || evs.length < st.n || evs.length - st.n > LOG_ROWS || st.key !== shapeOf(s, evs)) { b.innerHTML = bodyHTML(s); b._st = built; }
-  else patch(b, s, evs, st, atEnd);
+  if (!st || st.evs !== evs || evs.length < st.n || evs.length - st.n > LOG_ROWS || st.key !== shapeOf(s, evs)) {
+    const a = st && st.evs === evs && evs.length >= st.n ? logAnchor(lg, st, atEnd) : null;
+    b.innerHTML = bodyHTML(s); b._st = built;
+    const l2 = a && $('#sLog');
+    if (l2) { const r = l2.querySelector('tbody').rows[a.i - Math.max(0, evs.length - LOG_ROWS)]; l2.scrollTop = r ? r.offsetTop - a.dy : 0; }
+  } else patch(b, s, evs, st, atEnd);
   setT($('#pane .pmhd > div'), headText());
   const l2 = $('#sLog'); if (l2 && atEnd) l2.scrollTop = l2.scrollHeight;
 }
