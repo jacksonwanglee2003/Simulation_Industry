@@ -180,7 +180,7 @@ export const TOPICS = [
       { p: 'Bấm **Assembly** trên thanh trên cùng; viền khung nhìn đổi màu xanh lá. Assembly lắp các part của môi trường Part và file STEP bằng mate trên mặt B-rep thật.' },
       { h: 'Chèn part' },
       { ul: [
-        '**Insert Components**: part đang mở trong môi trường Part, hoặc file `.part.json`, `.asm.json`, STEP (chọn nhiều file một lần). Kéo thả file vào vùng 3D thì file được chèn đúng chỗ thả. Panel bên trái liệt kê các part đã có để chèn thêm bản sao, và nhóm **My Components**.',
+        '**Insert Components**: part đang mở trong môi trường Part, hoặc file `.part.json`, `.asm.json`, STEP (chọn nhiều file một lần). Kéo thả file vào vùng 3D thì file được chèn đúng chỗ thả. Panel **Component Library** bên phải liệt kê các part đã có để chèn thêm bản sao, và nhóm **My Components**.',
         'Part đầu tiên được cố định, như part đầu tiên của assembly SolidWorks. Lần chèn sau đặt cả cụm cạnh assembly.',
         'File STEP lắp ráp giữ cấu trúc: mỗi part ở đúng vị trí, tên, màu. Chèn vào assembly đã có component thì cả file thành một **sub-assembly** Rigid.',
       ] },

@@ -5,20 +5,38 @@ import { $, $$, esc } from '../core/util.js';
 // onToast(fn): fn(text) hears every toast (the public API reports what the app said, see src/api/core.js).
 const toastFns = [];
 export const onToast = fn => { toastFns.push(fn); };
-let tT; export function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tT); tT = setTimeout(() => el.classList.remove('show'), 2600); for (const f of toastFns) { try { f(String(t)); } catch (_) { } } }
+// kind (optional): 'ok', 'warn' or 'error' colours the toast's edge; an error stays 5 s. Listeners get only the text.
+let tT; export function toast(t, kind) {
+  const el = $('#toast'); el.textContent = t; el.classList.add('show');
+  if (kind) el.dataset.kind = kind; else delete el.dataset.kind;
+  clearTimeout(tT); tT = setTimeout(() => el.classList.remove('show'), kind === 'error' ? 5000 : 2600);
+  for (const f of toastFns) { try { f(String(t)); } catch (_) { } }
+}
+// The dialog takes the focus when it opens (its first field, else its main button), keeps Tab inside it and gives the
+// focus back to what had it when it closes. A caller that focuses a field itself after modal() still wins.
+let opener = null;
+const focusables = () => $$('#mbox input:not([type=hidden]):not([disabled]),#mbox select:not([disabled]),#mbox textarea:not([disabled]),#mbox button:not([disabled]),#mbox a[href],#mbox [tabindex]:not([tabindex="-1"])').filter(e => e.offsetParent !== null || e.getClientRects().length);
 export function modal(title, html, btns = [{ t: 'Close', pri: 1 }]) {
-  $('#mbox').innerHTML = `<div class="mh">${esc(title)}</div><div class="mb">${html}</div><div class="mf">${btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}" data-i="${i}"${b.safe ? ' data-safe="1"' : ''}>${esc(b.t)}</button>`).join('')}</div>`;
+  const wasOpen = $('#modal').classList.contains('open'), ae = document.activeElement;
+  if (!wasOpen) opener = ae && ae !== document.body && !$('#modal').contains(ae) ? ae : null;
+  $('#mbox').innerHTML = `<div class="mh" id="mTitle">${esc(title)}</div><div class="mb">${html}</div><div class="mf">${btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}" data-i="${i}"${b.safe ? ' data-safe="1"' : ''}>${esc(b.t)}</button>`).join('')}</div>`;
   $$('#mbox .mf button').forEach(b => b.onclick = () => { const x = btns[+b.dataset.i]; if (x.fn) x.fn(); if (!x.keep) closeModal(); });
   $('#modal').classList.add('open');
+  const f = $('#mbox .mb input:not([type=hidden]):not([disabled]):not([readonly]),#mbox .mb select:not([disabled])') || $('#mbox .mf .btn.pri') || $('#mbox .mf button');
+  if (f) try { f.focus({ preventScroll: true }); } catch (_) { }
 }
-export function closeModal() { $('#modal').classList.remove('open'); }
+export function closeModal() {
+  const m = $('#modal'), was = m.classList.contains('open'); m.classList.remove('open');
+  const o = opener; opener = null;
+  if (was && o && o.isConnected && (!document.activeElement || document.activeElement === document.body || m.contains(document.activeElement))) try { o.focus({ preventScroll: true }); } catch (_) { }
+}
 
 // downloads (same approach as the 2D app)
 const inFrame = (() => { try { return self !== top } catch (_) { return true } })();
 // In the Claude artifact viewer a page saves files through the downloads capability; elsewhere a plain link does.
 let dlNs = null, dlP = null;
 function dataBytes(u) { const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++)a[i] = b.charCodeAt(i); return a }
-function copyText(t) { try { navigator.clipboard.writeText(t).then(() => toast('Copied'), () => toast('Could not copy. Select the text and copy it by hand.')) } catch (_) { toast('Could not copy') } }
+function copyText(t) { try { navigator.clipboard.writeText(t).then(() => toast('Copied', 'ok'), () => toast('Could not copy. Select the text and copy it by hand.', 'error')) } catch (_) { toast('Could not copy', 'error') } }
 function showFallback(name, data) {
   if (data.startsWith('data:image')) { modal(name, `<p>If the file does not download, right-click (or press and hold) the image and choose Save image.</p><img src="${data}" alt="Viewport image">`); return }
   modal(name, `<p>If the file does not download, copy the text below and save it as <b>${esc(name)}</b>.</p><textarea readonly>${esc(data)}</textarea>`, [{ t: 'Copy', keep: 1, safe: 1, fn: () => copyText(data) }, { t: 'Close', pri: 1 }]);
@@ -35,7 +53,7 @@ function clickLink(url, name) {
 export function download(name, data, mime) {
   // the capability answers a moment after the page starts: wait for it (at most 3 s) before falling back to a link
   if (!dlNs && dlP) { const p = dlP; dlP = null; Promise.race([p, new Promise(r => setTimeout(r, 3000))]).then(() => download(name, data, mime)); return }
-  if (dlNs) { dlNs.save({ filename: name, data: data.startsWith('data:') ? dataBytes(data) : data }).then(() => toast('Saved ' + name), err => { if (err?.code === 'declined') toast('Save cancelled'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else if (err?.code === 'host_unavailable') toast('This app cannot save files. Open the page in a browser or on a computer to save ' + name + '.'); else showFallback(name, data) }); return }
+  if (dlNs) { dlNs.save({ filename: name, data: data.startsWith('data:') ? dataBytes(data) : data }).then(() => toast('Saved ' + name), err => { if (err?.code === 'declined') toast('Save cancelled', 'warn'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else if (err?.code === 'host_unavailable') toast('This app cannot save files. Open the page in a browser or on a computer to save ' + name + '.', 'error'); else showFallback(name, data) }); return }
   let went = false;
   try { const url = data.startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type: mime })); went = clickLink(url, name); } catch (_) { }
   if (!inFrame && went) { toast('Downloaded ' + name); return } showFallback(name, data);
@@ -45,13 +63,13 @@ export async function downloadBlob(name, blob) {
   if (!dlNs && dlP) { const p = dlP; dlP = null; await Promise.race([p, new Promise(r => setTimeout(r, 3000))]); }
   const url = (() => { try { return URL.createObjectURL(blob) } catch (_) { return '' } })();
   const fallback = () => {
-    if (!url) return toast('This browser could not save ' + name);
+    if (!url) return toast('This browser could not save ' + name, 'error');
     const vid = /^video\//.test(blob.type) ? `<video src="${url}" controls playsinline style="width:100%;max-height:50vh;background:#000"></video>` : '';
     modal(name, `<p>If the file did not download, use the link below, or right-click (or press and hold) the video and choose Save video.</p>${vid}<p><a href="${url}" download="${esc(name)}">Save ${esc(name)}</a></p>`);
   };
   if (dlNs) {
     try { await dlNs.save({ filename: name, data: new Uint8Array(await blob.arrayBuffer()) }); toast('Saved ' + name); }
-    catch (err) { if (err?.code === 'declined') toast('Save cancelled'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else fallback(); }
+    catch (err) { if (err?.code === 'declined') toast('Save cancelled', 'warn'); else if (err?.code === 'rate_limited') toast('Another save dialog is open. Try again in a moment.'); else fallback(); }
     return;
   }
   let went = false;
@@ -62,5 +80,12 @@ export const slug = () => (S.doc.title || 'system').normalize('NFD').replace(/[Ì
 
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
-  $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); }); try { const u = window.claude?.use?.('downloads'); if (u) dlP = u.then(x => { dlNs = x; dlP = null }, () => { dlP = null }) } catch (_) { }
+  $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
+  // Tab and Shift+Tab go round the dialog's own controls
+  $('#modal').addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !$('#modal').classList.contains('open')) return;
+    const fs = focusables(); if (!fs.length) return;
+    const i = fs.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); fs[fs.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === fs.length - 1)) { e.preventDefault(); fs[0].focus(); }
+  }); try { const u = window.claude?.use?.('downloads'); if (u) dlP = u.then(x => { dlNs = x; dlP = null }, () => { dlP = null }) } catch (_) { }
 }

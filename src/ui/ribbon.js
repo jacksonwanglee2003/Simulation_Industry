@@ -44,7 +44,7 @@ export function ui() {
   poke();
   if (S.mode === 'part') { partHooks.redraw(true); return; }
   setCorner(S.mate ? mateOK : null, S.mate ? mateCancel : null);
-  // the Assembly's left panel lists the parts in it: draw it again when they change
+  // the Assembly's library panel (on the right) lists the parts in it: draw it again when they change
   if (inAsm()) { const k = S.doc.items.map(i => i.src).join(); if (k !== asmLibKey) { asmLibKey = k; renderLib(); } } else asmLibKey = null;
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool && !S.mate));
   $('#bMate').classList.toggle('on', !!S.mate);
@@ -61,8 +61,10 @@ export function ui() {
   pb.querySelector('span').textContent = S.play ? 'Pause' : (world.t > 0 ? 'Resume' : 'Play');
   pb.querySelector('svg').innerHTML = S.play ? ICONS.pause : ICONS.play;
   $('#bReset').disabled = !lk && world.t === 0;
-  $('#simS').textContent = S.play ? 'Running' : world.t > 0 ? 'Paused' : 'Ready';
-  $$('[data-set]').forEach(b => b.classList.toggle('on', !!S.set[b.dataset.set]));
+  const sS = $('#simS'), runSt = S.play ? 'run' : world.t > 0 ? 'pause' : 'ready';
+  sS.textContent = S.play ? 'Running' : world.t > 0 ? 'Paused' : 'Ready';
+  if (sS.dataset.state !== runSt) sS.dataset.state = runSt; // the run-state chip (CSS)
+  $$('[data-set]').forEach(b => { const on = !!S.set[b.dataset.set]; b.classList.toggle('on', on); if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on)); });
   $('#sample').hidden = !S.isDemo || S.mode === 'design';
   showHall();
   dofOverlay();
@@ -74,7 +76,7 @@ export function ui() {
     : S.play ? 'Simulating · Space to pause · Home to reset · you can still orbit the view'
     : world.t > 0 ? 'Paused · Space to resume · Home to reset and edit'
     : inAsm() && !S.doc.items.length ? 'Assembly · click Insert Components to add a part'
-    : S.mode === 'design' && !S.doc.items.length ? 'Component Designer · add a part from Part Templates on the left'
+    : S.mode === 'design' && !S.doc.items.length ? 'Library environment · add a part from Part Templates in the Component Library on the right'
     : S.tool === 'select' ? 'Drag a component to move it · right-click for Fix or Mate'
     : it && it.fixed ? `${it.name} is fixed · right-click and choose Float to move it`
     : it ? (S.tool === 'move' ? 'Drag an arrow or plane handle to move along it' : 'Drag a colored ring to rotate about that axis') : 'Select a component to show the handles';

@@ -200,7 +200,7 @@ export const toggleHelp = () => st.open ? closeHelp() : openHelp();
 export function init() {
   document.body.insertAdjacentHTML('beforeend', `<aside id="help" role="dialog" aria-modal="false" aria-labelledby="helpTitle" hidden>
   <div class="hh"><button type="button" class="hx hnav" id="helpBack" title="Back (Alt+←)" aria-label="Back" disabled>‹</button><button type="button" class="hx hnav" id="helpFwd" title="Forward (Alt+→)" aria-label="Forward" disabled>›</button><b id="helpTitle">Help</b><input type="search" id="helpQ" placeholder="Search Help…" aria-label="Search Help" autocomplete="off"><button type="button" class="hx" id="helpClose" title="Close (Esc)" aria-label="Close Help">×</button></div>
-  <div class="hbody"><nav id="helpNav" aria-label="Help topics"></nav><article id="helpDoc" tabindex="-1"></article></div></aside>`);
+  <div class="hbody"><nav id="helpNav" aria-label="Help topics" lang="vi"></nav><article id="helpDoc" tabindex="-1" lang="vi"></article></div></aside>`);
   const el = $('#help');
   $('#bHelp').onclick = () => toggleHelp();
   $('#helpClose').onclick = () => closeHelp();

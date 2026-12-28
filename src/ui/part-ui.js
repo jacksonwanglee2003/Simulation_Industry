@@ -41,16 +41,22 @@ const STATE_TXT = { under: 'Under Defined', full: 'Fully Defined', over: 'Over D
 // The CommandManager tab (Features or Sketch) and the left pane (FeatureManager or PropertyManager)
 // follow what is going on, as in SolidWorks; a click on a tab overrides that until the state changes.
 let tabPin = null, tabAuto = null, pmPin = null, pmAuto = null, pendTool = null, pendConvert = null;
+// the selected tab of a tab row, for screen readers (written only when it changes: a page change redraws the 3D view)
+const ariaSel = (id, on) => { const e = $(id); if (e && e.getAttribute('aria-selected') !== String(on)) e.setAttribute('aria-selected', String(on)); };
 export function partUi() {
   poke();
   const P = S.pe; if (!P) return;
   const f = editing();
   document.body.classList.toggle('sketch', !!f);
   if (!!f !== tabAuto) { tabAuto = !!f; tabPin = null; }
-  document.body.classList.toggle('sktab', tabPin != null ? tabPin : tabAuto);
+  const skTab = tabPin != null ? tabPin : tabAuto;
+  document.body.classList.toggle('sktab', skTab);
+  ariaSel('#ptFeat', !skTab); ariaSel('#ptSketch', skTab);
   const pa = !!P.dlg || !!(f && P.sel.length);
   if (pa !== pmAuto) { pmAuto = pa; pmPin = null; }
-  document.body.classList.toggle('pmv', pmPin != null ? pmPin : pmAuto);
+  const pmTab = pmPin != null ? pmPin : pmAuto;
+  document.body.classList.toggle('pmv', pmTab);
+  ariaSel('#mtTree', !pmTab); ariaSel('#mtPm', pmTab);
   setCorner(P.dlg ? okFeature : f ? () => { if (!P.pend) exitSketch(); } : null, P.dlg ? cancelFeature : null,
     P.dlg ? 'OK (Enter)' : 'Exit Sketch (Enter)');
   $$('[data-sk]').forEach(b => b.classList.toggle('on', !!f && b.dataset.sk === P.tool));

@@ -33,10 +33,10 @@ import { applyPartField, cadHTML, customHTML, designerOverview, dofHTML, dofText
 
 export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 function fieldHTML(it, f) {
-  const k = 'p.' + f.k, v = it.p[f.k], dis = locked() ? ' disabled' : '';
-  if (f.color) return `<div class="r"><label>${esc(f.l)}</label><input type="color" data-k="${k}" value="${esc(v)}"${dis}></div>`;
-  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${dis}>${f.opts.map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
-  return `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(numStr(v))}"${dis}><span>${esc(f.u || '')}</span></div>${f.hint ? `<small class="h">${esc(f.hint)}</small>` : ''}</div>`;
+  const k = 'p.' + f.k, v = it.p[f.k], dis = locked() ? ' disabled' : '', al = ` aria-label="${esc(f.l + (f.u ? ` (${f.u})` : ''))}"`;
+  if (f.color) return `<div class="r"><label>${esc(f.l)}</label><input type="color" data-k="${k}" value="${esc(v)}"${al}${dis}></div>`;
+  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${al}${dis}>${f.opts.map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
+  return `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(numStr(v))}"${al}${dis}><span>${esc(f.u || '')}</span></div>${f.hint ? `<small class="h">${esc(f.hint)}</small>` : ''}</div>`;
 }
 function calcHTML(it) {
   const p = it.p, rows = [];
@@ -91,7 +91,7 @@ function propHTML() {
   }
   const Ty = T(it), dis = locked() ? ' disabled' : '';
   const hosts = S.doc.items.filter(h => canHost(h.id, it) && !h.spawned);
-  const txt = (k, l, v, extra = '') => `<div class="r"><label>${esc(l)}</label><input type="text" data-k="${k}" value="${esc(v)}"${dis}${extra}></div>`;
+  const txt = (k, l, v, extra = '') => `<div class="r"><label>${esc(l)}</label><input type="text" data-k="${k}" value="${esc(v)}" aria-label="${esc(l)}"${dis}${extra}></div>`;
   // X, Y and Z fields with a colored axis tag in front (red, green, blue), under a small caption
   const n3 = (a, cap, u) => `<div class="r3h">${cap} (${u})</div><div class="r3 xyz">${[0, 1, 2].map(i => `<div><label class="xt" title="${cap} ${'XYZ'[i]} (${u})">${'XYZ'[i]}</label><input type="text" inputmode="decimal" data-k="${a}.${i}" value="${numStr(it[a][i])}" aria-label="${cap} ${'XYZ'[i]} (${u})"${dis}></div>`).join('')}</div>`;
   const grp = (title, fs) => { const v = fs.filter(f => !f.show || f.show(it.p)); return v.length ? sec(title, v.map(f => fieldHTML(it, f)).join('')) : ''; };
@@ -189,7 +189,7 @@ export function refreshOverview() {
 export function repane() {
   const pane = $('#pane'), ae = document.activeElement, k = ae && pane.contains(ae) && ae.dataset ? (ae.dataset.k || ae.dataset.mk) : null;
   pane.innerHTML = S.tab === 'tree' ? treeHTML() : propHTML();
-  $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  $$('.tabs button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); if (b.getAttribute('aria-selected') !== String(on)) b.setAttribute('aria-selected', String(on)); });
   if (k) { const f = pane.querySelector(`[data-k="${CSS.escape(k)}"],[data-mk="${CSS.escape(k)}"]`); if (f && !f.disabled) { f.focus(); f.select && f.select(); } }
   const b = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   b('#pMate', () => openMate()); b('#pFix', () => setFixed(cur(), !cur().fixed)); b('#pDetach', () => detach(cur())); b('#pDup', dup); b('#pDel', del);

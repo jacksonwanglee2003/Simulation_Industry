@@ -69,7 +69,7 @@ function sorted(list) {
 const missTip = c => { const m = libMissing(c); return m.length ? `\u26a0 ${missingNote(m, c).replace(/^its/, 'Its')} ${m.length === 1 ? 'is' : 'are'} not in this browser, so it cannot be built (they were not kept, as when the storage was full). Import its component or library file again.` : ''; };
 // Placing such a component in the line: it goes in, but says why it shows no parts.
 const warnMiss = id => { const c = libGet(id); if (c && libMissing(c).length) toast(`Placed ${c.name}, but ${missingNote(libMissing(c), c)} ${libMissing(c).length === 1 ? 'is' : 'are'} not in this browser, so its parts cannot be built. Import its component or library file again.`); };
-const entHTML = (key, id, type, name, sub, extra = '', thumb = '', tip = '') => `<div class="ent${thumb ? ' th' : ''}" data-${key}="${esc(id)}" title="${esc(tip || 'Drag into the viewport, or click to add')}"><div class="ic">${thumb ? `<img src="${esc(thumb)}" alt="">` : iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
+const entHTML = (key, id, type, name, sub, extra = '', thumb = '', tip = '') => `<div class="ent${thumb ? ' th' : ''}" data-${key}="${esc(id)}" title="${esc(tip || 'Drag into the viewport, or click to add')}" tabindex="0" role="button"><div class="ic">${thumb ? `<img src="${esc(thumb)}" alt="">` : iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
 const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.join('')}${extra}</details>`;
 
 export function renderLib() {
@@ -81,7 +81,7 @@ export function renderLib() {
     // the part open in the Part environment, a file, and another copy of a part already in the assembly
     const cp = currentPart(), used = new Map();
     for (const i of S.doc.items) if (i.type === 'cad') used.set(i.src, (used.get(i.src) || 0) + 1);
-    const act = (k, v, name, sub) => `<div class="ent aent" data-${k}="${esc(v)}" title="Click to insert"><div class="ic">${iconSVG('part')}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div></div>`;
+    const act = (k, v, name, sub) => `<div class="ent aent" data-${k}="${esc(v)}" title="Click to insert" tabindex="0" role="button"><div class="ic">${iconSVG('part')}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div></div>`;
     const ins = [cp ? act('acur', 1, cp.name, 'The part open in the Part environment') : '', act('afile', 1, 'From a file…', 'A .part.json from the Part environment or a STEP file'),
       asm ? '' : act('aopen', 1, 'Open an assembly…', 'An .asm.json or STEP file, as the whole component')].filter(Boolean);
     const mine = [...used].map(([k, n]) => { const sc = getSrc(k); return sc && has(sc.name) ? act('asrc', k, sc.name, `${n} in the ${asm ? 'assembly' : 'component'} · ${sc.kind === 'step' ? 'STEP file' : 'part file'} · click for another copy`) : ''; }).filter(Boolean);
@@ -350,6 +350,10 @@ const entPreset = en => {
 // Event wiring. main.js calls init() once, in the order the original single file ran these lines.
 export function init() {
   $('#q').addEventListener('input', renderLib);
+  // keyboard: Enter or Space on a focused library entry does what a click on it does
+  $('#libList').addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ent') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+  });
   $('#libList').addEventListener('click', e => {
     const a = e.target.closest('.aent');
     if (a) {

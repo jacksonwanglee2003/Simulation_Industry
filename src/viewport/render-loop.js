@@ -78,8 +78,9 @@ export function init() {
   tc.addEventListener('change', mark); // the move/rotate gizmo lights the axis under the cursor
   document.addEventListener('visibilitychange', mark);
   // Anything that updates the page (tree, Property Manager) usually changes the model too. The readouts that
-  // follow the mouse (coordinates, the cursor shape, a dragged library item) and toasts do not.
-  const quiet = new Set(['co', 'simT', 'toast', 'ghost']);
+  // follow the mouse (coordinates, the cursor shape, a dragged library item), the run time and run-state chip and toasts
+  // do not.
+  const quiet = new Set(['co', 'simT', 'simS', 'toast', 'ghost']);
   const counts = r => {
     for (let n = r.target; n && n !== document.body; n = n.parentNode) if (n.id && quiet.has(n.id)) return false;
     return !(r.type === 'attributes' && r.attributeName === 'class' && r.target === stage);
