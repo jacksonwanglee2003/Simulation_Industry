@@ -57,7 +57,7 @@ details.cat summary em{font-style:normal;color:var(--muted);font-weight:400}
 .ent:hover .ub{display:flex}
 .ent .ub button{width:24px;height:24px;border:1px solid var(--rule);background:var(--bg);border-radius:3px;padding:0;display:grid;place-items:center}
 .ent .ub svg.i{width:14px;height:14px}
-.ent .tag{font-size:10.5px;color:var(--acc);border:1px solid var(--acc);border-radius:3px;padding:0 4px;margin-left:4px}
+.ent .tag{font-size:var(--fs-xs);color:var(--acc);border:1px solid var(--acc);border-radius:3px;padding:0 4px;margin-left:4px}
 .libact{display:grid;gap:6px;padding:10px}
 .btn{height:30px;padding:0 10px;border:1px solid var(--rule);background:var(--bg);border-radius:4px;white-space:nowrap}
 .btn:hover{border-color:var(--acc);color:var(--acc)}

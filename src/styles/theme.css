@@ -148,7 +148,7 @@ body.part.sketch #sb .mode::after{content:"Editing Sketch"}
 
 @media (max-width:900px){
  #lib{left:auto;right:0}#side{right:auto;left:0}
- .rb{min-width:44px;height:48px;font-size:10.5px}.rb svg.i{width:20px;height:20px}
+ .rb{min-width:44px;height:48px;font-size:var(--fs-xs)}.rb svg.i{width:20px;height:20px}
 }
 #ptree{order:1}#pside{order:3}
 @media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
