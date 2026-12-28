@@ -4,7 +4,8 @@
 import { JSDOM, VirtualConsole } from 'jsdom';
 import fs from 'fs';
 
-export async function simPage({ storage = null, record = false, theme = null } = {}) {
+// setup(w): optional, runs in beforeParse after the stand-ins (e.g. a window.claude stand-in).
+export async function simPage({ storage = null, record = false, theme = null, setup = null } = {}) {
   const html = fs.readFileSync('dist/mo-phong-he-thong-3d.html', 'utf8');
   const errs = [];
   const vc = new VirtualConsole(); vc.on('jsdomError', e => { const m = e.detail?.stack || e.message; if (!/getContext|navigation to another/.test(m)) errs.push('jsdomError: ' + m); }); vc.on('error', e => errs.push('console.error: ' + e)); vc.on('warn', () => { });
@@ -34,6 +35,7 @@ export async function simPage({ storage = null, record = false, theme = null } =
         w.MediaRecorder = MR;
         w.HTMLCanvasElement.prototype.captureStream = () => ({ getTracks: () => [{ stop() { } }] });
       }
+      if (setup) setup(w);
     },
   });
   const w = dom.window, d = w.document;
