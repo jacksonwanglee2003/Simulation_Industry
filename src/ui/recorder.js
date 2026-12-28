@@ -37,7 +37,7 @@ function show() {
   b.classList.toggle('on', !!rec);
   const t = rec ? clock((now() - rec.t0) / 1000) : '';
   b.querySelector('.rl').textContent = rec ? 'Stop ' + t : 'Record';
-  b.title = rec ? 'Stop recording and save the video' : 'Record a video of the 3D view. Zoom, pan and rotate while it records and the video follows.';
+  b.title = rec ? 'Stop — stop recording and save the video' : 'Record — a video of the 3D view; zoom, pan and rotate while it records and the video follows';
   if (badge) { badge.hidden = !rec; badge.querySelector('b').textContent = t; }
 }
 
