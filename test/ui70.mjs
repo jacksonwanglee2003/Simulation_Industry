@@ -102,7 +102,15 @@ ok(d.documentElement.dataset.theme !== th && open(), 'switching the theme keeps 
 sim.view.setTheme(th);
 
 // ---- the panel leaves the 3D view in sight
-ok(/#help\{position:fixed;top:38px;right:0;bottom:0;width:min\(470px,100vw\)/.test(css), 'Help is a drawer on the right under the toolbar (not a modal over the 3D view)');
+// (the top and bottom may come from the layout tokens: --tb-h is the toolbar's height, 38px, and --sb-h the status
+// bar's; the toolbar's own height must be that token or the same 38px, so the drawer starts just under it)
+{
+  const m = /#help\{position:fixed;top:(38px|var\(--tb-h\));right:0;bottom:(0|var\(--sb-h\));width:min\(470px,100vw\)/.exec(css);
+  const tbH = [...css.matchAll(/:root\{[^}]*--tb-h:([^;}]+)/g)].map(x => x[1].trim()), sbH = [...css.matchAll(/:root\{[^}]*--sb-h:([^;}]+)/g)].map(x => x[1].trim());
+  const tbRule = [...css.matchAll(/(?:^|\})\s*#tb\{[^}]*height:([^;}]+)/gm)].map(x => x[1].trim()).at(-1); // the last #tb rule wins
+  ok(!!m && tbH.length && tbH.every(v => v === '38px') && (m[2] === '0' || sbH.length) && (tbRule === '38px' || tbRule === 'var(--tb-h)'),
+    `Help is a drawer on the right under the toolbar (not a modal over the 3D view) · top ${m && m[1]}, bottom ${m && m[2]}, --tb-h ${tbH.join('/')}, toolbar height ${tbRule}`);
+}
 ok(!d.getElementById('modal').classList.contains('open'), 'no modal dialog opens with it');
 sim.help.close();
 

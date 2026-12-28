@@ -53,7 +53,7 @@
 body{font:var(--fs-sm)/var(--lh) var(--font-ui);background:var(--panel);color:var(--ink);-webkit-font-smoothing:antialiased}
 
 /* top bar */
-#tb{height:38px;background:var(--bar);border-bottom:1px solid var(--rule);gap:6px;padding:0 10px}
+#tb{height:var(--tb-h);background:var(--bar);border-bottom:1px solid var(--rule);gap:6px;padding:0 10px}
 #tb .brand{font-size:13px;font-weight:600;letter-spacing:.01em}
 #tb .brand b{width:22px;height:22px;border-radius:5px;background:var(--acc);display:grid;place-items:center}
 #tb .brand b svg{stroke:#fff;width:14px;height:14px}
@@ -162,7 +162,7 @@ details.cat summary{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:u
 .simt b{font:600 13px/1 var(--font-mono)}
 
 /* status bar */
-#sb{background:var(--bar);border-top:1px solid var(--rule);color:var(--muted)}
+#sb{height:var(--sb-h);background:var(--bar);border-top:1px solid var(--rule);color:var(--muted)}
 .tg{border-radius:var(--r)}
 .tg.on{color:var(--acc-ink);background:var(--accbg);border-color:transparent}
 
