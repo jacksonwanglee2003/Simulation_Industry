@@ -51,7 +51,7 @@ export function statsHTML() {
 const setT = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
 const setH = (el, h) => { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
 // Write the new numbers into the panel as it is (no new rows or sections), and add the new events to the log.
-function patch(b, s, evs, st) {
+function patch(b, s, evs, st, atEnd) {
   const pv = prodVals(s);
   for (const c of b.querySelectorAll('[data-stat]')) if (c.dataset.stat in pv) setH(c, pv[c.dataset.stat]);
   const eyes = b.querySelectorAll('tr[data-eye]');
@@ -68,7 +68,13 @@ function patch(b, s, evs, st) {
     const tb = lg.querySelector('tbody');
     if (evs.length > st.n) {
       tb.insertAdjacentHTML('beforeend', evs.slice(Math.max(st.n, evs.length - LOG_ROWS)).map(logRow).join(''));
-      while (tb.rows.length > LOG_ROWS) tb.firstElementChild.remove();
+      const extra = tb.rows.length - LOG_ROWS;
+      if (extra > 0) {
+        // rows trimmed from the top would move what the person is reading: keep the first row that stays where it was
+        const keep = !atEnd && tb.rows[extra], y0 = keep ? keep.offsetTop : 0;
+        for (let k = 0; k < extra; k++) tb.firstElementChild.remove();
+        if (keep) lg.scrollTop -= y0 - keep.offsetTop;
+      }
     }
     const note = lg.nextElementSibling; if (note && note.matches('small.h')) setT(note, logNote(evs.length));
   }
@@ -83,7 +89,7 @@ export function refreshStats() {
   const lg = $('#sLog'), atEnd = !lg || lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 4;
   const s = lineStats(world), evs = world.events, st = b._st || (b._st = built);
   if (!st || st.evs !== evs || evs.length < st.n || evs.length - st.n > LOG_ROWS || st.key !== shapeOf(s, evs)) { b.innerHTML = bodyHTML(s); b._st = built; }
-  else patch(b, s, evs, st);
+  else patch(b, s, evs, st, atEnd);
   setT($('#pane .pmhd > div'), headText());
   const l2 = $('#sLog'); if (l2 && atEnd) l2.scrollTop = l2.scrollHeight;
 }
