@@ -7,7 +7,7 @@ import { drawing, invalidate, live } from '../core/redraw.js';
 import { cur } from '../document/query.js';
 import { advance } from '../document/playback.js';
 import { ovl, syncOverlays } from '../ui/mate-manager.js';
-import { livePos, repane } from '../ui/properties.js';
+import { livePos, refreshOverview } from '../ui/properties.js';
 import { refreshStats } from '../ui/stats.js';
 import { throughCamera } from './views.js';
 import { controls, fitClip } from './camera-controls.js';
@@ -44,7 +44,7 @@ export function frame(now) {
     invalidate();
     advance(dt * S.rate);
     if (S.thru) throughCamera(S.thru); // View Through Camera follows a camera that moves (on an axis)
-    if (now - uiT > 120) { uiT = now; setSimT(); livePos(); if (S.pm === 'stats' && S.mode === 'line') { if (now - statT > 250) { statT = now; refreshStats(); } } else if (!cur() && S.tab === 'prop' && !(S.pm && S.mode === 'line')) { const el = $('#pane table'); if (el) repane(); } }
+    if (now - uiT > 120) { uiT = now; setSimT(); livePos(); if (S.pm === 'stats' && S.mode === 'line') { if (now - statT > 250) { statT = now; refreshStats(); } } else if (!cur() && S.tab === 'prop' && !(S.pm && S.mode === 'line')) refreshOverview(); }
   } else setSimT();
   const k = camSig(); if (k !== camKey) { camKey = k; invalidate(); }
   if (drawing(now) || now - drawnAt > HEARTBEAT) {

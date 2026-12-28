@@ -15,29 +15,76 @@ const row = (a, b, id) => `<tr><td>${esc(a)}</td><td class="n"${id ? ` data-stat
 const tbl = (head, rows) => `<table class="stbl"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 const v = x => x == null ? '–' : esc(String(x));
 
-function bodyHTML() {
-  const s = lineStats(world);
-  const prod = `<table><tbody>${row('Run time', nf(s.time, 2) + ' s', 'time')}${row('Products fed', `${s.fed}${s.fedNG ? ` <small>(${s.fedOK} OK, ${s.fedNG} NG)</small>` : ''}`, 'fed')}${row('In the line now', s.inLine, 'inLine')}${row('Passed to the next conveyor or table', s.transferred, 'transferred')}${row('Left the line at a belt end', s.removed, 'removed')}${row('Unloaded from a rotary table', s.unloaded, 'unloaded')}${row('Rejected by a pusher', `${s.rejected}${s.rejected ? ` <small>(${s.rejectedNG} NG)</small>` : ''}`, 'rejected')}${row('Throughput (leaving the line)', nf(s.throughput, 2) + ' /min', 'throughput')}</tbody></table>`;
+const evClass = r => `ev-${esc(r.kind)}${r.result === 'NG' ? ' res-ng' : r.result === 'OK' ? ' res-ok' : ''}`;
+const logRow = e => { const r = eventRow(world, e); return `<tr class="${evClass(r)}"><td class="n">${nf(r.t, 2)}</td><td>${esc(r.kind)}</td><td>${esc(r.item)}</td><td>${esc(r.product)}</td><td>${esc([r.state, r.result, r.detail].filter(Boolean).join(' · '))}</td></tr>`; };
+// The Production table's values, by their data-stat id (HTML: some carry a <small> note).
+const prodVals = s => ({
+  time: nf(s.time, 2) + ' s', fed: `${s.fed}${s.fedNG ? ` <small>(${s.fedOK} OK, ${s.fedNG} NG)</small>` : ''}`, inLine: String(s.inLine), transferred: String(s.transferred),
+  removed: String(s.removed), unloaded: String(s.unloaded), rejected: `${s.rejected}${s.rejected ? ` <small>(${s.rejectedNG} NG)</small>` : ''}`, throughput: nf(s.throughput, 2) + ' /min',
+});
+const camsOf = s => s.cameras.filter(c => c.trigger !== 'off' || c.triggers);
+const logNote = n => `Showing the last ${LOG_ROWS} of ${n} events. Export CSV has all of them.`;
+const headText = () => `${world.t > 0 ? (S.play ? 'Running' : 'Paused') + ' at ' + nf(world.t, 2) + ' s' : 'Ready · click Play or Step to collect numbers'}. Reset clears them.`;
+// What decides the panel's layout (its sections and rows); while it stays the same a refresh only writes numbers.
+const shapeOf = (s, evs) => JSON.stringify([s.sensors.map(x => [x.id, x.name]), camsOf(s).map(c => [c.id, c.name]), s.pushers.map(p => [p.id, p.name]),
+  s.rules.map(r => [r.id, r.name, r.on, r.text]), evs.length > 0, evs.length > LOG_ROWS]);
+let built = null; // { key, n, evs } of the last panel body made by bodyHTML
+
+function bodyHTML(s = lineStats(world)) {
+  const pv = prodVals(s);
+  const prod = `<table><tbody>${row('Run time', pv.time, 'time')}${row('Products fed', pv.fed, 'fed')}${row('In the line now', pv.inLine, 'inLine')}${row('Passed to the next conveyor or table', pv.transferred, 'transferred')}${row('Left the line at a belt end', pv.removed, 'removed')}${row('Unloaded from a rotary table', pv.unloaded, 'unloaded')}${row('Rejected by a pusher', pv.rejected, 'rejected')}${row('Throughput (leaving the line)', pv.throughput, 'throughput')}</tbody></table>`;
   const eyes = s.sensors.length ? sec('Photo Eyes', tbl(['Photo eye', 'State', 'Count', 'Cycle time'], s.sensors.map(x => `<tr data-eye="${esc(x.id)}"><td>${esc(x.name)}</td><td class="${x.on ? 'son' : ''}">${x.on ? 'ON' : 'OFF'}</td><td class="n">${x.count}</td><td class="n">${x.cycle == null ? '–' : nf(x.cycle, 2) + ' s'}</td></tr>`)) + '<small class="h">Cycle time: the mean time between products at the photo eye.</small>') : '';
-  const cams = s.cameras.filter(c => c.trigger !== 'off' || c.triggers);
-  const insp = cams.length ? sec('Inspections', tbl(['Camera', 'Triggers', 'Whole', 'Partly', 'Missed', 'OK', 'NG'], cams.map(c => `<tr data-cam="${esc(c.id)}"><td>${esc(c.name)}</td><td class="n">${c.triggers}</td><td class="n">${c.full}</td><td class="n">${c.partial}</td><td class="n">${c.missed}</td><td class="n">${c.ok}</td><td class="n">${c.ng}</td></tr>`)) + '<small class="h">Whole: products whole in the field of view and in focus. Partly: partly in view or out of focus (a missed image). Missed: triggers that saw no whole product.</small>') : '';
-  const push = s.pushers.length ? sec('Pushers', tbl(['Pusher', 'Fired', 'Rejected'], s.pushers.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${p.fired}</td><td class="n">${p.rejected}</td></tr>`))) : '';
-  const rules = s.rules.length ? sec('Rules', tbl(['Rule', 'Fired'], s.rules.map(r => `<tr title="${esc(r.text)}"${r.on ? '' : ' class="off"'}><td>${esc(r.name)}</td><td class="n">${r.fired}</td></tr>`))) : '';
+  const cams = camsOf(s);
+  const insp = cams.length ? sec('Inspections', tbl(['Camera', 'Triggers', 'Whole', 'Partly', 'Missed', 'OK', 'NG'], cams.map(c => `<tr data-cam="${esc(c.id)}"><td>${esc(c.name)}</td><td class="n">${c.triggers}</td><td class="n">${c.full}</td><td class="n">${c.partial}</td><td class="n">${c.missed}</td><td class="n ok">${c.ok}</td><td class="n ng${c.ng ? ' hot' : ''}">${c.ng}</td></tr>`)) + '<small class="h">Whole: products whole in the field of view and in focus. Partly: partly in view or out of focus (a missed image). Missed: triggers that saw no whole product.</small>') : '';
+  const push = s.pushers.length ? sec('Pushers', tbl(['Pusher', 'Fired', 'Rejected'], s.pushers.map(p => `<tr data-push="${esc(p.id)}"><td>${esc(p.name)}</td><td class="n">${p.fired}</td><td class="n">${p.rejected}</td></tr>`))) : '';
+  const rules = s.rules.length ? sec('Rules', tbl(['Rule', 'Fired'], s.rules.map(r => `<tr data-rule="${esc(r.id)}" title="${esc(r.text)}"${r.on ? '' : ' class="off"'}><td>${esc(r.name)}</td><td class="n">${r.fired}</td></tr>`))) : '';
   const evs = world.events, from = Math.max(0, evs.length - LOG_ROWS);
-  const log = evs.slice(from).map(e => { const r = eventRow(world, e); return `<tr class="ev-${esc(r.kind)}"><td class="n">${nf(r.t, 2)}</td><td>${esc(r.kind)}</td><td>${esc(r.item)}</td><td>${esc(r.product)}</td><td>${esc([r.state, r.result, r.detail].filter(Boolean).join(' · '))}</td></tr>`; });
-  const logSec = sec(`Event Log (${evs.length})`, `${evs.length ? `<div class="slog" id="sLog">${tbl(['t (s)', 'Event', 'Item', 'Product', 'Detail'], log)}</div>${from ? `<small class="h">Showing the last ${LOG_ROWS} of ${evs.length} events. Export CSV has all of them.</small>` : ''}` : '<div class="empty">No events yet. Click Play or Step: transfers, photo eyes, inspections, rejects and rules are listed here.</div>'}
+  const log = evs.slice(from).map(logRow);
+  const logSec = sec(`Event Log (${evs.length})`, `${evs.length ? `<div class="slog" id="sLog">${tbl(['t (s)', 'Event', 'Item', 'Product', 'Detail'], log)}</div>${from ? `<small class="h">${logNote(evs.length)}</small>` : ''}` : '<div class="empty">No events yet. Click Play or Step: transfers, photo eyes, inspections, rejects and rules are listed here.</div>'}
     <div class="acts"><button class="btn" id="sCsv"${evs.length ? '' : ' disabled'} title="Download the event log as a .csv file (one row per event)">Export CSV</button></div>`);
+  built = { key: shapeOf(s, evs), n: evs.length, evs };
   return sec('Production', prod) + eyes + insp + push + rules + logSec;
 }
 export function statsHTML() {
-  return `<div class="hd pmhd"><h2>${ic('stats')} Statistics</h2><div>${world.t > 0 ? (S.play ? 'Running' : 'Paused') + ' at ' + nf(world.t, 2) + ' s' : 'Ready · click Play or Step to collect numbers'}. Reset clears them.</div><button class="btn" id="sClose" title="Close Statistics (Esc)">Close</button></div><div id="statsBody">${bodyHTML()}</div>`;
+  return `<div class="hd pmhd"><h2>${ic('stats')} Statistics</h2><div>${headText()}</div><button class="btn" id="sClose" title="Close Statistics (Esc)">Close</button></div><div id="statsBody">${bodyHTML()}</div>`;
 }
-// Refresh the numbers in place (keeps the event log scrolled to its end when it was there).
+const setT = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+const setH = (el, h) => { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
+// Write the new numbers into the panel as it is (no new rows or sections), and add the new events to the log.
+function patch(b, s, evs, st) {
+  const pv = prodVals(s);
+  for (const c of b.querySelectorAll('[data-stat]')) if (c.dataset.stat in pv) setH(c, pv[c.dataset.stat]);
+  const eyes = b.querySelectorAll('tr[data-eye]');
+  s.sensors.forEach((x, k) => { const r = eyes[k]; if (!r) return; const c = r.children; if (c[1].className !== (x.on ? 'son' : '')) c[1].className = x.on ? 'son' : ''; setT(c[1], x.on ? 'ON' : 'OFF'); setT(c[2], String(x.count)); setT(c[3], x.cycle == null ? '–' : nf(x.cycle, 2) + ' s'); });
+  const cams = b.querySelectorAll('tr[data-cam]');
+  camsOf(s).forEach((x, k) => { const r = cams[k]; if (!r) return; const c = r.children; [x.triggers, x.full, x.partial, x.missed, x.ok, x.ng].forEach((v, j) => setT(c[j + 1], String(v))); c[6].classList.toggle('hot', !!x.ng); });
+  const push = b.querySelectorAll('tr[data-push]');
+  s.pushers.forEach((p, k) => { const r = push[k]; if (r) { setT(r.children[1], String(p.fired)); setT(r.children[2], String(p.rejected)); } });
+  const rules = b.querySelectorAll('tr[data-rule]');
+  s.rules.forEach((x, k) => { const r = rules[k]; if (r) setT(r.children[1], String(x.fired)); });
+  const lg = $('#sLog');
+  if (lg) {
+    setT(lg.closest('.sec').querySelector('h4'), `Event Log (${evs.length})`);
+    const tb = lg.querySelector('tbody');
+    if (evs.length > st.n) {
+      tb.insertAdjacentHTML('beforeend', evs.slice(Math.max(st.n, evs.length - LOG_ROWS)).map(logRow).join(''));
+      while (tb.rows.length > LOG_ROWS) tb.firstElementChild.remove();
+    }
+    const note = lg.nextElementSibling; if (note && note.matches('small.h')) setT(note, logNote(evs.length));
+  }
+  st.n = evs.length;
+}
+// Refresh the numbers in place (keeps the event log scrolled to its end when it was there). The panel is made again
+// only when its layout changes (a photo eye, camera, pusher or rule added, removed or renamed, the first event,
+// more events than the log shows, a Reset); otherwise only the numbers are written and new events added to the log,
+// so a refresh during Play costs little and keeps hover, focus and the log's scroll position.
 export function refreshStats() {
   const b = $('#statsBody'); if (!b || S.pm !== 'stats') return;
   const lg = $('#sLog'), atEnd = !lg || lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 4;
-  b.innerHTML = bodyHTML();
-  const hd = $('#pane .pmhd > div'); if (hd) hd.textContent = `${world.t > 0 ? (S.play ? 'Running' : 'Paused') + ' at ' + nf(world.t, 2) + ' s' : 'Ready · click Play or Step to collect numbers'}. Reset clears them.`;
+  const s = lineStats(world), evs = world.events, st = b._st || (b._st = built);
+  if (!st || st.evs !== evs || evs.length < st.n || evs.length - st.n > LOG_ROWS || st.key !== shapeOf(s, evs)) { b.innerHTML = bodyHTML(s); b._st = built; }
+  else patch(b, s, evs, st);
+  setT($('#pane .pmhd > div'), headText());
   const l2 = $('#sLog'); if (l2 && atEnd) l2.scrollTop = l2.scrollHeight;
 }
 export function exportCsv() {
