@@ -89,20 +89,26 @@ for (const [th, M] of [['light', light], ['dark', dark]]) {
   const low3 = UI3.map(([a, b]) => [a, b, ratio(col(M, a), col(M, b))]).filter(x => !(x[2] >= 3));
   ok(!low3.length, `${th}: field borders, chip dots and the accent mark at least 3:1 · below: ${low3.map(([a, b, r]) => `${a} on ${b} ${r.toFixed(2)}`).join(', ')}`);
 }
-// the state marks of a FeatureManager row on a selected row (.tr.on, --accbg): (f) fixed and (-) under defined in
-// --muted, (+) over defined in --st-ng (panels.css .fx); (f) fully defined has its own colour in light (pro.css)
+// the state marks of a FeatureManager row on a selected row (.tr.on, --accbg): pro.css gives them the on-accent
+// tokens, (f) fixed and (-) under defined --muted-on-acc, (+) over defined --st-ng-on-acc, fully defined
+// --st-ok-on-acc (B's fix of T3; the plain --muted / --st-ng are under 4.5:1 on --accbg)
+{
+  const pro = css['styles/pro.css'], uses = [['.tr.on .fx', '--muted-on-acc'], ['.tr.on .fx.full', '--st-ok-on-acc'], ['.tr.on .fx.over', '--st-ng-on-acc']]
+    .filter(([sel, t]) => !new RegExp(sel.replace(/\./g, '\\.').replace(/ /g, '\\s+') + '\\s*\\{\\s*color\\s*:\\s*var\\(' + t + '\\)').test(pro));
+  ok(!uses.length, `pro.css colours the state marks of a selected tree row with the on-accent tokens · missing: ${uses.map(u => u.join(' ')).join(', ')}`);
+}
 for (const [th, M] of [['light', light], ['dark', dark]]) {
-  const pairs = [['--muted', '--accbg', '(f) / (-)'], ['--st-ng', '--accbg', '(+)'], ...(th === 'dark' ? [['--st-ok', '--accbg', 'fully defined']] : [])];
+  const pairs = [['--muted-on-acc', '--accbg', '(f) / (-)'], ['--st-ng-on-acc', '--accbg', '(+)'], ['--st-ok-on-acc', '--accbg', 'fully defined']];
   const low = pairs.map(([a, b, w]) => [w, a, b, ratio(col(M, a), col(M, b))]).filter(x => !(x[3] >= 4.5));
   ok(!low.length, `${th}: the state marks on a selected tree row are at least 4.5:1 · below: ${low.map(([w, a, b, r]) => `${w} ${a} on ${b} ${r.toFixed(2)}`).join(', ')}`);
 }
-// the hard-coded colours of round 2
+// the colours of round 2 (now the on-accent tokens): fully defined on a selected row, Delete under the cursor (on
+// --accbg when focused, on --hov when hovered)
 {
-  const pro = css['styles/pro.css'];
-  const fxL = /\.tr\.on \.fx\.full\{color:(#[0-9a-f]{6})\}/i.exec(pro)?.[1], danL = /#cmenu button\.dan:hover:not\(\[disabled\]\),#cmenu button\.dan:focus\{color:(#[0-9a-f]{6})\}/i.exec(pro)?.[1];
-  const danD = /:root\[data-theme=dark\] #cmenu button\.dan:hover:not\(\[disabled\]\),:root\[data-theme=dark\] #cmenu button\.dan:focus\{color:(#[0-9a-f]{6})\}/i.exec(pro)?.[1];
-  const r = [fxL && ratio(fxL, col(light, '--accbg')), danL && ratio(danL, col(light, '--accbg')), danL && ratio(danL, col(light, '--hov')), danD && ratio(danD, col(dark, '--accbg')), danD && ratio(danD, col(dark, '--hov'))];
-  ok(r.every(x => x >= 4.5), `the fully defined mark on a selected row (${fxL}) and Delete under the cursor (${danL} / ${danD}) are at least 4.5:1 on the selection and hover colours · ${r.map(x => x && x.toFixed(2)).join(', ')}`);
+  const pro = css['styles/pro.css'], dan = /#cmenu button\.dan:hover:not\(\[disabled\]\),#cmenu button\.dan:focus\{color:var\(--st-ng-on-acc\)\}/.test(pro);
+  const r = [['light', light], ['dark', dark]].flatMap(([th, M]) => [[th + ' fully defined on --accbg', ratio(col(M, '--st-ok-on-acc'), col(M, '--accbg'))],
+    [th + ' Delete on --accbg', ratio(col(M, '--st-ng-on-acc'), col(M, '--accbg'))], [th + ' Delete on --hov', ratio(col(M, '--st-ng-on-acc'), col(M, '--hov'))]]);
+  ok(dan && r.every(x => x[1] >= 4.5), `the fully defined mark on a selected row and Delete under the cursor (--st-ng-on-acc${dan ? '' : ' not used by #cmenu button.dan'}) are at least 4.5:1 on the selection and hover colours · ${r.map(([w, x]) => `${w} ${x.toFixed(2)}`).join(', ')}`);
 }
 // ---- in the page: computed colours, both themes
 for (const theme of ['light', 'dark']) {

@@ -26,6 +26,7 @@
   --st-warn:#8a5a00;--st-warn-bg:#fff4d6;
   --st-info:#1b5fb8;--st-info-bg:#e6effc;
   --st-active:#9a5000;
+  --muted-on-acc:#5b6168;--st-ok-on-acc:#186b2d;--st-ng-on-acc:#a8231a; /* muted / status text on --accbg (a selected row, a menu row under the pointer) */
   --ax-fill:#c0392b;--ay-fill:#2e7d32;--az-fill:#2f6fbf;
   --ax:#c0392b;--ay:#2e7d32;--az:#2f6fbf;
   --dim-ink:#7b3fd0;            /* sketch dimensions (purple) */
@@ -43,6 +44,7 @@
   --st-warn:#e6b800;--st-warn-bg:#3a3218;
   --st-info:#8cbcf7;--st-info-bg:#1d3354;
   --st-active:#f2a33a;
+  --muted-on-acc:#aab0b7;--st-ok-on-acc:var(--st-ok);--st-ng-on-acc:#ff8a80;
   --ax-fill:#c0392b;--ay-fill:#2e7d32;--az-fill:#2f6fbf;
   --ax:#e06666;--ay:#66bb6a;--az:#5599e0;
   --dim-ink:#b48cf5;
@@ -252,10 +254,11 @@ button:disabled svg.xi{filter:grayscale(1);opacity:1}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}#agentBar .dot,#recBadge i{animation:none}}
 #lib #q:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 22%,transparent),0 0 0 6px var(--panel)}
 .ent .tag{color:var(--acc-ink);border-color:var(--accline)}
-/* contrast on highlighted rows: a full fixed state on a selected tree row, a destructive menu command on hover or focus */
-.tr.on .fx.full{color:#186b2d}:root[data-theme=dark] .tr.on .fx.full{color:var(--st-ok)}
-#cmenu button.dan:hover:not([disabled]),#cmenu button.dan:focus{color:#a8231a}
-:root[data-theme=dark] #cmenu button.dan:hover:not([disabled]),:root[data-theme=dark] #cmenu button.dan:focus{color:#ff8a80}
+/* contrast on highlighted rows (--accbg): the state marks of a selected tree row ((f)/(-) 4.65 light / 5.28 dark,
+   (+) 5.34 / 5.06, fully defined 4.91 / 5.07), a menu row's note and a destructive command on hover or focus */
+.tr.on .fx{color:var(--muted-on-acc)}.tr.on .fx.full{color:var(--st-ok-on-acc)}.tr.on .fx.over{color:var(--st-ng-on-acc)}
+#cmenu button:hover:not([disabled]) small,#cmenu button:focus small{color:var(--muted-on-acc)}
+#cmenu button.dan:hover:not([disabled]),#cmenu button.dan:focus{color:var(--st-ng-on-acc)}
 /* a toast keeps to three lines at most, so it never reaches the agent bar */
 #toast{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;line-height:1.35}
 /* keyboard: a focused library entry shows its action buttons, as hover does */
