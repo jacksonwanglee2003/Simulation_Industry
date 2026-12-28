@@ -36,7 +36,7 @@
   --bar:#1b1c1f;--bar2:#26282c;--barink:#d7dade;--barmut:#9aa0a7;
   --bg:#17181b;--panel:#202225;--head:#26282b;--hov:#2a2d33;--ctl:#2d2f34;--field:#141517;--paper:#1d1f22;
   --ink:#d7dade;--muted:#9aa0a7;
-  --rule:#2e3136;--line:#3a3e44;--line-field:#646b74;
+  --rule:#2e3136;--line:#3a3e44;--line-field:#6c737c;
   --acc:#4a8fe7;--acc-fill:#2f74d0;--acc-ink:#8cbcf7;--accbg:#2a3a50;--accline:#3f6ea8;
   --st-ok:#4cc26a;--st-ok-bg:#1e3326;--ok-fill:#2b7d42;
   --st-ng:#ff6b5e;--st-ng-bg:#3a2120;--ng-fill:#b42318;
@@ -236,14 +236,27 @@ button:disabled svg.xi{filter:grayscale(1);opacity:1}
 /* U20: number fields: tabular digits and the unit joined to the box as a suffix */
 .r .u input,.r3 input,.lrule .lnum input,.crow input,#skov .dimed,.dimdlg .dimed{font-variant-numeric:tabular-nums}
 .r .u{gap:0}
-.r .u span:not(:empty){position:relative;flex:none;display:grid;place-items:center;height:var(--h-ctl);min-width:32px;margin-left:calc(-1 * var(--r));padding:0 6px;border:1px solid var(--line-field);border-radius:0 var(--r) var(--r) 0;background:var(--ctl);color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
+.r .u input:has(+ span:not(:empty)){border-top-right-radius:0;border-bottom-right-radius:0}
+.r .u input:focus{position:relative;z-index:1} /* the focus ring paints over the suffix, not under it */
+.r .u span:not(:empty){flex:none;display:grid;place-items:center;height:var(--h-ctl);min-width:32px;padding:0 6px;border:1px solid var(--line-field);border-left:0;border-radius:0 var(--r) var(--r) 0;background:var(--ctl);color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
 .r .u span:empty{display:none}
 
-/* U23: the REC badge and the agent bar no longer sit on other controls */
+/* U23: the REC badge and the agent bar no longer sit on other controls. The badge is at the bottom left of the 3D view
+   (the command prompt lives in the status bar, so nothing else is there); the agent bar sits above the toast at its tallest
+   (three lines at 1.35 line height, see the end of this file) */
 #recBadge{top:auto;bottom:8px;left:8px}
-#agentBar{top:auto;bottom:calc(var(--mm-h) + var(--sb-h) + 52px)}
+#agentBar{top:auto;bottom:calc(var(--mm-h) + var(--sb-h) + 84px);background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:var(--sh-pop)}
+#agentBar .dot{background:var(--st-warn)}
 /* U25: the agent's dot blinks in two steps (few compositor frames); no motion for those who ask for none */
 #agentBar .dot{animation-timing-function:steps(2,jump-none)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}#agentBar .dot,#recBadge i{animation:none}}
 #lib #q:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 22%,transparent),0 0 0 6px var(--panel)}
 .ent .tag{color:var(--acc-ink);border-color:var(--accline)}
+/* contrast on highlighted rows: a full fixed state on a selected tree row, a destructive menu command on hover or focus */
+.tr.on .fx.full{color:#186b2d}:root[data-theme=dark] .tr.on .fx.full{color:var(--st-ok)}
+#cmenu button.dan:hover:not([disabled]),#cmenu button.dan:focus{color:#a8231a}
+:root[data-theme=dark] #cmenu button.dan:hover:not([disabled]),:root[data-theme=dark] #cmenu button.dan:focus{color:#ff8a80}
+/* a toast keeps to three lines at most, so it never reaches the agent bar */
+#toast{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;line-height:1.35}
+/* keyboard: a focused library entry shows its action buttons, as hover does */
+.ent:focus-within .ub{display:flex}

@@ -450,7 +450,7 @@ export const TOPICS = [
     blocks: [
       { p: 'Nút **Record** trong thanh Motion Study quay lại đúng những gì vùng 3D đang hiện: chạy mô phỏng, xoay, zoom, pan, đổi hướng nhìn hay Zoom to Fit trong lúc quay đều có trong video.' },
       { ol: [
-        'Bấm **Record**. Nút thành màu đỏ ghi `Stop 0:12`, góc trên trái vùng vẽ có nhãn REC (nhãn này không vào video).',
+        'Bấm **Record**. Nút thành màu đỏ ghi `Stop 0:12`, góc dưới trái vùng vẽ có nhãn REC (nhãn này không vào video).',
         'Bấm **Play**, xoay hoặc zoom khung nhìn tùy ý.',
         'Bấm **Stop** (hoặc bấm nhãn REC): video được lưu thành `<tên-hệ-thống>-<ngày>-<giờ>.mp4`.',
       ] },
