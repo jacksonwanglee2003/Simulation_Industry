@@ -16,7 +16,7 @@ import { cadResize, drawPart, dimText } from '../viewport/cad-view.js';
 import { controls } from '../viewport/camera-controls.js';
 import { CAM_FOV, axes, backdrop, camera, canvas, factory, grid, selHelper, world } from '../viewport/scene.js';
 import { cancelPend, convertPicks, editDim, setTool } from '../viewport/sketch-input.js';
-import { modal, toast } from './dialogs.js';
+import { closeModal, modal, toast } from './dialogs.js';
 import { setCorner, ui } from './ribbon.js';
 import { ic } from './icons.js';
 import { showMenu } from './context-menu.js';
@@ -373,7 +373,8 @@ Object.assign(partHooks, { enter, leave, redraw, enterSketch, exitSketch: exitSk
 // Pick a plane when Sketch is pressed with none picked.
 function askPlane(tool) {
   modal('Sketch on which plane?', `<p>Pick the plane for the new sketch. You can also double-click a plane in the graphics area.</p><div class="r3" style="padding:0">${['XY', 'XZ', 'YZ'].map(p => `<button class="btn" data-pp="${p}">${PL_NAME[p]}</button>`).join('')}</div>`, [{ t: 'Cancel' }]);
-  $$('#mbox [data-pp]').forEach(b => b.onclick = () => { $('#modal').classList.remove('open'); pendTool = tool || null; startSketch(b.dataset.pp); });
+  // the dialog closes after the sketch opens, so the focus goes back to a control that still shows in the sketch
+  $$('#mbox [data-pp]').forEach(b => b.onclick = () => { pendTool = tool || null; startSketch(b.dataset.pp); closeModal(); });
 }
 // Sketch, or a sketch tool clicked with no sketch open, starts a sketch as in SolidWorks.
 function beginSketch(tool) {

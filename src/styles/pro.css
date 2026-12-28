@@ -199,7 +199,9 @@ aside,#pane,#libl{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 @media (max-width:900px){.cm .rb{min-height:48px}.cm .rb svg.i.xi{width:22px;height:22px}}
 /* U9: less chrome on short or narrow screens; the one-tab row under the Layout CommandManager is hidden
    (the environment is named in the status bar) */
-@media (max-height:820px){.cm .rb{min-height:46px}.cm .rb svg.i.xi{width:20px;height:20px}#mm{height:32px}}
+@media (max-height:820px){.cm .rb{min-height:46px}.cm .rb svg.i.xi{width:20px;height:20px}#mm{height:32px}:root{--mm-h:32px}}
+/* the toast and the agent bar sit above the Motion Study bar: no bar in Part and Assembly design */
+body.part,body.design.asm{--mm-h:0px}
 @media (max-width:1440px){body.design .cm .rb{min-width:44px;max-width:72px}}
 body:not(.design):not(.part) #ribTabs{display:none}
 #rib,#prib,#mm,#sb{scrollbar-width:thin;scrollbar-color:var(--line) transparent}

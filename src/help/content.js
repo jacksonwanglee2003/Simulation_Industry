@@ -153,6 +153,7 @@ export const TOPICS = [
         'Mỗi dòng có nút **Edit** (mở trong Library) và **Delete**. Nút ⋯ hoặc chuột phải: **Edit in Library**, **Open in Assembly**, **Properties…**, **Rename…**, **Duplicate**, **Add to Favourites**, **Export Component…**, **Version History…**, **Delete…**.',
         '**Grid** / **List** đổi kiểu hiển thị; **Select** cho chọn nhiều linh kiện để **Export** hay **Delete** một lần.',
         'Kéo linh kiện vào dây chuyền: chuyển động của nó chạy cùng mô phỏng, các part của nó là điểm gắn cho thiết bị khác.',
+        'Bằng bàn phím: dùng Tab đến một mục trong Component Library rồi nhấn Enter hoặc Space để thêm mục đó, như khi bấm vào nó.',
         'Trong Assembly, nhóm **My Components** của bảng Insert Components chèn linh kiện thành một sub-assembly mang tên nó (Rigid, hoặc Flexible khi nó chuyển động được).',
       ] },
       { h: 'Phiên bản' },

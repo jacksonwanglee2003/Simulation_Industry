@@ -25,7 +25,7 @@ import { interfHTML } from './interfere-pm.js';
 import { patHTML } from './pattern-pm.js';
 import { atoolHTML } from './asm-tools.js';
 import { init as initLogic, logicHTML } from './logic-pm.js';
-import { init as initStats, statsHTML } from './stats.js';
+import { init as initStats, refreshStats, statsHTML } from './stats.js';
 import { throughCamera } from '../viewport/views.js';
 import { ui as uiRibbon } from './ribbon.js';
 import { measHTML } from './measure-pm.js';
@@ -186,10 +186,15 @@ export function refreshOverview() {
   const now = performance.now(); if (now - ovT < 1000) return; ovT = now;
   if ($('#pane table')) repane();
 }
+// The tab buttons show which tab is on (class and aria-selected).
+const markTabs = () => $$('.tabs button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); if (b.getAttribute('aria-selected') !== String(on)) b.setAttribute('aria-selected', String(on)); });
 export function repane() {
+  // Statistics already showing (Play, Pause, Step, a new selection): refresh it in place so the event log keeps its
+  // place; refreshStats makes the body again by itself when its layout changes (a Reset, a photo eye added…)
+  if (S.tab !== 'tree' && !S.mate && S.pm === 'stats' && S.mode === 'line' && $('#pane > .pmhd + #statsBody')) { refreshStats(); markTabs(); return; }
   const pane = $('#pane'), ae = document.activeElement, k = ae && pane.contains(ae) && ae.dataset ? (ae.dataset.k || ae.dataset.mk) : null;
   pane.innerHTML = S.tab === 'tree' ? treeHTML() : propHTML();
-  $$('.tabs button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); if (b.getAttribute('aria-selected') !== String(on)) b.setAttribute('aria-selected', String(on)); });
+  markTabs();
   if (k) { const f = pane.querySelector(`[data-k="${CSS.escape(k)}"],[data-mk="${CSS.escape(k)}"]`); if (f && !f.disabled) { f.focus(); f.select && f.select(); } }
   const b = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   b('#pMate', () => openMate()); b('#pFix', () => setFixed(cur(), !cur().fixed)); b('#pDetach', () => detach(cur())); b('#pDup', dup); b('#pDel', del);
