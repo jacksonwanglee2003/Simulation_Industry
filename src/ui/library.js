@@ -351,8 +351,22 @@ const entPreset = en => {
 export function init() {
   $('#q').addEventListener('input', renderLib);
   // keyboard: Enter or Space on a focused library entry does what a click on it does
+  // (entries are added on pointerdown + pointerup, not on click, so the key runs the same steps itself)
   $('#libList').addEventListener('keydown', e => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ent') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+    const en = e.target;
+    if (!(e.key === 'Enter' || e.key === ' ') || !en.classList || !en.classList.contains('ent') || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation(); // Space must not reach the window shortcuts (Play)
+    if (e.repeat) return;
+    if (en.classList.contains('aent')) return en.click();
+    if (view.pick && en.dataset.lib && S.mode !== 'design') {
+      const id = en.dataset.lib; if (picked.has(id)) picked.delete(id); else picked.add(id); renderLib();
+      const again = [...document.querySelectorAll('#libList .ent[data-lib]')].find(x => x.dataset.lib === id); if (again) again.focus();
+      return;
+    }
+    if (held()) return; // same agent hold as the pointer path (ui/agent-hold.js)
+    const pr = entPreset(en); if (!pr) return;
+    if (pr.type === 'libasm') return insertLibComponent(pr.lib);
+    addPreset(pr); document.body.classList.remove('libOpen'); if (pr.lib) warnMiss(pr.lib);
   });
   $('#libList').addEventListener('click', e => {
     const a = e.target.closest('.aent');
