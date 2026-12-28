@@ -58,7 +58,8 @@ export function menuAt(x, y, idOverride) {
 // Shows the right-click menu at x, y with rows: {h} heading, {note}, '-' divider, {bar: [{ic, t, fn, dis}]} a row of
 // icon buttons (the context toolbar SolidWorks shows over the menu), or {l, sub, k, fn, dis, dan}.
 export function showMenu(x, y, rows) {
-  const m = $('#cmenu');
+  const m = $('#cmenu'), ae = document.activeElement;
+  if (!m.contains(ae)) m._from = ae; // what had the focus: a dialog opened from a row of the menu gives it back there
   m.innerHTML = rows.map((r, i) => r === '-' ? '<hr>' : r.h ? `<div class="mh">${esc(r.h)}</div>` : r.note ? `<div class="mn">${esc(r.note)}</div>` :
     r.bar ? `<div class="mbar" role="toolbar">${r.bar.map((b, j) => `<button data-i="${i}" data-j="${j}" title="${esc(b.t)}" aria-label="${esc(b.t)}"${b.dis ? ' disabled' : ''}${b.id ? ` id="${b.id}"` : ''}>${b.ic}</button>`).join('')}</div>` :
     `<button data-i="${i}"${r.dis ? ' disabled' : ''}${r.dan ? ' class="dan"' : ''}><span>${esc(r.l)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${r.k ? `<kbd>${esc(r.k)}</kbd>` : ''}</button>`).join('');

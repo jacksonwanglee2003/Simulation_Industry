@@ -13,12 +13,21 @@ let tT; export function toast(t, kind) {
   for (const f of toastFns) { try { f(String(t)); } catch (_) { } }
 }
 // The dialog takes the focus when it opens (its first field, else its main button), keeps Tab inside it and gives the
-// focus back to what had it when it closes. A caller that focuses a field itself after modal() still wins.
+// focus back to what had it when it closes. A caller that focuses a field itself after modal() still wins. A dialog
+// opened from the right-click menu gives it back to what had the focus before the menu opened (the menu is closed
+// by then); when that element is gone or no longer shows, to the element made in its place (same id or library
+// entry) or else to the 3D view, never to a hidden or removed node.
 let opener = null;
+const shows = e => !!e && e.isConnected && !e.closest('[hidden]') && e.getClientRects().length > 0;
+const sameAs = o => o.id ? document.getElementById(o.id) : o.dataset && o.dataset.lib ? $$('[data-lib]').find(e => e.dataset.lib === o.dataset.lib && e.tagName === o.tagName && e.className === o.className) : null;
+function focusBack(o) {
+  const t = [o, o && !o.isConnected && sameAs(o), $('#stage > canvas')].find(shows);
+  if (t) try { t.focus({ preventScroll: true }); } catch (_) { }
+}
 const focusables = () => $$('#mbox input:not([type=hidden]):not([disabled]),#mbox select:not([disabled]),#mbox textarea:not([disabled]),#mbox button:not([disabled]),#mbox a[href],#mbox [tabindex]:not([tabindex="-1"])').filter(e => e.offsetParent !== null || e.getClientRects().length);
 export function modal(title, html, btns = [{ t: 'Close', pri: 1 }]) {
   const wasOpen = $('#modal').classList.contains('open'), ae = document.activeElement;
-  if (!wasOpen) opener = ae && ae !== document.body && !$('#modal').contains(ae) ? ae : null;
+  if (!wasOpen) { const cm = $('#cmenu'), from = cm && cm.contains(ae) ? cm._from : ae; opener = from && from !== document.body && !$('#modal').contains(from) ? from : null; }
   $('#mbox').innerHTML = `<div class="mh" id="mTitle">${esc(title)}</div><div class="mb">${html}</div><div class="mf">${btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}" data-i="${i}"${b.safe ? ' data-safe="1"' : ''}>${esc(b.t)}</button>`).join('')}</div>`;
   $$('#mbox .mf button').forEach(b => b.onclick = () => { const x = btns[+b.dataset.i]; if (x.fn) x.fn(); if (!x.keep) closeModal(); });
   $('#modal').classList.add('open');
@@ -28,7 +37,8 @@ export function modal(title, html, btns = [{ t: 'Close', pri: 1 }]) {
 export function closeModal() {
   const m = $('#modal'), was = m.classList.contains('open'); m.classList.remove('open');
   const o = opener; opener = null;
-  if (was && o && o.isConnected && (!document.activeElement || document.activeElement === document.body || m.contains(document.activeElement))) try { o.focus({ preventScroll: true }); } catch (_) { }
+  const a = document.activeElement;
+  if (was && (o || (a && m.contains(a))) && (!a || a === document.body || m.contains(a) || !shows(a))) focusBack(o);
 }
 
 // downloads (same approach as the 2D app)
