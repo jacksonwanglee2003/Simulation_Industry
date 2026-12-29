@@ -189,3 +189,10 @@ function line({ cam = {}, box = {}, boxes = null, x = -500, T = 6, logic = null,
   const t = res('tele'), f = res('fa');
   ok(t && t.full && f && !f.full, `a telecentric lens sees a box nearer than its working distance as big as it is (whole: ${t && t.full}); a standard lens magnifies it out of the field (whole: ${f && f.full})`);
 }
+
+// ======== icon keys of the vision presets (the library and the tree draw them)
+{
+  const { visionIcon } = await import('../src/equipment/catalog.js');
+  const bad = PRESETS.filter(p => p.type === 'camera' || p.type === 'light').filter(p => p.icon !== visionIcon(p.type, { ...TYPES[p.type].p, ...(p.p || {}) }));
+  ok(!bad.length && visionIcon('light', { kind: 'line' }) === 'linelight' && visionIcon('camera', { kind: 'line' }) === 'camLine' && visionIcon('camera', {}) === 'camArea' && visionIcon('conveyor', {}) === null, 'every vision preset carries its icon key, the one visionIcon gives for its kind (a light\'s line is linelight, a camera\'s camLine) · ' + bad.map(p => p.id).join());
+}
