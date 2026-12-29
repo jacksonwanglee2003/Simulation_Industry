@@ -114,7 +114,8 @@ export const TYPES = {
     // Inspection during a run: which products are whole inside the field of view and in focus when it fires; a
     // line-scan camera images each product once it has crossed the whole scan line
     insp: [
-      SEL('trig', 'Trigger', [['off', 'Off (no inspection)'], ['every', 'Every period'], ['logic', 'By Line Logic'], ['pass', 'Each product that passes (line scan)']]),
+      // an option's third element lists the kinds it is for (the Properties panel offers it to those only)
+      SEL('trig', 'Trigger', [['off', 'Off (no inspection)'], ['every', 'Every period', ['area', 'smart']], ['logic', 'By Line Logic'], ['pass', 'Each product that passes (line scan)', ['line']]]),
       F('period', 'Trigger every', 's', { min: 0.05, show: p => p.trig === 'every' }),
       F('dof', 'Depth of field', 'mm', { min: 0, hint: 'In focus: product top within working distance ± half of this' }),
       SEL('ilc', 'Integrated light', [['off', 'Off'], ['white', 'White'], ['red', 'Red 625 nm'], ['green', 'Green 525 nm'], ['blue', 'Blue 470 nm'], ['ir', 'Infrared 850 nm'], ['uv', 'UV 365 nm']], { kinds: ['smart'] }),

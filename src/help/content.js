@@ -99,7 +99,7 @@ export const TOPICS = [
         ['Conveyor', '**Style** (Belt conveyor / Roller conveyor), Length, Belt width, Belt height, **State** (Running/Stopped), **Belt speed**, **Direction**, **At the end of the belt** (Stop and accumulate, Return to the start, Remove from the system), **Feed one product every** (s, 0 = tắt), hình dạng, kích thước, màu sản phẩm và **Every N-th product is NG** (0 = mọi sản phẩm đều tốt; 3 = cứ sản phẩm thứ 3 được cấp là NG, để thử camera và Reject Pusher).'],
         ['Rotary Table', 'Table diameter, Height, **Motion type** (Indexing, Continuous, Oscillate between 2 angles, **Triggered (index on Line Logic)**: bàn chỉ quay một bước khi rule Line Logic ra lệnh, Stationary), Index angle, Rotation speed, Acceleration, Dwell time, Direction, Start delay, Unload products after turning.'],
         ['Linear Axis', 'Orientation (Horizontal/Vertical), Body length, Carriage length, **Motion type** (Back and forth A ↔ B, Once from A → B, **Triggered (Go to A / B on Line Logic)**: bàn trượt chỉ đi tới A hoặc B khi rule Line Logic ra lệnh, Stay at A), Position A, Position B, Speed, Acceleration, Dwell at A/B, Start delay.'],
-        ['Camera', 'Mục **Camera and Optics**: **Camera type** (Area-scan, Smart camera có đèn tích hợp, Line-scan), Working distance, Field of view width (line-scan: chiều dài đường quét), Field of view height, Show field of view, **Sensor pixels across / down**, **Pixel size**, **Max line rate** và **Line trigger** (line-scan), **Lens** (Standard FA / Telecentric), kích thước thân (Body width, height, length), cùng phần tính sẵn: cảm biến, mm/pixel, tiêu cự ống kính. Mục **Inspection**: **Trigger**, **Trigger every**, **Depth of field**, **Integrated light** (smart camera). Xem [[vision]] và [[automation]].'],
+        ['Camera', 'Mục **Camera and Optics**: **Camera type** (Area-scan, Smart camera có đèn tích hợp, Line-scan), Working distance, Field of view width (line-scan: chiều dài đường quét), Field of view height, Show field of view, **Sensor pixels across**, **Sensor pixels down**, **Pixel size**, **Max line rate** và **Line trigger** (line-scan), **Lens** (Standard FA / Telecentric), kích thước thân (**Body width**, **Body height**, **Body length**), cùng phần tính sẵn: cảm biến, mm/pixel, tiêu cự ống kính. Mục **Inspection**: **Trigger**, **Trigger every**, **Depth of field**, **Integrated light** (smart camera). Xem [[vision]] và [[automation]].'],
         ['Photo Eye', '**Beam length**, **Beam direction** (Across / Along), **Beam height**, **Show beam**.'],
         ['Reject Pusher', 'Paddle width, Paddle height, Paddle above origin, **Stroke**, Speed, Dwell at full stroke.'],
         ['Product', '**Shape** (Box / Cylinder), **Length (or diameter)**, Width (hộp), Height và **Quality** (Good (OK) / Defective (NG)).'],
@@ -455,13 +455,13 @@ export const TOPICS = [
       { h: 'Chọn loại camera' },
       { table: [
         ['**Area-scan camera**', 'Chụp cả khung hình fw × fh mỗi lần trigger. Dùng cho sản phẩm đứng yên hoặc chạy chậm, kiểm tra ngoại quan, đọc mã, định vị.'],
-        ['**Smart camera**', 'Camera có bộ xử lý và **đèn tích hợp** (vòng LED quanh ống kính, chọn màu ở **Integrated light**). Gọn, ít dây, hợp với trạm đơn giản; vùng nhìn và độ phân giải nhỏ hơn.'],
+        ['**Smart camera**', 'Camera có bộ xử lý và đèn tích hợp (vòng LED quanh ống kính, chọn màu ở **Integrated light**). Gọn, ít dây, hợp với trạm đơn giản; vùng nhìn và độ phân giải nhỏ hơn.'],
         ['**Line-scan camera**', 'Cảm biến chỉ một dòng pixel: quét một đường ngang băng và ghép ảnh khi sản phẩm chạy qua. Dùng cho băng chạy nhanh, sản phẩm dài hoặc liên tục (cuộn vải, giấy, thép tấm), mặt trụ quay.'],
         ['**Telecentric lens**', 'Ống kính không phối cảnh: kích thước ảnh không đổi khi vật xa gần, dùng để đo kích thước chính xác. Mặt trước ống kính lớn hơn vùng nhìn; vùng nhìn hiện là hình lăng trụ (cạnh song song).'],
       ], head: ['Loại', 'Khi nào dùng'] },
       { h: 'Tính quang học' },
       { ul: [
-        'Mục **Camera and Optics** trong Properties tính sẵn: kích thước cảm biến = số pixel × kích thước pixel; **mm/pixel** = vùng nhìn ÷ số pixel (độ phân giải trên vật); **tiêu cự** ≈ Working distance × bề rộng cảm biến ÷ Field of view width (gần đúng thấu kính mỏng), và tiêu cự ống kính FA tiêu chuẩn gần nhất (4, 6, 8, 12, 16, 25, 35, 50, 75 mm).',
+        'Mục **Camera and Optics** trong Properties tính sẵn: kích thước cảm biến = số pixel × kích thước pixel; **mm/pixel** = vùng nhìn ÷ số pixel (độ phân giải trên vật); tiêu cự ≈ Working distance × bề rộng cảm biến ÷ Field of view width (gần đúng thấu kính mỏng), và tiêu cự ống kính FA tiêu chuẩn gần nhất (4, 6, 8, 12, 16, 25, 35, 50, 75 mm).',
         'Ví dụ: 1920 px × 3,45 µm = cảm biến 6,6 mm; vùng nhìn 200 mm ở 300 mm → 0,104 mm/px, tiêu cự ≈ 9,9 mm: ống kính 8 mm (gần nhất) cho vùng nhìn rộng hơn một chút, ống 12 mm thì phải lùi camera ra.',
         'Quy tắc thường dùng: lỗi nhỏ nhất cần thấy nên phủ ít nhất 3–4 pixel.',
         'API: `sim.line.get(id).optics` → `{ sensor, mmPerPx, focal, focalStd, lineRateAt100? }`.',
@@ -469,7 +469,7 @@ export const TOPICS = [
       { h: 'Line-scan: đường quét, encoder và free-run' },
       { ul: [
         'Đường quét nằm theo trục X của camera, dài **Field of view width** ở Working distance; sản phẩm phải chạy ngang qua nó, theo trục Y của camera. Trên băng tải chạy theo X, xoay camera 90° quanh Z.',
-        'Sản phẩm được chụp khi **đi hết qua đường quét** (mép trước tới, mép sau rời đi ở phía bên kia). Ảnh "whole" khi sản phẩm luôn nằm trong bề rộng đường quét, rõ nét khi mặt trên trong Working distance ± Depth of field / 2. Sản phẩm đã nằm trên đường quét lúc bắt đầu chạy, bị lấy đi giữa chừng hay quay lại phía nó đến là ảnh hỏng (none).',
+        'Sản phẩm được chụp khi đi hết qua đường quét (mép trước tới, mép sau rời đi ở phía bên kia). Ảnh "whole" khi sản phẩm luôn nằm trong bề rộng đường quét, rõ nét khi mặt trên trong Working distance ± Depth of field / 2. Sản phẩm đã nằm trên đường quét lúc bắt đầu chạy, bị lấy đi giữa chừng hay quay lại phía nó đến là ảnh hỏng (none).',
         '**Line trigger = Encoder**: mỗi dòng ứng với một bước dịch của băng (encoder gắn trên băng), nên pixel vuông ở mọi tốc độ (aspect = 1), miễn tốc độ không vượt Max line rate × mm/pixel.',
         '**Free-run**: camera quét đều ở Max line rate. Băng nhanh hơn tốc độ "pixel vuông" thì ảnh bị nén theo chiều chạy (aspect > 1), chậm hơn thì ảnh bị kéo dài (aspect < 1). Tốc độ dòng cần cho pixel vuông = tốc độ băng ÷ mm/pixel (Properties ghi số dòng/giây cần ở 100 mm/s).',
         '**Trigger**: **Each product that passes** (mỗi sản phẩm đi qua) hoặc **By Line Logic** (luật Camera Trigger "nạp" camera cho sản phẩm kế tiếp). Kết quả dùng với luật **Camera result** như camera thường: xem [[automation]].',
@@ -489,7 +489,7 @@ export const TOPICS = [
       { h: 'Bước sóng (Colour / wavelength)' },
       { ul: [
         '**Đỏ 625 nm**: phổ biến nhất, tăng tương phản trên nền đỏ/vàng, ít bị ánh sáng xung quanh ảnh hưởng khi có kính lọc.',
-        '**Xanh dương 470 nm**: bề mặt kim loại, chi tiết nhỏ (bước sóng ngắn cho ảnh nét hơn). **Xanh lá 525 nm**: tương phản trên nền đỏ, xanh.',
+        '**Xanh dương 470 nm**: bề mặt kim loại, chi tiết nhỏ (bước sóng ngắn cho ảnh nét hơn). Xanh lá 525 nm: tương phản trên nền đỏ, xanh.',
         '**Hồng ngoại 850 nm**: giảm ảnh hưởng của màu in, xuyên qua một số loại nhựa và bao bì. **UV 365 nm**: làm phát quang keo, dầu, mực UV.',
         'Màu và trạng thái On/Off của đèn hiện trong 3D nhưng **chưa ảnh hưởng** kết quả kiểm tra của camera.',
       ] },

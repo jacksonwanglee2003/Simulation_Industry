@@ -161,3 +161,31 @@ function line({ cam = {}, box = {}, boxes = null, x = -500, T = 6, logic = null,
   const a = line({ cam: { trig: 'logic' }, T: 6, logic: ({ cam }) => [{ name: 'Arm', when: { type: 'start' }, then: [{ do: 'camera', id: cam.id }] }] });
   ok(a.ev.length === 1 && a.ev[0].result === 'OK', 'Line Logic: a Camera Trigger action arms a line-scan camera whose Trigger is By Line Logic');
 }
+
+// ======== an old file's concentric mate between the camera's lens and the ring light (its torus then, a lathe now)
+{
+  const { solveMates } = await import('../src/mates/solver.js');
+  const { featWorld } = await import('../src/mates/features.js');
+  const w = new World(new THREE.Scene());
+  const cam = fixItem({ id: 'c', type: 'camera', name: 'Cam', pos: [0, 0, 1200], rot: [0, 0, 0], p: { wd: 300, fw: 200, fh: 150 } }); cam.fixed = 1;
+  const lt = fixItem({ id: 'l', type: 'light', name: 'Ring Light', pos: [40, 30, 1000], rot: [0, 0, 0], p: { D: 120 } });
+  w.doc = { items: [cam, lt], mates: [{ id: 'm1', t: 'conc', s: 1, a: { id: 'l', mi: 0, k: 'axis', n: [0, 0, 1] }, b: { id: 'c', mi: 2, k: 'axis', n: [0, 1, 0] } }] }; w.rebuild();
+  const res = solveMates(w, w.doc), f = featWorld(w, { id: 'l', mi: 0, k: 'axis', n: [0, 0, 1] });
+  ok(res.m1 && res.m1.ok && near(lt.pos[0], 0, 1e-3) && near(lt.pos[1], 0, 1e-3) && f && near(Math.abs(f.n.z), 1, 1e-9), `an old Concentric mate on the ring light's axis (mesh 0, local Z) still solves: the light moves onto the lens axis (${lt.pos.map(x => +x.toFixed(3))})`);
+  const top = featWorld(w, { id: 'l', mi: 0, k: 'plane', n: [0, 0, 1] });
+  ok(top && near(top.n.z, 1, 1e-9) && near(top.p.z, lt.pos[2], 1e-6), 'the ring light\'s top face is a plane feature (+Z) at its origin, for a Coincident with a bracket');
+}
+
+// ======== a telecentric lens sees without perspective
+{
+  const res = lens => {
+    const w = new World(new THREE.Scene());
+    const cam = fromPreset('camTele', { lens, dof: 400 }); cam.pos = [0, 0, 1000];
+    // a 16 × 12 box (inside the 17 × 14 field) whose top is 60 mm nearer than the working distance (110 mm)
+    const box = newItem('product', { p: { L: 16, W: 12, H: 10 } }); box.pos = [0, 0, 1000 - 100 - 110 + 60 - 10];
+    w.doc = { items: [cam, box], mates: [] }; w.rebuild();
+    return inspect(w, cam).products[0];
+  };
+  const t = res('tele'), f = res('fa');
+  ok(t && t.full && f && !f.full, `a telecentric lens sees a box nearer than its working distance as big as it is (whole: ${t && t.full}); a standard lens magnifies it out of the field (whole: ${f && f.full})`);
+}

@@ -165,5 +165,5 @@ ok(one && one.name !== 'SimError' && (Array.isArray(one) ? one.length === 1 && o
 const sch = sim.logic.schema();
 ok(sch.triggers.map(t => t.type).join() === 'sensor,camera,timer,start' && sch.actions.map(a => a.do).join() === 'conveyor,axis,rotary,camera,pusher,wait' && sch.triggers.every(t => t.fields), 'sim.logic.schema() lists the triggers and actions with their fields');
 const ty = sim.line.types();
-ok(ty.some(t => t.type === 'sensor' && t.params.some(p => p.key === 'dir' && p.options)) && ty.some(t => t.type === 'camera' && t.params.some(p => p.key === 'trig' && p.options && p.options.length === 3)), 'sim.line.types() describes the new parameters with their options');
+ok(ty.some(t => t.type === 'sensor' && t.params.some(p => p.key === 'dir' && p.options)) && ty.some(t => t.type === 'camera' && t.params.some(p => p.key === 'trig' && p.options && p.options.length === 4 /* r7: + 'pass' for line-scan cameras */)), 'sim.line.types() describes the new parameters with their options');
 P.end();

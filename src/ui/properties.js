@@ -36,7 +36,8 @@ export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 function fieldHTML(it, f) {
   const k = 'p.' + f.k, v = it.p[f.k], dis = locked() ? ' disabled' : '', al = ` aria-label="${esc(f.l + (f.u ? ` (${f.u})` : ''))}"`;
   if (f.color) return `<div class="r"><label>${esc(f.l)}</label><input type="color" data-k="${k}" value="${esc(v)}"${al}${dis}></div>`;
-  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${al}${dis}>${f.opts.map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
+  // an option for some kinds only (a camera's Trigger Every period, Each product that passes) shows for those, or when chosen
+  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${al}${dis}>${f.opts.filter(o => !o[2] || o[2].includes(it.p.kind) || String(o[0]) === String(v)).map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
   return `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(numStr(v))}"${al}${dis}><span>${esc(f.u || '')}</span></div>${f.hint ? `<small class="h">${esc(f.hint)}</small>` : ''}</div>`;
 }
 function calcHTML(it) {

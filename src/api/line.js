@@ -104,7 +104,7 @@ export function checkVision(full, type, p, given, old, base = old) {
 
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, kinds?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera or light the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate: giving it a new value for another kind is BAD_ARG)',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, kinds?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera or light the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\')',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
