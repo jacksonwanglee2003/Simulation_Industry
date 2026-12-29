@@ -10,6 +10,7 @@
 // whose count depends on a parameter (a second guide block) comes last.
 import * as THREE from 'three';
 import { C, M, box, cylX, cylY, cylZ, dbox, dcylX, dcylY, dcylZ, deco, extrudeZ, geo, mesh } from '../parts.js';
+import { BORES, cylIso, nearBore } from '../kinds.js';
 
 const K = {
   gold: '#c9a34a', orange: '#e8742a', rubber: '#25282c', amber: '#e8b000', mesh: '#2a2e33', chrome: '#e3e7eb',
@@ -341,13 +342,16 @@ export function buildBelt(it) {
 
 // ---------------------------------------------------------------- Pneumatics and Handling
 // Air cylinder lying along +X, origin under its rear end: compact (CQ2 style) or ISO 15552 (bore 32–63; a smaller bore
-// is drawn compact). Rod Ø 0.3·bore, retracted or extended by the stroke S.
-export const BORES = [12, 16, 20, 25, 32, 40, 50, 63];
+// is drawn compact: kinds.js cylIso, which the icons use too). Rod diameters from the standard tables (ISO 15552:
+// 32→12, 40→16, 50→20, 63→20; CQ2 compact: 12→6, 16→8, 20→10, 25→12, 32→16, 40→16, 50→20, 63→20); the rod is
+// retracted or extended by the stroke S.
+export { BORES };
 const SQC = [25, 29, 36, 40, 45, 52, 64, 77], SQI = { 32: [45, 94], 40: [54, 105], 50: [64, 106], 63: [75, 121] };
+const ROD_ISO = { 32: 12, 40: 16, 50: 20, 63: 20 }, ROD_C = { 12: 6, 16: 8, 20: 10, 25: 12, 32: 16, 40: 16, 50: 20, 63: 20 };
 export function aircylLayout(p) {
-  const bore = BORES[near(BORES, p.bore)], S = Math.max(1, num(p.S, 200)), iso = p.style !== 'compact' && SQI[bore];
+  const bore = nearBore(p.bore), S = Math.max(1, num(p.S, 200)), iso = cylIso(p);
   const sq = iso ? SQI[bore][0] : SQC[BORES.indexOf(bore)], Lb = iso ? SQI[bore][1] + S : Math.round(0.8 * bore + 10) + S;
-  const rr = Math.max(3, 0.15 * bore), rod0 = Math.round(0.6 * bore + 12), out = rod0 + (+p.ext === 1 ? S : 0);
+  const rr = (iso ? ROD_ISO : ROD_C)[bore] / 2, rod0 = Math.round(0.6 * bore + 12), out = rod0 + (+p.ext === 1 ? S : 0);
   return { bore, S, iso: !!iso, sq, Lb, rr, out };
 }
 export function buildAircyl(it) {

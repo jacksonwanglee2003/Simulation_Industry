@@ -5,7 +5,7 @@
 // pyramid from the lens to the fw × fh rectangle at the working distance wd. A product point at depth d below the
 // lens is inside when its projection onto the wd plane (x·wd/d, y·wd/d) falls inside the rectangle. A product is
 // 'full' when all its outline points are inside, 'partial' when some are (a missed image), and 'focus' when its top
-// (the point nearest the lens) is within wd ± dof/2. A telecentric lens (lens 'tele') sees without perspective: the
+// (the point nearest the lens) is within wd ± dof/2. A telecentric lens (lens 'tele' on an area camera: isTele) sees without perspective: the
 // projection is (x, y) itself.
 //
 // A line-scan camera (kind 'line') sees one line: along its local X, fw wide at wd, and builds its image while a
@@ -14,6 +14,7 @@
 // its image complete.
 import * as THREE from 'three';
 import { LENS } from '../equipment/builders/vision.js';
+import { isTele } from '../equipment/kinds.js';
 
 // Outline points of a product in its own frame (origin at the middle of its bottom): the box corners, or two rings
 // of a cylinder.
@@ -33,7 +34,7 @@ export function inspect(world, cam) {
   r.g.updateWorldMatrix(true, false);
   if (cam.p.kind === 'line') { out.products = scanLine(world, cam).map(e => ({ id: e.id, name: e.name, full: false, across: e.across, focus: e.focus, result: e.result })); return out; }
   const inv = r.g.matrixWorld.clone().invert(), p = cam.p, wd = +p.wd, hw = +p.fw / 2, hh = +p.fh / 2, dof = Math.max(0, +p.dof || 0);
-  const tele = p.lens === 'tele';
+  const tele = isTele(p); // a lens 'tele' left on a smart camera is not used (kinds.js)
   const M = new THREE.Matrix4();
   for (const it of world.doc.items) {
     if (it.type !== 'product' || it.sup) continue;
@@ -114,7 +115,7 @@ export function opticsCalc(p) {
   const resX = Math.max(1, +p.resX || 1920), resY = line ? 1 : Math.max(1, +p.resY || 1200), fw = Math.max(1e-6, +p.fw || 1), wd = +p.wd || 0;
   const r6 = x => Math.round(x * 1e6) / 1e6, sw = resX * px, o = { sensor: [r6(sw), r6(resY * px)], mmPerPx: r4(fw / resX) };
   if (!line) o.mmPerPxY = r4((+p.fh || 1) / resY);
-  if (!line && p.lens === 'tele') { o.focal = null; o.focalStd = null; o.magnification = r4(sw / fw); }
+  if (isTele(p)) { o.focal = null; o.focalStd = null; o.magnification = r4(sw / fw); }
   else { o.focal = r4(wd * sw / fw); o.focalStd = FOCALS.reduce((a, b) => Math.abs(b - o.focal) < Math.abs(a - o.focal) ? b : a); }
   if (line) { o.lineRateAt100 = Math.round(100 / (fw / resX)); o.lineRateMax = Math.round(Math.max(0.1, +p.lr || 20) * 1000); }
   return o;

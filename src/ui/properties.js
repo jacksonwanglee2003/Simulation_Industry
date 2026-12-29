@@ -243,9 +243,11 @@ export function applyField(el) {
     else if (!f.color) {
       let x = num(v); if (x === null) { el.value = numStr(it.p[key]); toast('Invalid value'); return; }
       if (f.min != null && x < f.min) { x = f.min; toast(`${f.l} minimum is ${nf(f.min)} ${f.u || ''}`); }
+      // a largest value (a camera body ≤ 90 mm) is clamped, a count (teeth, pixels) rounded, as min is clamped
+      if (f.maxV != null && x > f.maxV) { x = f.maxV; toast(`${f.l} maximum is ${nf(f.maxV)} ${f.u || ''}${f.hint ? ` (${f.hint.replace(/^At most \d+: /, '')})` : ''}`); }
+      if (f.int && !Number.isInteger(x)) { x = Math.max(f.min ?? -Infinity, Math.round(x)); toast(`${f.l} is a whole number: ${nf(x)}`); }
       v = x;
     }
-    if (it.type === 'camera' && key === 'bl' && v > 90) { v = 90; toast('Body length maximum is 90 mm (the lens front stays 100 mm under the camera origin)'); }
     if (it.p[key] === v) { if (isText(el)) el.value = numStr(v); return; }
     pushUndo(); it.p[key] = v;
     // a camera's Trigger follows its kind: Every period is not for a line-scan camera, Each product that passes only for one

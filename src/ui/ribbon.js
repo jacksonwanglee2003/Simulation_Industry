@@ -107,8 +107,9 @@ export function docFile() {
 // Open a file in Layout (Open on the toolbar): a line (.json), a component file (opens in the Library
 // environment), an assembly (opens in Assembly) or a Pack and Go file. Answers whether it was read.
 // onConflict answers a Pack and Go file's library conflicts without asking ('keep', 'replace', 'both').
-// opened.defaulted: the number parameters the last line file opened gave as no number at all, set to the type's
-// default ([{ id, name, param }]; sim.app.loadDocument gives them in its result).
+// opened.defaulted: the parameters the last line file opened gave an invalid value (no number at all, a choice that is
+// not one of its options, a value past a field's largest, a fraction for a count, an option for another kind), set to
+// the type's default ([{ id, name, param }]; sim.app.loadDocument gives them in its result).
 export const opened = { defaulted: [] };
 export function openLineFile(name, text, { onConflict = null } = {}) {
   const f = { name };

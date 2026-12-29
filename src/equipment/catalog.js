@@ -10,6 +10,8 @@ import { defaultPart, fixPart } from './sketch.js';
 export const D2R = Math.PI / 180;
 export const V3 = THREE.Vector3;
 
+// F: a number field. o.min / o.maxV: the smallest / largest value (o.max: { k, d }, at most another field + d);
+// o.int: whole numbers only (a count: teeth, pixels); o.kinds: the kinds (p.kind) it is for.
 const F = (k, l, u, o = {}) => ({ k, l, u, ...o });
 const SEL = (k, l, opts, o = {}) => ({ k, l, opts, ...o });
 
@@ -32,7 +34,7 @@ export const TYPES = {
       F('fW', 'Width', 'mm', { min: 5, show: p => p.feed > 0 && p.fShape !== 'cyl' }),
       F('fH', 'Height', 'mm', { min: 5, show: p => p.feed > 0 }),
       { k: 'fColor', l: 'Product color', color: 1, show: p => p.feed > 0 },
-      F('ngEvery', 'Every N-th product is NG', '', { min: 0, hint: '0 = all good; 3 = every 3rd product fed is defective (NG)', show: p => p.feed > 0 }),
+      F('ngEvery', 'Every N-th product is NG', '', { min: 0, int: 1, hint: '0 = all good; 3 = every 3rd product fed is defective (NG)', show: p => p.feed > 0 }),
     ],
   },
   rotary: {
@@ -182,7 +184,7 @@ export const TYPES = {
     label: 'Timing Belt Drive', cat: 'Mechanical', grp: 'Drives and Transmission', color: '#c3c9cf', mount: null,
     sub: 'Two HTD 5M pulleys and the belt',
     p: { z1: 20, z2: 40, C: 300, bw: 15 },
-    size: [F('z1', 'Teeth, first pulley', '', { min: 10, hint: 'Pitch diameter = teeth × 5 / π (HTD 5M)' }), F('z2', 'Teeth, second pulley', '', { min: 10 }),
+    size: [F('z1', 'Teeth, first pulley', '', { min: 10, int: 1, hint: 'Pitch diameter = teeth × 5 / π (HTD 5M)' }), F('z2', 'Teeth, second pulley', '', { min: 10, int: 1 }),
       F('C', 'Centre distance', 'mm', { min: 50 }), F('bw', 'Belt width', 'mm', { min: 5 })],
     motion: [],
   },
@@ -224,17 +226,18 @@ export const TYPES = {
     size: [SEL('kind', 'Camera type', [['area', 'Area-scan camera'], ['smart', 'Smart camera (integrated light)'], ['line', 'Line-scan camera']]),
       F('wd', 'Working distance', 'mm', { min: 10 }), F('fw', 'Field of view width', 'mm', { min: 1, hint: 'Line scan: the length of the scan line' }), F('fh', 'Field of view height', 'mm', { min: 1, kinds: ['area', 'smart'] }),
       SEL('show', 'Show field of view', [[1, 'Yes'], [0, 'No']], { num: 1 }),
-      F('resX', 'Sensor pixels across', 'px', { min: 64 }), F('resY', 'Sensor pixels down', 'px', { min: 1, kinds: ['area', 'smart'] }),
+      F('resX', 'Sensor pixels across', 'px', { min: 64, int: 1 }), F('resY', 'Sensor pixels down', 'px', { min: 1, int: 1, kinds: ['area', 'smart'] }),
       F('px', 'Pixel size', 'µm', { min: 1 }), F('lr', 'Max line rate', 'kHz', { min: 0.1, kinds: ['line'] }),
       SEL('sync', 'Line trigger', [['enc', 'Encoder (square pixels at any belt speed)'], ['free', 'Free-run at the max line rate']], { kinds: ['line'] }),
       SEL('lens', 'Lens', [['fa', 'Standard FA (C-mount)'], ['tele', 'Telecentric']], { kinds: ['area'] }),
-      F('bw', 'Body width', 'mm', { min: 10 }), F('bh', 'Body height', 'mm', { min: 10 }), F('bl', 'Body length', 'mm', { min: 10, hint: 'At most 90: the lens front stays 100 mm under the origin' })],
+      F('bw', 'Body width', 'mm', { min: 10 }), F('bh', 'Body height', 'mm', { min: 10 }), F('bl', 'Body length', 'mm', { min: 10, maxV: 90, hint: 'At most 90: the lens front stays 100 mm under the origin' })],
     motion: [],
     // Inspection during a run: which products are whole inside the field of view and in focus when it fires; a
     // line-scan camera images each product once it has crossed the whole scan line
     insp: [
-      // an option's third element lists the kinds it is for (the Properties panel offers it to those only)
-      SEL('trig', 'Trigger', [['off', 'Off (no inspection)'], ['every', 'Every period', ['area', 'smart']], ['logic', 'By Line Logic'], ['pass', 'Each product that passes (line scan)', ['line']]]),
+      // an option's third element lists the kinds it is for (the Properties panel offers it to those only); alt: the
+      // option that does the same for the other kinds (a file that gives a line-scan camera 'every' opens with 'pass')
+      SEL('trig', 'Trigger', [['off', 'Off (no inspection)'], ['every', 'Every period', ['area', 'smart']], ['logic', 'By Line Logic'], ['pass', 'Each product that passes (line scan)', ['line']]], { alt: { every: 'pass', pass: 'every' } }),
       F('period', 'Trigger every', 's', { min: 0.05, show: p => p.trig === 'every' }),
       F('dof', 'Depth of field', 'mm', { min: 0, hint: 'In focus: product top within working distance ± half of this' }),
       SEL('ilc', 'Integrated light', [['off', 'Off'], ['white', 'White'], ['red', 'Red 625 nm'], ['green', 'Green 525 nm'], ['blue', 'Blue 470 nm'], ['ir', 'Infrared 850 nm'], ['uv', 'UV 365 nm']], { kinds: ['smart'] }),
@@ -315,27 +318,22 @@ for (const T of Object.values(TYPES)) for (const f of [...T.size, ...T.motion, .
   f.show = own ? p => f.kinds.includes(p.kind) && own(p) : p => f.kinds.includes(p.kind);
 }
 
-// The equipment icon key (src/ui/icons.js EQ) of a camera or light from its kind: the kinds' own names collide (a
-// camera's 'line' is a line-scan camera, a light's 'line' a line light), so the keys are mapped here. Other types: null.
-const VICON = { camera: { area: 'camArea', smart: 'camSmart', line: 'camLine' }, light: { ring: 'ring', lowangle: 'lowangle', dome: 'dome', flatdome: 'flatdome', coaxial: 'coaxial', back: 'backlight', bar: 'bar', spot: 'spot', line: 'linelight' } };
-export function visionIcon(type, p = {}) {
-  if (type === 'camera' && p.lens === 'tele' && (p.kind || 'area') === 'area') return 'camTele';
-  return VICON[type] ? VICON[type][p.kind] || (type === 'camera' ? 'camArea' : 'ring') : null;
-}
+// The icon key of a camera or light kind: one mapping, in kinds.js (the library, the Layout tree and the tests use it).
+export { visionIcon } from './kinds.js';
 
 // Library presets (type + overrides)
 export const PRESETS = [
-  { id: 'conv', type: 'conveyor', name: 'Conveyor', sub: '1500 × 300 mm, 150 mm/s' },
-  { id: 'convFeed', type: 'conveyor', name: 'Conveyor with Feeder', sub: 'Feeds one product every 3 s', p: { feed: 3 } },
-  { id: 'convRoll', type: 'conveyor', name: 'Roller Conveyor', sub: '1500 × 400 mm, rollers every 75 mm', p: { style: 'roller', W: 400 } },
-  { id: 'rot', type: 'rotary', name: 'Indexing Rotary Table', sub: 'Ø500, 90° index' },
-  { id: 'rotC', type: 'rotary', name: 'Continuous Rotary Table', sub: 'Ø400, 30°/s', p: { D: 400, mode: 'cont', w: 30 } },
-  { id: 'linX', type: 'linear', name: 'Horizontal Linear Axis', sub: '500 mm stroke (A ↔ B), 640 mm max' },
-  { id: 'linZ', type: 'linear', name: 'Vertical Z Axis', sub: '200 mm stroke (A ↔ B), 240 mm max', p: { orient: 'v', L: 400, Lc: 160, W: 80, Hb: 60, A: 100, B: -100, v: 150, acc: 800 } },
-  { id: 'cyl', type: 'linear', name: 'Pneumatic Cylinder', sub: '100 mm stroke (A ↔ B), 200 mm max, fast', p: { L: 260, Lc: 60, W: 40, Hb: 40, A: -50, B: 50, v: 400, acc: 8000, dA: 1, dB: 1 }, color: '#9aa1a9' },
-  { id: 'base', type: 'base', name: 'Base', sub: '600 × 400 × 700 mm' },
-  { id: 'post', type: 'post', name: 'Post', sub: '60 × 60 × 1000 mm' },
-  { id: 'arm', type: 'arm', name: 'Bracket', sub: '60 × 300 × 20 mm' },
+  { id: 'conv', type: 'conveyor', name: 'Conveyor', sub: '1500 × 300 mm, 150 mm/s', tags: 'belt conveyor, băng tải, băng chuyền, băng tải PU' },
+  { id: 'convFeed', type: 'conveyor', name: 'Conveyor with Feeder', sub: 'Feeds one product every 3 s', p: { feed: 3 }, tags: 'belt conveyor, feeder, băng tải, băng chuyền, cấp phôi, cấp sản phẩm' },
+  { id: 'convRoll', type: 'conveyor', name: 'Roller Conveyor', sub: '1500 × 400 mm, rollers every 75 mm', p: { style: 'roller', W: 400 }, tags: 'roller conveyor, băng tải, băng tải con lăn, con lăn' },
+  { id: 'rot', type: 'rotary', name: 'Indexing Rotary Table', sub: 'Ø500, 90° index', tags: 'rotary table, indexing table, index, bàn xoay, bàn xoay chia độ, mâm xoay, bàn index' },
+  { id: 'rotC', type: 'rotary', name: 'Continuous Rotary Table', sub: 'Ø400, 30°/s', p: { D: 400, mode: 'cont', w: 30 }, tags: 'rotary table, turntable, bàn xoay, bàn xoay liên tục, mâm xoay' },
+  { id: 'linX', type: 'linear', name: 'Horizontal Linear Axis', sub: '500 mm stroke (A ↔ B), 640 mm max', tags: 'linear axis, linear actuator, linear module, trục tuyến tính, module tuyến tính, trục X, bàn trượt' },
+  { id: 'linZ', type: 'linear', name: 'Vertical Z Axis', sub: '200 mm stroke (A ↔ B), 240 mm max', p: { orient: 'v', L: 400, Lc: 160, W: 80, Hb: 60, A: 100, B: -100, v: 150, acc: 800 }, tags: 'linear axis, linear actuator, Z axis, vertical, trục tuyến tính, trục Z, trục đứng, module tuyến tính' },
+  { id: 'cyl', type: 'linear', name: 'Pneumatic Cylinder', sub: '100 mm stroke (A ↔ B), 200 mm max, fast', p: { L: 260, Lc: 60, W: 40, Hb: 40, A: -50, B: 50, v: 400, acc: 8000, dA: 1, dB: 1 }, color: '#9aa1a9', tags: 'pneumatic cylinder, air cylinder, moving, xi lanh khí nén, xy lanh, ben hơi, xi lanh chuyển động' },
+  { id: 'base', type: 'base', name: 'Base', sub: '600 × 400 × 700 mm', tags: 'machine base, table frame, stand, chân đế, khung máy, bàn máy, đế máy' },
+  { id: 'post', type: 'post', name: 'Post', sub: '60 × 60 × 1000 mm', tags: 'post, column, pillar, cột, trụ, trụ đỡ, cột gá' },
+  { id: 'arm', type: 'arm', name: 'Bracket', sub: '60 × 300 × 20 mm', tags: 'bracket, mounting plate, camera mount, gá, gá camera, tấm gá, giá đỡ, pát' },
   // Mechanical (group: the library sub-heading; tags: search words, English and Vietnamese; hint: the tooltip's use line)
   { id: 'prof40', type: 'profile', name: 'Profile 40 × 40', sub: '40 × 40 × 1000 mm, slot 8, vertical', tags: 'aluminium profile, aluminum extrusion, T-slot, 8 series, nhôm định hình, thanh nhôm, khung', hint: 'Frames, guards and machine bases; join them with corner brackets' },
   { id: 'prof45', type: 'profile', name: 'Profile 45 × 45', sub: '45 × 45 × 1000 mm, slot 10', p: { ser: '4545' }, tags: 'aluminium profile, aluminum extrusion, T-slot, 10 series, nhôm định hình, thanh nhôm, khung', hint: 'Heavier frames (10 series slots)' },
@@ -359,28 +357,28 @@ export const PRESETS = [
   { id: 'grip16', type: 'gripper', name: 'Parallel Gripper 16', sub: '2 jaws, stroke 6 mm', tags: 'pneumatic gripper, 2-jaw, end effector, pick and place, tay kẹp, kẹp khí nén, đầu gắp', hint: 'Hangs under a Z axis or bracket to pick parts' },
   { id: 'cup30', type: 'cup', name: 'Vacuum Cup Ø30', sub: 'Flat, M5 holder', tags: 'suction cup, vacuum pad, pick and place, giác hút, giác hút chân không, núm hút', hint: 'Hangs under a Z axis to pick flat parts and cartons' },
   { id: 'cup40b', type: 'cup', name: 'Bellows Cup Ø40', sub: 'Ø40, 1.5 bellows, M8 holder', p: { D: 40, style: 'bellows' }, tags: 'suction cup, vacuum pad, bellows, giác hút, giác hút chân không, giác xếp ly', hint: 'Bellows follow uneven or curved surfaces' },
-  { id: 'cam', type: 'camera', name: 'Camera', sub: '200 × 150 mm · 2.3 MP 1920 × 1200, GigE', brand: 'Basler', model: 'a2A1920-51gm', icon: 'camArea', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, GigE, 2.3 MP, IMX392', p: { bw: 29, bh: 29, bl: 55.5 } },
-  { id: 'camC', type: 'camera', name: 'Compact Area Camera 5 MP', sub: '120 × 100 mm · 5 MP 2448 × 2048', icon: 'camArea', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, compact, 5 MP, 2/3 inch, nhỏ gọn', p: { resX: 2448, resY: 2048, bw: 29, bh: 29, bl: 42, wd: 250, fw: 120, fh: 100 } },
-  { id: 'camHi', type: 'camera', name: 'High-Resolution Camera 20 MP', sub: '300 × 200 mm · 20 MP 5472 × 3648', icon: 'camArea', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, high resolution, 20 MP, 1 inch, độ phân giải cao', p: { resX: 5472, resY: 3648, px: 2.4, bw: 40, bh: 40, bl: 55, wd: 500, fw: 300, fh: 200 } },
-  { id: 'camSmart', type: 'camera', name: 'Smart Camera with Light', sub: '100 × 75 mm · 2 MP 1600 × 1200, built-in light', icon: 'camSmart', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, smart camera, vision sensor, built-in light, camera thông minh, đèn tích hợp', p: { kind: 'smart', resX: 1600, resY: 1200, bw: 75, bh: 55, bl: 45, wd: 150, fw: 100, fh: 75, ilc: 'white' } },
-  { id: 'camTele', type: 'camera', name: 'Telecentric Camera 0.5×', sub: '17 × 14 mm · 5 MP, telecentric', icon: 'camTele', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, telecentric, measurement, gauging, ống kính telecentric, đo kích thước', p: { lens: 'tele', resX: 2448, resY: 2048, bw: 29, bh: 29, bl: 42, wd: 110, fw: 17, fh: 14, dof: 3 } },
-  { id: 'lsc2k', type: 'camera', name: 'Line-Scan Camera 2k', sub: '150 mm line · 2048 px, 26 kHz', icon: 'camLine', group: 'Cameras', tags: 'linescan, line scan, line-scan camera, encoder, quét dòng, camera quét dòng, 2k', p: { kind: 'line', resX: 2048, px: 7.04, lr: 26, bw: 62, bh: 62, bl: 46.6, wd: 300, fw: 150, trig: 'pass' } },
-  { id: 'lsc4k', type: 'camera', name: 'Line-Scan Camera 4k', sub: '300 mm line · 4096 px, 26 kHz', brand: 'Teledyne DALSA', model: 'LA-GM-04K08A', icon: 'camLine', group: 'Cameras', tags: 'linescan, line scan, line-scan camera, encoder, quét dòng, camera quét dòng, 4k, Linea', p: { kind: 'line', resX: 4096, px: 7.04, lr: 26, bw: 62, bh: 62, bl: 46.6, wd: 400, fw: 300, trig: 'pass' } },
-  { id: 'lsc8k', type: 'camera', name: 'Line-Scan Camera 8k', sub: '600 mm line · 8192 px, 40 kHz', icon: 'camLine', group: 'Cameras', tags: 'linescan, line scan, line-scan camera, encoder, quét dòng, camera quét dòng, 8k, web inspection', p: { kind: 'line', resX: 8192, px: 5, lr: 40, bw: 76, bh: 76, bl: 50, wd: 700, fw: 600, trig: 'pass' } },
-  { id: 'ring', type: 'light', name: 'Ring Light', sub: 'Ø120 mm', icon: 'ring', group: 'Lighting', tags: 'ring light, light, LED, illumination, đèn, chiếu sáng, đèn vòng, bề mặt mờ, nhãn' },
-  { id: 'ringS', type: 'light', name: 'Small Ring Light', sub: 'Ø70 mm · white', icon: 'ring', group: 'Lighting', tags: 'ring light, small, light, LED, illumination, đèn, chiếu sáng, đèn vòng nhỏ', p: { D: 70, Di: 32, H: 20, wd: 100 } },
-  { id: 'lowAng', type: 'light', name: 'Low-Angle Ring Light', sub: 'Ø130 × 18 mm · red 625 nm, dark field', icon: 'lowangle', group: 'Lighting', tags: 'dark field, low angle, light, LED, illumination, đèn, chiếu sáng, red, chiếu góc thấp, trường tối, khắc, dập nổi, trầy xước, cạnh', p: { kind: 'lowangle', D: 130, Di: 90, H: 18, wd: 20, col: 'red' } },
-  { id: 'dome', type: 'light', name: 'Dome Light', sub: 'Ø150 × 90 mm · white, diffuse', icon: 'dome', group: 'Lighting', tags: 'dome, diffuse, cloudy day, light, LED, illumination, đèn, chiếu sáng, đèn vòm, khuếch tán, bề mặt cong, bóng, lá nhôm', p: { kind: 'dome', D: 150, Di: 25, H: 90, wd: 30 } },
-  { id: 'fdome', type: 'light', name: 'Flat Dome Light', sub: '100 × 100 × 30 mm · white', icon: 'flatdome', group: 'Lighting', tags: 'flat dome, diffuse, light, LED, illumination, đèn, chiếu sáng, đèn vòm phẳng, bề mặt phẳng bóng', p: { kind: 'flatdome', L: 100, W: 100, H: 30, Di: 25, wd: 80 } },
-  { id: 'coax', type: 'light', name: 'Coaxial Light', sub: '60 × 60 mm · white', icon: 'coaxial', group: 'Lighting', tags: 'coaxial, on-axis, light, LED, illumination, đèn, chiếu sáng, đèn đồng trục, khắc laser, kim loại bóng', p: { kind: 'coaxial', L: 60, wd: 60 } },
-  { id: 'back', type: 'light', name: 'Backlight', sub: '200 × 150 × 20 mm · white', color: '#3a3f45', icon: 'backlight', group: 'Lighting', tags: 'backlight, silhouette, light, LED, illumination, đèn, chiếu sáng, đèn nền, chiếu ngược, đo biên dạng, lỗ, đo kích thước', p: { kind: 'back', L: 200, W: 150, H: 20 } },
-  { id: 'bar', type: 'light', name: 'Bar Light', sub: '200 × 30 mm · white, tilt 30°', icon: 'bar', group: 'Lighting', tags: 'bar light, angled, light, LED, illumination, đèn, chiếu sáng, đèn thanh, chiếu xiên', p: { kind: 'bar', L: 200, W: 30, H: 25, tilt: 30, wd: 150 } },
-  { id: 'spot', type: 'light', name: 'Spot Light', sub: 'Ø30 mm · blue 470 nm', icon: 'spot', group: 'Lighting', tags: 'spot, light, LED, illumination, đèn, chiếu sáng, blue, đèn chiếu điểm, vùng nhỏ', p: { kind: 'spot', D: 30, H: 60, wd: 100, col: 'blue' } },
-  { id: 'lineL', type: 'light', name: 'Line Light', sub: '300 × 40 mm · white, for line scan', icon: 'linelight', group: 'Lighting', tags: 'line light, line scan, linescan, light, LED, illumination, đèn, chiếu sáng, đèn dải, đèn quét dòng', p: { kind: 'line', L: 300, W: 40, H: 55, wd: 100 } },
-  { id: 'eye', type: 'sensor', name: 'Photo Eye', sub: 'Beam 400 mm across the belt' },
-  { id: 'pusher', type: 'pusher', name: 'Reject Pusher', sub: '300 mm stroke, 600 mm/s' },
-  { id: 'box', type: 'product', name: 'Box Product', sub: '120 × 100 × 80 mm' },
-  { id: 'can', type: 'product', name: 'Cylinder Product', sub: 'Ø80 × 120 mm', p: { shape: 'cyl', L: 80, H: 120 }, color: '#c0c6cc' },
+  { id: 'cam', type: 'camera', name: 'Camera', sub: '200 × 150 mm · 2.3 MP 1920 × 1200, GigE', brand: 'Basler', model: 'a2A1920-51gm', icon: 'camArea', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, GigE, 2.3 MP, IMX392', p: { bw: 29, bh: 29, bl: 55.5 }, hint: 'General inspection, reading codes, locating parts' },
+  { id: 'camC', type: 'camera', name: 'Compact Area Camera 5 MP', sub: '120 × 100 mm · 5 MP 2448 × 2048', icon: 'camArea', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, compact, 5 MP, 2/3 inch, nhỏ gọn', p: { resX: 2448, resY: 2048, bw: 29, bh: 29, bl: 42, wd: 250, fw: 120, fh: 100 }, hint: 'Small parts at a short working distance' },
+  { id: 'camHi', type: 'camera', name: 'High-Resolution Camera 20 MP', sub: '300 × 200 mm · 20 MP 5472 × 3648', icon: 'camArea', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, high resolution, 20 MP, 1 inch, độ phân giải cao', p: { resX: 5472, resY: 3648, px: 2.4, bw: 40, bh: 40, bl: 55, wd: 500, fw: 300, fh: 200 }, hint: 'Large fields or fine defects (20 MP)' },
+  { id: 'camSmart', type: 'camera', name: 'Smart Camera with Light', sub: '100 × 75 mm · 2 MP 1600 × 1200, built-in light', icon: 'camSmart', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, smart camera, vision sensor, built-in light, camera thông minh, đèn tích hợp', p: { kind: 'smart', resX: 1600, resY: 1200, bw: 75, bh: 55, bl: 45, wd: 150, fw: 100, fh: 75, ilc: 'white' }, hint: 'Simple stations: camera, processing and light in one' },
+  { id: 'camTele', type: 'camera', name: 'Telecentric Camera 0.5×', sub: '17 × 14 mm · 5 MP, telecentric', icon: 'camTele', group: 'Cameras', tags: 'camera, area scan, machine vision, camera công nghiệp, máy ảnh, kiểm tra ngoại quan, telecentric, measurement, gauging, ống kính telecentric, đo kích thước', p: { lens: 'tele', resX: 2448, resY: 2048, bw: 29, bh: 29, bl: 42, wd: 110, fw: 17, fh: 14, dof: 3 }, hint: 'Measuring: no perspective, a size does not change with height' },
+  { id: 'lsc2k', type: 'camera', name: 'Line-Scan Camera 2k', sub: '150 mm line · 2048 px, 26 kHz', icon: 'camLine', group: 'Cameras', tags: 'linescan, line scan, line-scan camera, encoder, quét dòng, camera quét dòng, 2k', p: { kind: 'line', resX: 2048, px: 7.04, lr: 26, bw: 62, bh: 62, bl: 46.6, wd: 300, fw: 150, trig: 'pass' }, hint: 'Fast or continuous products; use with a Line Light and an encoder' },
+  { id: 'lsc4k', type: 'camera', name: 'Line-Scan Camera 4k', sub: '300 mm line · 4096 px, 26 kHz', brand: 'Teledyne DALSA', model: 'LA-GM-04K08A', icon: 'camLine', group: 'Cameras', tags: 'linescan, line scan, line-scan camera, encoder, quét dòng, camera quét dòng, 4k, Linea', p: { kind: 'line', resX: 4096, px: 7.04, lr: 26, bw: 62, bh: 62, bl: 46.6, wd: 400, fw: 300, trig: 'pass' }, hint: 'Fast or continuous products; use with a Line Light and an encoder' },
+  { id: 'lsc8k', type: 'camera', name: 'Line-Scan Camera 8k', sub: '600 mm line · 8192 px, 40 kHz', icon: 'camLine', group: 'Cameras', tags: 'linescan, line scan, line-scan camera, encoder, quét dòng, camera quét dòng, 8k, web inspection', p: { kind: 'line', resX: 8192, px: 5, lr: 40, bw: 76, bh: 76, bl: 50, wd: 700, fw: 600, trig: 'pass' }, hint: 'Wide webs and long products (film, paper, sheet); use with a Line Light' },
+  { id: 'ring', type: 'light', name: 'Ring Light', sub: 'Ø120 mm', icon: 'ring', group: 'Lighting', tags: 'ring light, light, LED, illumination, đèn, chiếu sáng, đèn vòng, bề mặt mờ, nhãn', hint: 'Even light for matte surfaces, labels and print' },
+  { id: 'ringS', type: 'light', name: 'Small Ring Light', sub: 'Ø70 mm · white', icon: 'ring', group: 'Lighting', tags: 'ring light, small, light, LED, illumination, đèn, chiếu sáng, đèn vòng nhỏ', p: { D: 70, Di: 32, H: 20, wd: 100 }, hint: 'Small fields at a short working distance' },
+  { id: 'lowAng', type: 'light', name: 'Low-Angle Ring Light', sub: 'Ø130 × 18 mm · red 625 nm, dark field', icon: 'lowangle', group: 'Lighting', tags: 'dark field, low angle, light, LED, illumination, đèn, chiếu sáng, red, chiếu góc thấp, trường tối, khắc, dập nổi, trầy xước, cạnh', p: { kind: 'lowangle', D: 130, Di: 90, H: 18, wd: 20, col: 'red' }, hint: 'Dark field: lights only edges, engraving and scratches' },
+  { id: 'dome', type: 'light', name: 'Dome Light', sub: 'Ø150 × 90 mm · white, diffuse', icon: 'dome', group: 'Lighting', tags: 'dome, diffuse, cloudy day, light, LED, illumination, đèn, chiếu sáng, đèn vòm, khuếch tán, bề mặt cong, bóng, lá nhôm', p: { kind: 'dome', D: 150, Di: 25, H: 90, wd: 30 }, hint: 'Shiny, curved or crinkled surfaces (foil, blisters, cans)' },
+  { id: 'fdome', type: 'light', name: 'Flat Dome Light', sub: '100 × 100 × 30 mm · white', icon: 'flatdome', group: 'Lighting', tags: 'flat dome, diffuse, light, LED, illumination, đèn, chiếu sáng, đèn vòm phẳng, bề mặt phẳng bóng', p: { kind: 'flatdome', L: 100, W: 100, H: 30, Di: 25, wd: 80 }, hint: 'Flat shiny parts; the camera looks through its centre hole' },
+  { id: 'coax', type: 'light', name: 'Coaxial Light', sub: '60 × 60 mm · white', icon: 'coaxial', group: 'Lighting', tags: 'coaxial, on-axis, light, LED, illumination, đèn, chiếu sáng, đèn đồng trục, khắc laser, kim loại bóng', p: { kind: 'coaxial', L: 60, wd: 60 }, hint: 'Flat mirror-like surfaces, laser marks on metal' },
+  { id: 'back', type: 'light', name: 'Backlight', sub: '200 × 150 × 20 mm · white', color: '#3a3f45', icon: 'backlight', group: 'Lighting', tags: 'backlight, silhouette, light, LED, illumination, đèn, chiếu sáng, đèn nền, chiếu ngược, đo biên dạng, lỗ, đo kích thước', p: { kind: 'back', L: 200, W: 150, H: 20 }, hint: 'Silhouettes, holes and gauging; stands under the product' },
+  { id: 'bar', type: 'light', name: 'Bar Light', sub: '200 × 30 mm · white, tilt 30°', icon: 'bar', group: 'Lighting', tags: 'bar light, angled, light, LED, illumination, đèn, chiếu sáng, đèn thanh, chiếu xiên', p: { kind: 'bar', L: 200, W: 30, H: 25, tilt: 30, wd: 150 }, hint: 'Angled light from one side; combine 2 to 4 for an area' },
+  { id: 'spot', type: 'light', name: 'Spot Light', sub: 'Ø30 mm · blue 470 nm', icon: 'spot', group: 'Lighting', tags: 'spot, light, LED, illumination, đèn, chiếu sáng, blue, đèn chiếu điểm, vùng nhỏ', p: { kind: 'spot', D: 30, H: 60, wd: 100, col: 'blue' }, hint: 'A small, intense spot of light' },
+  { id: 'lineL', type: 'light', name: 'Line Light', sub: '300 × 40 mm · white, for line scan', icon: 'linelight', group: 'Lighting', tags: 'line light, line scan, linescan, light, LED, illumination, đèn, chiếu sáng, đèn dải, đèn quét dòng', p: { kind: 'line', L: 300, W: 40, H: 55, wd: 100 }, hint: 'A narrow bright line along a line-scan camera\'s scan line' },
+  { id: 'eye', type: 'sensor', name: 'Photo Eye', sub: 'Beam 400 mm across the belt', tags: 'photo eye, photoelectric sensor, through-beam, cảm biến quang, cảm biến, mắt thần, cảm biến thu phát' },
+  { id: 'pusher', type: 'pusher', name: 'Reject Pusher', sub: '300 mm stroke, 600 mm/s', tags: 'reject pusher, kicker, ejector, đẩy loại, xi lanh đẩy, loại sản phẩm lỗi, gạt NG' },
+  { id: 'box', type: 'product', name: 'Box Product', sub: '120 × 100 × 80 mm', tags: 'product, box, carton, sản phẩm, hộp, thùng carton, phôi' },
+  { id: 'can', type: 'product', name: 'Cylinder Product', sub: 'Ø80 × 120 mm', p: { shape: 'cyl', L: 80, H: 120 }, color: '#c0c6cc', tags: 'product, cylinder, can, bottle, sản phẩm, lon, chai, hình trụ, phôi' },
 ];
 
 export const uid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -433,14 +431,30 @@ const FIXED = [];
 export function fixedNumbers() { const a = FIXED.slice(); FIXED.length = 0; return a; }
 function fixParams(T, p, name, id) {
   const o = { ...T.p, ...(p && typeof p === 'object' && !Array.isArray(p) ? p : {}) };
-  const opts = Object.fromEntries([...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])].filter(f => f.opts).map(f => [f.k, f.opts.map(x => x[0])]));
+  const fs = [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])];
+  const opts = Object.fromEntries(fs.filter(f => f.opts).map(f => [f.k, f.opts.map(x => x[0])]));
+  const lim = Object.fromEntries(fs.filter(f => f.maxV != null || f.int).map(f => [f.k, f]));
+  const fix = (k, d) => { FIXED.push({ id, name, param: k }); o[k] = d; };
   for (const [k, d] of Object.entries(T.p)) {
     // a choice saved with a value that is not one of its options (a hand-edited kind: 'xyz') falls back to the default
-    if (typeof d === 'string' && opts[k]) { if (!opts[k].includes(o[k])) { FIXED.push({ id, name, param: k }); o[k] = d; } continue; }
+    if (typeof d === 'string' && opts[k]) { if (!opts[k].includes(o[k])) fix(k, d); continue; }
     if (typeof d !== 'number') continue;
     if (typeof o[k] === 'boolean' && opts[k] && opts[k].includes(0) && opts[k].includes(1)) { o[k] = o[k] ? 1 : 0; continue; }
     if (typeof o[k] === 'string' && NUMSTR.test(o[k]) && Number.isFinite(+o[k])) o[k] = +o[k];
-    if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) { FIXED.push({ id, name, param: k }); o[k] = d; }
+    if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) { fix(k, d); continue; }
+    // a number choice (a guide size, a servo frame, on 1 / 0) that is not one of its options, a value past the field's
+    // largest (a camera body over 90 mm) or a fraction for a count (teeth, pixels) falls back to the default too
+    if (opts[k] && !opts[k].includes(o[k])) { fix(k, d); continue; }
+    const f = lim[k];
+    if (f && ((f.maxV != null && o[k] > f.maxV) || (f.int && !Number.isInteger(o[k])))) fix(k, d);
+  }
+  // an option for other kinds only (a line-scan camera with Trigger 'every'): the option that does the same for this
+  // kind (alt: 'pass'), else the default
+  if ('kind' in T.p) for (const f of fs) {
+    const op = f.opts && f.opts.find(x => x[0] === o[f.k]);
+    if (!op || !op[2] || op[2].includes(o.kind)) continue;
+    const alt = f.alt && f.alt[o[f.k]], ao = alt != null && f.opts.find(x => x[0] === alt);
+    fix(f.k, ao && (!ao[2] || ao[2].includes(o.kind)) ? alt : T.p[f.k]);
   }
   return o;
 }

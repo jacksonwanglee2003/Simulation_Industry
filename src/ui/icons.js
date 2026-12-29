@@ -7,6 +7,7 @@
 // - EQ: equipment icons on a 32 × 32 grid (Component Library rows, the drag ghost, the Layout tree's 16 px glyph),
 //   in the same 2:1 dimetric projection as box(). eqIcon(key) draws one, eqKey(item or preset) picks the key.
 // The gradients are defined once (DEFS) and shared by every icon on the page.
+import { cylIso, visionIcon } from '../equipment/kinds.js';
 
 const r2 = n => +n.toFixed(2);
 const P = pts => 'M' + pts.map(p => r2(p[0]) + ' ' + r2(p[1])).join('L') + 'Z';
@@ -225,7 +226,10 @@ I.m_profile = box(12, 17, 8.5, 8.5, 3) + box(12, 10, 4.5, 4.5, 6, 'steel') + `<p
 I.m_sym = box(5.5, 13, 3, 3, 6, 'steel') + `<path d="${P([[10.5, 6], [13.5, 4.5], [13.5, 19], [10.5, 20.5]])}" fill="url(#ig-plane)" opacity=".85" stroke="#4f78b0" stroke-width="1" stroke-dasharray="1.8 1"/>` + box(18.5, 10, 3, 3, 6, 'steel');
 I.m_width = `<path d="M2.5 8v13M21.5 8v13" stroke="#7a5512" stroke-width="2.4"/>` + box(12, 13, 4, 4, 8, 'steel') + `<path d="M3.5 4.5h17" stroke="${SK}" stroke-width="1.1"/><path d="M3 4.5l2.6-1.6v3.2zM21 4.5l-2.6-1.6v3.2z" fill="${SK}"/>`;
 I.m_path = tube('M2.5 19c4-10 8 2 11.5-6s3-6 4-6', 17.8, 7, 0) + `<circle cx="9" cy="13.8" r="3" fill="url(#ig-gl)" stroke="#7a5512" stroke-width="1"/>`;
-I.m_coupler = tube('M3 8.5H13.6', 13.4, 8.5, 0) + tube('M21 15.5H10.4', 10.6, 15.5, 180) + `<path d="M15.5 3.5l-7 17" stroke="${SK}" stroke-width="1" stroke-dasharray="2.4 1 .8 1"/>`;
+// Linear/Linear Coupler: a gold block and a steel block, each with its own short arrow (one along x, one along y), and a
+// dashed link between them, as SolidWorks draws it (not the two opposite arrows of Reverse)
+I.m_coupler = box(6.5, 14.5, 3.5, 3.5, 3.5) + arrow(3.5, 22.5, 11, 18.75, 1.6) + box(17, 8, 3.5, 3.5, 3.5, 'steel') + arrow(23, 16, 17, 13, 1.6)
+  + `<path d="M9.5 12.2L14.6 9.6" stroke="${SK}" stroke-width="1" stroke-dasharray="1.6 1"/>`;
 I.m_limdist = box(12, 5.5, 7, 7, 2, 'steel') + box(12, 18, 7, 7, 2) + `<path d="M9 6.5v11M15 9v6.5" stroke="${SK}" stroke-width="1.1"/><path d="M9 6.5l-1.5 2.4h3zM9 17.5l-1.5-2.4h3zM15 9l-1.5 2.4h3zM15 15.5l-1.5-2.4h3z" fill="${SK}"/>`;
 I.m_limang = `<path d="${P([[2, 20], [16, 20], [22, 16.5], [8, 16.5]])}" fill="url(#ig-gt)" stroke="#7a5512" stroke-width="1" stroke-linejoin="round"/><path d="${P([[2, 20], [11, 4.5], [17, 2], [8, 16.5]])}" fill="url(#ig-st)" stroke="#56606b" stroke-width="1" stroke-linejoin="round" opacity=".9"/>` + skl('M14 20a10 10 0 00-1.6-6.4', ' stroke-width="1.1" stroke-dasharray="1.8 1"') + skl('M10.5 20a7 7 0 00-1-3.8', ' stroke-width="1.1"');
 I.m_tan = box(12, 15, 8.5, 8.5, 3) + `<ellipse cx="12" cy="8.2" rx="6.2" ry="2.4" fill="url(#ig-sc)" stroke="#56606b" stroke-width="1"/><path d="M5.8 8.2v-3.4M18.2 8.2v-3.4" stroke="#56606b" stroke-width="1"/><ellipse cx="12" cy="4.8" rx="6.2" ry="2.4" fill="#e7ebef" stroke="#56606b" stroke-width="1"/><path d="M2.5 10.6h19" stroke="${SK}" stroke-width="1.1" stroke-dasharray="2.2 1"/>`;
@@ -491,21 +495,17 @@ E.cup = at(16, 23.5, () => C(0, 0, 0, 6.4, 1.8, 'z', 'rubber', undefined) + C(0,
 // names the item's kind or type does not give directly: camera and light kinds, and aliases
 E.camera = E.camArea; E.light = E.ring; E.cad = E.part; E.aircyl = E.cylIso;
 export const EQ = E;
-const LIGHT_KEY = { ring: 'ring', lowangle: 'lowangle', dome: 'dome', flatdome: 'flatdome', coaxial: 'coaxial', back: 'backlight', bar: 'bar', spot: 'spot', line: 'linelight' };
-const CAM_KEY = { area: 'camArea', smart: 'camSmart', line: 'camLine' };
-const PRESET_KEY = { cyl: 'cylCompact' };
-// The equipment icon key of an item ({ type, p }) or a library preset ({ id, type, p, icon }): the preset's own
-// icon, else the kind (camera kind area/smart/line, lens 'tele'; light kind; air cylinder style; servo gearbox;
-// roller conveyor; cylinder product), else the type; 'part' when nothing matches.
+// The icon of an item ({ type, p }) or a library preset ({ id, type, p, icon }): the preset's own icon, else its kind
+// (camera kind area / smart / line and the telecentric lens of an area camera, light kind: kinds.js visionIcon, the one
+// mapping; air cylinder style as it is drawn: kinds.js cylIso; servo gearbox; roller conveyor; cylinder product), else
+// the type; 'part' when nothing matches. A preset's icon is the one its item gets in the Layout tree.
 export function eqKey(x) {
   if (!x) return 'part';
   if (typeof x === 'string') return E[x] ? x : 'part';
   if (x.icon && E[x.icon]) return x.icon;
   const p = x.p || {}, t = x.type;
-  if (!('pos' in x) && PRESET_KEY[x.id] && !x.p?.kind) return PRESET_KEY[x.id];
-  if (t === 'camera') return p.lens === 'tele' ? 'camTele' : CAM_KEY[p.kind] || 'camArea';
-  if (t === 'light') return LIGHT_KEY[p.kind] || 'ring';
-  if (t === 'aircyl') return p.style === 'compact' ? 'cylCompact' : 'cylIso';
+  if (t === 'camera' || t === 'light') return visionIcon(t, p);
+  if (t === 'aircyl') return cylIso(p) ? 'cylIso' : 'cylCompact';
   if (t === 'servo') return p.gb && p.gb !== 'none' ? 'servoGb' : 'servo';
   if (t === 'conveyor' && p.style === 'roller') return 'convRoller';
   if (t === 'product' && p.shape === 'cyl') return 'can';

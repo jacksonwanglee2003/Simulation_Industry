@@ -32,14 +32,19 @@ export function field(it, k, v, checked) {
   const el = { dataset: { k, api: '1' }, value: String(v), checked: !!checked, tagName: 'INPUT', type: 'text' };
   listen(() => applyField(el));
 }
-export function checkParams(full, type, params) {
+// old: the item's params before the patch (update). A value it already has is not checked against max / int again, so
+// the get → update round trip of a hand-edited file passes (as checkTravel and checkVision); min is checked always.
+export function checkParams(full, type, params, old) {
   const fs = fieldsOf(type), out = {};
   for (const [k, v] of Object.entries(params || {})) {
     const f = fs.find(x => x.key === k);
     if (!f) fail('BAD_ARG', `${full}: ${TYPES[type] ? TYPES[type].label : type} has no parameter ${k}. Parameters: ${fs.map(x => x.key).join(', ') || 'none'} (sim.line.types() describes them)`);
     if (f.options) { if (!f.options.some(o => o.value === v)) fail('BAD_ARG', `${full}: ${k} must be one of ${f.options.map(o => JSON.stringify(o.value)).join(', ')}`); }
     else if (f.color) { if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) fail('BAD_ARG', `${full}: ${k} is a color like '#b98b5e'`); }
-    else { if (typeof v !== 'number' || !Number.isFinite(v)) fail('BAD_ARG', `${full}: params.${k} (${f.label}${f.unit ? ', ' + f.unit : ''}) must be a finite number, got ${shown(v)}`); if (f.min != null && v < f.min) fail('BAD_ARG', `${full}: params.${k} (${f.label}) must be at least ${f.min}${f.unit ? ' ' + f.unit : ''}, got ${v}`); }
+    else { if (typeof v !== 'number' || !Number.isFinite(v)) fail('BAD_ARG', `${full}: params.${k} (${f.label}${f.unit ? ', ' + f.unit : ''}) must be a finite number, got ${shown(v)}`); if (f.min != null && v < f.min) fail('BAD_ARG', `${full}: params.${k} (${f.label}) must be at least ${f.min}${f.unit ? ' ' + f.unit : ''}, got ${v}`);
+      const kept = old && old[k] === v;
+      if (f.max != null && v > f.max && !kept) fail('BAD_ARG', `${full}: params.${k} (${f.label}) must be at most ${f.max}${f.unit ? ' ' + f.unit : ''}${f.hint ? ` (${f.hint.replace(/^At most \d+: /, '')})` : ''}, got ${v}`);
+      if (f.int && !Number.isInteger(v) && !kept) fail('BAD_ARG', `${full}: params.${k} (${f.label}) is a count: it must be a whole number${f.min != null ? ` (at least ${f.min})` : ''}, got ${v}`); }
     out[k] = v;
   }
   return out;
@@ -84,8 +89,7 @@ export function checkTravel(full, type, p, given, old) {
 // item's params, or for a new component the preset's) for an item whose kind (after the patch) it does not apply to is
 // BAD_ARG naming the kinds, so a get → update round trip passes. A camera's Trigger 'pass' (each product that passes)
 // is for line-scan cameras and 'every' (every period) is not: a patch that gives such a trig, or a kind that makes the
-// trig it has invalid, is BAD_ARG (give trig in the same patch). A camera body is at most 90 mm long (the lens front
-// stays 100 mm under the origin).
+// trig it has invalid, is BAD_ARG (give trig in the same patch). (A camera body's 90 mm limit is its field's max: checkParams.)
 export function checkVision(full, type, p, given, old, base = old) {
   if (type !== 'camera' && type !== 'light') return;
   const moved = k => k in given && (!base || given[k] !== base[k]);
@@ -99,12 +103,11 @@ export function checkVision(full, type, p, given, old, base = old) {
     const why = p.trig === 'pass' ? `trig 'pass' (each product that passes) is for line-scan cameras (kind 'line'), this one is kind '${p.kind}'` : `trig 'every' (every period) is not for line-scan cameras: use 'pass' (each product that passes) or 'logic' (armed by Line Logic)`;
     fail('BAD_ARG', `${full}: ${why}${moved('trig') ? '' : ` (it is '${p.trig}' now: give trig in the same ${old ? 'patch' : 'call'})`}`);
   }
-  if (moved('bl') && p.bl > 90) fail('BAD_ARG', `${full}: params.bl (Body length) must be at most 90 mm (the lens front stays 100 mm under the camera origin), got ${p.bl}`);
 }
 
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, kinds?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera or light the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\')',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, max?, maxOf?, int?, options?, color?, hint?, kinds?, default }] }] (min / max: the smallest / largest value, as a camera body\'s bl ≤ 90 mm (a new value past either is BAD_ARG); int: true for a count that takes whole numbers only (a belt pulley\'s teeth, a camera\'s sensor pixels, a feeder\'s every N-th NG): a fraction is BAD_ARG; maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera or light the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\')',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
@@ -136,7 +139,7 @@ L('get', {
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
 L('add', {
-  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product\'s height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a light hangs with its face its own wd above the mount surface (pos z = wd + H, H its height), and a backlight stands on it, lit face up (z 0); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2; a Parallel Gripper or Vacuum Cup hangs from its top face with its tip 10 mm above the mount surface (under a Bracket: from the bracket\'s underside; on the floor: origin 1000 mm up). Mechanical parts are static (origin on the bottom face). One Undo step.',
+  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product\'s height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a light hangs with its face its own wd above the mount surface (pos z = wd + H, H its height), and a backlight stands on it, lit face up (z 0); a line-scan camera (kind \'line\') or a Line Light put on a conveyor without opts.rot is turned 90° about Z (rot [0, 0, 90]), so its line runs across the belt and products cross it; a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2; a Parallel Gripper or Vacuum Cup hangs from its top face with its tip 10 mm above the mount surface (under a Bracket: from the bracket\'s underside; on the floor: origin 1000 mm up). Mechanical parts are static (origin on the bottom face). One Undo step.',
   params: [{ name: 'opts', type: 'object', required: true },
     { name: 'opts.preset', type: 'string', desc: 'Preset id from sim.line.presets() (or give opts.type)' },
     { name: 'opts.type', type: 'string', desc: 'Equipment type from sim.line.types(), with its default parameters' },
@@ -198,7 +201,7 @@ L('update', {
 // is not moved (as line.move refuses it), in the line.
 export function updateItem(full, it, p, { place = false, fixedHolds = false } = {}) {
   idle(full); noMate(full);
-  const params = checkParams(full, it.type, p.params);
+  const params = checkParams(full, it.type, p.params, it.p);
   checkTravel(full, it.type, { ...it.p, ...params }, params, it.p);
   checkVision(full, it.type, { ...it.p, ...params }, params, it.p);
   if (p.name != null && !p.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);

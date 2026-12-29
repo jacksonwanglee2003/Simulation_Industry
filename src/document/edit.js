@@ -68,6 +68,9 @@ export function addPreset(pr, at) {
     // a Reject Pusher put on a conveyor from the library (not dropped on a spot) stands at the near belt edge
     // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side
     if (host.type === 'conveyor' && it.type === 'pusher' && !at) it.pos[1] = -(+host.p.W) / 2;
+    // a line-scan camera or a line light put on a conveyor is turned 90° about Z: its line (local X) runs across the
+    // belt, so products cross it (along its local Y) and are imaged; a rot given to sim.line.add replaces this
+    if (host.type === 'conveyor' && (it.type === 'camera' || it.type === 'light') && it.p.kind === 'line') it.rot = [0, 0, 90];
   } else {
     let p = at && at.ground;
     if (!p) { p = controls.target.clone(); p.z = 0; const n = S.doc.items.filter(i => !i.parent).length; p.x += (n % 5) * 60; }
@@ -93,7 +96,7 @@ export function addPreset(pr, at) {
     S.doc.mates.push({ id: 'm' + uid().slice(1), t: 'coin', s: -1, a: { id: it.id, auto: 'down', ...(mnt ? { grp: 'p:' + mnt.part } : {}) }, b: smart });
   }
   changed();
-  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}` : `Added ${it.name}`);
+  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}${host && host.type === 'conveyor' && it.rot[2] === 90 && it.p.kind === 'line' ? ', turned 90° so its line runs across the belt' : ''}` : `Added ${it.name}`);
 }
 function subtree(id) { return [item(id), ...world.descendants(id)]; }
 // Where a new part goes so it sits clear of the others: to the right of everything (+X), 40 mm apart.

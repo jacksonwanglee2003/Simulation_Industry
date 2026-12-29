@@ -3,6 +3,7 @@
 // materials, never changed per item), 8–32 segments, no THREE lights (the glow is emissive), ≤ 15 meshes an item.
 import * as THREE from 'three';
 import { C, M, box, cylZ, dbox, dcylX, dcylY, dcylZ, deco } from '../parts.js';
+import { isTele } from '../kinds.js';
 
 // Field of view colours: at rest, and for 0.2 s after the camera fires (whole product seen OK, NG, or a missed image).
 export const FOVC = { line: 0x5aa2ff, plane: 0x4c9aff, ok: 0x30d158, ng: 0xff3b30, miss: 0xffa31a };
@@ -13,7 +14,8 @@ const num = (v, d) => v !== null && v !== '' && Number.isFinite(+v) ? +v : d;
 export function camBody(p) {
   return { bw: Math.max(10, num(p.bw, 50)), bh: Math.max(10, num(p.bh, 50)), bl: Math.min(90, Math.max(10, num(p.bl, 55))) };
 }
-export const isTele = p => p.lens === 'tele' && (p.kind || 'area') === 'area';
+// a telecentric lens: area cameras only (kinds.js, the one rule the inspection, optics and icons use too)
+export { isTele };
 // A telecentric lens: front radius (bigger than its field of view) and length.
 function teleLens(p) {
   const m = Math.max(num(p.fw, 1), num(p.fh, 1)), { bw } = camBody(p);

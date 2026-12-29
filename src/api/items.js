@@ -60,7 +60,7 @@ export function fieldsOf(type) {
   const T = TYPES[type]; if (!T) return [];
   return [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])].reduce((out, f) => {
     if (out.some(x => x.key === f.k)) return out;
-    out.push({ key: f.k, label: f.l, ...(f.u ? { unit: f.u } : {}), ...(f.min != null ? { min: f.min } : {}), ...(f.max ? { maxOf: { key: f.max.k, offset: f.max.d } } : {}), ...(f.opts ? { options: f.opts.map(([v, l, ks]) => ({ value: v, label: l, ...(ks ? { kinds: ks.slice() } : {}) })) } : {}), ...(f.color ? { color: true } : {}), ...(f.hint ? { hint: f.hint } : {}), ...(f.kinds ? { kinds: f.kinds.slice() } : {}), default: T.p[f.k] });
+    out.push({ key: f.k, label: f.l, ...(f.u ? { unit: f.u } : {}), ...(f.min != null ? { min: f.min } : {}), ...(f.max ? { maxOf: { key: f.max.k, offset: f.max.d } } : {}), ...(f.maxV != null ? { max: f.maxV } : {}), ...(f.int ? { int: true } : {}), ...(f.opts ? { options: f.opts.map(([v, l, ks]) => ({ value: v, label: l, ...(ks ? { kinds: ks.slice() } : {}) })) } : {}), ...(f.color ? { color: true } : {}), ...(f.hint ? { hint: f.hint } : {}), ...(f.kinds ? { kinds: f.kinds.slice() } : {}), default: T.p[f.k] });
     return out;
   }, []);
 }
