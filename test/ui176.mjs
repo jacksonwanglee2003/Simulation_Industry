@@ -65,13 +65,16 @@ const ins = id => sim.run.events({ kind: 'inspect' }).filter(e => e.id === id);
   ok(!bad.length, 'a value past max or a fraction for a count is BAD_ARG naming it (add and update) · ' + bad.join(' | '));
   const good = await E(() => { sim.line.update(cam.id, { params: { bl: 90, resX: 2448 } }); sim.line.update(bt.id, { params: { z1: 24 } }); });
   ok(good.code === 'none', 'whole counts and bl 90 are taken · ' + good.message);
-  // a hand-edited file's value is defaulted on open, so its round trip passes
+  // a hand-edited file's value is repaired on open (fix2: clamped to max / rounded, no longer the type's default), so its
+  // round trip passes
   const r = await sim.app.loadDocument({ app: 'vsim3d', v: 2, title: 'odd', items: [
     { id: 'c1', type: 'camera', name: 'C', pos: [0, 0, 1200], rot: [0, 0, 0], parent: null, p: { bl: 120, resX: 1000.5 } },
     { id: 'b1', type: 'belt', name: 'B', pos: [500, 0, 0], rot: [0, 0, 0], parent: null, p: { z1: 20.5 } },
     { id: 't1', type: 'camera', name: 'T', pos: [900, 0, 1200], rot: [0, 0, 0], parent: null, p: { kind: 'smart', lens: 'tele' } },
   ], mates: [] });
-  ok(J(r.defaulted.map(x => x.id + '.' + x.param).sort()) === J(['b1.z1', 'c1.bl', 'c1.resX']), 'open: bl 120, resX 1000.5 and z1 20.5 are defaulted and named; a lens tele on a smart camera is kept (hidden, ignored) · ' + J(r.defaulted));
+  const pv = id => sim.line.get(id).params;
+  ok(J(r.defaulted.map(x => x.id + '.' + x.param).sort()) === J(['b1.z1', 'c1.bl', 'c1.resX']) && pv('c1').bl === 90 && pv('c1').resX === 1001 && pv('b1').z1 === 21,
+    'open: bl 120 → 90 (max), resX 1000.5 → 1001 and z1 20.5 → 21 (rounded), each named; a lens tele on a smart camera is kept (hidden, ignored) · ' + J([r.defaulted, pv('c1').bl, pv('c1').resX, pv('b1').z1]));
   const rt = await E(() => ['c1', 'b1', 't1'].forEach(id => sim.line.update(id, { params: sim.line.get(id).params })));
   ok(rt.code === 'none', 'and every get → update round trip passes · ' + rt.message);
   ok(sim.line.get('t1').optics.focal !== null, 'the smart camera with the lens tele left on it: FA optics');

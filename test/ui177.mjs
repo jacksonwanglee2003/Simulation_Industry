@@ -137,19 +137,21 @@ const doc = items => ({ app: 'vsim3d', v: 2, title: 'f', items: items.map((it, i
   const T = sim.line.types(), items = [], expect = [];
   let n = 0;
   for (const t of T) for (const f of t.params) {
-    let v = null;
-    if (f.options && typeof f.default === 'number') v = Math.max(...f.options.map(o => o.value)) + 0.5;
-    else if (f.max != null) v = f.max + 1;
-    else if (f.int) v = (f.min || 0) + 1.5;
+    // fix2 (R7-14 / review N1): a number choice off its options still gets the default; a value past max is clamped to
+    // max and a fraction for a count rounded (then clamped to min), as Properties does, so the file keeps what it meant
+    let v = null, want = null;
+    if (f.options && typeof f.default === 'number') { v = Math.max(...f.options.map(o => o.value)) + 0.5; want = f.default; }
+    else if (f.max != null) { v = f.max + 1; want = f.max; }
+    else if (f.int) { v = (f.min || 0) + 1.5; want = Math.max(f.min ?? -Infinity, Math.round(v)); }
     if (v == null) continue;
     const id = 'n' + n++;
-    items.push({ id, type: t.type, p: { [f.key]: v } }); expect.push([id, t.type, f.key, f.default]);
+    items.push({ id, type: t.type, p: { [f.key]: v } }); expect.push([id, t.type, f.key, want]);
   }
   const r = await sim.app.loadDocument(doc(items));
   const got = new Set(r.defaulted.map(x => x.id + '.' + x.param));
   const miss = expect.filter(([id, , k]) => !got.has(id + '.' + k)).map(x => x[1] + '.' + x[2]);
   const wrong = expect.filter(([id, , k, dflt]) => sim.line.get(id).params[k] !== dflt).map(x => x[1] + '.' + x[2]);
-  ok(expect.length >= 25 && !miss.length && !wrong.length && r.defaulted.length === expect.length, `open: every number choice off its options, value past max and fraction for a count (${expect.length}, all types) gets the default and is reported once · missing ${miss} wrong ${wrong}`);
+  ok(expect.length >= 25 && !miss.length && !wrong.length && r.defaulted.length === expect.length, `open: every number choice off its options, value past max and fraction for a count (${expect.length}, all types) is repaired (choice → default, past max → max, fraction → rounded) and reported once · missing ${miss} wrong ${wrong}`);
   const rt = []; for (const [id, t] of expect) { const e = await E(() => sim.line.update(id, { params: sim.line.get(id).params })); if (e !== 'none') rt.push(t + ' ' + e); }
   ok(!rt.length, 'and the get → update round trip of each passes · ' + rt.slice(0, 3).join(' | '));
 

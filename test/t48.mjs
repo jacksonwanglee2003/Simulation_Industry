@@ -48,23 +48,31 @@ const J = x => JSON.stringify(x);
   ok(!diff.length, 'every preset\'s library icon is its item\'s tree icon · ' + diff.join(', '));
 }
 
-// ======== open: invalid values get the default and are named
+// ======== open: invalid values are repaired (choice → default, count rounded, past max / below min clamped) and named
+// (fix2, R7-14 / review N1-N2: a fraction for a count and a value past max were set to the type's default; they now
+// keep what the file meant, as the Properties panel repairs a typed value)
 {
   fixedNumbers();
   const open = (type, p) => fixItem({ id: type + '1', type, name: type, p });
+  const D = (type, k) => TYPES[type].p[k];
+  // [type, params in the file, { param: value after open }] (each param in it named once in defaulted)
   const cases = [
-    ['guide', { size: 17, blocks: 3 }, ['size', 'blocks']], ['servo', { F: 55 }, ['F']], ['light', { on: 2 }, ['on']], ['camera', { show: 7 }, ['show']],
-    ['belt', { z1: 20.5, z2: 40 }, ['z1']], ['camera', { resX: 1920.5, resY: 1200 }, ['resX']], ['camera', { bl: 120 }, ['bl']],
-    ['conveyor', { ngEvery: 2.5 }, ['ngEvery']], ['camera', { kind: 'line', trig: 'every' }, ['trig']], ['camera', { kind: 'area', trig: 'pass' }, ['trig']],
-    ['camera', { kind: 'smart', lens: 'tele', trig: 'every' }, []], ['guide', { size: '25', blocks: '2' }, []], ['light', { on: true }, []], ['camera', { bl: 90, resX: 4096 }, []],
+    ['guide', { size: 17, blocks: 3 }, { size: D('guide', 'size'), blocks: D('guide', 'blocks') }], ['servo', { F: 55 }, { F: D('servo', 'F') }], ['light', { on: 2 }, { on: D('light', 'on') }], ['camera', { show: 7 }, { show: D('camera', 'show') }],
+    ['belt', { z1: 20.5, z2: 40 }, { z1: 21 }], ['camera', { resX: 1920.5, resY: 1200 }, { resX: 1921 }], ['camera', { bl: 120 }, { bl: 90 }],
+    ['conveyor', { ngEvery: 2.5 }, { ngEvery: 3 }], ['belt', { z1: 9.4 }, { z1: 10 }], ['camera', { wd: -5, resX: 10 }, { wd: 10, resX: 64 }], ['conveyor', { v: -50 }, { v: 0 }],
+    ['camera', { kind: 'line', trig: 'every' }, { trig: 'pass' }], ['camera', { kind: 'area', trig: 'pass' }, { trig: 'every' }],
+    ['camera', { kind: 'smart', lens: 'tele', trig: 'every' }, {}], ['guide', { size: '25', blocks: '2' }, {}], ['light', { on: true }, {}], ['camera', { bl: 90, resX: 4096 }, {}],
+    ['camera', { bl: 'abc' }, { bl: D('camera', 'bl') }],
   ];
   const bad = [];
   for (const [type, p, want] of cases) {
-    const it = open(type, p), got = fixedNumbers().map(x => x.param);
-    const vals = want.map(k => it.p[k]), defs = want.map(k => k === 'trig' ? null : TYPES[type].p[k]);
-    if (J(got) !== J(want) || want.some((k, i) => k !== 'trig' && vals[i] !== defs[i])) bad.push(`${type} ${J(p)}: defaulted ${J(got)}, values ${J(vals)}`);
+    const it = open(type, p), got = fixedNumbers().map(x => x.param).sort(), keys = Object.keys(want).sort();
+    if (J(got) !== J(keys) || keys.some(k => it.p[k] !== want[k])) bad.push(`${type} ${J(p)}: named ${J(got)}, values ${J(keys.map(k => it.p[k]))}, want ${J(want)}`);
   }
-  ok(!bad.length, 'numeric choices off their options, fractional counts, bl > 90 and a trigger of another kind are defaulted and named; valid values (numeric strings, true for 1, a lens tele hidden on a smart camera) are kept · ' + bad.join(' | '));
+  ok(!bad.length, 'open: a choice off its options gets the default, a fraction for a count is rounded, a value past max or below min is clamped, a trigger of another kind is mapped, each named once; valid values (numeric strings, true for 1, a lens tele hidden on a smart camera) are kept · ' + bad.join(' | '));
+  // a maximum that follows another field is not applied on open: an old file's linear axis with a longer carriage opens as it is
+  const ax = open('linear', { L: 300, Lc: 400 });
+  ok(ax.p.Lc === 400 && !fixedNumbers().length, 'open: a linear axis with Lc past L − 10 (maxOf) opens as it is, nothing named · ' + J(ax.p.Lc));
   const l = open('camera', { kind: 'line', trig: 'every' }), a = open('camera', { kind: 'area', trig: 'pass' }); fixedNumbers();
   ok(l.p.trig === 'pass' && a.p.trig === 'every', 'a line-scan camera\'s trig every opens as pass, an area camera\'s pass as every · ' + l.p.trig + ', ' + a.p.trig);
   const g = open('guide', { size: '25', blocks: '2' }), s = open('camera', { kind: 'smart', lens: 'tele' }); fixedNumbers();

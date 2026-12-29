@@ -93,7 +93,7 @@ const ALL = []; sim.app.on('change', e => ALL.push(e.rev));
   doc.items.push({ id: 'hj', type: 'conveyor', name: 'hand edited', pos: [0, 9000, 0], rot: [0, 0, 0], parent: null, p: { ...pre, v: 'fast', W: null, run: true } });
   const toasts = []; const off = sim.app.on('toast', e => toasts.push(e.text));
   const r = await err(() => sim.app.loadDocument(doc)); await tick(); off();
-  ok(toasts.some(x => /2 values were not a number and got the default: .*hand edited v/.test(x) && /hand edited W/.test(x)), `the Open message names the values set to their default · ${toasts.join(' | ')}`);
+  ok(toasts.some(x => /2 values were invalid and were repaired \(clamped to the range, rounded or set to the default\): .*hand edited v/.test(x) && /hand edited W/.test(x)), `the Open message names the values set to their default · ${toasts.join(' | ')}`);
   const T = Object.fromEntries(sim.line.types().find(t => t.type === 'conveyor').params.map(f => [f.key, f]));
   const p = sim.line.get('hj').params;
   ok(!r.code && p.v === T.v.default && p.W === T.W.default, `a number parameter that is not a number gets the type's default (v ${p.v}, W ${p.W})`);
