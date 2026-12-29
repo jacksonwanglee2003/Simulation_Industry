@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { S, run, undoS } from '../core/state.js';
 import { V3, r1 } from '../core/util.js';
 import { D2R, newItem, uid } from '../equipment/catalog.js';
+import { camTop, lightHang } from '../equipment/builders/vision.js';
 import { featFromHit, featLocal, featWorld } from '../mates/features.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
@@ -23,7 +24,8 @@ export function addPreset(pr, at) {
   if (pr.lib) { it.lib = pr.lib; if (pr.libv) it.libv = pr.libv; }
   const names = new Set(S.doc.items.map(i => i.name));
   if (names.has(it.name)) { let n = 2; while (names.has(`${pr.name} ${n}`)) n++; it.name = `${pr.name} ${n}`; }
-  const hang = it.type === 'camera' || it.type === 'light';
+  // cameras and lights hang over what they are put on (a backlight stands on it, lit face up)
+  const hang = it.type === 'camera' || (it.type === 'light' && it.p.kind !== 'back');
   let host = null, local = null;
   const mountable = !['conveyor', 'base'].includes(it.type);
   if (at && at.hit && !mountable) at = { ground: at.hit.point.clone().setZ(0) };
@@ -55,7 +57,9 @@ export function addPreset(pr, at) {
     it.parent = { id: host.id, mount: hostMount || T(host).mount };
     const sn = v => S.set.snap ? Math.round(v / 10) * 10 : r1(v);
     it.pos = [sn(local.x), sn(local.y), 0];
-    if (hang) it.pos[2] = host.type === 'arm' ? -host.p.H : it.type === 'camera' ? +it.p.wd + 100 : 200;
+    // under a bracket: its top on the bracket's underside; on another mount: a camera's lens wd above it, a light's
+    // face wd above it (z = wd + H)
+    if (hang) it.pos[2] = host.type === 'arm' ? -host.p.H - (it.type === 'camera' ? camTop(it.p) : 0) : it.type === 'camera' ? +it.p.wd + 100 : lightHang(it.p);
     if (host.type === 'conveyor' && it.type === 'product') it.pos[1] = 0;
     // a Reject Pusher put on a conveyor from the library (not dropped on a spot) stands at the near belt edge
     // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side

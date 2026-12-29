@@ -79,19 +79,42 @@ export function checkTravel(full, type, p, given, old) {
   }
 }
 
+// The camera and light kinds (sim.line.types() gives a field's kinds): refused only for what the patch makes invalid,
+// never clamped, as checkTravel. A kind-specific parameter given with a value other than the one it has (base: the
+// item's params, or for a new component the preset's) for an item whose kind (after the patch) it does not apply to is
+// BAD_ARG naming the kinds, so a get → update round trip passes. A camera's Trigger 'pass' (each product that passes)
+// is for line-scan cameras and 'every' (every period) is not: a patch that gives such a trig, or a kind that makes the
+// trig it has invalid, is BAD_ARG (give trig in the same patch). A camera body is at most 90 mm long (the lens front
+// stays 100 mm under the origin).
+export function checkVision(full, type, p, given, old, base = old) {
+  if (type !== 'camera' && type !== 'light') return;
+  const moved = k => k in given && (!base || given[k] !== base[k]);
+  for (const f of fieldsOf(type)) {
+    if (!f.kinds || !moved(f.key) || f.kinds.includes(p.kind)) continue;
+    fail('BAD_ARG', `${full}: params.${f.key} (${f.label}) applies to ${TYPES[type].label.toLowerCase()}s of kind ${f.kinds.map(k => `'${k}'`).join(', ')}, not to kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
+  }
+  if (type !== 'camera') return;
+  const line = p.kind === 'line', bad = (p.trig === 'pass' && !line) || (p.trig === 'every' && line);
+  if (bad && (moved('trig') || moved('kind') || !old)) {
+    const why = p.trig === 'pass' ? `trig 'pass' (each product that passes) is for line-scan cameras (kind 'line'), this one is kind '${p.kind}'` : `trig 'every' (every period) is not for line-scan cameras: use 'pass' (each product that passes) or 'logic' (armed by Line Logic)`;
+    fail('BAD_ARG', `${full}: ${why}${moved('trig') ? '' : ` (it is '${p.trig}' now: give trig in the same ${old ? 'patch' : 'call'})`}`);
+  }
+  if (moved('bl') && p.bl > 90) fail('BAD_ARG', `${full}: params.bl (Body length) must be at most 90 mm (the lens front stays 100 mm under the camera origin), got ${p.bl}`);
+}
+
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 })',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, kinds?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera or light the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate: giving it a new value for another kind is BAD_ARG)',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
 
 L('presets', {
-  summary: 'The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera...): ids for sim.line.add({ preset }).',
-  params: [], returns: '[{ id, type, name, summary, params }]',
-  example: "sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'box', 'can']",
+  summary: 'The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera, Line-Scan Camera 4k, Dome Light...): ids for sim.line.add({ preset }). group: the sub-heading the library shows them under (Cameras, Lighting...); tags: search words (English and Vietnamese).',
+  params: [], returns: '[{ id, type, name, summary, group?, tags?, params }]',
+  example: "sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'cam', 'camC', ..., 'lsc4k', ..., 'ring', 'dome', ..., 'box', 'can']",
   modes: null,
-}, () => PRESETS.map(p => ({ id: p.id, type: p.type, name: p.name, summary: p.sub, params: { ...TYPES[p.type].p, ...(p.p || {}) } })));
+}, () => PRESETS.map(p => ({ id: p.id, type: p.type, name: p.name, summary: p.sub, ...(p.group ? { group: p.group } : {}), ...(p.tags ? { tags: p.tags } : {}), params: { ...TYPES[p.type].p, ...(p.p || {}) } })));
 
 const LIST_TYPES = [...Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)), 'custom'];
 L('list', {
@@ -106,9 +129,9 @@ L('list', {
 });
 
 L('get', {
-  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
+  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus, and its optics (sensor size, mm per pixel, the focal length its field of view needs; a line-scan camera the line rate square pixels need). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }],
-  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus)',
+  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim?, optics? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus. optics: cameras only, { sensor: [w, h] mm (resX·px × resY·px; a line-scan camera one pixel high), mmPerPx (fw / resX), mmPerPxY? (fh / resY, area and smart), focal (mm, ≈ wd × sensor width ÷ fw, thin lens; null for a telecentric lens), focalStd (the nearest standard FA lens: 4, 6, 8, 12, 16, 25, 35, 50 or 75 mm; null telecentric), magnification? (telecentric: sensor width ÷ fw), lineRateAt100? (line scan: lines/s for square pixels at a belt speed of 100 mm/s), lineRateMax? (line scan: lr in lines/s) })',
   example: "sim.line.get(id).params.v // belt speed",
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
@@ -135,6 +158,7 @@ L('add', {
   else { const t = TYPES[o.type]; if (!t || ['part', 'cad', 'custom'].includes(o.type)) fail('NOT_FOUND', `${full}: no equipment type ${o.type}. Types: ${Object.keys(TYPES).filter(k => !['part', 'cad', 'custom'].includes(k)).join(', ')}`); pr = { type: o.type, name: t.label }; }
   const params = checkParams(full, pr.type, o.params);
   checkTravel(full, pr.type, { ...TYPES[pr.type].p, ...(pr.p || {}), ...params }, params);
+  checkVision(full, pr.type, { ...TYPES[pr.type].p, ...(pr.p || {}), ...params }, params, null, { ...TYPES[pr.type].p, ...(pr.p || {}) });
   if (o.color && !/^#[0-9a-f]{6}$/i.test(o.color)) fail('BAD_ARG', `${full}: opts.color is a color like '#56a7c8'`);
   let host = null;
   if (o.on) {
@@ -176,6 +200,7 @@ export function updateItem(full, it, p, { place = false, fixedHolds = false } = 
   idle(full); noMate(full);
   const params = checkParams(full, it.type, p.params);
   checkTravel(full, it.type, { ...it.p, ...params }, params, it.p);
+  checkVision(full, it.type, { ...it.p, ...params }, params, it.p);
   if (p.name != null && !p.name.trim()) fail('BAD_ARG', `${full}: the name must not be empty`);
   if (p.color != null && !/^#[0-9a-f]{6}$/i.test(p.color)) fail('BAD_ARG', `${full}: color is like '#56a7c8'`);
   const I = () => item(it.id);

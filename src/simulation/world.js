@@ -9,7 +9,7 @@ import { FOVC } from '../equipment/builders/vision.js';
 import { linearPos, prof, rotaryAngle } from './kinematics.js';
 import { logicReset, logicStep } from './logic.js';
 import { Mechanism } from './mechanism.js';
-import { inspect } from './vision.js';
+import { inspect, scanFrame, scanSampling } from './vision.js';
 
 // Half extents of a product in its parent frame (x, y), given its yaw.
 function halfXY(it) {
@@ -77,6 +77,7 @@ export class World {
     this.sens = new Map();    // photo eye id -> { on, n, product, tOn, rises: [t] }
     this.cams = new Map();    // camera id -> { n, full, partial, missed, ok, ng, t, result }
     this.camPer = new Map();  // camera id -> periodic shots so far (Trigger Every period; extra shots not counted)
+    this.scans = new Map();   // line-scan camera id -> { on: product id -> scan in progress, prev: product id -> [y0, y1], arms }
     this.eyePrev = null; this.jumped = null; // poses at the previous photo eye check (swept beam test): { prods: id -> inverse matrix, beams: id -> [a, b] }
     this.push = new Map();    // pusher id -> { t0, att: [product ids], released }
     this.pushN = new Map();   // pusher id -> times fired
@@ -194,7 +195,8 @@ export class World {
       } else if (it.type === 'camera' && r.mov.fovMats) {
         const st = this.cams.get(it.id), on = st && st.n && this.t - st.t < 0.2 - 1e-9;
         const c = on ? (st.result === 'NG' ? FOVC.ng : st.result === 'OK' ? FOVC.ok : FOVC.miss) : null;
-        r.mov.fovMats[0].color.setHex(c ?? FOVC.line); r.mov.fovMats[1].color.setHex(c ?? FOVC.plane); r.mov.fovMats[1].opacity = on ? 0.22 : 0.1;
+        const op = r.mov.fovOp || [0.1, 0.22];
+        r.mov.fovMats[0].color.setHex(c ?? FOVC.line); r.mov.fovMats[1].color.setHex(c ?? FOVC.plane); r.mov.fovMats[1].opacity = on ? op[1] : op[0];
       }
     }
   }
@@ -376,7 +378,7 @@ export class World {
     if (live) this.stepCommands();
     this.pose();
     if (live) {
-      const sig = this.extSig.splice(0).concat(this.updateSensors(), this.updateCameras());
+      const sig = this.extSig.splice(0).concat(this.updateSensors(), this.updateCameras(), this.updateLineScans());
       logicStep(this, sig);
       this.poseSignals();
     }
@@ -393,6 +395,7 @@ export class World {
     if (a.do === 'conveyor' && it.type === 'conveyor') this.cmdRun.set(it.id, a.run ? 1 : 0);
     else if (a.do === 'axis' && it.type === 'linear') this.cmdAxis(it, a.to);
     else if (a.do === 'rotary' && it.type === 'rotary') this.cmdRotary(it);
+    else if (a.do === 'camera' && it.type === 'camera' && it.p.kind === 'line') this.armScan(it);
     else if (a.do === 'camera' && it.type === 'camera' && it.p.trig !== 'off') return this.triggerCamera(it);
     else if (a.do === 'pusher' && it.type === 'pusher') this.firePusher(it);
     return null;
@@ -558,12 +561,69 @@ export class World {
   updateCameras() {
     const sig = [];
     for (const c of this.doc.items) {
-      if (c.type !== 'camera' || c.p.trig !== 'every' || c.sup) continue;
+      if (c.type !== 'camera' || c.p.trig !== 'every' || c.sup || c.p.kind === 'line') continue;
       // the periodic shots keep their own count, so an extra shot (a rule, sim.run.trigger) never shifts the schedule
       const per = Math.max(0.05, +c.p.period || 1), n = this.camPer.get(c.id) || 0;
       if (this.t >= (n + 1) * per - 1e-6) { this.camPer.set(c.id, n + 1); sig.push(this.triggerCamera(c)); }
     }
     return sig;
+  }
+  // A line-scan camera whose Trigger is By Line Logic: a Camera Trigger arms it, and the next product that reaches
+  // its line is imaged (arms queue). A product that reached the line in this very step and is not imaged yet takes
+  // the arm at once. Returns whether the camera takes arms (its Trigger is By Line Logic).
+  armScan(cam) {
+    if (cam.p.kind !== 'line' || cam.p.trig !== 'logic' || cam.sup) return false;
+    const sc = this.scanOf(cam.id), now = [...sc.on.values()].find(e => !e.img && e.t0 >= this.t - 1e-9);
+    if (now) now.img = true; else sc.arms++;
+    return true;
+  }
+  scanOf(id) { let sc = this.scans.get(id); if (!sc) this.scans.set(id, sc = { on: new Map(), prev: new Map(), arms: 0, seen: false }); return sc; }
+  // Line-scan cameras (kind 'line', Trigger Each product that passes or By Line Logic): follow each product from the
+  // step it reaches the scan line until the step it has left it. Its image is complete when it left on the other
+  // side (it crossed the whole line): then the camera reports it (event 'inspect' with scan: true, counts, the flash,
+  // and the signal for Line Logic Camera result rules). A product on the line when the run starts, removed while on
+  // it, or going back the way it came is a missed (partial) image, result 'none'.
+  updateLineScans() {
+    const sig = [], at = e => e.near && e.y0 <= 1e-9 && e.y1 >= -1e-9;
+    for (const cam of this.doc.items) {
+      if (cam.type !== 'camera' || cam.p.kind !== 'line' || cam.sup || !['pass', 'logic'].includes(cam.p.trig)) continue;
+      const sc = this.scanOf(cam.id), fr = scanFrame(this, cam), by = new Map(fr.map(e => [e.it.id, e]));
+      for (const e of fr) {
+        const pv = sc.prev.get(e.it.id); sc.prev.set(e.it.id, [e.y0, e.y1, e.y, this.t]);
+        if (sc.on.has(e.it.id)) { const s = sc.on.get(e.it.id); if (at(e)) { s.across = s.across && e.across; s.focus = s.focus && e.focus; } continue; }
+        // past the whole line within one step (a short or fast product): it reached the line and left it in this step
+        const jump = e.near && pv && ((pv[1] < 0 && e.y0 > 0) || (pv[0] > 0 && e.y1 < 0));
+        if (!at(e) && !jump) continue;
+        const img = cam.p.trig === 'pass' || (sc.arms > 0 && sc.arms-- > 0);
+        const side0 = jump ? Math.sign(pv[2]) : Math.sign(e.y) || (pv ? Math.sign(pv[2]) : -1) || -1;
+        sc.on.set(e.it.id, { side0, across: e.across, focus: e.focus, y0: jump ? pv[2] : e.y, t0: jump ? pv[3] : this.t, img, jump, bad: !pv && !sc.seen });
+      }
+      for (const [id, s] of [...sc.on]) {
+        const e = by.get(id);
+        if (e && at(e) && !s.jump) continue;
+        sc.on.delete(id);
+        if (!s.img) continue;
+        // complete when it left on the other side: it crossed the whole line
+        const complete = !!e && !s.bad && Math.sign(e.y) === -s.side0;
+        const length = e ? Math.abs(e.y - s.y0) : 0, smp = scanSampling(cam.p, length, this.t - s.t0);
+        const it = e && e.it, name = it ? it.name : this.names.get(id) || id, q = it ? (it.p.q === 'NG' ? 'NG' : 'OK') : this.qual.get(id) || 'OK';
+        sig.push(this.scanResult(cam, { id, name, full: complete && s.across, focus: s.focus, result: q, lines: complete ? smp.lines : 0, aspect: complete ? smp.aspect : null }));
+      }
+      for (const id of [...sc.prev.keys()]) if (!by.has(id)) sc.prev.delete(id);
+      sc.seen = true;
+    }
+    return sig;
+  }
+  // A line-scan image is done: count it, remember a whole product's result (for NG tracking), flash, log.
+  scanResult(cam, prod) {
+    const st = this.cams.get(cam.id) || { n: 0, full: 0, partial: 0, missed: 0, ok: 0, ng: 0, t: -1, result: 'none' };
+    const seen = prod.full && prod.focus, result = seen ? prod.result : 'none';
+    st.n++; st.t = this.t; st.result = result;
+    if (seen) { st.full++; if (result === 'NG') st.ng++; else st.ok++; const p = this.item(prod.id); if (p) p.insp = result; }
+    else { st.partial++; st.missed++; }
+    this.cams.set(cam.id, st);
+    this.emit({ t: this.t, kind: 'inspect', id: cam.id, result, products: [prod], scan: true });
+    return { type: 'camera', id: cam.id, result };
   }
   canAccept(tgt, wp, it) {
     if (tgt.type === 'rotary' && !this.rotaryIdle(tgt)) return false;

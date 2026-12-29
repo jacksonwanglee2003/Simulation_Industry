@@ -6,7 +6,7 @@ import { $ } from '../core/util.js';
 import { advance, play, resetSim, stepOnce } from '../document/playback.js';
 import { item } from '../document/query.js';
 import { eventRow, eventsCsv, lineStats } from '../simulation/stats.js';
-import { inspect } from '../simulation/vision.js';
+import { inspect, scanLine } from '../simulation/vision.js';
 import { exportCsv } from '../ui/stats.js';
 import { slug } from '../ui/dialogs.js';
 import { ui } from '../ui/ribbon.js';
@@ -103,6 +103,7 @@ R('poses', {
 // Products a camera sees: the product's centre inside the field of view rectangle in front of the lens.
 function inView(cam) {
   const r = world.rt.get(cam.id); if (!r) return [];
+  if (cam.p.kind === 'line') return scanLine(world, cam).map(e => e.id); // a line-scan camera: the products on its line
   r.g.updateWorldMatrix(true, false);
   const inv = r.g.matrixWorld.clone().invert(), p = cam.p, out = [];
   for (const it of S.doc.items) {
@@ -115,7 +116,7 @@ function inView(cam) {
   return out;
 }
 R('equipment', {
-  summary: 'The state of the equipment at this moment (sim.run.stats() gives the counts since the run started instead): linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view), inspections (one row per camera, by its id: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.',
+  summary: 'The state of the equipment at this moment (sim.run.stats() gives the counts since the run started instead): linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view; a line-scan camera: the products on its scan line), inspections (one row per camera, by its id: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.',
   params: [], returns: '{ time, axes: [{ id, name, position }], tables: [{ id, name, angle }], conveyors: [{ id, name, running, speed, direction, products }], photoEyes: [{ id, name, on, count, product }], pushers: [{ id, name, position, fired }], cameras: [{ id, name, inView: [ids] }], inspections: [{ id, name, triggers, full, partial, missed, ok, ng, last }], motions: [{ id, part, name, kind, value, item? }] }',
   example: 'sim.run.advance(3); sim.run.equipment().cameras[0].inView',
 }, () => {
@@ -139,10 +140,10 @@ R('equipment', {
 });
 const KINDS = ['transfer', 'remove', 'unload', 'sensor', 'inspect', 'reject', 'rule'];
 R('events', {
-  summary: "What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id = product = the product, from, to), left the line at a belt end ('remove': id = product = the product, from), unloaded by a table ('unload': id = product = the product, from), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. product: the product id, on every event about a product (transfer, remove, unload, sensor, reject; on transfer, remove and unload it equals id, kept for compatibility), so e.product === pid follows one product. opts.names adds the names (as the event log shows them).",
+  summary: "What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id = product = the product, from, to), left the line at a belt end ('remove': id = product = the product, from), unloaded by a table ('unload': id = product = the product, from), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]; a line-scan camera's image of one product that crossed its line has scan: true and per product lines (lines in the image) and aspect (pixel length along the scan ÷ across: 1 square, > 1 squeezed, < 1 stretched; null when the image is not complete)), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. product: the product id, on every event about a product (transfer, remove, unload, sensor, reject; on transfer, remove and unload it equals id, kept for compatibility), so e.product === pid follows one product. opts.names adds the names (as the event log shows them).",
   params: [{ name: 'opts', type: 'object' }, { name: 'opts.since', type: 'number', desc: 'Only events after this time (s)' },
     { name: 'opts.kind', type: 'string|string[]', desc: `Only these kinds: ${KINDS.join(', ')}` }, { name: 'opts.names', type: 'boolean', default: false, desc: 'Add row: { item, product, from, to, state, result, detail } with names, as the event log shows' }],
-  returns: '[{ t, kind, id, from?, to?, on?, product?, dur?, result?, products?, name?, row? }] (product: transfer, remove, unload, sensor, reject; from, to: transfer, remove, unload, reject; on, dur (s, on the OFF row): sensor; result, products: inspect; name: rule; row: with opts.names)', example: "sim.run.events({ since: 1, kind: ['sensor', 'reject'] })",
+  returns: '[{ t, kind, id, from?, to?, on?, product?, dur?, result?, products?, scan?, name?, row? }] (product: transfer, remove, unload, sensor, reject; from, to: transfer, remove, unload, reject; on, dur (s, on the OFF row): sensor; result, products, scan?: inspect; name: rule; row: with opts.names)', example: "sim.run.events({ since: 1, kind: ['sensor', 'reject'] })",
 }, (o = {}) => {
   const ks = o.kind == null ? null : [].concat(o.kind); if (ks) for (const k of ks) oneOf('sim.run.events', 'opts.kind', k, KINDS);
   return (world.events || []).filter(e => (o.since == null || e.t > o.since) && (!ks || ks.includes(e.kind))).map(e => ({ ...clone(e), t: round(e.t, 1000), ...(e.dur != null ? { dur: round(e.dur, 1e6) } : {}), ...(o.names ? { row: eventRow(world, e) } : {}) }));
@@ -163,18 +164,22 @@ R('exportCsv', {
 });
 const needType = (full, id, type, label) => { const it = need(full, id); if (it.type !== type) fail('BAD_ARG', `${full}: ${it.name} is not a ${label} (it is a ${it.type})`); return it; };
 R('inspect', {
-  summary: "What a camera would see if it fired now, without firing it (no event, no counts): each product in its field of view, whether it is whole inside (full) and in focus (its top within working distance ± depth of field / 2), and its quality; result 'NG' when a product seen whole and in focus is NG, 'OK' when all those are OK, 'none' when no product is seen whole and in focus.",
+  summary: "What a camera would see if it fired now, without firing it (no event, no counts): each product in its field of view, whether it is whole inside (full) and in focus (its top within working distance ± depth of field / 2), and its quality; result 'NG' when a product seen whole and in focus is NG, 'OK' when all those are OK, 'none' when no product is seen whole and in focus. A line-scan camera (kind 'line') builds its image while a product crosses its scan line, so here it gives the products on the line now (full false: the image is not complete; across: the product is inside the line's width fw; focus) and result 'none'; its images come as 'inspect' events (scan: true) once a product has crossed the whole line.",
   modes: ['line'], params: [{ name: 'id', type: 'string', required: true, desc: 'Camera id' }],
-  returns: "{ result: 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }] }", example: 'sim.run.inspect(cam.id).products',
+  returns: "{ result: 'OK'|'NG'|'none', products: [{ id, name, full, focus, result, across? }] } (across: line-scan cameras only)", example: 'sim.run.inspect(cam.id).products',
 }, id => clone(inspect(world, needType('sim.run.inspect', id, 'camera', 'camera'))));
 const running = full => { if (!(world.t > 0)) fail('REFUSED', `${full}: start the run first (sim.run.step() or sim.run.advance(seconds)), then fire; Reset puts everything back`); };
 R('trigger', {
-  summary: "Fire a camera now, during a run, as a Line Logic Camera Trigger does: it inspects (event 'inspect', counts, its field of view flashes) and the rules on its result run at the next step. Its Trigger must not be Off.",
+  summary: "Fire a camera now, during a run, as a Line Logic Camera Trigger does: it inspects (event 'inspect', counts, its field of view flashes) and the rules on its result run at the next step. Its Trigger must not be Off. A line-scan camera (kind 'line', Trigger 'logic') is armed instead: the next product that reaches its scan line is imaged once it has crossed it (arms queue; the result comes as an 'inspect' event with scan: true), and this returns { result: 'none', products: [], armed: true }; one whose Trigger is 'pass' images every product by itself (REFUSED).",
   modes: ['line'], params: [{ name: 'id', type: 'string', required: true, desc: 'Camera id' }],
-  returns: "{ result: 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }] }", example: 'sim.run.step(); sim.run.trigger(cam.id)',
+  returns: "{ result: 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }], armed? } (armed: true for a line-scan camera, which is armed rather than fired)", example: 'sim.run.step(); sim.run.trigger(cam.id)',
 }, id => {
   const cam = needType('sim.run.trigger', id, 'camera', 'camera'); running('sim.run.trigger');
   if (cam.p.trig === 'off') fail('REFUSED', `sim.run.trigger: the Trigger of ${cam.name} is Off. Set it with sim.line.update(id, { params: { trig: 'logic' } }) before the run`);
+  if (cam.p.kind === 'line') {
+    if (cam.p.trig !== 'logic') fail('REFUSED', `sim.run.trigger: ${cam.name} is a line-scan camera whose Trigger is '${cam.p.trig}': it images each product that crosses its line by itself. Set its Trigger to 'logic' (sim.line.update(id, { params: { trig: 'logic' } }) before the run) to arm it from a script or Line Logic`);
+    world.armScan(cam); return { result: 'none', products: [], armed: true };
+  }
   const sig = world.triggerCamera(cam); world.extSig.push(sig); world.poseSignals(); repane();
   const e = world.events[world.events.length - 1]; return clone({ result: e.result, products: e.products });
 });
