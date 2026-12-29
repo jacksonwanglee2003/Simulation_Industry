@@ -70,7 +70,16 @@ const missTip = c => { const m = libMissing(c); return m.length ? `\u26a0 ${miss
 // Placing such a component in the line: it goes in, but says why it shows no parts.
 const warnMiss = id => { const c = libGet(id); if (c && libMissing(c).length) toast(`Placed ${c.name}, but ${missingNote(libMissing(c), c)} ${libMissing(c).length === 1 ? 'is' : 'are'} not in this browser, so its parts cannot be built. Import its component or library file again.`); };
 const entHTML = (key, id, type, name, sub, extra = '', thumb = '', tip = '') => `<div class="ent${thumb ? ' th' : ''}" data-${key}="${esc(id)}" title="${esc(tip || 'Drag into the viewport, or click to add')}" tabindex="0" role="button"><div class="ic">${thumb ? `<img src="${esc(thumb)}" alt="">` : iconSVG(type)}</div><div class="tx"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${extra}</div>`;
-const catHTML = (cat, ents, extra = '') => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${ents.length}</em></summary>${ents.join('')}${extra}</details>`;
+const catHTML = (cat, ents, extra = '', n = ents.length) => `<details class="cat" open><summary><span>${esc(cat)}</span><em>${n}</em></summary>${ents.join('')}${extra}</details>`;
+// Line presets: the sub-group they show under (the preset's group, else its type's), the words the search looks
+// through (name, sub text, maker and model, type, group and the preset's tags, English and Vietnamese), the icon
+// (the preset's own, else its type's) and the tooltip (name, maker and model, sub text, a one-line use hint).
+export const preGroup = p => p.group || (TYPES[p.type] && TYPES[p.type].grp) || '';
+const preText = p => [p.name, p.sub, p.brand, p.model, TYPES[p.type].label, preGroup(p), p.tags].filter(Boolean).join(' ');
+export const preIcon = p => p.icon || p.type;
+const preTip = p => [p.name + (p.brand || p.model ? ` · ${[p.brand, p.model].filter(Boolean).join(' ')}` : ''), p.sub, p.hint, 'Drag into the viewport, or click to add'].filter(Boolean).join('\n');
+// Search without accents too ("giac hut" finds "giác hút"), case-insensitive.
+export const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 
 export function renderLib() {
   const q = $('#q').value.trim().toLowerCase(), has = s => !q || s.toLowerCase().includes(q);
@@ -100,8 +109,13 @@ export function renderLib() {
   } else {
     const cats = [...new Set(Object.values(TYPES).filter(t => t.cat !== 'Parts' && t.cat !== 'My Components').map(t => t.cat))];
     html = cats.map(cat => {
-      const ents = PRESETS.filter(p => TYPES[p.type].cat === cat && has(p.name + ' ' + p.sub + ' ' + (p.brand || '') + ' ' + TYPES[p.type].label));
-      return ents.length ? catHTML(cat, ents.map(p => entHTML('pre', p.id, p.type, p.name, p.sub))) : '';
+      const ents = PRESETS.filter(p => TYPES[p.type].cat === cat && (!q || fold(preText(p)).includes(fold(q))));
+      // presets with a group show under a small sub-heading (Cameras, Lighting; Frame and Profiles...), the groups in
+      // the order they first come in the catalog; a category without groups shows its presets as before
+      const groups = [...new Set(ents.map(preGroup))];
+      const rows = groups.flatMap(gr => [gr ? `<div class="lsub" role="presentation">${esc(gr)}</div>` : '',
+        ...ents.filter(p => preGroup(p) === gr).map(p => entHTML('pre', p.id, preIcon(p), p.name, p.sub, '', '', preTip(p)))]).filter(Boolean);
+      return ents.length ? catHTML(cat, rows, '', ents.length) : '';
     }).join('');
     // My Components, one group per category (the category typed in the component's properties)
     const all = libList(), lcats = [...new Set(all.map(c => c.meta && c.meta.cat || ''))].filter(Boolean).sort((a, b) => a.localeCompare(b));
@@ -430,7 +444,7 @@ export function init() {
     // the button was let go outside the page: drop the drag instead of leaving the ghost stuck to the cursor
     if (e.pointerType === 'mouse' && !(e.buttons & 1)) { libDrag = null; $('#ghost').style.display = 'none'; return; }
     if (!libDrag.on && Math.hypot(e.clientX - libDrag.x, e.clientY - libDrag.y) > 6) {
-      libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr.type); g.style.display = 'block';
+      libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr.icon || libDrag.pr.type); g.style.display = 'block';
       document.body.classList.remove('libOpen');
     }
     if (libDrag.on) { const g = $('#ghost'); g.style.left = e.clientX - 32 + 'px'; g.style.top = e.clientY - 26 + 'px'; }

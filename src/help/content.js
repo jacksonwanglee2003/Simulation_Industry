@@ -79,7 +79,7 @@ export const TOPICS = [
     id: 'line', title: 'Bố trí dây chuyền', modes: ['line'], summary: 'Layout: thêm thiết bị, di chuyển, tham số, gắn và cố định, dây chuyền mẫu.',
     blocks: [
       { h: 'Thêm thiết bị' },
-      { p: 'Panel **Component Library** bên phải có các preset: Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder, Base, Post, Bracket, Camera, Ring Light, Photo Eye, Reject Pusher, Box Product, Cylinder Product, và **My Components** (linh kiện bạn đã lưu). Cảm biến, logic và trạm loại NG: xem [[automation]].' },
+      { p: 'Panel **Component Library** bên phải xếp các preset theo nhóm: **Motion** (Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder), **Structure** (Base, Post, Bracket), **Mechanical** (chi tiết cơ khí tiêu chuẩn: profile nhôm, ke góc, chân tăng chỉnh, bánh xe, hàng rào an toàn; ray dẫn hướng, vít me bi; động cơ servo, hộp số, khớp nối, gối đỡ, bộ truyền đai răng; xi lanh khí nén, tay kẹp, giác hút: xem [[mech]]), **Machine Vision** (camera và đèn chiếu sáng: Camera, Ring Light...), **Sensors and Actuators** (Photo Eye, Reject Pusher), **Products** (Box Product, Cylinder Product) và **My Components** (linh kiện bạn đã lưu). Trong một nhóm, các preset chia theo nhóm con (ví dụ Frame and Profiles, Linear Motion). Ô tìm kiếm tìm theo tên, thông số, hãng và từ khóa tiếng Anh lẫn tiếng Việt ("vít me", "giác hút", "nhôm định hình"; gõ không dấu cũng được). Cảm biến, logic và trạm loại NG: xem [[automation]].' },
       { ul: [
         'Kéo một mục vào vùng 3D để đặt nó ở chỗ thả. Bấm một lần thì nó vào giữa khung nhìn, hoặc lên thiết bị đang chọn.',
         'Thả lên mặt trên của băng tải, bàn xoay, bàn trượt (carriage) hay đế thì nó được gắn lên đó và đi theo (mate Coincident tự tạo, gọi là SmartMate).',
@@ -102,6 +102,7 @@ export const TOPICS = [
         ['Camera', 'Working distance, Field of view width, Field of view height, Show field of view; mục **Inspection**: **Trigger**, **Trigger every**, **Depth of field** (xem [[automation]]).'],
         ['Photo Eye', '**Beam length**, **Beam direction** (Across / Along), **Beam height**, **Show beam**.'],
         ['Reject Pusher', 'Paddle width, Paddle height, Paddle above origin, **Stroke**, Speed, Dwell at full stroke.'],
+        ['Thiết bị cơ khí', 'Aluminium Profile, Corner Bracket, Levelling Foot, Caster, Safety Fence Panel, Linear Guide, Ball Screw, Servo Motor, Flexible Coupling, Pillow Block Bearing, Timing Belt Drive, Air Cylinder, Parallel Gripper, Vacuum Cup: cỡ theo tiêu chuẩn (series, size, bore...) và chiều dài; mô hình tĩnh (xem [[mech]]).'],
         ['Product', '**Shape** (Box / Cylinder), **Length (or diameter)**, Width (hộp), Height và **Quality** (Good (OK) / Defective (NG)).'],
         ['Base, Post, Bracket, Ring Light', 'Kích thước.'],
       ], head: ['Thiết bị', 'Tham số chính'] },
@@ -173,6 +174,34 @@ export const TOPICS = [
         '**Open** file `.pack.json`: linh kiện của nó vào My Components rồi dây chuyền mở ra. Linh kiện đã có ở phiên bản khác thì hỏi **Keep mine**, **Replace** hoặc **Keep both**.',
         '**Export Component…** (nút ⋯ của một linh kiện) là Pack and Go cho một linh kiện: `.component.json` kèm file part.',
       ] },
+    ],
+  },
+  {
+    id: 'mech', title: 'Thư viện cơ khí', modes: [], summary: 'Profile nhôm, ray dẫn hướng, vít me bi, servo, khớp nối, gối đỡ, đai răng, xi lanh khí nén, tay kẹp, giác hút: cỡ tiêu chuẩn, gốc tọa độ, cách gắn.',
+    blocks: [
+      { p: 'Nhóm **Mechanical** của Component Library có các chi tiết cơ khí tiêu chuẩn, vẽ theo kích thước catalogue (gần đúng), để dựng khung máy, cụm truyền động và đầu gắp quanh băng tải, bàn xoay và trục. Mỗi chi tiết có tham số trong **Properties**: chọn cỡ (series, size, bore...) thì các kích thước khác theo bảng tiêu chuẩn của cỡ đó.' },
+      { table: [
+        ['Frame and Profiles', '**Aluminium Profile** (series 20 × 20, 30 × 30, 40 × 40, 45 × 45, 40 × 80, có rãnh T; **Length**; **Orientation** đứng theo Z hoặc nằm theo X / Y), **Corner Bracket** (ke góc 20…45), **Levelling Foot** (chân tăng chỉnh M12 / M16 / M20), **Caster** (bánh xe xoay Ø75 / 100 / 125), **Safety Fence Panel** (hàng rào an toàn: **Width**, **Height**, **Gap under the mesh**).'],
+        ['Linear Motion', '**Linear Guide** (ray dẫn hướng cỡ 15 / 20 / 25 / 30, **Rail length**, **Block position**, 1 hoặc 2 con trượt), **Ball Screw** (vít me bi Ø12…25, **Lead** 5 / 10 mm, **Screw length**, **Nut position**, gối đỡ BK / BF ở hai đầu).'],
+        ['Drives and Transmission', '**Servo Motor** (mặt bích 40 / 60 / 80 / 130 mm: 100 W, 400 W, 750 W, 1,5 kW; tùy chọn **Planetary gearbox** và **Gear ratio**), **Flexible Coupling** (khớp nối mềm Ø20…40), **Pillow Block Bearing** (gối đỡ UCP204…207), **Timing Belt Drive** (đai răng HTD 5M: số răng hai puly, **Centre distance**, **Belt width**).'],
+        ['Pneumatics and Handling', '**Air Cylinder** (Compact hoặc ISO 15552, **Bore** Ø12…63, **Stroke**, cần thu vào / đẩy ra), **Parallel Gripper** (tay kẹp 2 ngàm Ø10…25, **Finger length**, **Jaws** Open / Closed), **Vacuum Cup** (giác hút Ø10…50, Flat hoặc Bellows, **Holder length**).'],
+      ], head: ['Nhóm', 'Chi tiết và tham số'] },
+      { h: 'Mô hình tĩnh' },
+      { ul: [
+        'Chi tiết cơ khí là mô hình tĩnh: tự nó không chuyển động (Lead, Gear ratio, Jaws hay Rod chỉ đổi hình dạng hoặc để ghi thông số). Cần chuyển động thì gắn nó lên **Linear Axis**, **Pneumatic Cylinder** hoặc **Rotary Table** (thả lên carriage, mặt bàn, hoặc dùng **Mate**): chi tiết gắn lên đi theo thiết bị đó.',
+        'Xi lanh cần chạy thật trong mô phỏng: dùng preset **Pneumatic Cylinder** (nhóm Motion) hoặc **Reject Pusher**; **Air Cylinder** của thư viện cơ khí chỉ là hình để bố trí.',
+      ] },
+      { h: 'Gốc tọa độ và cách gắn' },
+      { ul: [
+        'Gốc tọa độ ở mặt đáy, giữa chi tiết: thả xuống sàn hay lên mặt trên của thiết bị khác là nó đứng đúng trên mặt đó (SmartMate tạo mate Coincident).',
+        '**Parallel Gripper** và **Vacuum Cup** treo từ mặt lắp phía trên (thân hướng xuống −Z), như camera: bấm khi đang chọn một **Bracket** thì treo dưới mặt dưới của bracket; đang chọn thiết bị khác thì đầu ngàm kẹp / mép giác hút cách mặt gắn 10 mm; không chọn gì thì gốc cao 1000 mm trên sàn.',
+        '**Servo Motor** nằm theo trục X: mặt bích ở X = 0, thân về phía −X, trục ra (hoặc hộp số) về +X, tâm trục cao bằng nửa cỡ mặt bích. **Air Cylinder** nằm theo +X tính từ đuôi xi lanh; **Ball Screw** và **Flexible Coupling** có trục theo X; **Timing Belt Drive** có hai puly cách nhau **Centre distance** theo X, trục puly theo Y; lỗ trục của **Pillow Block Bearing** theo Y. **Aluminium Profile** nằm (theo X / Y) thì gốc ở giữa chiều dài.',
+        'Mặt gắn (để thả chi tiết khác lên, hay `opts.on` trong API): đầu trên của profile (mặt trên khi nằm), đầu ren của chân tăng chỉnh, tấm trên của bánh xe, mặt trên con trượt (theo **Block position**), mặt trên đai ốc vít me, mặt trên thân servo, đầu cần xi lanh.',
+        'Ví dụ: khung từ 4 profile 40 × 40 đứng trên **Levelling Foot M16** và 2 profile 40 × 80 nằm; **Linear Guide 25** và vít me bi Ø16 trên khung, **Servo with Gearbox** nối vít me qua **Flexible Coupling**; **Vacuum Cup** treo dưới **Vertical Z Axis**.',
+      ] },
+      { h: 'Tìm trong thư viện' },
+      { p: 'Ô tìm kiếm của Component Library tìm cả từ khóa tiếng Anh và tiếng Việt của từng preset, gõ có dấu hay không dấu đều được: "nhôm định hình", "ray dẫn hướng", "vít me bi", "động cơ servo", "hộp số", "khớp nối", "gối đỡ", "dây đai", "xi lanh khí nén", "tay kẹp", "giác hút", "hàng rào an toàn"... Rê chuột lên một preset để xem kích thước và công dụng.' },
+      { p: 'API: `sim.line.presets()` cho mỗi preset `group` (nhóm con) và `tags` (từ khóa); `sim.line.types()` liệt kê tham số của từng loại (`profile`, `angle`, `foot`, `caster`, `fence`, `guide`, `screw`, `servo`, `coupling`, `bearing`, `belt`, `aircyl`, `gripper`, `cup`). Xem [[api]].' },
     ],
   },
   {
