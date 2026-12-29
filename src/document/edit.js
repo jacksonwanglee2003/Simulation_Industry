@@ -5,6 +5,7 @@ import { V3, r1 } from '../core/util.js';
 import { D2R, newItem, uid } from '../equipment/catalog.js';
 import { camTop, lightHang } from '../equipment/builders/vision.js';
 import { featFromHit, featLocal, featWorld } from '../mates/features.js';
+import { HANGS, hangLen } from '../equipment/builders/mech.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
@@ -26,6 +27,8 @@ export function addPreset(pr, at) {
   if (names.has(it.name)) { let n = 2; while (names.has(`${pr.name} ${n}`)) n++; it.name = `${pr.name} ${n}`; }
   // cameras and lights hang over what they are put on (a backlight stands on it, lit face up)
   const hang = it.type === 'camera' || (it.type === 'light' && it.p.kind !== 'back');
+  // a gripper or vacuum cup hangs from its top face, as a camera does: its tip 10 mm above the mount surface
+  const hangPart = HANGS.has(it.type);
   let host = null, local = null;
   const mountable = !['conveyor', 'base'].includes(it.type);
   if (at && at.hit && !mountable) at = { ground: at.hit.point.clone().setZ(0) };
@@ -60,6 +63,7 @@ export function addPreset(pr, at) {
     // under a bracket: its top on the bracket's underside; on another mount: a camera's lens wd above it, a light's
     // face wd above it (z = wd + H)
     if (hang) it.pos[2] = host.type === 'arm' ? -host.p.H - (it.type === 'camera' ? camTop(it.p) : 0) : it.type === 'camera' ? +it.p.wd + 100 : lightHang(it.p);
+    if (hangPart) it.pos[2] = host.type === 'arm' ? -host.p.H : r1(hangLen(it) + 10);
     if (host.type === 'conveyor' && it.type === 'product') it.pos[1] = 0;
     // a Reject Pusher put on a conveyor from the library (not dropped on a spot) stands at the near belt edge
     // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side
@@ -69,10 +73,11 @@ export function addPreset(pr, at) {
     if (!p) { p = controls.target.clone(); p.z = 0; const n = S.doc.items.filter(i => !i.parent).length; p.x += (n % 5) * 60; }
     const sn = v => S.set.snap ? Math.round(v / 10) * 10 : r1(v);
     it.pos = [sn(p.x), sn(p.y), hang ? (it.type === 'camera' ? 1200 : 1000) : 0];
+    if (hangPart) it.pos[2] = 1000;
   }
   // SmartMate: dropped on an upward face, so mate the new part's bottom face to it (coincident)
   let smart = null;
-  if (at && at.hit && host && !hang) {
+  if (at && at.hit && host && !hang && !hangPart) {
     const f = featFromHit(world, at.hit), W = f && featWorld(world, f);
     if (f && W && W.k === 'plane' && W.n.z > 0.9) smart = f;
   }

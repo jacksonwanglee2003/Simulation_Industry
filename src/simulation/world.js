@@ -111,7 +111,8 @@ export class World {
     r.g.rotation.order = 'ZYX';
     // pickable meshes of this component and the group each one moves with
     const under = (o, grp) => { for (let x = o; x; x = x.parent) if (x === grp) return true; return false; };
-    const statTop = it.type === 'base' || it.type === 'post' || it.type === 'arm';
+    // static parts: every face is the top mount's (a drop on any face keeps the mount, as on a base)
+    const statTop = it.type === 'base' || it.type === 'post' || it.type === 'arm' || (TYPES[it.type].cat === 'Mechanical' && TYPES[it.type].mount === 'top');
     r.own = [];
     r.g.traverse(o => {
       if (!o.isMesh || o.userData.nopick) return;

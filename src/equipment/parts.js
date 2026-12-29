@@ -62,7 +62,7 @@ export function cylY(g, r, h, cx, cy, cz, mat, seg = 32) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, Math.max(h, 0.1), seg), mat);
   m.position.set(cx, cy, cz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
 }
-function cylX(g, r, h, cx, cy, cz, mat, seg = 32) {
+export function cylX(g, r, h, cx, cy, cz, mat, seg = 32) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, Math.max(h, 0.1), seg), mat);
   m.rotation.z = Math.PI / 2; m.position.set(cx, cy, cz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
 }
@@ -118,4 +118,23 @@ export function beltTexture() {
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
   t.anisotropy = 4; t.needsUpdate = true;
   return t;
+}
+
+// Geometry made once and shared by every component that needs the same shape (profile sections, fence mesh, bands):
+// make() runs only the first time a key is asked for. World.disposeAll disposes geometries, which is harmless for a
+// shared one: three.js uploads it again the next time it draws. At most GEO_MAX shapes are kept; the oldest goes
+// first (meshes that use it keep it).
+const geoCache = new Map(), GEO_MAX = 300;
+export function geo(key, make) {
+  let g = geoCache.get(key);
+  if (!g) { g = make(); geoCache.set(key, g); if (geoCache.size > GEO_MAX) geoCache.delete(geoCache.keys().next().value); }
+  return g;
+}
+// A flat shape (in its X/Y plane) pushed len along +Z, without bevels.
+export function extrudeZ(shape, len, curveSegments = 4) {
+  return new THREE.ExtrudeGeometry(shape, { depth: Math.max(len, 0.1), bevelEnabled: false, curveSegments });
+}
+// A mesh of a ready geometry at (x, y, z), casting and receiving shadows.
+export function mesh(g, geometry, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m;
 }

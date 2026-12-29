@@ -45,6 +45,7 @@ details.cat summary::-webkit-details-marker{display:none}
 details.cat summary::before{content:"▸";color:var(--muted);margin-right:6px}
 details.cat[open] summary::before{content:"▾"}
 details.cat summary span{margin-right:auto}
+.lsub{padding:6px 12px 2px 15px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);user-select:none;pointer-events:none}
 details.cat summary em{font-style:normal;color:var(--muted);font-weight:400}
 .ent{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 12px;cursor:grab;user-select:none;touch-action:pan-y;border-left:3px solid transparent;position:relative}
 .ent:hover{background:var(--head);border-left-color:var(--acc)}

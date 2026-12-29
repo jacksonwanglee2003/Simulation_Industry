@@ -16,7 +16,7 @@ The rules every function follows (the same list is in the Help topic **API cho a
 - **Names.** Each namespace reads its main items with `list(opts?)` (an array) and `get(id)` (one), and changes them with `add(...)` (returns the new item), `update(id, patch)` (returns the item after the change) and `remove(id)`. Secondary collections are named by a plural noun (`sim.assembly.subassemblies()`, `explodeSteps()`, `positions()`, `sim.library.motions()`) with `add<Thing>` / `update<Thing>` / `remove<Thing>`. `open` / `close` switch environments, `export` / `import` move data in and out. **List filters** take only the values their description names (`sim.line.list({ type })`: a type of `sim.line.types()` or `custom`; `sim.part.faces({ type })`, `edges({ type })`, `sim.run.events({ kind })`, `sim.mates.features({ kind, entity })`): another value is `BAD_ARG` listing them, never an empty list that would read as "there is none"; an id filter that names no component (`sim.mates.list({ item })`, `sim.mates.dof({ item })`) is `NOT_FOUND`. The one free-text filter is `sim.library.list({ category })`: categories are what the user typed, so an unknown one gives `[]`.
 - **Item names.** Every name or title an argument gives (a component, rule, sub-assembly, position, part, sketch, feature, library component, document, file) follows one rule: it is trimmed (`'  Gripper '` becomes `'Gripper'`), and a blank one (`''`, `'  '`) is `BAD_ARG`. A name that is optional and left out gets the call's default (`Rule 3`, the file's name, a number added when taken).
 - **Numbers.** Every number an argument holds, at any depth (an entity's `r`, a rule's `wait` `s`, a field of `params`), must be a finite number: `NaN`, `Infinity` and numeric strings such as `'45'` are `BAD_ARG` ("must be a finite number, got Infinity"), never turned into 0 or a default. A value out of its range (a depth of 0, a radius below 0, a timer under 0.05 s, an axis position past its travel) is `BAD_ARG` too, naming the range. The app's own fields may clamp what is typed; the API refuses.
-- **Yes / no values.** Every yes / no value an argument holds, typed in the table or not (`opts.keepOpen`, a feature's `flip`, `both`, `mid`, `flip2`, `equal`, a sketch entity's `construction`, a rule's `enabled`, `then[k].run`), is `true` or `false`: a string such as `'false'` or `'no'`, or a number such as 0 or 1, is `BAD_ARG` ("must be true or false, got \"false\""), never read as true. Equipment `params` are the exception: they take the values `sim.line.types()` lists, so `params.run` (conveyor) and `params.show` (camera, photo eye) are `1` / `0` (`true` is `BAD_ARG` "run must be one of 1, 0"); the Line Logic action field `then[k].run` stays `true` / `false`.
+- **Yes / no values.** Every yes / no value an argument holds, typed in the table or not (`opts.keepOpen`, a feature's `flip`, `both`, `mid`, `flip2`, `equal`, a sketch entity's `construction`, a rule's `enabled`, `then[k].run`), is `true` or `false`: a string such as `'false'` or `'no'`, or a number such as 0 or 1, is `BAD_ARG` ("must be true or false, got \"false\""), never read as true. Equipment `params` are the exception: they take the values `sim.line.types()` lists, so `params.run` (conveyor) and `params.show` (camera, photo eye) are `1` / `0`, as are `params.on` (light), `params.ext` (air cylinder: rod extended) and `params.open` (parallel gripper: jaws open) (`true` is `BAD_ARG` "run must be one of 1, 0"); the Line Logic action field `then[k].run` stays `true` / `false`.
 - **Ids.** A positional id is always named `id` (a list of them `ids`), whatever it is the id of (component, mate, rule, camera, pusher, feature, motion...). Ids inside options are named after what they point at (`opts.on`, `opts.to`, `refs[k].item`).
 - **On/off states.** Every on/off state is a boolean with one name, the same in results and in `update` patches: `fixed`, `hidden`, `suppressed`, `rigid`, `enabled`, `favourite` (and `spawned`, read only). There are no separate setters: `sim.line.update(id, { fixed: true })`, `sim.assembly.update(id, { hidden: true, suppressed: false })`, `sim.mates.update(id, { suppressed: true })`, `sim.logic.update(id, { enabled: false })`, `sim.library.update(id, { favourite: true })`, `sim.assembly.updateSubassembly(id, { rigid: false })`. A command on many at once keeps the word: `sim.assembly.fixAll(fixed)`.
 - **Fields always there.** Booleans are always present (`false`, never left out). A field with no value is `null`. A field written `x?` in a result belongs only to some kinds of item (for example `library` on library components, `ok` on solid features).
@@ -105,7 +105,10 @@ Where things are in the line and how the equipment that works on products is pla
 - **opts.on.** Mounts the new component on that component's mount (a conveyor's belt surface, a rotary table's top, a linear axis's carriage, a base's or post's top): `pos` is then in the mount's frame and the component moves when the mount moves (a carriage, a turning table). It does **not** ride a conveyor's belt: a photo eye or a pusher put on a conveyor stays where it is put; only products are carried.
 - **Conveyor.** Its origin is on the floor under the centre of the belt; its mount (`belt`) is the belt top, `H` above the floor. In the mount's frame x runs along the belt from −L/2 to +L/2 (products go +X with `dir` 1; the feeder puts products at the start end, x −L/2 with dir 1), y across from −W/2 to +W/2, z 0 = belt top. A product added with `on` and no `pos` is centred across the belt (y 0); with `pos` it goes where `pos` says (y included).
 - **Camera.** It looks down its own −Z. The lens is **100 mm under the camera's origin**, and the working distance `wd` is measured **from the lens**; a product is in focus when its top is within wd ± dof/2 of the lens, and seen whole when its outline is inside the fw × fh field at that distance. Added with `on` and no `pos`, it hangs with the lens wd above the mount surface (pos z = wd + 100): a top at the mount surface is in focus, so **raise** it by the product height (pos z = wd + 100 + H) to have a product's top in focus (lowered, the top comes nearer than wd and leaves the band). `sim.line.get(id)` gives `lens` and `aim` (the centre of the field of view at wd, where a top is in focus) in the line frame, also during a run (a camera on an axis moves).
+- **Line-scan camera.** A camera with `kind` 'line' sees one line: along its local **X**, `fw` long at the working distance `wd` (lens 100 mm under its origin, as every camera), and builds its image while a product moves across that line, along its local **Y**: turn it so that its Y runs along the belt (on a conveyor that goes along X: `rot` [0, 0, 90]). A product is imaged once it has **crossed the whole line** (reached it and left it on the other side): then one `inspect` event comes with `scan: true` and, per product, `full` (the product stayed inside the line's width all the way), `focus`, `lines` (lines in its image) and `aspect` (pixel length along the scan ÷ across). Trigger `pass` images every product that crosses; `logic` images the next product after each Camera Trigger (rules or `sim.run.trigger`, which arm it). `sync` 'enc' (encoder) gives square pixels at any belt speed up to `lr` kHz × fw/resX (aspect 1); 'free' (free-run) takes lines at `lr`, so the aspect is belt speed ÷ (lr × fw/resX): > 1 squeezed, < 1 stretched. A product on the line when the run starts, removed on the line or going back the way it came is a missed image (result 'none'). `sim.run.inspect(id)` gives the products on the line now (result 'none'); `sim.line.get(id).optics.lineRateAt100` the line rate square pixels need at 100 mm/s.
+- **Lights.** A light's origin is on its **top (mounting) face** and it shines down its own −Z; its `wd` is from the light face to the lit surface. Added with `on` and no `pos`, it hangs with its face `wd` above the mount surface (pos z = wd + H, H the light's height; under a Bracket its top is on the bracket's underside). A **backlight** (`kind` 'back') stands instead: origin on its bottom face, lit face up at z = H, under the product. `Di` and `H` 0 mean the usual proportion of the kind. Colour (`col`) and `on` are shown only: they do not change what a camera sees (yet).
 - **Linear axis.** Its origin is the centre of the body; the carriage (mount `car`) travels along its local X (`orient` 'h') or Z ('v'). Positions `A` and `B` are measured from the body centre and lie on the travel, **within ±(L − Lc)/2** (body length minus carriage length, halved: ±320 mm for the defaults L 800, Lc 160). The API refuses an `A` or `B` beyond it (`BAD_ARG` naming the range), checked after the whole patch: a change of `L` or `Lc` alone that would leave `A` or `B` past the new travel is refused too (give `A` / `B` on it in the same patch); the Properties panel clamps a typed value there (the carriage stops at the end of its travel). The carriage stays on the body: **Lc ≤ L − 10** (sim.line.types() gives it as `maxOf: { key: 'L', offset: -10 }`); the API refuses an `Lc` beyond it, or a change of `L` alone that would put the `Lc` it has past it (`BAD_ARG` naming the limit; give `Lc` in the same patch), and never changes a value it was not given; the Properties panel clamps a typed value there. An old file with a longer carriage keeps opening as it is. The presets' "N mm stroke" is the travel A ↔ B, "max" the whole travel L − Lc.
+- **Mechanical parts.** The parts of the Mechanical library (profiles, brackets, feet, casters, fence panels, linear guides, ball screws, servo motors, couplings, pillow blocks, belt drives, air cylinders, grippers, vacuum cups) are **static** models: nothing in them moves. To move one, mount it on a Linear Axis, a Pneumatic Cylinder or a Rotary Table (`opts.on`, or a mate). Their origin is on the **bottom face**, centred, except: the **Parallel Gripper** and the **Vacuum Cup** hang from their **top face** with the body along −Z (as a camera: added with `on` and no `pos`, the tip is 10 mm above the mount surface, under a Bracket they hang from its underside, on the floor the origin is 1000 mm up); the **Servo Motor** lies along X with its flange face at x = 0 (body towards −X, shaft or gearbox towards +X, axis at z = F/2); the **Air Cylinder** lies along +X from its rear end (rod end at x = body length + rod, axis at half the body size); a **Ball Screw**, **Coupling** and **Belt Drive** turn about X (pulleys about Y), the **Pillow Block** bore is along Y. An **Aluminium Profile** stands along Z (`orient` 'z') or lies along X / Y centred on its origin. Mounts (`opts.on`): a profile's top end (or top face when lying), a levelling foot's stud top, a caster's top plate, a guide's block top (at `x`), a ball screw's nut top, a servo's body top, an air cylinder's rod end.
 - **Photo eye.** Its origin is on the surface it stands on; the beam runs across its local Y (`dir` 'y', or along X with 'x') from −L/2 to +L/2 at height `h`. On a conveyor (pos [x, 0, 0]) it spans the belt when L ≥ W, and turns ON while a product's body crosses the beam (sim.run.equipment().photoEyes, events `sensor` with `dur` on the OFF row).
 - **Reject pusher.** Its origin is on the surface it stands on, at the paddle face when retracted; the paddle pushes along the pusher's local **+Y** by the stroke `S` at speed `v`. Added with `on: conveyorId` and no `pos`, it stands at the near belt edge (y −W/2, facing across), so a full stroke takes a product off the far side. A pushed product leaves the belt when its centre ends beyond the belt edge (|y| > W/2): put the pusher so that y + S + half the product width > W/2. A product pushed off goes to the carrier under it (another conveyor, a table) or out of the line (event `reject` with `to: null`: it is gone until Reset).
 - **Line Logic timing.** A rule `fires` when its trigger happens; its actions run then, or after `delay` and any `wait` actions. `fired` (sim.logic.list, sim.run.stats().rules) counts the triggers, so it may be ahead of what the actions did: read the result of an action from the equipment (sim.run.equipment()) or the events (`reject`, `inspect`...).
@@ -129,8 +132,46 @@ Generated from `sim.line.types()` and `sim.line.presets()`. `sim.line.add({ pres
 | `base` | `base` | Base | 600 × 400 × 700 mm | (the type's defaults) |
 | `post` | `post` | Post | 60 × 60 × 1000 mm | (the type's defaults) |
 | `arm` | `arm` | Bracket | 60 × 300 × 20 mm | (the type's defaults) |
-| `cam` | `camera` | Camera | 200 × 150 mm field of view | (the type's defaults) |
+| `prof40` | `profile` | Profile 40 × 40 | 40 × 40 × 1000 mm, slot 8, vertical | (the type's defaults) |
+| `prof45` | `profile` | Profile 45 × 45 | 45 × 45 × 1000 mm, slot 10 | ser: '4545' |
+| `prof4080` | `profile` | Profile 40 × 80 | 40 × 80 × 1200 mm along X | ser: '4080', L: 1200, orient: 'x' |
+| `prof20` | `profile` | Profile 20 × 20 | 20 × 20 × 500 mm | ser: '2020', L: 500 |
+| `angle40` | `angle` | Corner Bracket 40 | 40 × 40 × 40 mm | (the type's defaults) |
+| `foot16` | `foot` | Levelling Foot M16 | Ø80 base, M16 × 80 | (the type's defaults) |
+| `caster100` | `caster` | Caster Ø100 | Swivel, 128 mm high | (the type's defaults) |
+| `fence` | `fence` | Safety Fence Panel | 1000 × 2000 mm, posts 60 × 40 | (the type's defaults) |
+| `guide20` | `guide` | Linear Guide 20 | Rail 20 × 600 mm, block 44 × 77.5 | (the type's defaults) |
+| `guide25` | `guide` | Linear Guide 25 | Rail 23 × 800 mm, 2 blocks | size: 25, L: 800, blocks: 2 |
+| `screw16` | `screw` | Ball Screw Ø16 | Ø16 × 500 mm, lead 5 | (the type's defaults) |
+| `servo400` | `servo` | Servo Motor 400 W | Frame 60, Ø14 shaft | (the type's defaults) |
+| `servo750` | `servo` | Servo Motor 750 W | Frame 80, Ø19 shaft | F: 80 |
+| `servoGb` | `servo` | Servo with Gearbox | Frame 60 + planetary 10:1 | gb: 'pl' |
+| `coupling25` | `coupling` | Flexible Coupling | Ø25 × 34 mm | (the type's defaults) |
+| `ucp205` | `bearing` | Pillow Block UCP205 | Shaft Ø25, centre height 36.5 mm | (the type's defaults) |
+| `belt` | `belt` | Timing Belt Drive | HTD 5M, 20/40 teeth, C 300 mm | (the type's defaults) |
+| `cylC32` | `aircyl` | Compact Cylinder Ø32 | Bore 32, stroke 50 mm | style: 'compact', bore: 32, S: 50 |
+| `cylIso50` | `aircyl` | ISO Cylinder Ø50 | ISO 15552, bore 50, stroke 200 mm | (the type's defaults) |
+| `grip16` | `gripper` | Parallel Gripper 16 | 2 jaws, stroke 6 mm | (the type's defaults) |
+| `cup30` | `cup` | Vacuum Cup Ø30 | Flat, M5 holder | (the type's defaults) |
+| `cup40b` | `cup` | Bellows Cup Ø40 | Ø40, 1.5 bellows, M8 holder | D: 40, style: 'bellows' |
+| `cam` | `camera` | Camera | 200 × 150 mm · 2.3 MP 1920 × 1200, GigE | bw: 29, bh: 29, bl: 55.5 |
+| `camC` | `camera` | Compact Area Camera 5 MP | 120 × 100 mm · 5 MP 2448 × 2048 | wd: 250, fw: 120, fh: 100, resX: 2448, resY: 2048, bw: 29, bh: 29, bl: 42 |
+| `camHi` | `camera` | High-Resolution Camera 20 MP | 300 × 200 mm · 20 MP 5472 × 3648 | wd: 500, fw: 300, fh: 200, resX: 5472, resY: 3648, px: 2.4, bw: 40, bh: 40 |
+| `camSmart` | `camera` | Smart Camera with Light | 100 × 75 mm · 2 MP 1600 × 1200, built-in light | wd: 150, fw: 100, fh: 75, kind: 'smart', resX: 1600, bw: 75, bh: 55, bl: 45 |
+| `camTele` | `camera` | Telecentric Camera 0.5× | 17 × 14 mm · 5 MP, telecentric | wd: 110, fw: 17, fh: 14, dof: 3, resX: 2448, resY: 2048, bw: 29, bh: 29, bl: 42, lens: 'tele' |
+| `lsc2k` | `camera` | Line-Scan Camera 2k | 150 mm line · 2048 px, 26 kHz | fw: 150, trig: 'pass', kind: 'line', resX: 2048, px: 7.04, lr: 26, bw: 62, bh: 62, bl: 46.6 |
+| `lsc4k` | `camera` | Line-Scan Camera 4k | 300 mm line · 4096 px, 26 kHz | wd: 400, fw: 300, trig: 'pass', kind: 'line', resX: 4096, px: 7.04, lr: 26, bw: 62, bh: 62, bl: 46.6 |
+| `lsc8k` | `camera` | Line-Scan Camera 8k | 600 mm line · 8192 px, 40 kHz | wd: 700, fw: 600, trig: 'pass', kind: 'line', resX: 8192, px: 5, lr: 40, bw: 76, bh: 76, bl: 50 |
 | `ring` | `light` | Ring Light | Ø120 mm | (the type's defaults) |
+| `ringS` | `light` | Small Ring Light | Ø70 mm · white | D: 70, Di: 32, H: 20, wd: 100 |
+| `lowAng` | `light` | Low-Angle Ring Light | Ø130 × 18 mm · red 625 nm, dark field | D: 130, kind: 'lowangle', Di: 90, H: 18, wd: 20, col: 'red' |
+| `dome` | `light` | Dome Light | Ø150 × 90 mm · white, diffuse | D: 150, kind: 'dome', Di: 25, H: 90, wd: 30 |
+| `fdome` | `light` | Flat Dome Light | 100 × 100 × 30 mm · white | kind: 'flatdome', Di: 25, L: 100, W: 100, H: 30, wd: 80 |
+| `coax` | `light` | Coaxial Light | 60 × 60 mm · white | kind: 'coaxial', L: 60, wd: 60 |
+| `back` | `light` | Backlight | 200 × 150 × 20 mm · white | kind: 'back', H: 20 |
+| `bar` | `light` | Bar Light | 200 × 30 mm · white, tilt 30° | kind: 'bar', W: 30, H: 25, tilt: 30, wd: 150 |
+| `spot` | `light` | Spot Light | Ø30 mm · blue 470 nm | D: 30, kind: 'spot', H: 60, wd: 100, col: 'blue' |
+| `lineL` | `light` | Line Light | 300 × 40 mm · white, for line scan | kind: 'line', L: 300, W: 40, H: 55, wd: 100 |
 | `eye` | `sensor` | Photo Eye | Beam 400 mm across the belt | (the type's defaults) |
 | `pusher` | `pusher` | Reject Pusher | 300 mm stroke, 600 mm/s | (the type's defaults) |
 | `box` | `product` | Box Product | 120 × 100 × 80 mm | (the type's defaults) |
@@ -146,8 +187,22 @@ Generated from `sim.line.types()` and `sim.line.presets()`. `sim.line.add({ pres
 | `base` | Base | `top` (Top) | `L` Length (X) (mm), ≥ 20, default 600; `W` Width (Y) (mm), ≥ 20, default 400; `H` Height (mm), ≥ 20, default 700 |
 | `post` | Post | `top` (Post top) | `S` Square section (mm), ≥ 10, default 60; `H` Height (mm), ≥ 20, default 1000 |
 | `arm` | Bracket | `top` (Top) | `L` Length (X) (mm), ≥ 1, default 60; `W` Width (Y) (mm), ≥ 1, default 300; `H` Thickness (mm), ≥ 1, default 20 |
-| `camera` | Camera | — | `wd` Working distance (mm), ≥ 10, default 300; `fw` Field of view width (mm), ≥ 1, default 200; `fh` Field of view height (mm), ≥ 1, default 150; `show` Show field of view: 1 Yes, 0 No, default 1; `trig` Trigger: 'off' Off (no inspection), 'every' Every period, 'logic' By Line Logic, default 'off'; `period` Trigger every (s), ≥ 0.05, default 1; `dof` Depth of field (mm), ≥ 0, default 40 (In focus: product top within working distance ± half of this) |
-| `light` | Ring Light | — | `D` Outer diameter (mm), ≥ 20, default 120 |
+| `profile` | Aluminium Profile | `top` (Top) | `ser` Series: '2020' 20 × 20, slot 6, '3030' 30 × 30, slot 8, '4040' 40 × 40, slot 8, '4545' 45 × 45, slot 10, '4080' 40 × 80, slot 8, default '4040'; `L` Length (mm), ≥ 20, default 1000; `orient` Orientation: 'z' Vertical (along Z), 'x' Lying along X, 'y' Lying along Y, default 'z' |
+| `angle` | Corner Bracket | — | `S` Size (profile series): 20 20 × 20 × 20 mm, 30 30 × 30 × 30 mm, 40 40 × 40 × 40 mm, 45 45 × 45 × 45 mm, default 40 |
+| `foot` | Levelling Foot | `top` (Stud top) | `M` Thread: 12 M12 · base Ø50, stud 60 mm, 16 M16 · base Ø80, stud 80 mm, 20 M20 · base Ø100, stud 100 mm, default 16 |
+| `caster` | Caster | `top` (Top plate) | `D` Wheel diameter: 75 Ø75 · 100 mm high, 100 Ø100 · 128 mm high, 125 Ø125 · 155 mm high, default 100 |
+| `fence` | Safety Fence Panel | — | `W` Width (post to post) (mm), ≥ 200, default 1000; `H` Height (mm), ≥ 300, default 2000; `clear` Gap under the mesh (mm), ≥ 0, default 100 |
+| `guide` | Linear Guide | `top` (Block top) | `size` Size: 15 15 · rail 15 × 15, block 34 × 61.4, 20 20 · rail 20 × 17.5, block 44 × 77.5, 25 25 · rail 23 × 22, block 48 × 84, 30 30 · rail 28 × 26, block 60 × 97.4, default 20; `L` Rail length (mm), ≥ 100, default 600; `x` Block position (mm), default 0 (From the rail centre along X; the blocks stay on the rail); `blocks` Blocks: 1 1 block, 2 2 blocks, default 1 |
+| `screw` | Ball Screw | `top` (Nut top) | `d` Screw diameter: 12 Ø12, 16 Ø16, 20 Ø20, 25 Ø25, default 16; `lead` Lead: 5 5 mm per turn, 10 10 mm per turn, default 5; `L` Screw length (mm), ≥ 100, default 500; `x` Nut position (mm), default 0 (From the screw centre along X; the nut stays between the supports) |
+| `servo` | Servo Motor | `top` (Body top) | `F` Flange size: 40 40 mm · 100 W, Ø8 shaft, 60 60 mm · 400 W, Ø14 shaft, 80 80 mm · 750 W, Ø19 shaft, 130 130 mm · 1.5 kW, Ø22 shaft, default 60; `gb` Gearbox: 'none' None, 'pl' Planetary gearbox, default 'none'; `ratio` Gear ratio: 3 3:1, 5 5:1, 10 10:1, 20 20:1 (2-stage), 50 50:1 (2-stage), default 10 |
+| `coupling` | Flexible Coupling | — | `D` Outer diameter: 20 Ø20 × 30 mm, 25 Ø25 × 34 mm, 32 Ø32 × 40 mm, 40 Ø40 × 50 mm, default 25 |
+| `bearing` | Pillow Block Bearing | — | `d` Shaft diameter: 20 Ø20 · UCP204, 25 Ø25 · UCP205, 30 Ø30 · UCP206, 35 Ø35 · UCP207, default 25 |
+| `belt` | Timing Belt Drive | — | `z1` Teeth, first pulley, ≥ 10, default 20 (Pitch diameter = teeth × 5 / π (HTD 5M)); `z2` Teeth, second pulley, ≥ 10, default 40; `C` Centre distance (mm), ≥ 50, default 300; `bw` Belt width (mm), ≥ 5, default 15 |
+| `aircyl` | Air Cylinder | `top` (Rod end) | `style` Style: 'compact' Compact (short body), 'iso' ISO 15552 (bore 32 to 63), default 'iso'; `bore` Bore: 12 Ø12, 16 Ø16, 20 Ø20, 25 Ø25, 32 Ø32, 40 Ø40, 50 Ø50, 63 Ø63, default 50; `S` Stroke (mm), ≥ 5, default 200; `ext` Rod: 1 Extended, 0 Retracted, default 0 |
+| `gripper` | Parallel Gripper | — | `bore` Size (bore): 10 Ø10 · jaw stroke 4 mm, 16 Ø16 · jaw stroke 6 mm, 20 Ø20 · jaw stroke 10 mm, 25 Ø25 · jaw stroke 14 mm, default 16; `Lf` Finger length (mm), ≥ 5, default 30; `open` Jaws: 1 Open, 0 Closed, default 1 |
+| `cup` | Vacuum Cup | — | `D` Cup diameter: 10 Ø10, 20 Ø20, 30 Ø30, 40 Ø40, 50 Ø50, default 30; `style` Cup style: 'flat' Flat, 'bellows' Bellows (1.5 folds), default 'flat'; `hl` Holder length (mm), ≥ 5, default 40 |
+| `camera` | Camera | — | `kind` Camera type: 'area' Area-scan camera, 'smart' Smart camera (integrated light), 'line' Line-scan camera, default 'area'; `wd` Working distance (mm), ≥ 10, default 300; `fw` Field of view width (mm), ≥ 1, default 200 (Line scan: the length of the scan line); `fh` Field of view height (mm), ≥ 1, default 150; `show` Show field of view: 1 Yes, 0 No, default 1; `resX` Sensor pixels across (px), ≥ 64, default 1920; `resY` Sensor pixels down (px), ≥ 1, default 1200; `px` Pixel size (µm), ≥ 1, default 3.45; `lr` Max line rate (kHz), ≥ 0.1, default 20; `sync` Line trigger: 'enc' Encoder (square pixels at any belt speed), 'free' Free-run at the max line rate, default 'enc'; `lens` Lens: 'fa' Standard FA (C-mount), 'tele' Telecentric, default 'fa'; `bw` Body width (mm), ≥ 10, default 50; `bh` Body height (mm), ≥ 10, default 50; `bl` Body length (mm), ≥ 10, default 55 (At most 90: the lens front stays 100 mm under the origin); `trig` Trigger: 'off' Off (no inspection), 'every' Every period, 'logic' By Line Logic, 'pass' Each product that passes (line scan), default 'off'; `period` Trigger every (s), ≥ 0.05, default 1; `dof` Depth of field (mm), ≥ 0, default 40 (In focus: product top within working distance ± half of this); `ilc` Integrated light: 'off' Off, 'white' White, 'red' Red 625 nm, 'green' Green 525 nm, 'blue' Blue 470 nm, 'ir' Infrared 850 nm, 'uv' UV 365 nm, default 'white' |
+| `light` | Light | — | `kind` Light type: 'ring' Ring light, 'lowangle' Low-angle ring (dark field), 'dome' Dome light, 'flatdome' Flat dome light, 'coaxial' Coaxial light, 'back' Backlight, 'bar' Bar light, 'spot' Spot light, 'line' Line light (for line scan), default 'ring'; `D` Outer diameter (mm), ≥ 20, default 120; `Di` Inner / aperture diameter (mm), ≥ 0, default 0 (0 = the usual proportion of the outer size); `L` Length (mm), ≥ 10, default 200; `W` Width (mm), ≥ 5, default 150; `H` Height / thickness (mm), ≥ 0, default 0 (0 = the usual height of this kind); `tilt` Tilt about its length (°), default 0; `wd` Working distance (mm), ≥ 0, default 200 (From the light face to the lit surface (where it hangs on a mount)); `col` Colour / wavelength: 'white' White, 'red' Red 625 nm, 'green' Green 525 nm, 'blue' Blue 470 nm, 'ir' Infrared 850 nm, 'uv' UV 365 nm, default 'white'; `on` State: 1 On, 0 Off, default 1 |
 | `sensor` | Photo Eye | — | `L` Beam length (mm), ≥ 10, default 400; `dir` Beam direction: 'y' Across (local Y), 'x' Along (local X), default 'y'; `h` Beam height (mm), ≥ 0, default 40 (Above the sensor origin (the surface it is mounted on)); `show` Show beam: 1 Yes, 0 No, default 1 |
 | `pusher` | Reject Pusher | — | `Wp` Paddle width (mm), ≥ 10, default 160; `Hp` Paddle height (mm), ≥ 5, default 60; `H` Paddle above origin (mm), ≥ 0, default 0 (0 on a belt; the belt height when it stands on the floor); `S` Stroke (mm), ≥ 10, default 300; `v` Speed (mm/s), ≥ 1, default 600; `dwell` Dwell at full stroke (s), ≥ 0, default 0.2 |
 | `product` | Product | — | `shape` Shape: 'box' Box, 'cyl' Cylinder, default 'box'; `L` Length (or diameter) (mm), ≥ 1, default 120; `W` Width (mm), ≥ 1, default 100; `H` Height (mm), ≥ 1, default 80; `q` Quality: 'OK' Good (OK), 'NG' Defective (NG), default 'OK' |
@@ -170,7 +225,7 @@ The equipment types of the line with their parameters (key, label, unit, minimum
 
 Modes: any
 
-Returns: `[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis's Lc ≤ L − 10: maxOf { key: 'L', offset: -10 })`
+Returns: `[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, maxOf?, options?, color?, hint?, kinds?, default }] }] (maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis's Lc ≤ L − 10: maxOf { key: 'L', offset: -10 }; kinds: the kinds (params.kind) of a camera or light the parameter applies to, e.g. kinds ['line'] for a camera's max line rate: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera's trig 'pass' is for kind 'line', 'every' for 'area' and 'smart')`
 
 ```js
 sim.line.types().find(t => t.type === 'conveyor').params
@@ -182,14 +237,14 @@ sim.line.types().find(t => t.type === 'conveyor').params
 sim.line.presets()
 ```
 
-The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera...): ids for sim.line.add({ preset }).
+The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera, Line-Scan Camera 4k, Dome Light, Profile 40 × 40, Linear Guide 20...): ids for sim.line.add({ preset }). group is the sub-heading the library shows it under (Cameras, Lighting; Frame and Profiles, Linear Motion, Drives and Transmission, Pneumatics and Handling), tags the extra words its search finds it by (English and Vietnamese).
 
 Modes: any
 
-Returns: `[{ id, type, name, summary, params }]`
+Returns: `[{ id, type, name, summary, group?, tags?, params }] (group, tags: presets that have them)`
 
 ```js
-sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'box', 'can']
+sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'cam', 'camC', ..., 'lsc4k', ..., 'ring', 'dome', ..., 'box', 'can']
 ```
 
 #### sim.line.list
@@ -205,7 +260,7 @@ Modes: `line`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `opts` | object |  |  | Options: type |
-| `opts.type` | string |  |  | Only this type: a type from sim.line.types() (conveyor, rotary, linear, base, post, arm, camera, light, sensor, pusher, product), or custom (a library component); any other value (a preset id such as 'eye', a typo) is BAD_ARG naming the types |
+| `opts.type` | string |  |  | Only this type: a type from sim.line.types() (conveyor, rotary, linear, base, post, arm, profile, angle, foot, caster, fence, guide, screw, servo, coupling, bearing, belt, aircyl, gripper, cup, camera, light, sensor, pusher, product), or custom (a library component); any other value (a preset id such as 'eye', a typo) is BAD_ARG naming the types |
 
 Returns: `[{ id, name, type, label, pos, rot, world: { pos, rot }, parent: { id, mount, mate? } \| null, fixed, hidden, suppressed, spawned, state, dof, library?, parts? }] (library and parts: library components only)`
 
@@ -219,7 +274,7 @@ sim.line.list({ type: 'conveyor' })
 sim.line.get(id)
 ```
 
-One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus. parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.
+One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus, and its optics (sensor size, mm per pixel, the focal length its field of view needs; a line-scan camera the line rate square pixels need). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.
 
 Modes: `line`
 
@@ -227,7 +282,7 @@ Modes: `line`
 |---|---|---|---|---|
 | `id` | string | yes |  | Component id |
 
-Returns: `{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } \| null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus)`
+Returns: `{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } \| null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim?, optics? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus. optics: cameras only, { sensor: [w, h] mm (resX·px × resY·px; a line-scan camera one pixel high), mmPerPx (fw / resX), mmPerPxY? (fh / resY, area and smart), focal (mm, ≈ wd × sensor width ÷ fw, thin lens; null for a telecentric lens), focalStd (the nearest standard FA lens: 4, 6, 8, 12, 16, 25, 35, 50 or 75 mm; null telecentric), magnification? (telecentric: sensor width ÷ fw), lineRateAt100? (line scan: lines/s for square pixels at a belt speed of 100 mm/s), lineRateMax? (line scan: lr in lines/s) })`
 
 ```js
 sim.line.get(id).params.v // belt speed
@@ -239,7 +294,7 @@ sim.line.get(id).params.v // belt speed
 sim.line.add(opts)
 ```
 
-Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor's belt surface, a table top, a carriage, a top): opts.pos is then in the mount's frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor's belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor's origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product's height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2. One Undo step.
+Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor's belt surface, a table top, a carriage, a top): opts.pos is then in the mount's frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor's belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor's origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product's height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a light hangs with its face its own wd above the mount surface (pos z = wd + H, H its height), and a backlight stands on it, lit face up (z 0); a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2; a Parallel Gripper or Vacuum Cup hangs from its top face with its tip 10 mm above the mount surface (under a Bracket: from the bracket's underside; on the floor: origin 1000 mm up). Mechanical parts are static (origin on the bottom face). One Undo step.
 
 Modes: `line`
 
@@ -618,7 +673,7 @@ Modes: any · returns a Promise
 | `opts.step` | boolean |  |  | doc is the text of a STEP file |
 | `opts.onConflict` | string |  | `'keep'` | Pack and Go: a library component here in another version is kept ('keep'), replaced ('replace') or both kept ('both') |
 
-Returns: `Promise<sim.app.state() & { defaulted }> (resolved once the document is open: a part rebuilt, an assembly's parts read). defaulted: [{ id, name, param }] the number parameters a line or Pack and Go file gave as no number at all ('abc', '', null), which got the type's default (the Open message says so too); [] for every other document`
+Returns: `Promise<sim.app.state() & { defaulted }> (resolved once the document is open: a part rebuilt, an assembly's parts read). defaulted: [{ id, name, param }] the number parameters a line or Pack and Go file gave as no number at all ('abc', '', null), and the choices it gave a value that is not one of their options (a camera kind 'xyz'), which got the type's default (the Open message says so too); [] for every other document`
 
 ```js
 await sim.app.loadDocument(doc)
@@ -1093,7 +1148,7 @@ sim.run.poses({ ids: [box.id] })[0].pos
 sim.run.equipment()
 ```
 
-The state of the equipment at this moment (sim.run.stats() gives the counts since the run started instead): linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view), inspections (one row per camera, by its id: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.
+The state of the equipment at this moment (sim.run.stats() gives the counts since the run started instead): linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (ON while a product breaks the beam, count of products seen), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view; a line-scan camera: the products on its scan line), inspections (one row per camera, by its id: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.
 
 Modes: `line`, `assembly`, `library`
 
@@ -1109,7 +1164,7 @@ sim.run.advance(3); sim.run.equipment().cameras[0].inView
 sim.run.events(opts?)
 ```
 
-What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id = product = the product, from, to), left the line at a belt end ('remove': id = product = the product, from), unloaded by a table ('unload': id = product = the product, from), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. product: the product id, on every event about a product (transfer, remove, unload, sensor, reject; on transfer, remove and unload it equals id, kept for compatibility), so e.product === pid follows one product. opts.names adds the names (as the event log shows them).
+What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id = product = the product, from, to), left the line at a belt end ('remove': id = product = the product, from), unloaded by a table ('unload': id = product = the product, from), a photo eye turned ON or OFF ('sensor': id eye, on, product, dur = how long it was ON), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]; a line-scan camera's image of one product that crossed its line has scan: true and per product lines (lines in the image) and aspect (pixel length along the scan ÷ across: 1 square, > 1 squeezed, < 1 stretched; null when the image is not complete)), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. product: the product id, on every event about a product (transfer, remove, unload, sensor, reject; on transfer, remove and unload it equals id, kept for compatibility), so e.product === pid follows one product. opts.names adds the names (as the event log shows them).
 
 Modes: `line`, `assembly`, `library`
 
@@ -1120,7 +1175,7 @@ Modes: `line`, `assembly`, `library`
 | `opts.kind` | string\|string[] |  |  | Only these kinds: transfer, remove, unload, sensor, inspect, reject, rule |
 | `opts.names` | boolean |  | `false` | Add row: { item, product, from, to, state, result, detail } with names, as the event log shows |
 
-Returns: `[{ t, kind, id, from?, to?, on?, product?, dur?, result?, products?, name?, row? }] (product: transfer, remove, unload, sensor, reject; from, to: transfer, remove, unload, reject; on, dur (s, on the OFF row): sensor; result, products: inspect; name: rule; row: with opts.names)`
+Returns: `[{ t, kind, id, from?, to?, on?, product?, dur?, result?, products?, scan?, name?, row? }] (product: transfer, remove, unload, sensor, reject; from, to: transfer, remove, unload, reject; on, dur (s, on the OFF row): sensor; result, products, scan?: inspect; name: rule; row: with opts.names)`
 
 ```js
 sim.run.events({ since: 1, kind: ['sensor', 'reject'] })
@@ -1169,7 +1224,7 @@ const { text } = sim.run.exportCsv(); text.split('\n')[0] // → 't,kind,item,..
 sim.run.inspect(id)
 ```
 
-What a camera would see if it fired now, without firing it (no event, no counts): each product in its field of view, whether it is whole inside (full) and in focus (its top within working distance ± depth of field / 2), and its quality; result 'NG' when a product seen whole and in focus is NG, 'OK' when all those are OK, 'none' when no product is seen whole and in focus.
+What a camera would see if it fired now, without firing it (no event, no counts): each product in its field of view, whether it is whole inside (full) and in focus (its top within working distance ± depth of field / 2), and its quality; result 'NG' when a product seen whole and in focus is NG, 'OK' when all those are OK, 'none' when no product is seen whole and in focus. A line-scan camera (kind 'line') builds its image while a product crosses its scan line, so here it gives the products on the line now (full false: the image is not complete; across: the product is inside the line's width fw; focus) and result 'none'; its images come as 'inspect' events (scan: true) once a product has crossed the whole line.
 
 Modes: `line`
 
@@ -1177,7 +1232,7 @@ Modes: `line`
 |---|---|---|---|---|
 | `id` | string | yes |  | Camera id |
 
-Returns: `{ result: 'OK'\|'NG'\|'none', products: [{ id, name, full, focus, result }] }`
+Returns: `{ result: 'OK'\|'NG'\|'none', products: [{ id, name, full, focus, result, across? }] } (across: line-scan cameras only)`
 
 ```js
 sim.run.inspect(cam.id).products
@@ -1189,7 +1244,7 @@ sim.run.inspect(cam.id).products
 sim.run.trigger(id)
 ```
 
-Fire a camera now, during a run, as a Line Logic Camera Trigger does: it inspects (event 'inspect', counts, its field of view flashes) and the rules on its result run at the next step. Its Trigger must not be Off.
+Fire a camera now, during a run, as a Line Logic Camera Trigger does: it inspects (event 'inspect', counts, its field of view flashes) and the rules on its result run at the next step. Its Trigger must not be Off. A line-scan camera (kind 'line', Trigger 'logic') is armed instead: the next product that reaches its scan line is imaged once it has crossed it (arms queue; the result comes as an 'inspect' event with scan: true), and this returns { result: 'none', products: [], armed: true }; one whose Trigger is 'pass' images every product by itself (REFUSED).
 
 Modes: `line`
 
@@ -1197,7 +1252,7 @@ Modes: `line`
 |---|---|---|---|---|
 | `id` | string | yes |  | Camera id |
 
-Returns: `{ result: 'OK'\|'NG'\|'none', products: [{ id, name, full, focus, result }] }`
+Returns: `{ result: 'OK'\|'NG'\|'none', products: [{ id, name, full, focus, result }], armed? } (armed: true for a line-scan camera, which is armed rather than fired)`
 
 ```js
 sim.run.step(); sim.run.trigger(cam.id)
