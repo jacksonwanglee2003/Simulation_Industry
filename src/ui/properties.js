@@ -16,6 +16,7 @@ import { menuAt } from './context-menu.js';
 import { subById, subItems, subLabel } from '../mates/sub.js';
 import { matesOfItem, setFlexible, toggleSupMate } from '../document/subasm.js';
 import { toast } from './dialogs.js';
+import { eqIcon, eqKey } from './icons.js';
 import { subLibBtn } from './library.js';
 import { updateSubFromLib } from '../document/lib-asm.js';
 import { M_setType, clearSlot, delMate, mateCancel, mateOK, matePreview, openMate, setMateTab } from './mate-manager.js';
@@ -155,14 +156,14 @@ function treeHTML() {
   const rows = [], D = defMap(), dsg = S.mode === 'design';
   const walk = (it, d) => {
     const kids = world.children(it.id), mm = dsg ? matesOfItem(it.id) : [], vm = viewMates.has(it.id);
-    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden || it.sup ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.sup ? ' title="Suppressed. Right-click and choose Unsuppress."' : it.hidden ? ' title="Hidden. Click the eye or right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(it.sup ? SUPST : defState(it, D[it.id]))}<b>${esc(it.name)}</b><i>${esc(T(it).label)}${it.sup ? ' · suppressed' : ''}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${mm.length ? `<button class="rv vmb${vm ? ' on' : ''}" data-vm="${it.id}" title="View Mates: ${vm ? 'hide' : 'show'} the ${mm.length} mate${mm.length > 1 ? 's' : ''} of ${esc(it.name)}">${mm.length}</button>` : ''}${csysBtn(it)}${rowBtns(it)}</div>`);
+    rows.push(`<div class="tr${it.id === S.sel ? ' on' : ''}${it.hidden || it.sup ? ' hid' : ''}" data-id="${it.id}" style="padding-left:${12 + d * 16}px"${it.sup ? ' title="Suppressed. Right-click and choose Unsuppress."' : it.hidden ? ' title="Hidden. Click the eye or right-click and choose Show Component."' : ''}><span class="tw">${kids.length ? '▾' : ''}</span>${mark(it.sup ? SUPST : defState(it, D[it.id]))}<span class="tic">${eqIcon(eqKey(it))}</span><b>${esc(it.name)}</b><i>${esc(T(it).label)}${it.sup ? ' · suppressed' : ''}</i>${it.parent ? `<small>${esc(grpLabel(item(it.parent.id), it.parent.mount))}</small>` : ''}${mm.length ? `<button class="rv vmb${vm ? ' on' : ''}" data-vm="${it.id}" title="View Mates: ${vm ? 'hide' : 'show'} the ${mm.length} mate${mm.length > 1 ? 's' : ''} of ${esc(it.name)}">${mm.length}</button>` : ''}${csysBtn(it)}${rowBtns(it)}</div>`);
     if (vm) rows.push(`<div class="vmates" style="padding-left:${28 + d * 16}px">${mm.map(m => mateLine(m, true)).join('')}</div>`);
     for (const k of kids) walk(k, d + 1);
   };
   // a sub-assembly is one node, its components under it (SolidWorks' FeatureManager tree)
   const subRow = s => {
     const its = subItems(S.doc, s.id), a = its.find(i => !i.sup) || its[0], allSup = its.every(i => i.sup);
-    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(subLabel(S.doc, s))}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<b>${esc(subLabel(S.doc, s))}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i>${subLibBtn(s)}<button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
+    rows.push(`<div class="tr sub${its.some(i => i.id === S.sel) ? ' on' : ''}${allSup ? ' hid' : ''}" data-id="${a.id}" data-sub="${s.id}" style="padding-left:12px" title="Sub-assembly ${esc(subLabel(S.doc, s))}: ${s.flex ? 'Flexible, its components move as its own mates allow' : 'Rigid, it moves as one body'}. Right-click for Rigid/Flexible, Dissolve, Suppress."><span class="tw">▾</span>${mark(allSup ? SUPST : defState(a, D[a.id]))}<span class="tic">${eqIcon('custom')}</span><b>${esc(subLabel(S.doc, s))}</b><i>Sub-assembly · ${s.flex ? 'Flexible' : 'Rigid'} · ${its.length}</i>${subLibBtn(s)}<button class="rv flexb${s.flex ? ' on' : ''}" data-subflex="${s.id}" title="${s.flex ? 'Flexible. Click to make it Rigid' : 'Rigid. Click to make it Flexible'}">${s.flex ? '⇄' : '▣'}</button></div>`);
     for (const it of its) walk(it, 1);
   };
   const done = new Set();

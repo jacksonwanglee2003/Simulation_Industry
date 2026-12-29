@@ -265,3 +265,15 @@ button:disabled svg.xi{filter:grayscale(1);opacity:1}
 #toast{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;line-height:1.35}
 /* keyboard: a focused library entry shows its action buttons, as hover does */
 .ent:focus-within .ub{display:flex}
+/* icons (src/ui/icons.js): lines that are not part of a solid (axes, connectors, handles) take the ink of the theme;
+   equipment icons (32 grid) keep their own fills and gradients */
+:root{--ic-ink:#3b4652}:root[data-theme=dark]{--ic-ink:#c9ced4}
+svg.i.xi,svg.xi,svg.eq{color:var(--ic-ink)}
+svg.eq{fill:none;stroke:none;stroke-width:1;overflow:visible;flex:none}
+.ent .ic{display:grid;place-items:center;padding:0}
+.ent .ic svg.eq{width:30px;height:30px}
+details.cat.grid>.ent .ic svg.eq{width:72px;height:72px}
+#ghost{padding:2px}
+#ghost svg.eq{display:block;width:46px;height:46px;margin:0 auto}
+.tr .tic{display:inline-flex;flex:none;width:16px;height:16px}
+.tr .tic svg{width:16px;height:16px;flex:none}

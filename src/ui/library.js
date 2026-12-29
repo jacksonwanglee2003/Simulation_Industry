@@ -5,7 +5,7 @@
 // library components that can go into an assembly.
 import { S, run } from '../core/state.js';
 import { KEY, KEYASM, KEYDRAFT, KEYLIB, KEYPART, onStoreFull } from '../core/storage.js';
-import { ic } from './icons.js';
+import { eqIcon, eqKey, ic } from './icons.js';
 import { $, esc } from '../core/util.js';
 import { closeDesigner, newComponent, openDesigner } from '../document/designer.js';
 import { addPreset } from '../document/edit.js';
@@ -29,22 +29,8 @@ import { showMenu } from './context-menu.js';
 import { download, modal, slug, toast } from './dialogs.js';
 import { held } from './agent-hold.js';
 
-const ICON = {
-  conveyor: '<path d="M6 30l34-14 18 8-34 14z"/><path d="M6 30v4l18 8v-4M58 24v4L24 42"/><path d="M14 27l6 3M22 24l6 3M30 21l6 3M38 18l6 3"/><path d="M12 36v8M50 31v8"/>',
-  rotary: '<ellipse cx="32" cy="20" rx="22" ry="9"/><path d="M10 20v6c0 5 10 9 22 9s22-4 22-9v-6"/><path d="M16 26v12c0 4 7 7 16 7s16-3 16-7V26"/><path d="M32 20l14-4"/><path d="M44 12a14 6 0 0 1 8 6"/>',
-  linear: '<path d="M4 30l40-16 16 6-40 16z"/><path d="M4 30v6l16 6v-6M60 20v6L20 42"/><path d="M22 23l10-4 8 3-10 4z" fill="currentColor" fill-opacity=".25"/><path d="M22 23v5l8 3v-5M40 22v5l-10 4"/>',
-  base: '<path d="M8 18l26-8 22 6-26 8z"/><path d="M8 18v3l22 6v-3M56 16v3L30 27"/><path d="M12 21v20M28 26v20M52 19v20M36 15v6"/>',
-  post: '<path d="M26 8l6-2 6 2-6 2z"/><path d="M26 8v34l6 2 6-2V8"/><path d="M32 10v34"/><path d="M20 44l12 4 12-4"/>',
-  arm: '<path d="M10 26l36-14 10 4-36 14z"/><path d="M10 26v4l10 4v-4M56 16v4L20 34"/>',
-  camera: '<path d="M24 8h16v16H24z"/><path d="M28 24h8v8h-8z"/><path d="M32 32L14 50M32 32l18 18M14 50h36" stroke-dasharray="3 3"/>',
-  light: '<ellipse cx="32" cy="22" rx="20" ry="8"/><ellipse cx="32" cy="22" rx="11" ry="4"/><path d="M12 22v4c0 4 9 8 20 8s20-4 20-8v-4"/><path d="M18 38l-4 8M32 40v8M46 38l4 8"/>',
-  sensor: '<path d="M8 22h8v14H8z"/><path d="M48 23h4v12h-4z"/><path d="M16 29h32" stroke-dasharray="4 3"/><path d="M12 36v8M50 35v9"/><circle cx="12" cy="26" r="1.5" fill="currentColor"/>',
-  pusher: '<path d="M6 22h26v14H6z"/><path d="M32 27h12v4H32"/><path d="M44 18h4v22h-4z" fill="currentColor" fill-opacity=".25"/><path d="M52 24l6 5-6 5"/><path d="M10 36v8M28 36v8"/>',
-  product: '<path d="M14 20l18-7 18 7-18 7z"/><path d="M14 20v16l18 7V27M50 20v16l-18 7"/>',
-  part: '<path d="M12 22l20-8 20 8-20 8z"/><path d="M12 22v12l20 8V30M52 22v12l-20 8"/><ellipse cx="32" cy="22" rx="6" ry="2.5"/>',
-  custom: '<path d="M8 34l26-10 20 7-26 10z"/><path d="M8 34v4l20 7v-4M54 31v4L28 45"/><path d="M24 27l10-4 8 3-10 4z" fill="currentColor" fill-opacity=".25"/><path d="M33 23V10M33 10l-4 4M33 10l4 4"/>',
-};
-const iconSVG = (t) => `<svg viewBox="0 0 64 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${ICON[t] || ICON.part}</svg>`;
+// The equipment icon of a row or the drag ghost: a type, an EQ key, or a preset ({ type, p, icon }) whose kind picks it.
+const iconSVG = t => eqIcon(eqKey(t));
 const PEN = ic('pen'), BIN = ic('bin'), ASM = ic('assembly'), MORE = '<svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>';
 // How My Components is shown: a category ('' all) and the order within each category.
 // grid: bigger pictures in a grid instead of the list; pick: the select mode (several at once) and what is selected.
@@ -101,7 +87,7 @@ export function renderLib() {
     const cats = [...new Set(Object.values(TYPES).filter(t => t.cat !== 'Parts' && t.cat !== 'My Components').map(t => t.cat))];
     html = cats.map(cat => {
       const ents = PRESETS.filter(p => TYPES[p.type].cat === cat && has(p.name + ' ' + p.sub + ' ' + (p.brand || '') + ' ' + TYPES[p.type].label));
-      return ents.length ? catHTML(cat, ents.map(p => entHTML('pre', p.id, p.type, p.name, p.sub))) : '';
+      return ents.length ? catHTML(cat, ents.map(p => entHTML('pre', p.id, p, p.name, p.sub))) : '';
     }).join('');
     // My Components, one group per category (the category typed in the component's properties)
     const all = libList(), lcats = [...new Set(all.map(c => c.meta && c.meta.cat || ''))].filter(Boolean).sort((a, b) => a.localeCompare(b));
@@ -430,7 +416,7 @@ export function init() {
     // the button was let go outside the page: drop the drag instead of leaving the ghost stuck to the cursor
     if (e.pointerType === 'mouse' && !(e.buttons & 1)) { libDrag = null; $('#ghost').style.display = 'none'; return; }
     if (!libDrag.on && Math.hypot(e.clientX - libDrag.x, e.clientY - libDrag.y) > 6) {
-      libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr.type); g.style.display = 'block';
+      libDrag.on = true; const g = $('#ghost'); g.innerHTML = iconSVG(libDrag.pr); g.style.display = 'block';
       document.body.classList.remove('libOpen');
     }
     if (libDrag.on) { const g = $('#ghost'); g.style.left = e.clientX - 32 + 'px'; g.style.top = e.clientY - 26 + 'px'; }
