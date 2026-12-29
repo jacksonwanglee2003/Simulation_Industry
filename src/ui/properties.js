@@ -253,7 +253,7 @@ export function applyField(el) {
     // a camera's Trigger follows its kind: Every period is not for a line-scan camera, Each product that passes only for one
     if (it.type === 'camera' && key === 'kind' && !el.dataset.api) {
       const to = v === 'line' && it.p.trig === 'every' ? 'pass' : v !== 'line' && it.p.trig === 'pass' ? 'every' : null;
-      if (to) { it.p.trig = to; toast(`Trigger set to ${to === 'pass' ? 'Each product that passes' : 'Every period'} for a ${v === 'line' ? 'line-scan' : 'area'} camera`); }
+      if (to) { it.p.trig = to; toast(`Trigger set to ${to === 'pass' ? 'Each product that passes' : 'Every period'} for ${v === 'line' ? 'a line-scan' : v === 'smart' ? 'a smart' : 'an area'} camera`); }
     }
     // a camera or light made line-scan / Line light on a conveyor with its line still along the belt (rot 0) is turned
     // 90° about Z in this Undo step, as when it is put there (an item turned another way is left as it is); the
@@ -262,7 +262,7 @@ export function applyField(el) {
       const t = turnOnBelt(it), what = it.type === 'camera' ? 'line-scan camera' : 'Line light', on = t && item(it.parent.id);
       const trig = it.type === 'camera' && !el.dataset.api && it.p.trig === 'pass' ? '. Trigger: Each product that passes' : '';
       if (t === 'turned') toast(`${it.name} is now a ${what} on ${on.name}: turned 90° so its line runs across the belt${trig}`);
-      if (t === 'held') toast(`${it.name} is now a ${what} on ${on.name}, with its line along the belt: turn it 90° about Z (Rotation Z 90) so products cross its line${it.fixed ? ' (it is fixed: Float it first)' : ' (its mates hold it)'}`);
+      if (t === 'held') toast(`${it.name} is now a ${what} on ${on.name}, with its line along the belt: turn it 90° about Z (Rotation Z 90) so products cross its line${it.fixed ? ' (it is fixed: Float it first)' : ' (its mates hold it)'}${trig}`);
     }
     // a field whose maximum follows another one (a linear axis's Lc ≤ L − 10): a value typed here is clamped; the API
     // (el.dataset.api) refuses such a value before it gets here and never clamps (an old file's value stays as it is)
