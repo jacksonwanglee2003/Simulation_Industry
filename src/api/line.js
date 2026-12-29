@@ -27,13 +27,15 @@ export function oneStep(fn) {
 }
 // A field change made the way the Properties panel makes it (the same checks, carry along of mated parts,
 // undo and redraw): select the item, then hand the field to applyField.
-export function field(it, k, v, checked) {
+// more: other dataset entries (rotGiven: the patch gives rot, so a kind change does not turn the item itself).
+export function field(it, k, v, checked, more = null) {
   if (S.sel !== it.id) select(it.id);
-  const el = { dataset: { k, api: '1' }, value: String(v), checked: !!checked, tagName: 'INPUT', type: 'text' };
+  const el = { dataset: { k, api: '1', ...(more || {}) }, value: String(v), checked: !!checked, tagName: 'INPUT', type: 'text' };
   listen(() => applyField(el));
 }
 // old: the item's params before the patch (update). A value it already has is not checked against max / int again, so
-// the get → update round trip of a hand-edited file passes (as checkTravel and checkVision); min is checked always.
+// the get → update round trip of a hand-edited file passes (as checkTravel and checkVision); min is checked always (a
+// file's value below it is raised to it on open, so it is never one the item has).
 export function checkParams(full, type, params, old) {
   const fs = fieldsOf(type), out = {};
   for (const [k, v] of Object.entries(params || {})) {
@@ -177,7 +179,7 @@ export function addVia(full, pr, host, o) {
   const n0 = S.doc.items.length;
   select(host ? host.id : null);
   return oneStep(() => {
-    listen(() => addPreset(pr));
+    listen(() => addPreset(o.rot ? { ...pr, rotGiven: true } : pr));
     if (S.doc.items.length === n0) fail('REFUSED', `${full}: ${said() || 'the app did not add it'}`);
     const id = S.sel;
     if (o.pos || o.rot) updateItem(full, item(id), { ...(o.pos ? { pos: o.pos } : {}), ...(o.rot ? { rot: o.rot } : {}) }, { place: true });
@@ -186,7 +188,7 @@ export function addVia(full, pr, host, o) {
 }
 
 L('update', {
-  summary: 'Change a component as its Properties panel does: name, color, brand, model, position, rotation, parameters (belt speed, index angle, strokes...), and its on/off states: fixed (Fix / Float) and hidden (the eye in the tree). Position and rotation are in the frame of what it is mounted on. Mated components move with it; a move the mates do not allow is refused. A fixed component keeps its place: give fixed: false in the same patch to move it. One Undo step.',
+  summary: 'Change a component as its Properties panel does: name, color, brand, model, position, rotation, parameters (belt speed, index angle, strokes...), and its on/off states: fixed (Fix / Float) and hidden (the eye in the tree). Position and rotation are in the frame of what it is mounted on. Mated components move with it; a move the mates do not allow is refused. A fixed component keeps its place: give fixed: false in the same patch to move it. A camera or light on a conveyor given kind \'line\' (line-scan, Line light) while its rot is [0, 0, 0] is turned to [0, 0, 90], so its line runs across the belt, as sim.line.add turns it (a rot in the same patch is used instead; a component already turned is left as it is). One Undo step.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }, { name: 'patch', type: 'object', required: true },
     { name: 'patch.name', type: 'string', desc: 'New name' }, { name: 'patch.color', type: 'string', desc: "'#rrggbb'" },
     { name: 'patch.brand', type: 'string', desc: 'Manufacturer' }, { name: 'patch.model', type: 'string', desc: 'Model / part number' },
@@ -213,7 +215,7 @@ export function updateItem(full, it, p, { place = false, fixedHolds = false } = 
   try { oneStep(() => {
     if (p.fixed === false && I().fixed) listen(() => setFixed(I(), false));
     for (const k of ['name', 'brand', 'model', 'color']) if (p[k] != null && I()[k] !== p[k]) field(I(), k, p[k]);
-    for (const [k, v] of Object.entries(params)) if (I().p[k] !== v) field(I(), 'p.' + k, v);
+    for (const [k, v] of Object.entries(params)) if (I().p[k] !== v) field(I(), 'p.' + k, v, false, p.rot ? { rotGiven: '1' } : null);
     for (const a of ['pos', 'rot']) if (p[a]) for (let i = 0; i < 3; i++) if (Math.abs(I()[a][i] - p[a][i]) > 1e-9) {
       field(I(), `${a}.${i}`, p[a][i]);
       if (Math.abs(I()[a][i] - p[a][i]) > 1e-6) fail('REFUSED', `${full}: ${said() || `${it.name} can't move there`}`);

@@ -2,7 +2,7 @@
 import { S, undoS } from '../core/state.js';
 import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
 import { attachTo, canHost, detach, dropAtt, grpLabel, inMate, setFixed } from '../document/assembly.js';
-import { del, dup, toggleCsys, toggleHidden } from '../document/edit.js';
+import { del, dup, toggleCsys, toggleHidden, turnOnBelt } from '../document/edit.js';
 import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
 import { D2R, TYPES, fixMeta } from '../equipment/catalog.js';
@@ -254,6 +254,15 @@ export function applyField(el) {
     if (it.type === 'camera' && key === 'kind' && !el.dataset.api) {
       const to = v === 'line' && it.p.trig === 'every' ? 'pass' : v !== 'line' && it.p.trig === 'pass' ? 'every' : null;
       if (to) { it.p.trig = to; toast(`Trigger set to ${to === 'pass' ? 'Each product that passes' : 'Every period'} for a ${v === 'line' ? 'line-scan' : 'area'} camera`); }
+    }
+    // a camera or light made line-scan / Line light on a conveyor with its line still along the belt (rot 0) is turned
+    // 90° about Z in this Undo step, as when it is put there (an item turned another way is left as it is); the
+    // API (sim.line.update) too, unless the patch gives rot (el.dataset.rotGiven): that rot is used instead
+    if ((it.type === 'camera' || it.type === 'light') && key === 'kind' && v === 'line' && !el.dataset.rotGiven) {
+      const t = turnOnBelt(it), what = it.type === 'camera' ? 'line-scan camera' : 'Line light', on = t && item(it.parent.id);
+      const trig = it.type === 'camera' && !el.dataset.api && it.p.trig === 'pass' ? '. Trigger: Each product that passes' : '';
+      if (t === 'turned') toast(`${it.name} is now a ${what} on ${on.name}: turned 90° so its line runs across the belt${trig}`);
+      if (t === 'held') toast(`${it.name} is now a ${what} on ${on.name}, with its line along the belt: turn it 90° about Z (Rotation Z 90) so products cross its line${it.fixed ? ' (it is fixed: Float it first)' : ' (its mates hold it)'}`);
     }
     // a field whose maximum follows another one (a linear axis's Lc ≤ L − 10): a value typed here is clamped; the API
     // (el.dataset.api) refuses such a value before it gets here and never clamps (an old file's value stays as it is)

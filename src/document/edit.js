@@ -15,6 +15,20 @@ import { pruneGone } from './asm-extra.js';
 import { carry, changed, lockMsg, pushUndo } from './lifecycle.js';
 import { T, cur, item, locked } from './query.js';
 
+// A line-scan camera or a line light: its line is its local X.
+export const lineKind = it => (it.type === 'camera' || it.type === 'light') && it.p.kind === 'line';
+// A line-scan camera or line light on a conveyor whose line still runs along the belt (rot [0, 0, 0], as an area
+// camera or ring light is put there) after its kind was changed to 'line' (Properties, sim.line.update): turned 90°
+// about Z in the same Undo step, as it would have been when added. An item already turned another way is left as it
+// is. Answers 'turned', 'held' (it should be turned but stays: it is fixed, or its mates hold it; the caller says to
+// turn it) or null (nothing to do).
+export function turnOnBelt(it) {
+  const h = it.parent && item(it.parent.id);
+  if (!h || h.type !== 'conveyor' || !lineKind(it) || it.rot.some(x => x !== 0)) return null;
+  if (it.fixed) return 'held';
+  if (carry(it.id, () => { it.rot = [0, 0, 90]; world.place(it); }, true)) return 'turned';
+  it.rot = [0, 0, 0]; world.place(it); return 'held';
+}
 export function addPreset(pr, at) {
   if (locked()) return lockMsg();
   const asm = S.mode === 'design' && S.design && S.design.env === 'asm';
@@ -29,7 +43,7 @@ export function addPreset(pr, at) {
   const hang = it.type === 'camera' || (it.type === 'light' && it.p.kind !== 'back');
   // a gripper or vacuum cup hangs from its top face, as a camera does: its tip 10 mm above the mount surface
   const hangPart = HANGS.has(it.type);
-  let host = null, local = null;
+  let host = null, local = null, turned = false;
   const mountable = !['conveyor', 'base'].includes(it.type);
   if (at && at.hit && !mountable) at = { ground: at.hit.point.clone().setZ(0) };
   let hostMount = null;
@@ -69,8 +83,9 @@ export function addPreset(pr, at) {
     // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side
     if (host.type === 'conveyor' && it.type === 'pusher' && !at) it.pos[1] = -(+host.p.W) / 2;
     // a line-scan camera or a line light put on a conveyor is turned 90° about Z: its line (local X) runs across the
-    // belt, so products cross it (along its local Y) and are imaged; a rot given to sim.line.add replaces this
-    if (host.type === 'conveyor' && (it.type === 'camera' || it.type === 'light') && it.p.kind === 'line') it.rot = [0, 0, 90];
+    // belt, so products cross it (along its local Y) and are imaged; a rot given to sim.line.add (pr.rotGiven: addVia
+    // sets it afterwards) replaces this, and the message does not say it was turned
+    if (!pr.rotGiven && host.type === 'conveyor' && lineKind(it)) { it.rot = [0, 0, 90]; turned = true; }
   } else {
     let p = at && at.ground;
     if (!p) { p = controls.target.clone(); p.z = 0; const n = S.doc.items.filter(i => !i.parent).length; p.x += (n % 5) * 60; }
@@ -96,7 +111,7 @@ export function addPreset(pr, at) {
     S.doc.mates.push({ id: 'm' + uid().slice(1), t: 'coin', s: -1, a: { id: it.id, auto: 'down', ...(mnt ? { grp: 'p:' + mnt.part } : {}) }, b: smart });
   }
   changed();
-  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}${host && host.type === 'conveyor' && it.rot[2] === 90 && it.p.kind === 'line' ? ', turned 90° so its line runs across the belt' : ''}` : `Added ${it.name}`);
+  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}${turned ? ', turned 90° so its line runs across the belt' : ''}` : `Added ${it.name}`);
 }
 function subtree(id) { return [item(id), ...world.descendants(id)]; }
 // Where a new part goes so it sits clear of the others: to the right of everything (+X), 40 mm apart.

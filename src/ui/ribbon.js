@@ -107,9 +107,10 @@ export function docFile() {
 // Open a file in Layout (Open on the toolbar): a line (.json), a component file (opens in the Library
 // environment), an assembly (opens in Assembly) or a Pack and Go file. Answers whether it was read.
 // onConflict answers a Pack and Go file's library conflicts without asking ('keep', 'replace', 'both').
-// opened.defaulted: the parameters the last line file opened gave an invalid value (no number at all, a choice that is
-// not one of its options, a value past a field's largest, a fraction for a count, an option for another kind), set to
-// the type's default ([{ id, name, param }]; sim.app.loadDocument gives them in its result).
+// opened.defaulted: the parameters the last line file opened gave an invalid value, repaired ([{ id, name, param }], each
+// once; sim.app.loadDocument gives them in its result): a value below a field's smallest or past its largest clamped to
+// it, a fraction for a count rounded, an option for another kind set to the one for this kind, and a value that is no
+// number at all or a choice that is not one of its options set to the type's default.
 export const opened = { defaulted: [] };
 export function openLineFile(name, text, { onConflict = null } = {}) {
   const f = { name };
@@ -128,7 +129,7 @@ export function openLineFile(name, text, { onConflict = null } = {}) {
     pushUndo(); S.sel = null; S.isDemo = false; opened.defaulted = junk;
     const lg = logicOf(o);
     loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates, ...lg }); persist();
-    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}${junk.length ? `. ${junk.length} value${junk.length === 1 ? ' was' : 's were'} not a number and got the default: ${junk.slice(0, 4).map(x => `${x.name} ${x.param}`).join(', ')}${junk.length > 4 ? ', …' : ''}` : ''}`);
+    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}${junk.length ? `. ${junk.length} value${junk.length === 1 ? ' was' : 's were'} invalid and ${junk.length === 1 ? 'was' : 'were'} repaired (clamped to the range, rounded or set to the default): ${junk.slice(0, 4).map(x => `${x.name} ${x.param}`).join(', ')}${junk.length > 4 ? ', …' : ''}` : ''}`);
     return true;
   } catch (_) { toast('This file is not in this app\'s format'); return false; }
 }

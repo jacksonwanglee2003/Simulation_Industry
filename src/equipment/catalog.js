@@ -423,18 +423,23 @@ const OLDCOL = {
 // as that number, so the document (and sim.line.get) gives numbers, as the Properties panel and the API write them.
 const NUMSTR = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i;
 // A yes / no option (values 0 and 1, as run or show) saved as true / false by a hand-edited file is read as 1 / 0.
-// A number parameter whose value is not a number at all ('abc', '', null, an object, a string like '12px' or '1e999')
-// falls back to the type's default, so the component draws (no NaN geometry) and get → update works; the names of
-// the parameters so set are kept in FIXED ({ id, name, param }) for the Open message and loadDocument's result
-// (fixedNumbers() takes them).
+// A value a hand-edited (or older) file gives out of a field's range is repaired the way the Properties panel repairs a
+// typed value, so it keeps what the file meant: a fraction for a count (teeth, pixels) is rounded, a value below the
+// field's smallest is raised to it, one past its largest (a camera body over 90 mm) lowered to it. A value with no valid
+// reading falls back to the type's default, so the component draws (no NaN geometry) and get → update works: a number
+// parameter whose value is not a number at all ('abc', '', null, an object, a string like '12px' or '1e999'), a choice
+// that is not one of its options. A maximum that follows another field (a linear axis's Lc ≤ L − 10) is not applied: an
+// old file with a longer carriage opens as it is. The names of the parameters so repaired are kept in FIXED
+// ({ id, name, param }, each once) for the Open message and loadDocument's result (fixedNumbers() takes them).
 const FIXED = [];
 export function fixedNumbers() { const a = FIXED.slice(); FIXED.length = 0; return a; }
 function fixParams(T, p, name, id) {
   const o = { ...T.p, ...(p && typeof p === 'object' && !Array.isArray(p) ? p : {}) };
   const fs = [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])];
   const opts = Object.fromEntries(fs.filter(f => f.opts).map(f => [f.k, f.opts.map(x => x[0])]));
-  const lim = Object.fromEntries(fs.filter(f => f.maxV != null || f.int).map(f => [f.k, f]));
-  const fix = (k, d) => { FIXED.push({ id, name, param: k }); o[k] = d; };
+  // the first field of a key is the one the panel and sim.line.types() show
+  const lim = {}; for (const f of fs) if (!(f.k in lim)) lim[f.k] = f;
+  const done = new Set(), fix = (k, v) => { if (!done.has(k)) { done.add(k); FIXED.push({ id, name, param: k }); } o[k] = v; };
   for (const [k, d] of Object.entries(T.p)) {
     // a choice saved with a value that is not one of its options (a hand-edited kind: 'xyz') falls back to the default
     if (typeof d === 'string' && opts[k]) { if (!opts[k].includes(o[k])) fix(k, d); continue; }
@@ -442,11 +447,15 @@ function fixParams(T, p, name, id) {
     if (typeof o[k] === 'boolean' && opts[k] && opts[k].includes(0) && opts[k].includes(1)) { o[k] = o[k] ? 1 : 0; continue; }
     if (typeof o[k] === 'string' && NUMSTR.test(o[k]) && Number.isFinite(+o[k])) o[k] = +o[k];
     if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) { fix(k, d); continue; }
-    // a number choice (a guide size, a servo frame, on 1 / 0) that is not one of its options, a value past the field's
-    // largest (a camera body over 90 mm) or a fraction for a count (teeth, pixels) falls back to the default too
-    if (opts[k] && !opts[k].includes(o[k])) { fix(k, d); continue; }
-    const f = lim[k];
-    if (f && ((f.maxV != null && o[k] > f.maxV) || (f.int && !Number.isInteger(o[k])))) fix(k, d);
+    // a number choice (a guide size, a servo frame, on 1 / 0) that is not one of its options falls back to the default
+    if (opts[k]) { if (!opts[k].includes(o[k])) fix(k, d); continue; }
+    // a count rounded, then clamped to the field's smallest and largest, as the Properties panel does
+    const f = lim[k]; if (!f) continue;
+    let x = o[k];
+    if (f.int && !Number.isInteger(x)) x = Math.round(x);
+    if (f.min != null && x < f.min) x = f.min;
+    if (f.maxV != null && x > f.maxV) x = f.maxV;
+    if (x !== o[k]) fix(k, x);
   }
   // an option for other kinds only (a line-scan camera with Trigger 'every'): the option that does the same for this
   // kind (alt: 'pass'), else the default
