@@ -193,7 +193,7 @@ export const TYPES = {
     size: [SEL('style', 'Style', [['compact', 'Compact (short body)'], ['iso', 'ISO 15552 (bore 32 to 63)']]),
       SEL('bore', 'Bore', [[12, 'Ø12'], [16, 'Ø16'], [20, 'Ø20'], [25, 'Ø25'], [32, 'Ø32'], [40, 'Ø40'], [50, 'Ø50'], [63, 'Ø63']], { num: 1 }),
       F('S', 'Stroke', 'mm', { min: 5 }),
-      SEL('ext', 'Rod', [[0, 'Retracted'], [1, 'Extended']], { num: 1 })],
+      SEL('ext', 'Rod', [[1, 'Extended'], [0, 'Retracted']], { num: 1 })],
     motion: [],
   },
   gripper: {

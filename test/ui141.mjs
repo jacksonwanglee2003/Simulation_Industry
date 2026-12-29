@@ -110,7 +110,7 @@ const strip = e => JSON.stringify(e);
   // every param whose options are just 1 and 0: the yes / no params the exception covers
   const yn = types.flatMap(t => (t.params || []).filter(p => Array.isArray(p.options) && p.options.length === 2 && p.options.map(o => String(Array.isArray(o) ? o[0] : o.value)).sort().join() === '0,1').map(p => `${t.type}.${p.key}`));
   ok(yn.includes('conveyor.run') && yn.includes('camera.show') && yn.includes('sensor.show'), `F2 types(): run (conveyor) and show (camera, photo eye) are 1 / 0 options · ${yn.join(', ')}`);
-  const preset = { conveyor: 'conv', camera: 'cam', sensor: 'eye' };
+  const preset = { conveyor: 'conv', camera: 'cam', sensor: 'eye', aircyl: 'cylIso50', gripper: 'grip16' }; // + the mechanical 1 / 0 params (round 7)
   const c = sim.line.add({ preset: 'conv' }), bad = [];
   for (const k of yn) {
     const [type, key] = k.split('.'); if (!preset[type]) { bad.push(`${k}: no preset to try`); continue; }
