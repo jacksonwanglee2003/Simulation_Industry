@@ -49,7 +49,7 @@ sim.app.new({ title: 'Library' }); await P.sleep(40);
     ['nhôm định hình', ['prof40', 'prof45', 'prof4080', 'prof20', 'angle40']], ['nhom dinh hinh', ['prof40', 'prof45', 'prof4080', 'prof20', 'angle40']],
     ['ray dẫn hướng', ['guide20', 'guide25']], ['LM guide', ['guide20', 'guide25']],
     ['động cơ servo', ['servo400', 'servo750', 'servoGb']], ['hộp số', ['servoGb']],
-    ['xi lanh khí nén', ['cylC32', 'cylIso50']], ['Festo', ['cylC32', 'cylIso50']],
+    ['xi lanh khí nén', ['cyl', 'cylC32', 'cylIso50']], ['Festo', ['cylC32', 'cylIso50']],
     ['hàng rào an toàn', ['fence']], ['SFU1605', ['screw16']], ['UCP', ['ucp205']], ['tay kẹp', ['grip16']],
     ['Linear Motion', ['guide20', 'guide25', 'screw16']], ['Pneumatics and Handling', ['cylC32', 'cylIso50', 'grip16', 'cup30', 'cup40b']],
   ];

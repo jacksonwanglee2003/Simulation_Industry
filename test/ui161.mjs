@@ -31,7 +31,7 @@ const mm = Object.keys(MATE).filter(t => !ICONS['m_' + t]);
 ok(!mm.length, `every mate type has its m_ icon${mm.length ? ': missing ' + mm : ''}`);
 const keep = ['new', 'open', 'save', 'undo', 'redo', 'delete', 'cancel', 'props', 'pm', 'iso', 'part', 'thru', 'eye2', 'cpattern', 'lpattern', 'positions', 'copy', 'assembly', 'mate', 'explode', 'insert', 'help', 'logic', 'stats', 'rec', 'recStop', 'pen', 'bin', 'eye', 'eyeOff'];
 ok(keep.every(n => ICONS[n] && ICONS[n].length > 50), 'the existing icon names are kept');
-ok(ICONS.delete !== ICONS.cancel && ICONS.props !== ICONS.pm && ICONS.iso !== ICONS.part && ICONS.copy !== ICONS.assembly && ICONS.copy !== ICONS.positions, 'no two commands share a drawing any more (delete/cancel, props/pm, iso/part, copy/assembly/positions)');
+ok(ICONS.delete !== ICONS.cancel && ICONS.props !== ICONS.pm && ICONS.iso !== ICONS.part && ICONS.copy !== ICONS.assembly && ICONS.copy !== ICONS.positions && ICONS.reverse !== ICONS.m_coupler, 'no two commands share a drawing any more (delete/cancel, props/pm, iso/part, copy/assembly/positions, reverse/m_coupler)');
 const drawn = $$('svg[data-ic]'), empty = drawn.filter(s => s.innerHTML.length < 40).map(s => s.dataset.ic);
 ok(drawn.length > 60 && !empty.length, `the page draws every toolbar icon (${drawn.length})${empty.length ? ': empty ' + empty : ''}`);
 ok(/url\(#ig-blue\)/.test(ICONS.help) && /currentColor/.test(ICONS.stats) && /currentColor/.test(ICONS.fit) && /currentColor/.test(ICONS.tree) && /currentColor/.test(ICONS.measure), 'lines that are not part of a solid use currentColor (stats axes, fit handle, tree connectors, measure)');
@@ -70,8 +70,8 @@ const norm = s => { const t = d.createElement('div'); t.innerHTML = s; return t.
 const wrong = rows.filter(r => { const pr = A.PRESETS.find(p => p.id === r.dataset.pre), sv = r.querySelector('.ic > svg.eq'); return !pr || !sv || sv.outerHTML !== norm(eqIcon(eqKey(pr))); }).map(r => r.dataset.pre);
 ok(rows.length >= 17 && !wrong.length, `every preset row shows its equipment icon (${rows.length} rows)${wrong.length ? ': wrong ' + wrong : ''}`);
 const row = id => $(`#libList .ent[data-pre="${id}"] .ic svg`);
-ok(row('cam') && /ig-fov/.test(row('cam').innerHTML) && row('ring') && /ig-yt|ig-pool/.test(row('ring').innerHTML) && row('cyl') && row('cyl').outerHTML === norm(eqIcon('cylCompact')) && row('convRoll').outerHTML === norm(eqIcon('convRoller')) && row('can').outerHTML === norm(eqIcon('can')),
-  'the camera row has its field of view, the ring light its glow, the pneumatic cylinder, roller conveyor and cylinder product their own icons');
+ok(row('cam') && /ig-fov/.test(row('cam').innerHTML) && row('ring') && /ig-yt|ig-pool/.test(row('ring').innerHTML) && row('cyl') && row('cyl').outerHTML === norm(eqIcon('linear')) && row('convRoll').outerHTML === norm(eqIcon('convRoller')) && row('can').outerHTML === norm(eqIcon('can')),
+  'the camera row has its field of view, the ring light its glow, the roller conveyor and cylinder product their own icons; the Pneumatic Cylinder preset (a Linear Axis) the linear-axis icon its Layout tree row shows too');
 ok(!$$('#libList .ent .ic svg').some(s => s.getAttribute('stroke') === 'currentColor' && !s.classList.contains('eq') && s.closest('.ent[data-pre]')), 'no preset row keeps the old grey line art');
 
 // ---- drag ghost

@@ -69,7 +69,7 @@ function model(id) {
   ok(groups.join('|') === 'Frame and Profiles|Linear Motion|Drives and Transmission|Pneumatics and Handling', `with their groups: ${groups.join(' | ')}`);
   ok(m.every(p => typeof p.tags === 'string' && p.tags.length > 10 && /[à-ỹđ]/i.test(p.tags)), 'every mechanical preset has tags with Vietnamese words');
   const conv = pr.find(p => p.id === 'conv');
-  ok(conv && !('group' in conv) && !('tags' in conv), 'a preset without a group or tags has neither key (additive)');
+  ok(conv && !('group' in conv) && /băng tải/.test(conv.tags), 'a preset without a group has no group key (additive); the core presets have Vietnamese tags too (round 7 R7-7: conv → băng tải)');
   const g4080 = pr.find(p => p.id === 'prof4080');
   ok(g4080.params.ser === '4080' && g4080.params.orient === 'x' && g4080.params.L === 1200 && g4080.summary === '40 × 80 × 1200 mm along X', 'prof4080: params and summary');
 }

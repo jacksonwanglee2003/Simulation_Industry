@@ -91,7 +91,7 @@ async function originMatrix(env, a, b) {
   const T = sim.line.types();
   const withMax = T.flatMap(t => t.params.filter(f => f.maxOf).map(f => ({ type: t.type, f, keys: t.params.map(p => p.key) })));
   ok(withMax.length === 1 && withMax[0].type === 'linear' && withMax[0].f.key === 'Lc' && J(withMax[0].f.maxOf) === J({ key: 'L', offset: -10 }) && withMax[0].keys.includes('L'), `C83 types(): one field has maxOf, linear Lc { key: 'L', offset: -10 }, and its key is a parameter of the same type · ${J(withMax.map(x => [x.type, x.f.key, x.f.maxOf]))}`);
-  ok(T.every(t => t.params.every(f => !('max' in f))) && T.every(t => t.params.every(f => !f.maxOf || (typeof f.maxOf.key === 'string' && Number.isFinite(f.maxOf.offset)))), 'types(): no field has a bare max (min stays a number, maxOf is the one relative limit) and every maxOf is { key: string, offset: number }');
+  ok(T.every(t => t.params.every(f => !('max' in f) || (typeof f.max === 'number' && Number.isFinite(f.max)))) && J(T.flatMap(t => t.params.filter(f => 'max' in f).map(f => [t.type, f.key, f.max]))) === J([['camera', 'bl', 90]]) && T.every(t => t.params.every(f => !f.maxOf || (typeof f.maxOf.key === 'string' && Number.isFinite(f.maxOf.offset)))), 'types(): a max is a plain number (only camera bl: 90; round 7 R7-10), maxOf the one relative limit, every maxOf is { key: string, offset: number }');
   const ret = sim.describe('line.types')[0].returns;
   ok(/maxOf\?/.test(ret) && /at most params\[key\] \+ offset/.test(ret), `describe('line.types') explains maxOf · ${ret.slice(0, 80)}…`);
   const api = fs.readFileSync('docs/API.md', 'utf8');

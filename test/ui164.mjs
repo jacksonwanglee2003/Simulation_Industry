@@ -21,7 +21,7 @@ const $ = s => d.querySelector(s);
   const PR = sim.line.presets(), vis = PR.filter(p => p.type === 'camera' || p.type === 'light');
   const ids = vis.map(p => p.id).join();
   ok(ids === 'cam,camC,camHi,camSmart,camTele,lsc2k,lsc4k,lsc8k,ring,ringS,lowAng,dome,fdome,coax,back,bar,spot,lineL', 'the vision presets: 8 cameras, 10 lights · ' + ids);
-  ok(vis.every(p => p.group === (p.type === 'camera' ? 'Cameras' : 'Lighting') && typeof p.tags === 'string' && p.tags.length > 10) && PR.filter(p => !p.group).every(p => !('tags' in p)), 'every vision preset has a group (Cameras / Lighting) and search tags');
+  ok(vis.every(p => p.group === (p.type === 'camera' ? 'Cameras' : 'Lighting') && typeof p.tags === 'string' && p.tags.length > 10) && PR.every(p => typeof p.tags === 'string' && /[à-ỹ]/i.test(p.tags)), 'every vision preset has a group (Cameras / Lighting) and search tags; every preset has tags with Vietnamese words (R7-7)');
   ok(/đèn vòng/.test(PR.find(p => p.id === 'ring').tags) && /quét dòng/.test(PR.find(p => p.id === 'lsc4k').tags) && /trầy xước/.test(PR.find(p => p.id === 'lowAng').tags), 'tags hold Vietnamese search words too');
   const sm = id => PR.find(p => p.id === id).summary;
   ok(sm('cam').startsWith('200 × 150 mm') && sm('ring') === 'Ø120 mm' && sm('lsc4k').startsWith(`${PR.find(p => p.id === 'lsc4k').params.fw} mm line`) && sm('dome').startsWith(`Ø${PR.find(p => p.id === 'dome').params.D} × ${PR.find(p => p.id === 'dome').params.H} mm`), 'summaries: cam starts 200 × 150 mm, ring exactly Ø120 mm, line-scan and dome from their parameters');

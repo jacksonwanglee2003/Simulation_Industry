@@ -24,7 +24,8 @@ function want(type, p, id) {
   if (type === 'servo') return p.gb === 'pl' ? 'servoGb' : 'servo';
   if (type === 'conveyor') return p.style === 'roller' ? 'convRoller' : 'conveyor';
   if (type === 'product') return p.shape === 'cyl' ? 'can' : 'product';
-  if (id === 'cyl') return 'cylCompact';
+  // the Pneumatic Cylinder preset is a Linear Axis (its model is the linear axis's): the linear icon in the library and
+  // the tree alike (review F8: one icon for the same thing)
   return type;
 }
 
