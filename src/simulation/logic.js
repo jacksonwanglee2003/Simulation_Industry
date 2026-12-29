@@ -93,6 +93,7 @@ export function ruleProblems(rule, items) {
     const it = ref(a.id, A.ref, `Action ${k + 1}`); if (!it) return;
     if ((a.do === 'axis' || a.do === 'rotary') && it.p.mode !== 'trig') out.push({ level: 'warn', msg: `Action ${k + 1}: ${it.name} is not in Triggered mode (Motion type), so it does not move` });
     if (a.do === 'camera' && it.p.trig === 'off') out.push({ level: 'warn', msg: `Action ${k + 1}: the Trigger of ${it.name} is Off, so it does not inspect` });
+    else if (a.do === 'camera' && it.p.kind === 'line' && it.p.trig !== 'logic') out.push({ level: 'warn', msg: `Action ${k + 1}: ${it.name} is a line-scan camera that images each product passing by itself (Trigger ${it.p.trig}): set its Trigger to By Line Logic to arm it with this action` });
   });
   if (w.type === 'camera') { const c = by.get(w.id); if (c && c.type === 'camera' && c.p.trig === 'off') out.push({ level: 'warn', msg: `When: the Trigger of ${c.name} is Off, so it gives no result` }); }
   return out;

@@ -141,7 +141,7 @@ A('loadDocument', {
   params: [{ name: 'doc', type: 'object|string', required: true, doc: true, desc: 'The file content (object), or STEP text with opts.step' },
     { name: 'opts', type: 'object', desc: 'Options' }, { name: 'opts.name', type: 'string', desc: 'File name, used as the title when the document has none' }, { name: 'opts.step', type: 'boolean', desc: 'doc is the text of a STEP file' },
     { name: 'opts.onConflict', type: 'string', default: "'keep'", desc: "Pack and Go: a library component here in another version is kept ('keep'), replaced ('replace') or both kept ('both')" }],
-  returns: 'Promise<sim.app.state() & { defaulted }> (resolved once the document is open: a part rebuilt, an assembly\'s parts read). defaulted: [{ id, name, param }] the number parameters a line or Pack and Go file gave as no number at all (\'abc\', \'\', null), which got the type\'s default (the Open message says so too); [] for every other document',
+  returns: 'Promise<sim.app.state() & { defaulted }> (resolved once the document is open: a part rebuilt, an assembly\'s parts read). defaulted: [{ id, name, param }] the number parameters a line or Pack and Go file gave as no number at all (\'abc\', \'\', null), and the choices it gave a value that is not one of their options (a camera kind \'xyz\'), which got the type\'s default (the Open message says so too); [] for every other document',
   example: 'await sim.app.loadDocument(doc)',
 }, async (doc, o = {}) => {
   partFree('sim.app.loadDocument'); idle('sim.app.loadDocument');

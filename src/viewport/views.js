@@ -38,7 +38,9 @@ export function throughCamera(id) {
   r.g.updateWorldMatrix(true, false);
   const o = new V3().setFromMatrixPosition(r.g.matrixWorld), m = r.g.matrixWorld;
   const ax = new V3(0, 0, -1).transformDirection(m), up = new V3(0, 1, 0).transformDirection(m), dist = +it.p.wd + 100;
-  camera.fov = Math.max(1, Math.min(120, 2 * Math.atan(+it.p.fh / 2 / dist) / D2R)); camera.updateProjectionMatrix();
+  // a line-scan camera has no field height: its view frames a strip fw / 8 high around the scan line
+  const fh = it.p.kind === 'line' ? +it.p.fw / 8 : +it.p.fh;
+  camera.fov = Math.max(1, Math.min(120, 2 * Math.atan(fh / 2 / dist) / D2R)); camera.updateProjectionMatrix();
   camera.position.copy(o);
   // a hair toward the camera's +Y, so the orbit's Z-up gives that as the image's up (and never looks exactly along Z)
   controls.target.copy(o).addScaledVector(ax, dist).addScaledVector(up, dist * 1e-4);

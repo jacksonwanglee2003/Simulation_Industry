@@ -10,6 +10,7 @@ import { libGet, libUseSrcs } from '../document/library.js';
 import { dofMap } from '../mates/dof.js';
 import { MATE } from '../mates/types.js';
 import { indexCycle, recipCycle } from '../simulation/kinematics.js';
+import { opticsCalc } from '../simulation/vision.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
 import { menuAt } from './context-menu.js';
@@ -36,7 +37,8 @@ export const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 function fieldHTML(it, f) {
   const k = 'p.' + f.k, v = it.p[f.k], dis = locked() ? ' disabled' : '', al = ` aria-label="${esc(f.l + (f.u ? ` (${f.u})` : ''))}"`;
   if (f.color) return `<div class="r"><label>${esc(f.l)}</label><input type="color" data-k="${k}" value="${esc(v)}"${al}${dis}></div>`;
-  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${al}${dis}>${f.opts.map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
+  // an option for some kinds only (a camera's Trigger Every period, Each product that passes) shows for those, or when chosen
+  if (f.opts) return `<div class="r"><label>${esc(f.l)}</label><select data-k="${k}"${al}${dis}>${f.opts.filter(o => !o[2] || o[2].includes(it.p.kind) || String(o[0]) === String(v)).map(([ov, ol]) => `<option value="${esc(ov)}"${String(ov) === String(v) ? ' selected' : ''}>${esc(ol)}</option>`).join('')}</select></div>`;
   return `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(numStr(v))}"${al}${dis}><span>${esc(f.u || '')}</span></div>${f.hint ? `<small class="h">${esc(f.hint)}</small>` : ''}</div>`;
 }
 function calcHTML(it) {
@@ -53,6 +55,13 @@ function calcHTML(it) {
   } else if (it.type === 'conveyor') {
     rows.push(['Time to travel the belt', p.v > 0 ? nf(p.L / p.v, 2) + ' s' : '–']);
     if (p.feed > 0) rows.push(['Feed rate', nf(60 / p.feed, 1) + ' products/min'], ['Product spacing', nf(p.v * p.feed) + ' mm']);
+  }
+  if (it.type === 'camera') {
+    const o = opticsCalc(p), mm = x => nf(x, x < 0.01 ? 4 : x < 1 ? 3 : 2);
+    rows.push(['Sensor', p.kind === 'line' ? `${nf(o.sensor[0], 1)} mm line (${nf(p.resX)} px)` : `${nf(o.sensor[0], 1)} × ${nf(o.sensor[1], 1)} mm`]);
+    rows.push(['Resolution', p.kind === 'line' ? `${mm(o.mmPerPx)} mm/px across` : `${mm(o.mmPerPx)} × ${mm(o.mmPerPxY)} mm/px`]);
+    rows.push(o.focal == null ? ['Lens', `telecentric, magnification ${nf(o.magnification, 3)}×`] : ['Lens', `≈ ${nf(o.focal, 1)} mm focal length (use ${o.focalStd} mm)`]);
+    if (p.kind === 'line') rows.push(['Square pixels at 100 mm/s', `${nf(o.lineRateAt100)} lines/s (max ${nf(o.lineRateMax)})`]);
   }
   if (!rows.length) return '';
   return `<div class="calc">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`;
@@ -112,7 +121,7 @@ function propHTML() {
   ${it.type === 'part' ? partHTML(it) + legacyHTML(it) : ''}
   ${it.type === 'cad' ? cadHTML(it) : ''}
   ${it.type === 'custom' ? customHTML(it) : ''}
-  ${grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
+  ${it.type === 'camera' ? grp('Camera and Optics', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
   ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
   ${Ty.insp ? grp('Inspection', Ty.insp) : ''}
@@ -236,8 +245,14 @@ export function applyField(el) {
       if (f.min != null && x < f.min) { x = f.min; toast(`${f.l} minimum is ${nf(f.min)} ${f.u || ''}`); }
       v = x;
     }
+    if (it.type === 'camera' && key === 'bl' && v > 90) { v = 90; toast('Body length maximum is 90 mm (the lens front stays 100 mm under the camera origin)'); }
     if (it.p[key] === v) { if (isText(el)) el.value = numStr(v); return; }
     pushUndo(); it.p[key] = v;
+    // a camera's Trigger follows its kind: Every period is not for a line-scan camera, Each product that passes only for one
+    if (it.type === 'camera' && key === 'kind' && !el.dataset.api) {
+      const to = v === 'line' && it.p.trig === 'every' ? 'pass' : v !== 'line' && it.p.trig === 'pass' ? 'every' : null;
+      if (to) { it.p.trig = to; toast(`Trigger set to ${to === 'pass' ? 'Each product that passes' : 'Every period'} for a ${v === 'line' ? 'line-scan' : 'area'} camera`); }
+    }
     // a field whose maximum follows another one (a linear axis's Lc ≤ L − 10): a value typed here is clamped; the API
     // (el.dataset.api) refuses such a value before it gets here and never clamps (an old file's value stays as it is)
     if (!el.dataset.api) for (const g of [...T(it).size, ...T(it).motion]) if (g.max && (key === g.k || key === g.max.k) && it.p[g.k] > it.p[g.max.k] + g.max.d) it.p[g.k] = Math.max(g.min || 0, it.p[g.max.k] + g.max.d);

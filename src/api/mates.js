@@ -51,6 +51,7 @@ function rawFeatures(id) {
     }
     const t = m.geometry && m.geometry.type;
     if (t === 'TorusGeometry') { out.push({ id, mi, k: 'axis', n: [0, 0, 1] }); return; }
+    if (m.userData.axisZ) { out.push({ id, mi, k: 'plane', n: [0, 0, 1] }, { id, mi, k: 'plane', n: [0, 0, -1] }, { id, mi, k: 'axis', n: [0, 0, 1] }); return; }
     if (t === 'CylinderGeometry') { out.push({ id, mi, k: 'plane', n: [0, 1, 0] }, { id, mi, k: 'plane', n: [0, -1, 0] }, { id, mi, k: 'axis', n: [0, 1, 0] }); return; }
     for (const n of DIRS) out.push({ id, mi, k: 'plane', n });
   });
