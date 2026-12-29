@@ -75,7 +75,7 @@ export function buildCamera(it) {
   const { bw, bh, bl } = camBody(p), s = Math.min(bw, bh), body = M(it.color, { roughness: 0.5, metalness: 0.35 });
   const black = M(C.black, 'black'), steel = M(C.zinc, 'steel');
   box(g, bw, bh, bl, 0, 0, -bl / 2, body).userData.own = 1;
-  box(g, bw * 0.8, 6, Math.min(20, bl * 0.36), 0, -bh / 2 - 3, -bl / 2, M(C.label, 'alu'));
+  box(g, bw * 0.8, 6, Math.min(20, bl * 0.37), 0, -bh / 2 - 3, -bl / 2, M(C.label, 'alu'));
   // connectors (GigE / I/O) on the back of the body
   for (const x of [-1, 1]) dcylY(g, Math.max(2.5, (x < 0 ? 6 : 5) * s / 50), 12, x * Math.min(10, bw * 0.3), bh / 2 + 6, -Math.min(14, bl * 0.25), steel, 16);
   const lensL = LENS - bl;
@@ -90,7 +90,7 @@ export function buildCamera(it) {
   } else {
     const r = kind === 'line' ? Math.max(12, 0.36 * bw) : kind === 'smart' ? Math.max(10, s * 0.22) : Math.max(12, s * 0.34);
     cylZ(g, r, lensL, 0, 0, -bl - lensL / 2, black, 20);
-    cylZ(g, r * 0.76, 2, 0, 0, -LENS - 1, GLASS(), 20);
+    cylZ(g, r * 13 / 17, 2, 0, 0, -LENS - 1, GLASS(), 20);
     dcylZ(g, r * 0.82, 1.5, 0, 0, -LENS + 0.4, steel, 20);
     if (kind !== 'smart') {
       // focus ring with a grip band
@@ -126,10 +126,12 @@ export function lightDims(p) {
 // under its origin). A backlight stands on it (0).
 export const lightHang = p => { const d = lightDims(p); return d.kind === 'back' ? 0 : Math.max(0, num(p.wd, 200)) + d.H; };
 
-// A lathe about Z of a profile given as [r, z] points.
+// A lathe about the local Z of a profile given as [r, z] points. The turn is in the geometry, so the mesh's own axes
+// are the light's: mates take its axis as local Z and its top and bottom faces as ±Z (userData.axisZ), as they took
+// the old ring light's torus.
 function lathe(pts, seg) {
-  const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(0, r), z)), seg));
-  m.rotation.x = Math.PI / 2; return m;
+  const geo = new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(Math.max(0, r), z)), seg).rotateX(Math.PI / 2);
+  const m = new THREE.Mesh(geo); m.userData.axisZ = 1; return m;
 }
 function put(g, m, mat, own) { m.material = mat; if (!m.userData.deco) m.castShadow = m.receiveShadow = true; if (own) m.userData.own = 1; g.add(m); return m; }
 

@@ -43,7 +43,8 @@ export function eventRow(world, e) {
   else if (e.kind === 'unload') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), detail: 'unloaded from the table' });
   else if (e.kind === 'sensor') Object.assign(row, { item: nm(e.id), product: nm(e.product), state: e.on ? 'ON' : 'OFF', detail: e.on ? '' : `blocked ${r3(e.dur || 0)} s` });
   else if (e.kind === 'inspect') Object.assign(row, { item: nm(e.id), product: e.products.filter(p => p.full && p.focus).map(p => p.name).join(' '), result: e.result,
-    detail: e.products.length ? e.products.map(p => `${p.name} ${p.full ? 'whole' : 'partly'} in view, ${p.focus ? 'in focus' : 'out of focus'}, ${p.result}`).join('; ') : 'nothing in view' });
+    detail: e.scan ? e.products.map(p => `line scan: ${p.name} ${p.aspect == null ? 'not scanned whole (on the line at the start, removed or turned back)' : `${p.full ? 'whole' : 'partly'} in the line, ${p.focus ? 'in focus' : 'out of focus'}, ${p.result}, ${p.lines} lines, aspect ${p.aspect}`}`).join('; ')
+      : e.products.length ? e.products.map(p => `${p.name} ${p.full ? 'whole' : 'partly'} in view, ${p.focus ? 'in focus' : 'out of focus'}, ${p.result}`).join('; ') : 'nothing in view' });
   else if (e.kind === 'reject') Object.assign(row, { item: nm(e.id), product: nm(e.product), from: nm(e.from), to: e.to ? nm(e.to) : '', detail: e.to ? 'pushed onto ' + nm(e.to) : 'pushed off the line' });
   else if (e.kind === 'rule') { const r = rule(e.id); Object.assign(row, { item: e.name || (r && r.name) || e.id, detail: r ? ruleText(r, world.doc.items) : '' }); }
   return row;

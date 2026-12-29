@@ -10,6 +10,7 @@ function planeDirs(m) {
   const t = m.geometry.type;
   if (t === 'CylinderGeometry') return [[0, 1, 0], [0, -1, 0]];
   if (t === 'TorusGeometry') return [];
+  if (m.userData.axisZ) return [[0, 0, 1], [0, 0, -1]]; // a round body turned about its local Z (a light's lathe)
   return DIRS;
 }
 
@@ -24,6 +25,7 @@ export function featFromHit(world, h) {
   if (m.userData.cad) { const cf = cadFeat(m, h); return cf ? { id, mi, ...cf } : null; }
   if (m.userData.pf) { const pf = partFeat(m.userData.pf, m.worldToLocal(h.point.clone()), n.clone()); return pf ? { id, mi, ...pf } : null; }
   if (t === 'TorusGeometry') return { id, mi, k: 'axis', n: [0, 0, 1] };
+  if (m.userData.axisZ) return Math.abs(n.z) > 0.7 ? { id, mi, k: 'plane', n: [0, 0, Math.sign(n.z)] } : { id, mi, k: 'axis', n: [0, 0, 1] };
   if (t === 'CylinderGeometry') return Math.abs(n.y) > 0.7 ? { id, mi, k: 'plane', n: [0, Math.sign(n.y), 0] } : { id, mi, k: 'axis', n: [0, 1, 0] };
   const a = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)], i = a.indexOf(Math.max(...a));
   const v = [0, 0, 0]; v[i] = Math.sign([n.x, n.y, n.z][i]) || 1;
@@ -60,7 +62,7 @@ export function featLocal(world, f) {
   const m = r.own[f.mi]; if (!m) return null;
   if (f.p) return { mesh: m, k: f.k, c: new V3(...f.p), s: new V3(), n: new V3(...f.n).normalize(), ...(f.r > 0 ? { r: +f.r } : {}), ...(f.q ? { q: new V3(...f.q) } : {}) };
   const t = m.geometry.type;
-  if (f.k === 'axis' && t !== 'CylinderGeometry' && t !== 'TorusGeometry') return null;
+  if (f.k === 'axis' && t !== 'CylinderGeometry' && t !== 'TorusGeometry' && !m.userData.axisZ) return null;
   const b = bbox(m);
   return { mesh: m, k: f.k, c: b.getCenter(new V3()), s: b.getSize(new V3()), n: new V3(...f.n) };
 }

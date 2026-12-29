@@ -112,7 +112,7 @@ const FOCALS = [4, 6, 8, 12, 16, 25, 35, 50, 75];
 export function opticsCalc(p) {
   const r4 = x => Math.round(x * 1e4) / 1e4, line = p.kind === 'line', px = Math.max(1, +p.px || 3.45) / 1000;
   const resX = Math.max(1, +p.resX || 1920), resY = line ? 1 : Math.max(1, +p.resY || 1200), fw = Math.max(1e-6, +p.fw || 1), wd = +p.wd || 0;
-  const sw = resX * px, o = { sensor: [r4(sw), r4(resY * px)], mmPerPx: r4(fw / resX) };
+  const r6 = x => Math.round(x * 1e6) / 1e6, sw = resX * px, o = { sensor: [r6(sw), r6(resY * px)], mmPerPx: r4(fw / resX) };
   if (!line) o.mmPerPxY = r4((+p.fh || 1) / resY);
   if (!line && p.lens === 'tele') { o.focal = null; o.focalStd = null; o.magnification = r4(sw / fw); }
   else { o.focal = r4(wd * sw / fw); o.focalStd = FOCALS.reduce((a, b) => Math.abs(b - o.focal) < Math.abs(a - o.focal) ? b : a); }
