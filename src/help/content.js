@@ -162,7 +162,7 @@ export const TOPICS = [
         ['Reject Pusher', 'Paddle width, Paddle height, Paddle above origin, **Stroke**, Speed, Dwell at full stroke.'],
         ['Product', '**Shape** (Box / Cylinder), **Length (or diameter)**, Width (hộp), Height, **Material** (Cardboard / paper, Plastic, Wood, Glass, Steel, Aluminium: cảm biến tiệm cận điện cảm chỉ thấy thép và nhôm; hộp thép, nhôm vẽ bằng kim loại trần) và **Quality** (Good (OK) / Defective (NG)).'],
         ['Base, Post, Bracket', 'Kích thước.'],
-        ['Thiết bị cơ khí', 'Aluminium Profile, Corner Bracket, Levelling Foot, Caster, Safety Fence Panel, Linear Guide, Ball Screw, Servo Motor, Motor, Gearbox, Flexible Coupling, Pillow Block Bearing, Timing Belt Drive, Air Cylinder, Parallel Gripper, Vacuum Cup: cỡ theo tiêu chuẩn (series, size, bore...) và chiều dài; mô hình tĩnh (xem [[mech]]), trừ động cơ và hộp số đang kéo thiết bị (xem [[drives]]).'],
+        ['Thiết bị cơ khí', 'Aluminium Profile, Corner Bracket, Levelling Foot, Caster, Safety Fence Panel, Linear Guide, Ball Screw, Servo Motor, Motor, Gearbox, Flexible Coupling, Pillow Block Bearing, Timing Belt Drive, Air Cylinder, Parallel Gripper, Vacuum Cup: cỡ theo tiêu chuẩn (series, size, bore...) và chiều dài; mô hình tĩnh (xem [[mech]]), trừ động cơ và hộp số đang kéo thiết bị (xem [[drives]]); xi lanh khí nén, tay kẹp, giác hút chuyển động khi chương trình đóng van của chúng (xem [[program]]).'],
       ], head: ['Thiết bị', 'Tham số chính'] },
       { ul: [
         '**Drive** (Conveyor, Linear Axis, Rotary Table): "Speed set here" (mặc định) dùng tốc độ gõ trong Properties; "By the attached motor" lấy tốc độ từ động cơ và hộp số gắn vào (tỷ số truyền như máy thật, với **Drive drum diameter**, **Travel per revolution** hay **Table reduction ratio**): xem [[drives]].',
@@ -250,7 +250,7 @@ export const TOPICS = [
       ], head: ['Nhóm', 'Chi tiết và tham số'] },
       { h: 'Mô hình tĩnh' },
       { ul: [
-        'Chi tiết cơ khí là mô hình tĩnh: tự nó không chuyển động (Lead hay Gear ratio chỉ đổi hình dạng hoặc để ghi thông số), trừ động cơ và hộp số khi chúng kéo một thiết bị có Drive theo động cơ (xem [[drives]]): khi đó trục của chúng quay; và trừ **Air Cylinder**, **Parallel Gripper**, **Vacuum Cup** khi một chương trình (nút **Program**, chủ đề Lập trình logic) đóng / mở van của chúng. Cần chi tiết khác chuyển động thì gắn nó lên **Linear Axis**, **Pneumatic Cylinder** hoặc **Rotary Table** (thả lên carriage, mặt bàn, hoặc dùng **Mate**): chi tiết gắn lên đi theo thiết bị đó.',
+        'Chi tiết cơ khí là mô hình tĩnh: tự nó không chuyển động (Lead hay Gear ratio chỉ đổi hình dạng hoặc để ghi thông số), trừ động cơ và hộp số khi chúng kéo một thiết bị có Drive theo động cơ (xem [[drives]]): khi đó trục của chúng quay; và trừ **Air Cylinder**, **Parallel Gripper**, **Vacuum Cup** khi một chương trình (nút **Program**, xem [[program]]) đóng / mở van của chúng. Cần chi tiết khác chuyển động thì gắn nó lên **Linear Axis**, **Pneumatic Cylinder** hoặc **Rotary Table** (thả lên carriage, mặt bàn, hoặc dùng **Mate**): chi tiết gắn lên đi theo thiết bị đó.',
         'Không có chương trình thì xi lanh, tay kẹp, giác hút đứng yên như tham số **Rod** / **Jaws** cho thấy (giống các phiên bản trước). Cần đẩy sản phẩm ra khỏi băng tải thì dùng **Reject Pusher** (có lệnh FIRE và EXT); preset **Pneumatic Cylinder** (nhóm Motion) là trục chạy A ↔ B.',
       ] },
       { h: 'Xi lanh, tay kẹp, giác hút chạy theo chương trình' },
@@ -259,7 +259,7 @@ export const TOPICS = [
         '**Parallel Gripper**: lệnh `GR1.CLOSE` (và `GR1.OPEN` với van hai cuộn coil); trạng thái `CLOSED`, `OPENED`, `HOLD`. Ngàm đi hết hành trình (jaw stroke) trong **Jaw time** (s). **Finger opening** = 0: ngón tiêu chuẩn; > 0: ngón riêng mở rộng đúng khoảng này (lớn hơn sản phẩm một chút), khép lại bằng jaw stroke. Khi khép, nếu có sản phẩm nằm giữa hai ngón (tâm giữa hai ngón, bề rộng theo X nằm giữa khe khép và khe mở, chiều cao chạm vùng ngón) thì ngàm dừng trên sản phẩm và **gắp** nó (HOLD = TRUE, CLOSED = TRUE); không có thì khép hết. Mở ra là **thả**.',
         '**Vacuum Cup**: lệnh `VC1.VAC`; trạng thái `HOLD` (công tắc chân không). Khi VAC bật, giác hút **gắp** sản phẩm mà mép giác nằm trên mặt trên của nó (cách mặt trên tối đa 3 mm, giác xếp ly thêm 0,3 chiều cao giác; trong mặt trên; trục giác lệch không quá 25°) sau 0,1 s. Tắt VAC là **thả**.',
         'Gắp: sản phẩm đi theo dụng cụ qua mọi tầng gắn (tay kẹp trên đầu cần xi lanh, xi lanh trên carriage của trục): băng tải, bàn xoay và pusher không đẩy nó nữa. Thả: sản phẩm đặt lên băng tải hoặc bàn xoay ngay dưới nó; không có thì nằm yên tại chỗ (chưa có trọng lực). Nhật ký sự kiện có dòng `pick` / `place`.',
-        'Gắn tay kẹp hoặc giác hút lên **Air Cylinder** (đang chọn xi lanh rồi bấm preset, hay `opts.on` không có pos / rot): nó nằm ở đầu cần, trục theo cần (`pos` [0, 0, 0], `rot` [0, −90, 0]). Xoay xi lanh `rot` [0, 90, 0] (cần hướng xuống) thì tay kẹp hướng xuống: gắn xi lanh lên carriage của **Linear Axis** (Motion type Triggered) là có cụm gắp-đặt (pick and place). Chương trình mẫu và bảng lệnh của từng cơ cấu: xem [[automation]] và nút **Program**.',
+        'Gắn tay kẹp hoặc giác hút lên **Air Cylinder** (đang chọn xi lanh rồi bấm preset, hay `opts.on` không có pos / rot): nó nằm ở đầu cần, trục theo cần (`pos` [0, 0, 0], `rot` [0, −90, 0]). Xoay xi lanh `rot` [0, 90, 0] (cần hướng xuống) thì tay kẹp hướng xuống: gắn xi lanh lên carriage của **Linear Axis** (Motion type Triggered) là có cụm gắp-đặt (pick and place). Chương trình mẫu và bảng lệnh của từng cơ cấu: xem [[program]] (nút **Program**).',
       ] },
       { h: 'Gốc tọa độ và cách gắn' },
       { ul: [
@@ -707,7 +707,7 @@ export const TOPICS = [
       { h: 'Tags và địa chỉ PLC' },
       { ul: [
         'Tag tự đặt theo tiền tố của loại: `CV` băng tải, `RT` bàn xoay, `AX` trục linear (và preset Pneumatic Cylinder), `CYL` xi lanh khí nén, `PU` Reject Pusher, `GR` tay kẹp, `VC` giác hút, `PE` cảm biến quang (retro, thru, diffuse, fiber, fork), `CS` cảm biến màu, `PX` tiệm cận, `DS` siêu âm / laser, `LC` light curtain, `ENC` encoder, `RS` cảm biến xi lanh, `LS` công tắc hành trình, `CAM` camera, `M` động cơ, `SV` servo. Đế, profile, hộp số, đèn, sản phẩm, PLC, IPC không có tín hiệu nên không có tag.',
-        'Tag: chữ cái đầu rồi chữ, số, `_` (tối đa 16 ký tự), không phân biệt hoa thường, không trùng; không dùng từ dành riêng `OP`, `SYS`, `TRUE`, `FALSE`, `AND`, `OR`, `XOR`, `NOT`, `RE`, `FE`, `ABS`, `MIN`, `MAX` và dạng `S3`, `T2`. Khi chương trình đã có Sequence, tag được giữ cố định (thêm, xóa thiết bị không làm đổi tên).',
+        'Tag: chữ cái đầu rồi chữ, số, `_` (tối đa 16 ký tự), không phân biệt hoa thường, không trùng; không dùng từ dành riêng `OP`, `SYS`, `TRUE`, `FALSE`, `AND`, `OR`, `XOR`, `NOT`, `RE`, `FE`, `ABS`, `MIN`, `MAX` và dạng `S3`, `T2`. Khi chương trình đã có Sequence hay địa chỉ PLC, tag được giữ cố định (thêm, xóa thiết bị không làm đổi tên).',
         'Địa chỉ: kiểu **Siemens** (`I0.0`…`I0.7`, `I1.0`…; `Q0.0`; analog `IW64`, `QW64`) hoặc **Mitsubishi** (`X0`…`X7`, `X10`… bát phân; `Y0`; analog `D100`, `D200`). **Assign addresses** đánh địa chỉ cho các tín hiệu chương trình dùng (hoặc tất cả); dòng **DI / DQ / AI / AQ** so với số I/O của các PLC trong dây chuyền (màu cam khi thiếu). Địa chỉ chỉ là nhãn, không đổi mô phỏng. **Export CSV**: bảng tag cho PLC thật.',
       ] },
       { h: 'Lệnh và trạng thái của từng cơ cấu' },
@@ -722,7 +722,7 @@ export const TOPICS = [
         ['Cảm biến `PE` `PX` `DS`…', '–', '`ON` (sau NO / NC và on / off delay), `VALUE` (cảm biến đo: mm, encoder: xung), `NG` / `OK` (ON và sản phẩm đã được camera đánh giá NG / OK), `COUNT`'],
         ['Camera `CAM`', '`TRIG` (pulse: chụp; Trigger không được Off)', '`DONE` (đã có kết quả sau lần TRIG cuối), `OK`, `NG`, `COUNT`'],
         ['Động cơ `M`, servo `SV`', '– (chạy theo lệnh của băng tải, trục, bàn mà nó dẫn động)', '`RPM`'],
-        ['Hệ thống `OP`, `SYS`', '–', '`OP.START`, `OP.STOP`, `OP.RESET`, `OP.NEXT` (TRUE một lần quét khi bấm), `OP.RUN`, `OP.FAULT`, `OP.STEPMODE`; `SYS.FIRST` (lần quét đầu), `SYS.T` (giây từ khi chạy), `SYS.CLK1` (xung 1 Hz), `SYS.SCAN` (giây của lần quét)'],
+        ['Hệ thống `OP`, `SYS`', '–', '`OP.START`, `OP.STOP`, `OP.RESET`, `OP.NEXT` (TRUE một lần quét khi bấm; `OP.START` khi bấm Start lúc đang RUN, hay lúc chạy tiếp từ STOP, dùng cho step chờ nút Start; `OP.STOP` / `OP.RESET`: lần quét cuối trước khi dừng), `OP.RUN`, `OP.FAULT`, `OP.STEPMODE`; `SYS.FIRST` (lần quét đầu), `SYS.T` (giây từ khi chạy), `SYS.CLK1` (xung 1 Hz), `SYS.SCAN` (giây của lần quét)'],
         ['Sequence', '–', '`S3.X` (step S3 đang active), `S3.T` (giây step S3 đã active), `SEQ2.S3.X`, `SEQ2.S3.T` (của Sequence khác), `SEQ2.CYCLES`, `SEQ2.CYCLE_T`'],
       ], head: ['Cơ cấu', 'Lệnh (output)', 'Trạng thái (input)'] },
       { p: 'Bàn xoay và trục do chương trình điều khiển cần **Motion type** = **Triggered**; camera cần **Trigger** khác Off. Xi lanh khí nén, tay kẹp, giác hút chỉ chuyển động khi chương trình đóng van của chúng (tham số **Valve**, **Rod speed**, **Jaw time**, **Finger opening**: xem [[mech]]); tay kẹp hay giác hút gắn trên đầu cần xi lanh gắp sản phẩm và mang nó theo mọi chuyển động, nhả ra thì đặt lên băng tải hay bàn ở dưới.' },
@@ -742,16 +742,16 @@ export const TOPICS = [
       { p: 'Một output nhiều step cùng ghi: TRUE nếu bất kỳ action nào đang bật nó. Output chương trình không ghi thì không bị đụng tới (băng tải không có trong chương trình chạy theo **State** của nó). Chương trình chỉ ghi output khi giá trị đổi, nên luật Line Logic cùng ghi một output thì lần đổi sau cùng thắng.' },
       { h: 'Biểu thức điều kiện' },
       { ul: [
-        'Toán tử: `NOT` (`!`), `* /`, `+ -`, so sánh `= <> < <= > >=` (`==`, `!=`), `AND` (`&&`, `&`), `OR` (`||`), `XOR`; ngoặc `( )`. Ví dụ: `PE1.ON AND NOT CYL1.BUSY`, `DS1.VALUE > 120`, `nParts >= 10 OR OP.STOP`.',
+        'Toán tử: `NOT` (`!`), `* /`, `+ -`, so sánh `= <> < <= > >=` (`==`, `!=`), `AND` (`&&`, `&`), `OR` (`||`), `XOR`; ngoặc `( )`. Ví dụ: `PE1.ON AND NOT CYL1.BUSY`, `DS1.VALUE > 120`, `nParts >= 10 OR S2.T > 5s`.',
         'Thời gian: `200ms`, `1.5s`, `T#2s` (giây). Ví dụ `S2.T > 1.5s`: step S2 đã active hơn 1,5 s.',
         'Hàm: `RE(PE1.ON)` sườn lên, `FE(PE1.ON)` sườn xuống (so với lần quét trước), `ABS(x)`, `MIN(a, b)`, `MAX(a, b)`.',
         'Kiểu: tín hiệu BOOL dùng với AND / OR (hoặc so sánh `= TRUE`), số dùng với so sánh; điều kiện phải là BOOL. Chia cho 0 ra 0. Lỗi ghi rõ cột: "T1 condition, col 12: expected a value after AND".',
       ] },
       { h: 'Bảng vận hành (operator panel)' },
       { table: [
-        ['**Start**', 'IDLE → RUN: mọi step Initial active, biến về giá trị đầu. STOP / FAULT → RUN: chạy tiếp từ chỗ đang dừng (FAULT: xác nhận lỗi). Nếu mô phỏng chưa chạy, Start bấm luôn **Play**.'],
-        ['**Stop**', 'RUN → STOP: dừng chuyển step và bộ đếm thời gian; các output giữ nguyên (van ở đâu ở đó, băng tải giữ trạng thái). Chương trình đọc `OP.STOP` để tự làm "dừng cuối chu kỳ".'],
-        ['**Reset**', 'Về IDLE: bỏ mọi step active, latch về 0, biến về giá trị đầu, nhả các output chương trình đã ghi (băng tải về State của nó, xi lanh van đơn về, giác hút nhả), xóa báo lỗi. Khác với **Reset** của Motion Study (Home), nút đưa cả hệ về trước khi chạy.'],
+        ['**Start**', 'IDLE → RUN: mọi step Initial active, biến về giá trị đầu. STOP / FAULT → RUN: chạy tiếp từ chỗ đang dừng (FAULT: xác nhận lỗi). Nếu mô phỏng chưa chạy, Start bấm luôn **Play**. Đang RUN: bấm Start cho `OP.START` một lần quét (step chờ nút Start).'],
+        ['**Stop**', 'RUN → STOP: chương trình được quét thêm đúng một lần với `OP.STOP` = TRUE (một transition `WHEN OP.STOP` có thể chuyển, một action vào step đó được chạy), rồi dừng chuyển step và bộ đếm thời gian; mọi output giữ nguyên (van ở đâu ở đó, băng tải giữ trạng thái). **Start** chạy tiếp từ chỗ đó.'],
+        ['**Reset**', 'Về IDLE (đang RUN thì chương trình được quét thêm một lần với `OP.RESET` = TRUE trước): bỏ mọi step active, latch về 0, biến về giá trị đầu, nhả các output chương trình đã ghi (băng tải về State của nó, xi lanh van đơn về, giác hút nhả), xóa báo lỗi. Khác với **Reset** của Motion Study (Home), nút đưa cả hệ về trước khi chạy.'],
         ['**Step mode**', 'Chạy từng bước: transition chỉ chuyển khi bấm **Next** (điều kiện vẫn phải đúng).'],
         ['**Next**', 'Cho phép một lần chuyển step ở Step mode.'],
         ['**Ack**', 'Xác nhận (xóa) báo lỗi; FAULT vẫn giữ tới khi Start hay Reset.'],
@@ -759,7 +759,7 @@ export const TOPICS = [
       { p: 'Trạng thái: **READY** (chưa chạy), **RUN**, **STOP**, **FAULT**, **IDLE**; đèn xanh RUN, vàng STOP, đỏ FAULT. **Auto start** (mặc định bật, `PROGRAM AUTO`): chương trình vào RUN ngay khi bấm Play; `PROGRAM MANUAL`: chờ **Start**.' },
       { h: 'Watchdog và chu kỳ máy' },
       { ul: [
-        '**Timeout** của step: step active lâu hơn chừng ấy giây thì báo lỗi `Step S2 "Push" of Infeed took longer than 3 s`. Sequence có **Fault** = **Stop**: máy sang FAULT (như Stop, output giữ); **Warn**: chỉ ghi nhật ký, vẫn chạy.',
+        '**Timeout** của step: step active lâu hơn chừng ấy giây thì báo lỗi `Step S2 "Push" of Infeed took longer than 3 s`. Sequence có **Fault** = **Stop**: máy sang FAULT (như Stop, output giữ); **Warn**: chỉ ghi nhật ký, vẫn chạy. Ở **Step mode** watchdog không báo lỗi (để chạy thử từng bước; thời gian step `S2.T` vẫn đếm).',
         '**Cycle**: step mà mỗi lần transition quay về nó là xong một chu kỳ (mặc định step Initial đầu tiên). Bảng vận hành và **Statistics** (mục **Sequences**) cho số chu kỳ, thời gian chu kỳ lần cuối, nhỏ nhất, trung bình, lớn nhất; `SEQ1.CYCLES`, `SEQ1.CYCLE_T` dùng được trong điều kiện.',
         'Nhật ký sự kiện có thêm `step` (một step active), `cycle`, `alarm`, `log`, `prog` (trạng thái vận hành), `force`, `pick` / `place` (tay kẹp, giác hút).',
       ] },
@@ -778,7 +778,7 @@ export const TOPICS = [
       { table: [
         ['**Stop a conveyor at a sensor**', 'Băng tải chạy tới khi cảm biến thấy sản phẩm, dừng N giây, chạy lại tới khi sản phẩm qua khỏi.'],
         ['**Push onto a rotary table and index**', 'Cảm biến → dừng băng → pusher đẩy sản phẩm lên bàn → về → bàn chia độ → chờ INPOS → chạy lại (ví dụ dưới đây).'],
-        ['**Inspect and reject NG**', 'Cảm biến → camera chụp → NG: pusher đẩy ra rồi về; OK: đi tiếp (rẽ nhánh).'],
+        ['**Inspect and reject NG**', 'Cảm biến → camera chụp → NG (hoặc không có kết quả): pusher đẩy ra rồi về; OK: đi tiếp (rẽ nhánh).'],
         ['**Pick and place**', 'Có sản phẩm → xi lanh xuống → kẹp (hay hút) → chờ HOLD → lên → trục tới B → xuống → nhả → lên → trục về A.'],
         ['**Cylinder in and out**', 'Ra, chờ AT_EXT, dừng, về, chờ AT_RET, dừng, lặp lại.'],
         ['**Index a rotary table**', 'Chia độ, chờ INPOS, dừng, lặp lại.'],
@@ -793,7 +793,7 @@ export const TOPICS = [
       { ul: [
         '⚠ "RT1 is not in Triggered mode (Motion type), so it does not move": chọn bàn xoay (trục linear) và đặt **Motion type** = **Triggered**.',
         '⛔ "CYL1 has a single solenoid valve: no RET coil (use R / FALSE on EXT)": xi lanh van đơn chỉ có cuộn `EXT`; muốn dùng `RET` thì đặt **Valve** = Double solenoid. Tay kẹp tương tự với `OPEN`.',
-        '⚠ "P on CV1.RUN (a level output) acts for one scan (1/60 s): use N, or S and R": lệnh level cần giữ (N, hoặc S rồi R); P chỉ dành cho lệnh pulse (`INDEX`, `FIRE`, `TRIG`, `GO_A`…).',
+        '⚠ "P on CV1.RUN (a level output) acts for one scan (1/60 s): use N, or S and R": lệnh level cần giữ (N, hoặc S rồi R); P chỉ dành cho lệnh pulse (`INDEX`, `FIRE`, `TRIG`, `GO_A`…) và cuộn van kép (`P CYL2.EXT`, `P CYL2.RET`: van kép tác động theo sườn lên, không báo cảnh báo).',
         '⚠ "S on RT1.INDEX (a pulse command) acts once; use P".',
         '⛔ "No initial step": tick **Initial** ở step bắt đầu. ⚠ "Step S5 has no transition out": Sequence dừng ở đó.',
         '⛔ "PE1.ON is an input: a program reads it, it does not write it": action chỉ ghi output và biến.',

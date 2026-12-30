@@ -1,7 +1,8 @@
 // Agent C (tester), round 10: performance of the program scan (spec §5, §14 t61), Node World:
 // - a line of 4 conveyors with 8 photo eyes, 4 air cylinders, 4 Triggered tables and 4 pushers; a program of 4 charts
 //   × 30 steps reading 40 signals (transitions on sensors, rod positions, table states, step times) and writing
-//   variables: 600 s simulated cost at most 15 % more than the same line without the program;
+//   variables: 600 s simulated cost at most 15 % more than the same line without the program (the two lines run side
+//   by side in alternating 5 s chunks, so machine load hits both alike; the median of 3 such rounds);
 // - the same program writing the equipment (N / P on cylinders, conveyors, tables, pushers) runs 600 s with its
 //   cycles counted and no alarm (time reported);
 // - no heap growth over 500 s of program run beyond the events array (events cleared as they come; gc before / after);
@@ -68,10 +69,18 @@ function timed(prog, sec) {
 {
   const pv = program('var');
   timed(null, 30); timed(pv, 30); // warm up
-  const base = [], prog = [];
-  for (let r = 0; r < 3; r++) { base.push(timed(null, 600).ms); prog.push(timed(pv, 600).ms); }
-  const b = Math.min(...base), p = Math.min(...prog), ratio = p / b;
-  ok(ratio <= 1.15, `600 s of a line with 20 components: ${b.toFixed(0)} ms without a program, ${p.toFixed(0)} ms with 4 charts × 30 steps reading 40 signals (+${((ratio - 1) * 100).toFixed(1)} %, budget 15 %)`);
+  // both lines live side by side and run in alternating 5 s chunks (the order flips each chunk), 600 s each: a slow
+  // spell of the machine hits both alike; three such rounds, the median ratio is the cost
+  const ratios = [], tb = [], tp = [];
+  const chunk = (w, n) => { const t0 = process.hrtime.bigint(); for (let k = 0; k < n; k++) { w.step(DT); if (w.events.length > 5000) w.events.length = 0; } return Number(process.hrtime.bigint() - t0) / 1e6; };
+  for (let r = 0; r < 3; r++) {
+    const wb = world(null), wp = world(JSON.parse(JSON.stringify(pv))), n = Math.round(5 / DT);
+    let sb = 0, sp = 0;
+    for (let c = 0; c < 120; c++) { if (c % 2) { sp += chunk(wp, n); sb += chunk(wb, n); } else { sb += chunk(wb, n); sp += chunk(wp, n); } }
+    tb.push(sb); tp.push(sp); ratios.push(sp / sb);
+  }
+  const k = [0, 1, 2].sort((x, y) => ratios[x] - ratios[y])[1], ratio = ratios[k], b = tb[k], p = tp[k];
+  ok(ratio <= 1.15, `600 s of a line with 20 components: ${b.toFixed(0)} ms without a program, ${p.toFixed(0)} ms with 4 charts × 30 steps reading 40 signals (+${((ratio - 1) * 100).toFixed(1)} %, budget 15 %; median of 3 rounds, run side by side in alternating 5 s chunks: ${ratios.map(x => '+' + ((x - 1) * 100).toFixed(1) + ' %').join(', ')})`);
   const pe = program('eq'), r = timed(pe, 600), st = seqState(r.w);
   const cyc = st.charts.map(c => c.cycles.n);
   ok(st.state === 'run' && cyc.every(n => n > 10) && st.charts.every(c => !c.alarm), `the same program writing the equipment: 600 s in ${r.ms.toFixed(0)} ms (${(600000 / r.ms).toFixed(0)}× real time), cycles ${cyc.join(' / ')}, no alarm`);

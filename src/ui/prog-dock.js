@@ -112,7 +112,7 @@ function opLive(st) {
   if (lamp && lamp.className !== s) lamp.className = s;
   setT($('#opState'), before ? 'READY' : STATE_TEXT[s] || String(s).toUpperCase());
   const alarm = st.charts.some(c => c && c.alarm);
-  setDis($('#opStart'), !has || s === 'run');
+  setDis($('#opStart'), !has); // in RUN, like a panel pushbutton: OP.START for one scan (a step can wait for it)
   setDis($('#opStop'), !has || s !== 'run');
   setDis($('#opReset'), !has || (s === 'idle' && !alarm));
   const sm = $('#opStepMode'); if (sm) { setDis(sm, !has); const v = st.stepMode ? 'true' : 'false'; if (sm.getAttribute('aria-pressed') !== v) sm.setAttribute('aria-pressed', v); }

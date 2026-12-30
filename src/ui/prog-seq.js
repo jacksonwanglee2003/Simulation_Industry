@@ -8,6 +8,7 @@ import { addChart, addTrans, dupChart, dupStep, insertStepAfter, moveChart, move
 import { applyTemplate } from '../document/prog-tpl.js';
 import { ACTION_INFO, QUALS, chartProbs, progProblems, tagTable } from '../simulation/prog.js';
 import { actionText } from '../simulation/prog-text.js';
+import { sigDef } from '../simulation/mech-io.js';
 import { TEMPLATES, roleCandidates, templateById } from '../simulation/prog-templates.js';
 import { closeModal, modal, toast } from './dialogs.js';
 
@@ -20,11 +21,14 @@ let cache = null; // elements the live refresh touches, found once per build
 let memo = { rev: -1 };
 export function catalog() {
   if (memo.rev === S.rev && memo.doc === S.doc) return memo;
-  const p = prog(), rows = tagTable(S.doc.items, p), mechs = [], by = new Map(), sys = [];
+  const p = prog(), rows = tagTable(S.doc.items, p), mechs = [], by = new Map(), sys = [], its = new Map(S.doc.items.map(i => [i.id, i]));
   for (const r of rows) {
     if (!r.id) { sys.push(r); continue; }
-    let m = by.get(r.tag); if (!m) { m = { tag: r.tag, id: r.id, name: r.name, type: r.type, rows: [] }; by.set(r.tag, m); mechs.push(m); }
+    let m = by.get(r.tag); if (!m) { m = { tag: r.tag, id: r.id, name: r.name, type: r.type, rows: [], cmds: [] }; by.set(r.tag, m); mechs.push(m); }
     m.rows.push(r);
+    // the commands it offers: not a coil it does not have (RET / OPEN on a single solenoid valve is an error)
+    const it = its.get(r.id), d = r.dir === 'out' ? sigDef(it, r.sig) : null;
+    if (d && !(d.bi && !(it.p && it.p.valve === 'bi'))) m.cmds.push(r);
   }
   let probs = []; try { probs = progProblems(p, S.doc.items, S.doc.logic); } catch (_) { probs = []; }
   memo = { rev: S.rev, doc: S.doc, rows, mechs, sys, keys: new Map(rows.map(r => [r.key, r])), probs };
@@ -38,7 +42,7 @@ export function curChart() {
 const isBoolOut = r => r.dir === 'out' && r.dtype === 'BOOL' && r.mode !== 'setpoint';
 const SIG_Q = ['N', 'S', 'R', 'P', 'D', 'L'];
 // The outputs an action of qualifier q may name, of one mechanism
-const outsFor = (q, m) => m.rows.filter(r => SIG_Q.includes(q) ? isBoolOut(r) : q === 'SET' ? r.dir === 'out' && r.mode === 'setpoint' : false);
+const outsFor = (q, m) => m.cmds.filter(r => SIG_Q.includes(q) ? isBoolOut(r) : q === 'SET' ? r.dir === 'out' && r.mode === 'setpoint' : false);
 const varsFor = q => prog().vars.filter(v => SIG_Q.includes(q) ? v.type === 'BOOL' : q === 'SET' ? true : (q === 'INC' || q === 'DEC') ? v.type === 'INT' : false);
 const VARG = { flags: 'Flags (BOOL variables)', vars: 'Variables', count: 'Counters (INT variables)' };
 const varGroup = q => SIG_Q.includes(q) ? 'flags' : q === 'SET' ? 'vars' : 'count';

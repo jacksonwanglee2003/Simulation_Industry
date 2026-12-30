@@ -17,11 +17,12 @@ export const chartById = id => prog().charts.find(c => c.id === id) || null;
 // a chart by id, or by tag (any case)
 export const chartOf = idOrTag => chartById(idOrTag) || prog().charts.find(c => up(c.tag) === up(idOrTag)) || null;
 
-// The program as it is stored: cleaned; with a chart, every component's tag pinned (names never shift afterwards);
+// The program as it is stored: cleaned; with a chart or a PLC address, every component's tag pinned (names never
+// shift afterwards, so an address stays on its component when another one is deleted);
 // tags of deleted components kept only while the program names them (so Undo of the delete works).
 export function finish(p0) {
   const p = fixProg(p0), items = S.doc.items, ids = new Set(items.map(i => i.id));
-  if (p.charts.length) for (const [id, t] of autoTags(p, items)) p.tags[id] = t;
+  if (p.charts.length || Object.keys(p.addr).length) for (const [id, t] of autoTags(p, items)) p.tags[id] = t;
   const named = progRefs(p).firsts;
   for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && !named.has(up(t))) delete p.tags[id];
   return p;

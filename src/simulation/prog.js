@@ -36,9 +36,9 @@ export const DTYPES = ['BOOL', 'INT', 'REAL'];
 export const STYLES = ['siemens', 'mitsubishi'];
 // Signals with no component: the operator panel, the system, written OP.START, SYS.T...
 export const SYSTEM = [
-  { key: 'OP.START', type: 'BOOL', desc: 'Start pressed (TRUE for one scan)' },
-  { key: 'OP.STOP', type: 'BOOL', desc: 'Stop pressed (TRUE for one scan): read it to do a cycle stop' },
-  { key: 'OP.RESET', type: 'BOOL', desc: 'Reset pressed (TRUE for one scan)' },
+  { key: 'OP.START', type: 'BOOL', desc: 'Start pressed (TRUE for one scan): in RUN, or going on from STOP, a step can wait for it (from IDLE only the initial steps\' actions see it)' },
+  { key: 'OP.STOP', type: 'BOOL', desc: 'Stop pressed in RUN: TRUE in one last scan (a transition or an action can react), then the program freezes and every output holds' },
+  { key: 'OP.RESET', type: 'BOOL', desc: 'Reset pressed: in RUN, TRUE in one last scan, then the program goes to IDLE (outputs released, variables back to their initial values)' },
   { key: 'OP.NEXT', type: 'BOOL', desc: 'Next pressed in step mode (TRUE for one scan)' },
   { key: 'OP.RUN', type: 'BOOL', desc: 'The program is in RUN' },
   { key: 'OP.FAULT', type: 'BOOL', desc: 'The program is in FAULT (a watchdog or an ALARM)' },
@@ -313,7 +313,9 @@ function chartProblems(c, ctx, ruled, warnedRule, P) {
     } else {
       if (!(r.type === 'BOOL' && (r.cls === 'var' || (isOut && r.def.mode !== 'setpoint')))) { E(`${lab}: ${a.q} needs a BOOL output or BOOL variable`, x); return; }
       if ((a.q === 'D' || a.q === 'L') && !(a.t > 0)) E(`${lab}: D and L need a time above 0`, x);
-      if (isOut && a.q === 'P' && r.def.mode === 'level') W(`${lab}: P on ${a.sig} (a level output) acts for one scan (1/60 s): use N, or S and R`, x);
+      // a double solenoid coil acts on its rising edge, so P on EXT / RET (CLOSE / OPEN) is right there
+      const biCoil = !!r.it && (r.it.type === 'aircyl' || r.it.type === 'gripper') && r.it.p && r.it.p.valve === 'bi';
+      if (isOut && a.q === 'P' && r.def.mode === 'level' && !biCoil) W(`${lab}: P on ${a.sig} (a level output) acts for one scan (1/60 s): use N, or S and R`, x);
       if (isOut && a.q === 'S' && r.def.mode === 'pulse') W(`${lab}: S on ${a.sig} (a pulse command) acts once; use P`, x);
     }
     if (r.cls === 'sig') {

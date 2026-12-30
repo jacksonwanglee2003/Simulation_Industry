@@ -289,6 +289,29 @@ END_SEQUENCE
   sim.run.pause(); sim.run.reset();
 }
 
+// ======== round 10 fix 1 (F2): Start stays pressable in RUN and gives OP.START for one scan; Stop's last scan
+{
+  sim.seq.setText(`PROGRAM AUTO
+SEQUENCE SEQ1 "Panel"
+  STEP S0 INITIAL "Ready"
+  TRANSITION T0 FROM S0 TO S1 WHEN OP.START
+  STEP S1 "Run"
+    N CV1.RUN
+  TRANSITION T1 FROM S1 TO S2 WHEN OP.STOP
+  STEP S2 "Cycle stop"
+END_SEQUENCE
+`);
+  A.progDock.renderDock(true);
+  sim.run.advance(0.5); live();
+  ok(sim.seq.state().state === 'run' && sim.seq.state().charts[0].active.join() === 'S0' && !$('#opStart').disabled && /OP\.START/.test($('#opStart').title), 'in RUN the Start button is enabled (its tooltip names OP.START); S0 waits for OP.START');
+  click($('#opStart')); // paused: applied at once, OP.START TRUE for the next scan
+  sim.run.advance(0.1); live();
+  ok(sim.seq.state().charts[0].active.join() === 'S1' && sim.seq.state().state === 'run', 'Start in RUN: S0 → S1 (a step waiting for the Start button)');
+  click($('#opStop'));
+  ok(sim.seq.state().state === 'stop' && sim.seq.state().charts[0].active.join() === 'S2' && $('#opState').textContent === 'STOP', 'Stop (paused): its last scan with OP.STOP TRUE moves S1 → S2 (cycle stop), then STOP');
+  sim.run.reset();
+}
+
 // ======== fonts: the dock uses the tokens
 {
   const cs = w.getComputedStyle($('#dock'));

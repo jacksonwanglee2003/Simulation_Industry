@@ -435,13 +435,13 @@ G('setAuto', {
 // ---- the operator panel (works in a run; edits are not needed)
 const stateJSON = () => clone(seqState(world));
 const op = (name, cmd, summary) => G(name, { summary, params: [], returns: 'the state, as sim.seq.state()', example: `sim.seq.${name}()` }, () => { seqCmd(world, cmd, !S.play); return stateJSON(); });
-op('start', 'start', 'Start (the operator panel): IDLE → RUN (the initial steps become active), STOP or FAULT → RUN (it goes on where it stopped; a fault is acknowledged). It does not start the simulation: sim.run.play() or sim.run.advance(s) does. Applied at once unless the simulation is playing (then at its next step).');
-op('stop', 'stop', 'Stop: RUN → STOP. The sequences and their timers freeze and every output holds (valves stay, conveyors keep their state); OP.STOP is TRUE for one scan, so a sequence can do a cycle stop. Start goes on.');
-op('reset', 'reset', 'Reset the program (not the simulation): → IDLE. Every step is left, stored values (S) are cleared, variables go back to their initial values, the outputs the program wrote are released (a conveyor back to its State, a single solenoid valve drops), alarms are cleared; cycle statistics stay. Start begins again from the initial steps.');
+op('start', 'start', 'Start (the operator panel): IDLE → RUN (the initial steps become active), STOP or FAULT → RUN (it goes on where it stopped; a fault is acknowledged). In RUN it gives OP.START for one scan, so a step can wait for the Start button (WHEN OP.START). It does not start the simulation: sim.run.play() or sim.run.advance(s) does. Applied at once unless the simulation is playing (then at its next step).');
+op('stop', 'stop', 'Stop: RUN → STOP. The program is scanned once more with OP.STOP TRUE (a transition WHEN OP.STOP may fire, the actions of a step it enters run), then the sequences and their timers freeze and every output holds (valves stay, conveyors keep their state). Start goes on. Applied at once unless the simulation is playing (then at its next step).');
+op('reset', 'reset', 'Reset the program (not the simulation): → IDLE (from RUN the program is scanned once more with OP.RESET TRUE first). Every step is left, stored values (S) are cleared, variables go back to their initial values, the outputs the program wrote are released (a conveyor back to its State, a single solenoid valve drops), alarms are cleared; cycle statistics stay. Start begins again from the initial steps.');
 op('next', 'next', 'Next, in step mode: the next transition whose condition holds may fire (it stays pending until one fires).');
 op('ack', 'ack', 'Acknowledge the alarms (their text is cleared); a FAULT stays until Start or Reset.');
 G('stepMode', {
-  summary: 'Step mode on / off: with it on, a transition fires only after Next (sim.seq.next()), one evolution at a time, to commission a cycle.',
+  summary: 'Step mode on / off: with it on, a transition fires only after Next (sim.seq.next()), one evolution at a time, to commission a cycle. In step mode the watchdogs (step timeouts) raise no alarm; step times (S2.T) still count.',
   params: [{ name: 'on', type: 'boolean', required: true, desc: 'Step mode on' }], returns: 'the state, as sim.seq.state()', example: 'sim.seq.stepMode(true); sim.seq.next()',
 }, on => { seqCmd(world, on ? 'stepOn' : 'stepOff', !S.play); return stateJSON(); });
 G('state', {

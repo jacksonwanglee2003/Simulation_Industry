@@ -407,3 +407,97 @@ END_SEQUENCE`);
   run(n, 5);
   ok(n.sq === null && n.outImg.size === 0 && n.events.every(e => !['prog', 'step', 'cycle', 'alarm', 'log', 'force'].includes(e.kind)), 'a line without a program: the program state is never built, no program events');
 }
+
+// ======== round 10 fix 1 (review F1): a setpoint SET in the same scan as its GOTO / GO applies to that move
+{
+  const items = [...LINE(), mk('linear', 'ax', { mode: 'trig' }, null, { pos: [3000, 0, 0], rot: [0, 0, 0] })];
+  const w = world(PG(`SEQUENCE SEQ1 "Goto"
+  STEP S0 INITIAL "Home"
+    P RT1.GOTO
+    P AX1.GO
+  TRANSITION T0 FROM S0 TO S1 WHEN S0.T > 0.1s AND RT1.INPOS AND AX1.INPOS
+  STEP S1 "To station 2, to 100 mm"
+    SET RT1.STATION_SP := 2
+    P RT1.GOTO
+    SET AX1.TARGET := 100
+    P AX1.GO
+  TRANSITION T1 FROM S1 TO S2 WHEN S1.T > 0.1s AND RT1.INPOS AND AX1.INPOS
+  STEP S2
+END_SEQUENCE`), { items });
+  run(w, 8);
+  ok(act(w) === 'S2' && V(w, 'RT1.STATION_SP') === 2 && V(w, 'RT1.STATION') === 2 && Math.abs(V(w, 'AX1.POS') - 100) < 0.5,
+    'GOTO written in an earlier step, then SET STATION_SP := 2 with P GOTO (and SET AX1.TARGET := 100 with P GO) in one step: the table ends at station 2, the axis at 100 mm (setpoints are written before the pulses) · ' + J([act(w), V(w, 'RT1.STATION'), V(w, 'AX1.POS')]));
+}
+
+// ======== fix 1 (F2): the operator panel as a program sees it (Start in RUN, Stop and Reset with one last scan)
+{
+  const SRC = PG(`SEQUENCE SEQ1 "Panel"
+  STEP S0 INITIAL "Ready"
+  TRANSITION T0 FROM S0 TO S1 WHEN OP.START
+  STEP S1 "Run"
+    N CV1.RUN
+  TRANSITION T1 FROM S1 TO S2 WHEN OP.STOP
+  STEP S2 "Cycle stop"
+    LOG "stopping"
+  TRANSITION T2 FROM S2 TO S0 WHEN OP.RESET
+END_SEQUENCE`);
+  const w = world(SRC);
+  run(w, 1);
+  ok(seqState(w).state === 'run' && act(w) === 'S0', 'AUTO: the program runs and S0 waits for OP.START');
+  seqCmd(w, 'start'); scan(w);
+  ok(act(w) === 'S1' && w.cmdRun.get('cv') === 1 && seqState(w).state === 'run', 'Start pressed in RUN: OP.START for one scan, S0 → S1 (CV1 runs)');
+  scan(w, 30);
+  ok(act(w) === 'S1' && V(w, 'OP.START') === 0, 'OP.START is FALSE again after that scan');
+  const nEv = w.events.length;
+  seqCmd(w, 'stop'); scan(w);
+  const st = seqState(w), after = w.events.slice(nEv);
+  ok(st.state === 'stop' && act(w) === 'S2' && after.some(e => e.kind === 'log' && e.msg === 'stopping') && after.filter(e => e.kind === 'prog').map(e => e.state).join() === 'stop' && w.cmdRun.get('cv') === 0,
+    'Stop in RUN: one last scan with OP.STOP TRUE (T1 fires, S2 is entered and its LOG runs, CV1.RUN drops as S2 does not hold it), then STOP · ' + J([st.state, act(w)]));
+  run(w, 1);
+  ok(seqState(w).state === 'stop' && act(w) === 'S2' && seqState(w).charts[0].stepT.S2 === st.charts[0].stepT.S2, 'then frozen: S2 stays, its time does not count');
+  seqCmd(w, 'reset'); scan(w);
+  const ev2 = w.events.slice(nEv);
+  ok(seqState(w).state === 'idle' && !ev2.some(e => e.kind === 'step' && e.step === 'S0'), 'Reset from STOP: straight to IDLE (a stopped program is not scanned, T2 WHEN OP.RESET does not fire)');
+  seqCmd(w, 'start'); scan(w, 2); seqCmd(w, 'start'); scan(w); seqCmd(w, 'stop'); scan(w);
+  ok(act(w) === 'S2' && seqState(w).state === 'stop', 'Start (IDLE → RUN), Start (S0 → S1), Stop (S1 → S2, STOP)');
+  seqCmd(w, 'start'); scan(w); const n2 = w.events.length;
+  seqCmd(w, 'reset'); scan(w);
+  const ev3 = w.events.slice(n2);
+  ok(seqState(w).state === 'idle' && ev3.some(e => e.kind === 'step' && e.step === 'S0') && ev3.filter(e => e.kind === 'prog').map(e => e.state).join() === 'idle' && act(w) === '',
+    'Reset in RUN: one last scan with OP.RESET TRUE (T2 fires, S0 entered), then IDLE (steps off) · ' + J(ev3.map(e => e.kind + ':' + (e.step || e.state))));
+  // paused (the world not stepping): Stop does its last scan at once, no time passing
+  const w2 = world(SRC);
+  run(w2, 0.5); seqCmd(w2, 'start'); scan(w2);
+  const t2 = w2.t;
+  seqCmd(w2, 'stop', true);
+  ok(seqState(w2).state === 'stop' && act(w2) === 'S2' && w2.t === t2 && ev(w2, 'log').length === 1, 'paused: Stop applies at once with its last scan (S1 → S2, LOG), state STOP, no time passed');
+  seqCmd(w2, 'start', true); scan(w2);
+  ok(seqState(w2).state === 'run' && act(w2) === 'S2', 'Start from STOP: RUN again where it stopped');
+  // Stop then Start before the next scan: it keeps running, OP.STOP is not seen
+  const w3 = world(SRC);
+  run(w3, 0.2); seqCmd(w3, 'start'); scan(w3); seqCmd(w3, 'stop'); seqCmd(w3, 'start'); scan(w3);
+  ok(seqState(w3).state === 'run' && act(w3) === 'S1' && ev(w3, 'prog').map(e => e.state).join() === 'run', 'Stop then Start in the same scan: keeps running in S1 (as if Stop was not pressed)');
+}
+
+// ======== fix 1 (F3): no watchdog alarm while step mode waits for Next
+{
+  const w = world(PG(`SEQUENCE SEQ1 "Wd"
+  STEP S0 INITIAL TIMEOUT 2s
+  TRANSITION T0 FROM S0 TO S1 WHEN FALSE
+  STEP S1
+END_SEQUENCE`));
+  seqCmd(w, 'stepOn'); run(w, 3);
+  const s = seqState(w);
+  ok(s.state === 'run' && !ev(w, 'alarm').length && !s.charts[0].alarm && act(w) === 'S0' && Math.abs(s.charts[0].stepT.S0 - 3) < 0.05, 'step mode: a 2 s TIMEOUT step after 3 s raises no alarm (state RUN), its time S0.T still counts · ' + J(s.charts[0].stepT));
+  seqCmd(w, 'stepOff'); scan(w);
+  ok(seqState(w).state === 'fault' && ev(w, 'alarm').length === 1 && /took longer than 2 s/.test(ev(w, 'alarm')[0].msg), 'step mode off: the watchdog works again (FAULT, "took longer than 2 s")');
+}
+
+// ======== fix 1 (F5): a force on a line with no sequence logs no operator state
+{
+  const w = world(null);
+  forceSet(w, 'CYL1.EXT', 1); run(w, 1);
+  ok(!ev(w, 'prog').length && Math.abs(cylPos(w, w.item('cy')) - 100) < 1e-9, 'a line without a sequence, CYL1.EXT forced: the cylinder extends, no prog event (no "Program RUN" row)');
+  forceSet(w, 'CYL1.EXT', null); seqCmd(w, 'stop'); seqCmd(w, 'start'); run(w, 0.5);
+  ok(!ev(w, 'prog').length, 'operator commands on a line without a sequence: no prog event');
+}

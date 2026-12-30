@@ -43,7 +43,7 @@ export const TEMPLATES = [
   },
   {
     id: 'inspect-reject', label: 'Inspect and reject NG',
-    summary: 'When the sensor sees a part the camera inspects it; an NG part is pushed out (pusher out, then back), an OK part goes on (alternative branch). Then it waits until the part has left the sensor. The camera Trigger must not be Off.',
+    summary: 'When the sensor sees a part the camera inspects it; an NG part (or no result: the camera saw no whole product) is pushed out (pusher out, then back), an OK part goes on (alternative branch). Then it waits until the part has left the sensor. The camera Trigger must not be Off.',
     roles: [{ key: 'sensor', label: 'Sensor', types: ['sensor'] }, { key: 'camera', label: 'Camera', types: ['camera'] }, { key: 'pusher', label: 'Pusher', types: ['pusher'] }],
     params: [{ name: 'timeout', default: 3, unit: 's', desc: 'Watchdog of the inspect, push and retract steps' }],
     build: ({ sensor: s, camera: c, pusher: p }, { timeout }) => ({
@@ -57,7 +57,7 @@ export const TEMPLATES = [
       ],
       trans: [
         tr('T0', 'S0', 'S1', `${s.tag}.ON`),
-        tr('T1', 'S1', 'S2', `${c.tag}.DONE AND ${c.tag}.NG`),
+        tr('T1', 'S1', 'S2', `${c.tag}.DONE AND NOT ${c.tag}.OK`), // NG, or no result (no whole product in view): reject, as a real station does
         tr('T2', 'S1', 'S4', `${c.tag}.DONE AND ${c.tag}.OK`),
         tr('T3', 'S2', 'S3', `${p.tag}.AT_EXT`),
         tr('T4', 'S3', 'S4', `${p.tag}.AT_RET`),

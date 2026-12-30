@@ -121,6 +121,11 @@ const LINE = [
     'Step S0, action 6: D and L need a time above 0', 'Step S0, action 7: CYL1 has a single solenoid valve: no RET coil (use R / FALSE on EXT)', 'Step S0, action 8: GR1 has a single solenoid valve: no OPEN coil (use R / FALSE on CLOSE)'];
   ok(want.every(m => has(l, 'error', m)) && l.some(p => p.level === 'error' && /action 9: OP\.START is a system signal/.test(p.msg)), 'errors of actions: not a tag, writing an input, SET target, N on a setpoint, INC target, D without a time, RET / OPEN on a single solenoid, writing OP.START · ' + show(l.filter(p => !want.includes(p.msg))));
   ok(!probs([ch([st('S0', [{ q: 'N', sig: 'CYL2.RET' }], { init: true })], [tr('T0', ['S0'], ['S0'])])]).some(p => p.level === 'error'), 'RET on a double solenoid cylinder is fine');
+  // fix 1, F4: a double solenoid coil acts on its rising edge, so P on its EXT / RET is right (no warning); a single
+  // solenoid coil, a conveyor and the pusher's EXT still warn
+  const pWarn = sig => probs([ch([st('S0', [{ q: 'P', sig }], { init: true })], [tr('T0', ['S0'], ['S0'])])]).filter(p => p.level === 'warn' && /^Step S0, action 1: P on .* \(a level output\) acts for one scan/.test(p.msg)).length;
+  const pw = ['CYL2.EXT', 'CYL2.RET', 'CYL1.EXT', 'GR1.CLOSE', 'CV1.RUN', 'PU1.EXT'].map(pWarn);
+  ok(J(pw) === J([0, 0, 1, 1, 1, 1]), 'P on a double solenoid EXT / RET: no "acts for one scan" warning; P on a single solenoid EXT / CLOSE, CV1.RUN, PU1.EXT: the warning · ' + J(pw));
   l = probs([], { tags: { pe: 'PE1' }, vars: [{ name: 'PE1', type: 'BOOL', init: false, desc: '' }, { name: 'MAX', type: 'INT', init: 0, desc: '' }, { name: 'SEQ1', type: 'INT', init: 0, desc: '' }, { name: 'a', type: 'INT', init: 0, desc: '' }, { name: 'A', type: 'INT', init: 0, desc: '' }] });
   const l2 = probs([ch([st('S0', [], { init: true })], [tr('T0', ['S0'], ['S0'])], { id: 'c1' }), ch([st('S0', [], { init: true })], [tr('T0', ['S0'], ['S0'])], { id: 'c2' })], { vars: [{ name: 'SEQ1', type: 'INT', init: 0, desc: '' }] });
   ok(has(l, 'error', 'Variable PE1: the name is used by a tag') && has(l, 'error', 'Variable MAX: the name is a reserved word') && has(l, 'error', 'duplicate variable A') && has(l2, 'error', 'duplicate chart tag SEQ1') && has(l2, 'error', 'Variable SEQ1: the name is used by a sequence tag'),
@@ -154,6 +159,10 @@ const LINE = [
     if (back.errors.length) { bad.push(`${t.id}: ${J(back.errors)}`); continue; }
     if (progToText(back.prog) !== txt) bad.push(`${t.id}: text differs`);
     if (J(back.prog.charts[0]) !== J(prog.charts[0])) bad.push(`${t.id}: chart differs ${J(back.prog.charts[0]).slice(0, 200)}`);
+  }
+  { // fix 1, F7: inspect-reject pushes out an NG part and a part with no result (the camera saw no whole product)
+    const t = TEMPLATES.find(x => x.id === 'inspect-reject'), c = buildTemplate(t, R(t, roleIts)).chart, cond = id => (c.trans.find(x => x.id === id) || {}).cond;
+    ok(cond('T1') === 'CAM1.DONE AND NOT CAM1.OK' && cond('T2') === 'CAM1.DONE AND CAM1.OK' && /\(or no result/.test(t.summary), 'inspect-reject: T1 S1 → S2 (push) on DONE AND NOT OK (NG or no result), T2 on DONE AND OK; the summary says so · ' + J([cond('T1'), cond('T2')]));
   }
   ok(!bad.length, 'text round trip of the six templates: progToText(textToProg(t)) === t and the chart deep-equals (id kept by tag) · ' + bad.join(' | '));
   const SRC = `// header comment

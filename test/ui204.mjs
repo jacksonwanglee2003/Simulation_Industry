@@ -149,6 +149,16 @@ END_SEQUENCE
   sim.run.reset();
 }
 
+// ======== round 10 fix 1 (F5): forcing on a line with no sequence logs no operator state
+{
+  sim.app.new({ title: 'force only' });
+  const c = sim.line.add({ preset: 'conv' });
+  sim.line.add({ preset: 'cylIso50', pos: [2000, 0, 0] });
+  sim.io.force('CYL1.EXT', true); sim.run.advance(1);
+  ok(sim.run.events({ kind: 'prog' }).length === 0 && sim.io.read('CYL1.AT_EXT') === true && c.id, 'a forced CYL1.EXT on a line with no sequence: the cylinder extends, no prog event (no "Program RUN" row) · ' + J(sim.run.events({ kind: 'prog' })));
+  sim.io.unforceAll(); sim.run.reset();
+}
+
 // ======== tags of a line with addresses but no sequence follow the components
 {
   sim.app.new({ title: 'addr only' });
