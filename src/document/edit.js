@@ -6,7 +6,7 @@ import { D2R, newItem, uid } from '../equipment/catalog.js';
 import { camTop, lightHang } from '../equipment/builders/vision.js';
 import { featFromHit, featLocal, featWorld } from '../mates/features.js';
 import { HANGS, hangLen } from '../equipment/builders/mech.js';
-import { isDrivePart, snapRole } from '../equipment/drive-geo.js';
+import { driveHost, isDrivePart, snapRole } from '../equipment/drive-geo.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
@@ -14,7 +14,7 @@ import { controls } from '../viewport/camera-controls.js';
 import { world } from '../viewport/scene.js';
 import { pruneGone } from './asm-extra.js';
 import { carry, changed, lockMsg, pushUndo } from './lifecycle.js';
-import { snapOnto } from './assembly.js';
+import { reseatAfter, seatState, snapOnto } from './assembly.js';
 import { T, cur, item, locked } from './query.js';
 
 // A line-scan camera or a line light: its line is its local X.
@@ -149,7 +149,10 @@ export function del() {
   const it = cur(); if (!it) return;
   const all = subtree(it.id), gone = new Set(all.map(i => i.id));
   pushUndo();
+  // a link removed from a drive chain on a conveyor, axis or table: the chain left there is re-seated (seated links only)
+  const seat = it.parent && isDrivePart(it) && driveHost(S.doc.items, it) && seatState(it);
   S.doc.items = S.doc.items.filter(i => !gone.has(i.id)); world.doc = S.doc;
+  if (seat) reseatAfter(seat);
   S.doc.mates = S.doc.mates.filter(m => !slotKeys(m).some(k => gone.has(m[k].id)));
   if (S.doc.drivers) S.doc.drivers = S.doc.drivers.filter(d => !gone.has(d.part));
   pruneGone(S.doc, gone, all);

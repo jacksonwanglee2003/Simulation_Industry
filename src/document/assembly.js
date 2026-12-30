@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { V3 } from '../core/util.js';
 import { groups, slotKeys } from '../mates/geometry.js';
-import { DRIVEN_TYPES, chainPoses, driveHost, isDrivePart, kids, reseat, samePose, seatPose, snapPose, snapRole, topOf } from '../equipment/drive-geo.js';
+import { DRIVEN_TYPES, chainPoses, driveHost, isDrivePart, kids, reseat, samePose, seatPose, seatedLinks, snapPose, snapRole, topOf } from '../equipment/drive-geo.js';
 import { toast } from '../ui/dialogs.js';
 import { selBox, world } from '../viewport/scene.js';
 import { ownBox, tc } from '../viewport/selection.js';
@@ -38,30 +38,31 @@ export function attachTo(it, hostId, grp, snap = true) {
 // Snap a drive part onto h (drive-geo.js snapRole; the caller has checked it and made the Undo step and rebuilds the
 // scene): under h's body, its input on h's output (a gearbox), its output on h's input (a motor behind a gearbox), or
 // at the drive point of the conveyor, axis or table h; then the chain hanging from that equipment is re-seated, so
-// its output sits on the drum, screw or table input (a gearbox added to a motor already there pushes the motor back).
-// Returns the message to show.
+// its output sits on the drum, screw or table input (a gearbox added to a motor already there pushes the motor back),
+// when its top sat at the drive point before (or the snap puts it there): a motor attached by hand, or an old servo
+// standing on a belt, keeps its place and the new part snaps to its shaft. Returns the message to show.
 export function snapOnto(it, h) {
   const items = S.doc.items, role = snapRole(it, h, items);
-  // the links seated before the snap, in the chain it joins and in its own: they are seated again by the chain's
-  // direction after it (a chain of gearboxes put on a motor now runs from that motor)
-  const was = new Set([...seated(items, topOf(items, h)), ...seated(items, topOf(items, it))]);
+  // the links seated before the snap (either way round), in the chain it joins and in its own: they are seated again by
+  // the chain's direction after it (a chain of gearboxes put on a motor now runs from that motor)
+  const was = new Map([...seatedLinks(items, topOf(items, h)), ...seatedLinks(items, topOf(items, it))]);
+  const E = role === 'host' ? h : driveHost(items, h), sat = role === 'host' || topSat(items, E);
   it.parent = { id: h.id, mount: 'body' };
   const s = role === 'host' ? seatPose(items, it, h) : snapPose(it, h, items);
   if (s) { it.pos = s.pos; it.rot = s.rot; }
-  was.add(it.id);
+  was.set(it.id, null);
   setPoses(chainPoses(items, topOf(items, it)), was);
-  const E = role === 'host' ? h : driveHost(items, it);
-  const rs = E && reseat(items, E), root = rs && item(rs.id);
+  const rs = E && sat && reseat(items, E), root = rs && item(rs.id);
   if (root) { root.parent = { id: E.id, mount: 'body' }; root.pos = rs.pos; root.rot = rs.rot; }
   const tail = !E || E.p.drive === 'motor' ? '' : role === 'host' ? `: set its Drive to "By the attached motor" to drive it` : `: set the Drive of ${E.name} to "By the attached motor" to drive it`;
   return (role === 'host' ? `Put ${it.name} at the drive of ${h.name}` : `Snapped ${it.name} to the shaft of ${h.name}`) + tail;
 }
-// The ids of the links below root that sit where a snap puts them (drive-geo.js chainPoses, on the body of their parent).
-function seated(items, root) {
-  const ids = new Set();
-  if (!root || !isDrivePart(root)) return ids;
-  for (const q of chainPoses(items, root)) { const c = item(q.id); if (c && (c.parent.mount || 'body') === 'body' && samePose(c, q)) ids.add(c.id); }
-  return ids;
+// Does the top of the chain hanging from E sit at E's re-seat pose (E's single drive-part child, on its body)?
+function topSat(items, E) {
+  const top = E && kids(items, E.id);
+  if (!top || top.length !== 1) return false;
+  const r = top[0], rs = reseat(items, E);
+  return !!(rs && rs.id === r.id && (r.parent.mount || 'body') === 'body' && samePose(r, rs));
 }
 // Put the links named in ids at their poses (chainPoses).
 function setPoses(poses, ids) {
@@ -69,32 +70,38 @@ function setPoses(poses, ids) {
 }
 // Keeping a snapped chain seated through an edit that changes a part's size or the drive point (a gear ratio across a
 // stage boundary, a gearbox's kind or size, a motor's kind, power, poles, size or mounting, a servo's flange or gearbox,
-// a conveyor's drum, direction or size, an axis's or table's size or orientation): seatState(it) before the edit
-// records which links of the chain it is in (or that hangs from it) are seated and whether the chain's top sits at its
-// equipment's drive point; reseatAfter(state) after the edit, in the same Undo step, seats those again (hand-placed
-// parts and snap: false attachments stay where they are). null when it is in no chain.
+// a conveyor's drum, direction or size, an axis's or table's size or orientation), or through removing or detaching one
+// of its links: seatState(it) before the edit records which links of the chain it is in (or that hangs from it) are
+// seated, each either way round (a sub-chain cut from its motor keeps its gearboxes downstream), and whether the
+// chain's top sits at its equipment's drive point; reseatAfter(state) after the edit, in the same Undo step, seats
+// those again the same way round (hand-placed parts and snap: false attachments stay where they are), and the top at
+// the drive point (true when it ran). null when it is in no chain.
 export function seatState(it) {
   const items = S.doc.items, E = DRIVEN_TYPES.includes(it.type) ? it : isDrivePart(it) ? driveHost(items, it) : null;
   const top = E && kids(items, E.id), root = top && top.length === 1 ? top[0] : isDrivePart(it) ? topOf(items, it) : null;
   if (!root) return null;
-  const rs = E && root.parent && root.parent.id === E.id && reseat(items, E);
-  return { root, E, was: seated(items, root), rootSat: !!(rs && rs.id === root.id && (root.parent.mount || 'body') === 'body' && samePose(root, rs)) };
+  return { root, E, was: seatedLinks(items, root), rootSat: !!(E && root.parent && root.parent.id === E.id && topSat(items, E)) };
 }
 export function reseatAfter(st) {
-  if (!st) return;
+  if (!st) return false;
   const items = S.doc.items;
-  setPoses(chainPoses(items, st.root), st.was);
-  const rs = st.rootSat && reseat(items, st.E);
+  if (!items.includes(st.root)) return false;
+  setPoses(chainPoses(items, st.root, st.was), st.was);
+  const rs = st.rootSat && st.root.parent && st.root.parent.id === st.E.id && reseat(items, st.E);
   if (rs && rs.id === st.root.id) { st.root.pos = rs.pos; st.root.rot = rs.rot; }
+  return true;
 }
 export function detach(it) {
   if (!it || (!it.parent && !mateCount(it.id))) return;
   if (locked()) return lockMsg();
   pushUndo();
   const n = mateCount(it.id);
+  // a link detached from a drive chain on a conveyor, axis or table: the chain left there is re-seated (seated links only)
+  const st = it.parent && isDrivePart(it) && driveHost(S.doc.items, it) && seatState(it);
   S.doc.mates = S.doc.mates.filter(m => !inMate(m, it.id));
   if (it.parent) world.reparent(it, null);
-  changed(false);
+  const re = st && st.root !== it && reseatAfter(st);
+  changed(!!re);
   toast(`Detached ${it.name}${n ? ` and removed its ${n} mate${n > 1 ? 's' : ''}` : ''}. It stays where it is.`);
 }
 // A mate's OK in Layout sets "Moves with" on the moving part when it stands on the ground, and marks the mate

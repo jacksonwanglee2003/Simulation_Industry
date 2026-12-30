@@ -208,21 +208,42 @@ export function topOf(items, part) {
   }
   return c;
 }
+// The pose of link c in its parent up's body frame: 'gear' (c a gearbox: its input on up's output) or 'behind' (up a
+// gearbox: c's output on up's input); null when the pair has no such pose.
+export function linkPose(c, up, how) {
+  const pc = ports(c), pp = ports(up);
+  let A = null;
+  if (how === 'gear') A = isGearPart(c) && pc && pc.in && pp && pp.out && mmul(portMat(pp.out), minv(portMat(pc.in)));
+  else if (how === 'behind') A = isGearPart(up) && pc && pc.out && pp && pp.in && mmul(portMat(pp.in), minv(portMat(pc.out)));
+  return A ? matPose(A) : null;
+}
 // The seated pose (in its parent's body frame, mount 'body') of every link of the chain below root, by the chain's
 // direction (as snapping puts them): root a motor or servo: each gearbox with its input on its parent's output; else
 // (a gearbox at the top, the motor at the leaf): each gearbox with its output on its parent's input, a motor with its
-// output on its parent gearbox's input. [{ id, pos, rot }]; [] when the parts under root branch. A link with no such
-// pose (a motor on a motor) is left out.
-export function chainPoses(items, root) {
+// output on its parent gearbox's input. With hows (a Map id → 'gear' | 'behind', as seatedLinks gives), a link named
+// there takes that pose instead (a sub-chain cut from its motor keeps its gearboxes downstream). [{ id, pos, rot }];
+// [] when the parts under root branch. A link with no such pose (a motor on a motor) is left out.
+export function chainPoses(items, root, hows = null) {
   const path = root && drivePath(items, root), out = [];
   if (!path) return out;
   const down = isMotorPart(root);
   for (let k = 1; k < path.length; k++) {
-    const c = path[k], up = path[k - 1], pc = ports(c), pp = ports(up);
-    let A = null;
-    if (isGearPart(c) && (isMotorPart(up) || down)) A = pc.in && pp.out && mmul(portMat(pp.out), minv(portMat(pc.in)));
-    else if (isGearPart(up)) A = pc.out && pp.in && mmul(portMat(pp.in), minv(portMat(pc.out)));
-    if (A) out.push({ id: c.id, ...matPose(A) });
+    const c = path[k], up = path[k - 1], h = hows && hows.get(c.id);
+    const q = linkPose(c, up, h || (isGearPart(c) && (isMotorPart(up) || down) ? 'gear' : 'behind'));
+    if (q) out.push({ id: c.id, ...q });
+  }
+  return out;
+}
+// The links below root that sit where a snap puts them, on the body of their parent, either way round (a gearbox's
+// input on its parent's output, or its output on its parent gearbox's input): Map id → 'gear' | 'behind'. Empty when
+// the parts under root branch.
+export function seatedLinks(items, root) {
+  const out = new Map(), path = root && isDrivePart(root) && drivePath(items, root);
+  if (!path) return out;
+  for (let k = 1; k < path.length; k++) {
+    const c = path[k], up = path[k - 1];
+    if ((c.parent.mount || 'body') !== 'body') continue;
+    for (const how of ['gear', 'behind']) { const q = linkPose(c, up, how); if (q && samePose(c, q)) { out.set(c.id, how); break; } }
   }
   return out;
 }
