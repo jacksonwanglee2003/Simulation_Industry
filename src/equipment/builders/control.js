@@ -70,7 +70,7 @@ export function buildPlc(it) {
     // an I/O LED row per strip (one LED per built-in input / output, up to 24 each), the label, the Ethernet port
     boxes(g, [[cw * 0.9, 4, H * 0.16, cx, fy - 2, H * 0.86], [cw * 0.9, 4, H * 0.16, cx, fy - 2, H * 0.14]], dark);
     dbox(g, cw * 0.42, 0.8, H * 0.2, cx + cw * 0.12, fy - 0.4, H * 0.5, label);
-    dbox(g, Math.min(16, cw * 0.15), 3, 13, cx - cw * 0.3, fy - 1.5, H * 0.32, M('#14171a', 'black'));
+    dbox(g, Math.min(16, cw * 0.15), 3, 13, cx - cw * 0.3, fy - 1.5, H * 0.5, M('#14171a', 'black'));
     for (const [z, c] of [[0.62, LED.green], [0.55, LED.amber], [0.48, LED.off]]) { leds.push([cx - cw * 0.42, fy - 0.15, H * z]); cols.push(c); }
     const row = (n, z, c) => { n = Math.min(24, cnt(n, 256)); for (let i = 0; i < n; i++) { leds.push([cx - cw * 0.4 + (i + 0.5) * cw * 0.8 / Math.max(n, 12), fy - 0.15, z]); cols.push(c); } };
     row(num(p.di, 0) + num(p.ai, 0), H * 0.72, LED.green); row(num(p.dq, 0) + num(p.aq, 0), H * 0.28, LED.amber);
