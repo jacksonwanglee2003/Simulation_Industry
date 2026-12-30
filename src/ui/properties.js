@@ -11,6 +11,9 @@ import { dofMap } from '../mates/dof.js';
 import { MATE } from '../mates/types.js';
 import { indexCycle, recipCycle } from '../simulation/kinematics.js';
 import { opticsCalc } from '../simulation/vision.js';
+import { sensing, sensorHost } from '../simulation/sensors.js';
+import { sensorValueText } from '../simulation/stats.js';
+import { sKind } from '../equipment/kinds.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
 import { menuAt } from './context-menu.js';
@@ -63,8 +66,41 @@ function calcHTML(it) {
     rows.push(o.focal == null ? ['Lens', `telecentric, magnification ${nf(o.magnification, 3)}×`] : ['Lens', `≈ ${nf(o.focal, 1)} mm focal length (use ${o.focalStd} mm)`]);
     if (p.kind === 'line') rows.push(['Square pixels at 100 mm/s', `${nf(o.lineRateAt100)} lines/s (max ${nf(o.lineRateMax)})`]);
   }
+  if (it.type === 'sensor') rows.push(...sensingRows(it));
   if (!rows.length) return '';
   return `<div class="calc">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`;
+}
+// What a sensor's settings mean (sensors.js sensing): rated and assured distance, the reach on aluminium, the measuring
+// range and resolution, the beams of a light curtain, mm per pulse, the conveyor or cylinder it reads.
+function sensingRows(it) {
+  const host = sensorHost(S.doc.items, it), o = sensing(it.p, host), rows = [], k = o.kind;
+  if (o.beam != null) rows.push([k === 'fork' ? 'Slot' : 'Beam', `${nf(o.beam)} mm`]);
+  if (o.Sn != null) rows.push(['Sensing distance Sn', `${nf(o.Sn, 1)} mm${k === 'ind' ? ' (steel)' : ''}`]);
+  if (o.Sa != null) rows.push(['Assured distance Sa', `${nf(o.Sa, 2)} mm`]);
+  if (o.onAlu != null) rows.push(['On aluminium', `${nf(o.onAlu, 2)} mm`]);
+  if (k === 'cap' && o.factors) rows.push(['Reach by material', `card ${nf(o.Sn * o.factors.card, 1)} · plastic ${nf(o.Sn * o.factors.plastic, 1)} · glass ${nf(o.Sn * o.factors.glass, 1)} · metal ${nf(o.Sn, 1)} mm`]);
+  if (o.range) rows.push(['Measuring range', `${nf(o.range[0])}–${nf(o.range[1])} mm`]);
+  if (o.beams != null) rows.push(['Beams', `${o.beams}`]);
+  if (o.resolution != null) rows.push(['Resolution', `${nf(o.resolution, 2)} mm`]);
+  if (o.mmPerPulse != null) rows.push(['Per pulse', `${nf(o.mmPerPulse, 4)} mm`]);
+  if (o.contact != null) rows.push(['Contact zone', `${nf(o.contact)} mm in front of the roller`]);
+  if (k === 'encoder' || k === 'cylsw') rows.push([k === 'encoder' ? 'Conveyor' : 'Cylinder', host ? host.name : k === 'encoder' ? 'none: mount it on a conveyor (Moves with)' : 'none: mount it on a cylinder (Moves with)']);
+  return rows;
+}
+// The live state of a sensor: a photo eye (NO, no delays: its output is its beam) as before, Beam ON (blocked) / OFF (clear); every other one what it
+// detects or measures, its output and its count.
+function sensorLive(it) {
+  const st = world.sens.get(it.id), k = sKind(it.p), n = st ? st.n : 0, on = !!(st && st.on), det = !!(st && st.det);
+  if (['retro', 'thru', 'fiber', 'fork'].includes(k) && it.p.out !== 'nc' && !(+it.p.ton > 0) && !(+it.p.toff > 0)) return ` · Beam ${on ? 'ON (blocked)' : 'OFF (clear)'} · Count ${n}`;
+  const out = ` · Output ${on ? 'ON' : 'OFF'}`;
+  if (k === 'encoder') return ` · Position ${nf(st && st.position || 0, 1)} mm · ${st && st.pulses || 0} pulses${out} · Output pulses ${n}`;
+  const v = st && st.value != null ? sensorValueText(k, st.value, st.beams) : '';
+  const what = k === 'cylsw' ? (det ? `At ${it.p.at === 'A' ? 'A' : 'B'}` : `Not at ${it.p.at === 'A' ? 'A' : 'B'}`)
+    : k === 'ultra' || k === 'laser' ? `Distance ${v || '– (nothing in range)'}`
+    : k === 'color' ? `${det ? 'Detecting' : 'Clear'}${v ? ` · Colour ${v}` : ''}`
+    : k === 'curtain' ? (v ? `Blocked: highest beam ${v}` : 'Clear')
+    : det ? 'Detecting' : 'Clear';
+  return ` · ${what}${out} · Count ${n}`;
 }
 function liveText(it) {
   const r = world.rt.get(it.id); if (!r) return '';
@@ -73,7 +109,7 @@ function liveText(it) {
   if (it.type === 'linear') s += ` · Carriage ${nf(r.mov.axis === 'z' ? r.mov.car.position.z - r.mov.z0 : r.mov.car.position.x, 1)} mm`;
   if (it.type === 'rotary') s += ` · Angle ${nf(((r.mov.rot.rotation.z / D2R) % 360 + 360) % 360, 1)}°`;
   if (it.type === 'conveyor') s += ` · Carrying ${world.children(it.id).filter(c => c.type === 'product').length} products`;
-  if (it.type === 'sensor') { const st = world.sens.get(it.id); s += ` · Beam ${st && st.on ? 'ON (blocked)' : 'OFF (clear)'} · Count ${st ? st.n : 0}`; }
+  if (it.type === 'sensor') s += sensorLive(it);
   if (it.type === 'camera' && (it.p.trig !== 'off' || world.cams.has(it.id))) { const st = world.cams.get(it.id); s += ` · Inspections ${st ? st.n : 0}${st && st.n ? ` (whole ${st.full}, partly ${st.partial}, missed ${st.missed}; last ${st.result === 'none' ? 'no product' : st.result})` : ''}`; }
   if (it.type === 'pusher') s += ` · Fired ${world.pushN.get(it.id) || 0}× · Paddle ${nf(world.pushY(it), 0)} mm`;
   return s;
@@ -121,10 +157,10 @@ function propHTML() {
   ${it.type === 'part' ? partHTML(it) + legacyHTML(it) : ''}
   ${it.type === 'cad' ? cadHTML(it) : ''}
   ${it.type === 'custom' ? customHTML(it) : ''}
-  ${it.type === 'camera' ? grp('Camera and Optics', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
+  ${it.type === 'camera' ? grp('Camera and Optics', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : it.type === 'sensor' ? grp('Sensor', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
   ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
-  ${Ty.insp ? grp('Inspection', Ty.insp) : ''}
+  ${Ty.insp ? grp(it.type === 'sensor' ? 'Output' : 'Inspection', Ty.insp) : ''}
   ${it.type === 'camera' ? `<div class="acts"><button class="btn" id="pThru" title="Look out of this camera: its pose, along its axis, its field of view (a standard view, F or 1-4, leaves it)">View Through Camera</button></div>` : ''}
   <div class="acts"><button class="btn" id="pMate"${dis}>Mate…</button><button class="btn" id="pFix"${dis}>${it.fixed ? 'Float' : 'Fix'}</button>${it.parent || myMates.length ? `<button class="btn" id="pDetach"${dis}>Detach</button>` : ''}<button class="btn" id="pDup"${dis}>Copy</button><button class="btn dan" id="pDel"${dis}>Delete</button></div>`;
 }

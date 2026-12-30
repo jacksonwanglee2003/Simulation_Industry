@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { C, M, box, cylY, cylZ, dbox, dcylX, dcylY, dcylZ, deco, geo } from '../parts.js';
 import { sBarrel, sDir, sKind } from '../kinds.js';
+import { snRated } from '../../simulation/sensors.js'; // rated Sn of a proximity sensor's zone (IEC 60947-5-2 table)
 
 // Beam colours: clear (nothing in the beam) and blocked (a product breaks it).
 export const BEAM = { clear: 0x2bd46a, blocked: 0xff3b30 };
@@ -15,9 +16,6 @@ export const LED_OFF = new THREE.MeshStandardMaterial({ color: '#4a3a10', roughn
 const SPOT = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false });
 const LASER_RED = 0xff2a1a;
 
-// Rated sensing distance (mm) of a proximity sensor's zone, [flush, non-flush] by barrel size (IEC 60947-5-2 for
-// inductive, steel Fe 360; capacitive typical); the same tables as src/simulation/sensors.js SN_IND / SN_CAP.
-const SN = { ind: { 8: [1.5, 2.5], 12: [2, 4], 18: [5, 8], 30: [10, 15] }, cap: { 12: [4, 8], 18: [8, 12], 30: [15, 25] } };
 // barrel length (mm, without the connector) by kind and barrel size
 const BLEN = { ind: { 8: 40, 12: 50, 18: 60, 30: 65 }, cap: { 12: 55, 18: 70, 30: 80 }, ultra: { 18: 80, 30: 100 } };
 const FACE = { ind: '#3a6ea5', cap: '#d9cfb4', ultra: '#d8d3c4' };
@@ -154,7 +152,7 @@ function buildBarrel(it, k) {
       beam = ghost(new THREE.Mesh(new THREE.CylinderGeometry(Math.max(0.5, far * TAN6), Math.max(0.5, n * TAN6), far - n, 16, 1, true), beamMat(0.15)));
       beam.position.y = (n + far) / 2;
     } else {
-      const sn = (SN[k][Mb] || SN[k][18])[nf ? 1 : 0];
+      const sn = snRated(p);
       beam = ghost(new THREE.Mesh(new THREE.CylinderGeometry(R, R, sn, 24), beamMat(0.25)));
       beam.position.y = sn / 2;
     }

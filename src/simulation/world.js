@@ -4,21 +4,19 @@ import * as THREE from 'three';
 import { BUILD } from '../equipment/builders/index.js';
 import { setRollers } from '../equipment/builders/conveyor.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
-import { BEAM } from '../equipment/builders/sensor.js';
+import { BEAM, LED_OFF, LED_ON } from '../equipment/builders/sensor.js';
 import { SENSOR_KINDS, sDir, sKind } from '../equipment/kinds.js';
-import { CONE, colorMatch, lensAxis, matFactor, resolution, roundTo, sensorHost, sensorSegs } from './sensors.js';
+import { CONE, colorMatch, matFactor, resolution, roundTo, sensorHost, sensorSegs } from './sensors.js';
 import { FOVC } from '../equipment/builders/vision.js';
 import { linearPos, prof, rotaryAngle } from './kinematics.js';
 import { logicReset, logicStep } from './logic.js';
 import { Mechanism } from './mechanism.js';
 import { inspect, scanFrame, scanSampling } from './vision.js';
 
-// A sensor's LED (mov.led): two shared materials swapped with its output (amber ON, dark OFF), never one per frame.
-export const SENSOR_LED = {
-  on: new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 0.9, roughness: 0.4 }),
-  off: new THREE.MeshStandardMaterial({ color: 0x4a3a10, roughness: 0.5 }),
-};
-const LEVER = 12 * Math.PI / 180, SPOT = new THREE.Vector3();
+// A sensor's LED (mov.led): the model's two shared materials (builders/sensor.js) swapped with its output (amber ON,
+// dark OFF), never one per frame.
+export const SENSOR_LED = { on: LED_ON, off: LED_OFF };
+const LEVER = 12 * Math.PI / 180;
 
 // Half extents of a product in its parent frame (x, y), given its yaw.
 function halfXY(it) {
@@ -215,8 +213,8 @@ export class World {
       else if (it.type === 'pusher') r.mov.rod.position.y = this.pushY(it);
       else if (it.type === 'sensor' && r.mov.wheel) {
         // an encoder's measuring wheel rolls on its conveyor's belt: turned by travel / radius about its axle (local Y)
-        const host = this.sensorHost(it), R = Math.max(1, (+p.wheel || 200) / (2 * Math.PI));
-        r.mov.wheel.rotation.y = host ? -(host.p.dir < 0 ? -1 : 1) * (this.belt.get(host.id) || 0) / R : 0;
+        const w = r.mov.wheel, host = this.sensorHost(it), R = Math.max(1, w.userData.R || (+p.wheel || 200) / (2 * Math.PI));
+        w.rotation.y = host ? -(host.p.dir < 0 ? -1 : 1) * (this.belt.get(host.id) || 0) / R : 0;
       }
     }
     this.poseSignals();
@@ -249,15 +247,20 @@ export class World {
       if (kind !== 'laser' && mv.beam.material && mv.beam.material.color) mv.beam.material.color.setHex(det ? BEAM.blocked : BEAM.clear);
     }
     if (mv.led && mv.led.isMesh) { const m = st && st.on ? SENSOR_LED.on : SENSOR_LED.off; if (mv.led.material !== m) mv.led.material = m; }
-    if (mv.lever) mv.lever.rotation.x = det ? LEVER : 0;
+    // the lever turns about its own X by the model's userData.turn (rad, its sign set by where the roller is)
+    if (mv.lever) mv.lever.rotation.x = det ? (Number.isFinite(mv.lever.userData.turn) ? mv.lever.userData.turn : LEVER) : 0;
     if (mv.spot) {
-      const v = st && st.value != null && kind === 'laser' ? +st.value : null;
+      // a laser's beam and spot are in its lens frame (+Y the sensing axis, the rod 1 long scaled along Y): the rod
+      // runs to the measured point (to the end of its range, or the surface below, with nothing measured), the spot
+      // sits on that point (0.4 mm before it, so it does not fight the product's face)
+      // (before the first step, editing: what it would read with nothing in front, the surface below within its range)
+      const h = Math.max(0, +p.h || 0), still = sDir(p) === 'z' && h >= (+p.rMin || 0) && h <= +p.rMax ? h : null;
+      const v = kind !== 'laser' ? null : !st ? still : st.value != null ? +st.value : null;
       mv.spot.visible = shown && v != null;
-      if (v != null) {
-        const ax = lensAxis(p), q = SPOT.set(ax.a[0] + ax.u[0] * v, ax.a[1] + ax.u[1] * v, ax.a[2] + ax.u[2] * v);
-        // the point is in the sensor's own frame: into the spot's parent frame when that is a group inside the model
-        if (mv.spot.parent && mv.spot.parent !== r.g) { r.g.updateWorldMatrix(true, true); q.applyMatrix4(r.g.matrixWorld); mv.spot.parent.worldToLocal(q); }
-        mv.spot.position.copy(q);
+      if (v != null) mv.spot.position.set(0, Math.max(0.1, v - 0.4), 0);
+      if (mv.beam && kind === 'laser') {
+        const far = Math.max(1, +p.rMax || 300), len = Math.max(0.1, v != null ? v : sDir(p) === 'z' ? Math.min(far, h) : far);
+        if (mv.beam.scale.y !== len) { mv.beam.scale.y = len; mv.beam.position.y = len / 2; }
       }
     }
   }
