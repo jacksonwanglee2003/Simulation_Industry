@@ -43,6 +43,63 @@ console.log(sim.run.events({ kind: 'reject' }).length);
 const csv = sim.run.exportCsv().text;                          // nhật ký sự kiện dạng CSV
 sim.run.reset();`;
 
+// The worked example of Program (round 10): the owner's cycle conveyor → photo eye → pusher onto a rotary table → index,
+// as program text (sim.seq.setText, the Text tab) and as sim.seq.add code. Tags come in the order the components are added.
+export const PROG_TEXT = `// Line 1 program
+PROGRAM AUTO
+VAR
+  nParts : INT := 0;          // parts moved onto the table
+END_VAR
+
+SEQUENCE SEQ1 "Infeed to table"
+  STEP S0 INITIAL "Conveyor runs, wait for a part"
+    N CV1.RUN
+  TRANSITION T0 FROM S0 TO S1 WHEN PE1.ON
+  STEP S1 "Push the part onto the table" TIMEOUT 3s
+    N PU1.EXT
+    INC nParts
+  TRANSITION T1 FROM S1 TO S2 WHEN PU1.AT_EXT
+  STEP S2 "Retract" TIMEOUT 3s
+  TRANSITION T2 FROM S2 TO S3 WHEN PU1.AT_RET
+  STEP S3 "Index the table" TIMEOUT 5s
+    P RT1.INDEX
+  TRANSITION T3 FROM S3 TO S0 DELAY 0.1s WHEN RT1.INPOS
+END_SEQUENCE`;
+// The layout of the example (the tags CV1, PE1, PU1, RT1 follow the order of adding)
+const PROG_LAYOUT = `sim.app.setMode('line');
+sim.app.new({ title: 'Infeed to table' });
+const cv = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 1500, W: 300, H: 750, v: 150, feed: 4, end: 'stop' } });   // CV1
+const pe = sim.line.add({ preset: 'eye', on: cv.id, pos: [550, 0, 0] });                                  // PE1: gần cuối băng
+const pu = sim.line.add({ preset: 'pusher', on: cv.id, pos: [550, -150, 0], params: { S: 400 } });       // PU1: mép gần (−Y), đẩy theo +Y
+const rt = sim.line.add({ preset: 'rot', pos: [550, 450, 0], params: { D: 500, H: 750, mode: 'trig', step: 90, out: 180 } });  // RT1: bên +Y của băng`;
+export const PROG_EXAMPLE = `// Trạm cấp liệu: băng tải → cảm biến → đẩy sang bàn xoay → bàn xoay chia độ, lập trình bằng Sequence (SFC)
+${PROG_LAYOUT}
+const PROGRAM = \`${PROG_TEXT}\`;
+sim.seq.setText(PROGRAM);                       // cả chương trình bằng text (một bước Undo)
+sim.run.advance(60);
+console.log(sim.io.read('nParts'));             // số sản phẩm đã đẩy lên bàn
+console.log(sim.seq.state().charts[0].cycles);  // { n, last, min, avg, max }: số chu kỳ và thời gian chu kỳ (s)
+sim.run.reset();`;
+export const PROG_EXAMPLE_ADD = `// Cùng chương trình bằng sim.seq.add (bố trí như trên)
+sim.seq.addVar({ name: 'nParts', type: 'INT', init: 0, desc: 'parts moved onto the table' });
+sim.seq.add({ name: 'Infeed to table', tag: 'SEQ1',
+  steps: [
+    { id: 'S0', name: 'Conveyor runs, wait for a part', init: true, actions: [{ q: 'N', sig: 'CV1.RUN' }] },
+    { id: 'S1', name: 'Push the part onto the table', timeout: 3, actions: [{ q: 'N', sig: 'PU1.EXT' }, { q: 'INC', sig: 'nParts' }] },
+    { id: 'S2', name: 'Retract', timeout: 3 },
+    { id: 'S3', name: 'Index the table', timeout: 5, actions: [{ q: 'P', sig: 'RT1.INDEX' }] },
+  ],
+  trans: [
+    { id: 'T0', from: ['S0'], to: ['S1'], cond: 'PE1.ON' },
+    { id: 'T1', from: ['S1'], to: ['S2'], cond: 'PU1.AT_EXT' },
+    { id: 'T2', from: ['S2'], to: ['S3'], cond: 'PU1.AT_RET' },
+    { id: 'T3', from: ['S3'], to: ['S0'], cond: 'RT1.INPOS', delay: 0.1 },
+  ] });
+// Viết gọn bằng next: mỗi step "chờ tới khi" điều kiện của nó rồi sang step sau (step cuối về step đầu)
+// sim.seq.add({ name: 'Cylinder', steps: [{ name: 'Out', actions: [{ q: 'N', sig: 'CYL1.EXT' }], next: 'CYL1.AT_EXT' }, { name: 'In', next: 'CYL1.AT_RET' }] });
+sim.run.advance(60);
+sim.run.reset();`;
+
 export const TOPICS = [
   {
     id: 'start', title: 'Bắt đầu nhanh', modes: [], summary: 'Các môi trường làm việc, mở và lưu file, những thao tác đầu tiên.',
@@ -503,6 +560,8 @@ export const TOPICS = [
         'Khi đang chạy các ô bị khóa và mỗi luật ghi số lần đã kích hoạt; mỗi lần kích hoạt là một sự kiện `rule`. Số này (`fired` trong API) đếm lúc điều kiện xảy ra: hành động sau **Delay** hay **Wait** có thể chưa chạy, nên muốn biết hành động đã xong thì xem thiết bị (`sim.run.equipment()`) hay sự kiện của nó (`reject`, `inspect`...).',
         'Thiết bị không do luật điều khiển vẫn chạy theo chuyển động của nó như trước; dây chuyền cũ không có luật chạy y hệt.',
       ] },
+      { h: 'Line Logic hay Program?' },
+      { p: 'Line Logic là luật sự kiện: "khi cảm biến ON thì dừng băng, chờ 2 s, chạy lại", hợp với một trạm đơn giản. Một **chu trình máy** nhiều bước (chờ sản phẩm → kẹp → nâng → di chuyển → nhả → về), nhiều cơ cấu chờ nhau, watchdog và bảng vận hành Start / Stop / Reset thì dùng **Program** (Sequence / SFC): xem [[program]]. Cả hai chạy cùng lúc được: luật trước, Sequence sau.' },
       { h: 'Camera kiểm tra khi có trigger' },
       { ul: [
         'Chọn camera, mục **Inspection**: **Trigger** = Off (no inspection), **Every period** (mỗi **Trigger every** giây) hoặc **By Line Logic**; **Depth of field** (mm).',
@@ -526,6 +585,128 @@ export const TOPICS = [
       ] },
       { h: 'Qua API' },
       { p: '`sim.line.add({ preset: \'eye\' })`, `sim.line.add({ preset: \'pusher\' })`; `sim.logic.add / list / get / update (enabled) / remove / check / schema`; `sim.run.equipment()` (trạng thái lúc này: sensors, photoEyes, pushers, cameras, inspections), `sim.run.sensor(id)` (một cảm biến: ON / OFF, giá trị đo), `sim.run.inspect(id)`, `sim.run.trigger(id)`, `sim.run.fire(id)`, `sim.run.stats()` (số đếm từ lúc bắt đầu chạy), `sim.run.events({ kind })`, `sim.run.exportCsv()`; `sim.view.throughCamera(id)`; `sim.app.on(\'event\', fn)`. Xem [[api]].' },
+    ],
+  },
+  {
+    id: 'program', title: 'Lập trình logic (Sequence / SFC)', modes: ['prog'], summary: 'Program: tag và tín hiệu của từng cơ cấu, Sequence (SFC) step và transition, qualifier N S R P D L, biểu thức điều kiện, bảng vận hành Start / Stop / Reset, watchdog, chu kỳ máy, forcing, Text, mẫu.',
+    blocks: [
+      { p: 'Lập trình máy như PLC: đọc cảm biến, đóng mở van khí nén, chạy và dừng băng tải, chia độ bàn xoay, gắp đặt sản phẩm, theo từng bước của một **chu trình máy** (machine cycle). Mỗi cơ cấu có sẵn **lệnh** (output) và **trạng thái** (input) của nó; một **Sequence** là biểu đồ SFC / GRAFCET (IEC 61131-3) gồm các **step** nối bằng **transition**. Nhiều Sequence chạy song song, mỗi bước mô phỏng (1/60 s) quét một lần, như vòng quét của PLC. Luật **Line Logic** (IF-THEN, xem [[automation]]) vẫn giữ nguyên và chạy trước các Sequence.' },
+      { h: 'Khái niệm' },
+      { table: [
+        ['**Tag**', 'Tên ngắn của một thiết bị có tín hiệu: `PE1`, `CV1`, `RT1`, `CYL1`. Tự đặt theo loại và thứ tự trong dây chuyền; đổi ở tab **I/O Tags** (mọi chỗ dùng tag trong chương trình đổi theo, một bước Undo).'],
+        ['**Tín hiệu** (signal)', '`TAG.SIG`, ví dụ `PE1.ON`, `CYL1.AT_EXT`. **Input**: chương trình đọc (cảm biến ON, xi lanh đã ra hết). **Output**: chương trình ghi (lệnh): kiểu **level** (theo giá trị: cuộn van, công tắc tơ động cơ), **pulse** (tác dụng ở sườn lên: chia độ bàn, bắn pusher, chụp camera), **setpoint** (một số: vị trí đích, tốc độ). Kiểu dữ liệu `BOOL`, `INT`, `REAL`.'],
+        ['**Step**', '`S0`, `S1`…: một trạng thái của máy, có tên, ô **Initial** (step bắt đầu), **Timeout** (watchdog, giây) và các **action**. Step đang active tô xanh.'],
+        ['**Transition**', '`T0`, `T1`…: đi từ step này sang step khác khi **điều kiện** (biểu thức BOOL) đúng; **Delay**: điều kiện phải đúng liên tục chừng ấy giây. Nhiều transition cùng ra từ một step là rẽ nhánh (nhánh trên trước); một transition tới nhiều step là chạy song song (parallel), từ nhiều step là hợp nhánh (join, chờ đủ các step).'],
+        ['**Action**', 'Việc một step làm: `N CV1.RUN` (bật khi step active), `S` / `R` (set / reset giữ), `P` (một xung), `D` / `L` (trễ / giới hạn thời gian), `SET`, `INC` / `DEC`, `LOG`, `ALARM`.'],
+        ['**Variable**', 'Biến của chương trình (cờ BOOL, bộ đếm INT, số REAL) với giá trị đầu: tab **Variables**.'],
+      ], head: ['Từ', 'Nghĩa'] },
+      { h: 'Mở Program' },
+      { ul: [
+        'Bấm **Program** trên thanh Motion Study (cạnh **Line Logic**): khung **Program** mở ở dưới khung 3D. Kéo mép trên để đổi chiều cao (được nhớ); **×** hoặc Esc (khi con trỏ đang ở trong khung) để đóng; F1 khi đang ở trong khung mở trang này.',
+        'Bốn tab: **Sequences** (danh sách Sequence, bảng step và transition, sơ đồ SFC thu nhỏ), **I/O Tags** (mọi tín hiệu, địa chỉ PLC, giá trị lúc chạy, forcing), **Variables**, **Text** (cả chương trình dạng chữ).',
+        'Bên phải đầu khung là **bảng vận hành** (operator panel): đèn trạng thái, **Start**, **Stop**, **Reset**, **Step mode**, **Next**, **Ack**, số chu kỳ và thời gian chu kỳ.',
+        'Khi đang chạy mô phỏng, các ô sửa bị khóa (như Line Logic): bấm **Reset** của Motion Study (Home) để sửa. Forcing, bảng vận hành và chọn Sequence vẫn dùng được.',
+        '**Sequences**: **+ New** thêm Sequence rỗng, **From template…** tạo từ mẫu; **Duplicate**, **Delete**, ↑ ↓ đổi thứ tự. Trên bảng: **+ Step** chèn một step sau step đang chọn (kèm transition `TRUE`), các nút ⧉ ↑ ↓ ✕ của từng step, **+ Branch** thêm một transition ra từ step đó, **Renumber** đánh số lại `S0…`, `T0…` theo thứ tự.',
+        'Action: bấm **+** trong ô Actions (hay bấm một action để sửa): chọn qualifier, chọn **cơ cấu** (tag · tên) rồi lệnh của nó hiện ở ô kế tiếp (với `SET`: cả setpoint và biến; nhóm **Variables** / **Flags** liệt kê biến).',
+        'Điều kiện: gõ thẳng (có gợi ý mọi tín hiệu, biến, cờ step), hoặc bấm nút chọn điều kiện: **Mechanism** → **Signal** → `= TRUE` / `= FALSE` hay `> < =` một số → nối bằng `AND` / `OR` → **Insert**.',
+        'Lỗi (⛔, đỏ) và cảnh báo (⚠, cam) hiện dưới bảng; bấm vào một dòng để tới step hay transition đó. Sequence có lỗi không chạy (sự kiện alarm "has errors and does not run").',
+      ] },
+      { h: 'Tags và địa chỉ PLC' },
+      { ul: [
+        'Tag tự đặt theo tiền tố của loại: `CV` băng tải, `RT` bàn xoay, `AX` trục linear (và preset Pneumatic Cylinder), `CYL` xi lanh khí nén, `PU` Reject Pusher, `GR` tay kẹp, `VC` giác hút, `PE` cảm biến quang (retro, thru, diffuse, fiber, fork), `CS` cảm biến màu, `PX` tiệm cận, `DS` siêu âm / laser, `LC` light curtain, `ENC` encoder, `RS` cảm biến xi lanh, `LS` công tắc hành trình, `CAM` camera, `M` động cơ, `SV` servo. Đế, profile, hộp số, đèn, sản phẩm, PLC, IPC không có tín hiệu nên không có tag.',
+        'Tag: chữ cái đầu rồi chữ, số, `_` (tối đa 16 ký tự), không phân biệt hoa thường, không trùng; không dùng từ dành riêng `OP`, `SYS`, `TRUE`, `FALSE`, `AND`, `OR`, `XOR`, `NOT`, `RE`, `FE`, `ABS`, `MIN`, `MAX` và dạng `S3`, `T2`. Khi chương trình đã có Sequence, tag được giữ cố định (thêm, xóa thiết bị không làm đổi tên).',
+        'Địa chỉ: kiểu **Siemens** (`I0.0`…`I0.7`, `I1.0`…; `Q0.0`; analog `IW64`, `QW64`) hoặc **Mitsubishi** (`X0`…`X7`, `X10`… bát phân; `Y0`; analog `D100`, `D200`). **Assign addresses** đánh địa chỉ cho các tín hiệu chương trình dùng (hoặc tất cả); dòng **DI / DQ / AI / AQ** so với số I/O của các PLC trong dây chuyền (màu cam khi thiếu). Địa chỉ chỉ là nhãn, không đổi mô phỏng. **Export CSV**: bảng tag cho PLC thật.',
+      ] },
+      { h: 'Lệnh và trạng thái của từng cơ cấu' },
+      { table: [
+        ['Băng tải `CV`', '`RUN` (level: TRUE chạy, FALSE dừng; cả bộ cấp), `SPEED` (setpoint mm/s)', '`RUNNING`'],
+        ['Bàn xoay `RT`', '`INDEX` (pulse: quay một góc chia độ), `GOTO` (pulse: quay tới trạm `STATION_SP`), `STATION_SP` (setpoint INT 0…N−1), `HOME` (pulse: về trạm 0)', '`INPOS` (đứng yên ở một trạm), `BUSY`, `STATION`'],
+        ['Trục linear `AX`', '`GO_A`, `GO_B` (pulse: về A / B), `TARGET` (setpoint mm), `GO` (pulse: tới TARGET)', '`AT_A`, `AT_B` (±0,5 mm), `INPOS`, `BUSY`, `POS` (mm)'],
+        ['Xi lanh khí nén `CYL`', '`EXT`: van đơn (5/2 lò xo hồi) ra khi TRUE, lò xo kéo về khi FALSE; van kép (5/2 hai cuộn) sườn lên của `EXT` ra (giữ), sườn lên của `RET` về', '`AT_EXT`, `AT_RET` (công tắc từ ±1 mm), `POS` (mm), `BUSY`'],
+        ['Reject Pusher `PU`', '`FIRE` (pulse: một chu kỳ ra, dừng, về như luật Pusher Fire), `EXT` (level: ra và giữ ở cuối hành trình khi TRUE, về khi FALSE)', '`AT_EXT`, `AT_RET`, `BUSY`'],
+        ['Tay kẹp `GR`', '`CLOSE` (van đơn: kẹp khi TRUE, mở khi FALSE; van kép: sườn lên kẹp), `OPEN` (chỉ van kép: sườn lên mở)', '`CLOSED`, `OPENED`, `HOLD` (đang giữ sản phẩm)'],
+        ['Giác hút `VC`', '`VAC` (level: hút khi TRUE, nhả khi FALSE)', '`HOLD` (công tắc chân không, 0,1 s sau khi môi giác áp vào sản phẩm)'],
+        ['Cảm biến `PE` `PX` `DS`…', '–', '`ON` (sau NO / NC và on / off delay), `VALUE` (cảm biến đo: mm, encoder: xung), `NG` / `OK` (ON và sản phẩm đã được camera đánh giá NG / OK), `COUNT`'],
+        ['Camera `CAM`', '`TRIG` (pulse: chụp; Trigger không được Off)', '`DONE` (đã có kết quả sau lần TRIG cuối), `OK`, `NG`, `COUNT`'],
+        ['Động cơ `M`, servo `SV`', '– (chạy theo lệnh của băng tải, trục, bàn mà nó dẫn động)', '`RPM`'],
+        ['Hệ thống `OP`, `SYS`', '–', '`OP.START`, `OP.STOP`, `OP.RESET`, `OP.NEXT` (TRUE một lần quét khi bấm), `OP.RUN`, `OP.FAULT`, `OP.STEPMODE`; `SYS.FIRST` (lần quét đầu), `SYS.T` (giây từ khi chạy), `SYS.CLK1` (xung 1 Hz), `SYS.SCAN` (giây của lần quét)'],
+        ['Sequence', '–', '`S3.X` (step S3 đang active), `S3.T` (giây step S3 đã active), `SEQ2.S3.X`, `SEQ2.S3.T` (của Sequence khác), `SEQ2.CYCLES`, `SEQ2.CYCLE_T`'],
+      ], head: ['Cơ cấu', 'Lệnh (output)', 'Trạng thái (input)'] },
+      { p: 'Bàn xoay và trục do chương trình điều khiển cần **Motion type** = **Triggered**; camera cần **Trigger** khác Off. Xi lanh khí nén, tay kẹp, giác hút chỉ chuyển động khi chương trình đóng van của chúng (tham số **Valve**, **Rod speed**, **Jaw time**, **Finger opening**: xem [[mech]]); tay kẹp hay giác hút gắn trên đầu cần xi lanh gắp sản phẩm và mang nó theo mọi chuyển động, nhả ra thì đặt lên băng tải hay bàn ở dưới.' },
+      { h: 'Qualifier N S R P D L, SET, INC, LOG, ALARM' },
+      { table: [
+        ['`N CYL1.EXT`', 'TRUE khi step active (không nhớ). Output BOOL hoặc biến BOOL.'],
+        ['`S GR1.CLOSE`', 'Set khi vào step, giữ TRUE qua các step sau cho tới một `R`.'],
+        ['`R GR1.CLOSE`', 'Reset khi vào step (xóa giá trị đã `S`).'],
+        ['`P RT1.INDEX`', 'TRUE đúng một lần quét khi vào step: sườn lên cho lệnh pulse.'],
+        ['`D CV1.RUN, 2s`', 'TRUE khi step active và đã active ít nhất 2 s (trễ).'],
+        ['`L CV1.RUN, 2s`', 'TRUE khi step active nhưng chưa quá 2 s (giới hạn).'],
+        ['`SET AX1.TARGET := 250`', 'Khi vào step: ghi giá trị biểu thức vào biến hay setpoint (`AX1.TARGET`, `RT1.STATION_SP`, `CV1.SPEED`).'],
+        ['`INC nParts` / `DEC nParts`', 'Khi vào step: biến INT cộng / trừ 1.'],
+        ['`LOG "text"`', 'Khi vào step: ghi một dòng vào nhật ký sự kiện (**Statistics**).'],
+        ['`ALARM "text"`', 'Khi vào step: báo lỗi như watchdog (Sequence có Fault = Stop thì máy dừng ở FAULT).'],
+      ], head: ['Action', 'Nghĩa'] },
+      { p: 'Một output nhiều step cùng ghi: TRUE nếu bất kỳ action nào đang bật nó. Output chương trình không ghi thì không bị đụng tới (băng tải không có trong chương trình chạy theo **State** của nó). Chương trình chỉ ghi output khi giá trị đổi, nên luật Line Logic cùng ghi một output thì lần đổi sau cùng thắng.' },
+      { h: 'Biểu thức điều kiện' },
+      { ul: [
+        'Toán tử: `NOT` (`!`), `* /`, `+ -`, so sánh `= <> < <= > >=` (`==`, `!=`), `AND` (`&&`, `&`), `OR` (`||`), `XOR`; ngoặc `( )`. Ví dụ: `PE1.ON AND NOT CYL1.BUSY`, `DS1.VALUE > 120`, `nParts >= 10 OR OP.STOP`.',
+        'Thời gian: `200ms`, `1.5s`, `T#2s` (giây). Ví dụ `S2.T > 1.5s`: step S2 đã active hơn 1,5 s.',
+        'Hàm: `RE(PE1.ON)` sườn lên, `FE(PE1.ON)` sườn xuống (so với lần quét trước), `ABS(x)`, `MIN(a, b)`, `MAX(a, b)`.',
+        'Kiểu: tín hiệu BOOL dùng với AND / OR (hoặc so sánh `= TRUE`), số dùng với so sánh; điều kiện phải là BOOL. Chia cho 0 ra 0. Lỗi ghi rõ cột: "T1 condition, col 12: expected a value after AND".',
+      ] },
+      { h: 'Bảng vận hành (operator panel)' },
+      { table: [
+        ['**Start**', 'IDLE → RUN: mọi step Initial active, biến về giá trị đầu. STOP / FAULT → RUN: chạy tiếp từ chỗ đang dừng (FAULT: xác nhận lỗi). Nếu mô phỏng chưa chạy, Start bấm luôn **Play**.'],
+        ['**Stop**', 'RUN → STOP: dừng chuyển step và bộ đếm thời gian; các output **giữ nguyên** (van ở đâu ở đó, băng tải giữ trạng thái). Chương trình đọc `OP.STOP` để tự làm "dừng cuối chu kỳ".'],
+        ['**Reset**', 'Về IDLE: bỏ mọi step active, latch về 0, biến về giá trị đầu, nhả các output chương trình đã ghi (băng tải về State của nó, xi lanh van đơn về, giác hút nhả), xóa báo lỗi. Khác với **Reset** của Motion Study (Home), nút đưa cả hệ về trước khi chạy.'],
+        ['**Step mode**', 'Chạy từng bước: transition chỉ chuyển khi bấm **Next** (điều kiện vẫn phải đúng).'],
+        ['**Next**', 'Cho phép một lần chuyển step ở Step mode.'],
+        ['**Ack**', 'Xác nhận (xóa) báo lỗi; FAULT vẫn giữ tới khi Start hay Reset.'],
+      ], head: ['Nút', 'Làm gì'] },
+      { p: 'Trạng thái: **READY** (chưa chạy), **RUN**, **STOP**, **FAULT**, **IDLE**; đèn xanh RUN, vàng STOP, đỏ FAULT. **Auto start** (mặc định bật, `PROGRAM AUTO`): chương trình vào RUN ngay khi bấm Play; `PROGRAM MANUAL`: chờ **Start**.' },
+      { h: 'Watchdog và chu kỳ máy' },
+      { ul: [
+        '**Timeout** của step: step active lâu hơn chừng ấy giây thì báo lỗi `Step S2 "Push" of Infeed took longer than 3 s`. Sequence có **Fault** = **Stop**: máy sang FAULT (như Stop, output giữ); **Warn**: chỉ ghi nhật ký, vẫn chạy.',
+        '**Cycle**: step mà mỗi lần transition quay về nó là xong một chu kỳ (mặc định step Initial đầu tiên). Bảng vận hành và **Statistics** (mục **Sequences**) cho số chu kỳ, thời gian chu kỳ lần cuối, nhỏ nhất, trung bình, lớn nhất; `SEQ1.CYCLES`, `SEQ1.CYCLE_T` dùng được trong điều kiện.',
+        'Nhật ký sự kiện có thêm `step` (một step active), `cycle`, `alarm`, `log`, `prog` (trạng thái vận hành), `force`, `pick` / `place` (tay kẹp, giác hút).',
+      ] },
+      { h: 'Forcing khi chạy thử' },
+      { ul: [
+        'Tab **I/O Tags**, cột **Force**: ép một input (cảm biến ON / OFF, một giá trị đo) hay một output (đẩy xi lanh ra, chạy băng tải) bất kể chương trình, để chạy thử từng cơ cấu (commissioning). Dòng bị ép có vạch cam và chữ **F**; thanh trạng thái hiện **FORCED n**.',
+        'Input bị ép chỉ Sequence thấy (luật Line Logic vẫn theo cảm biến thật). Output bị ép được ghi ra thiết bị khi mô phỏng chạy (Play hay Step), kể cả khi chưa có chương trình.',
+        'Forcing không lưu vào file và vẫn giữ sau Reset; **Clear forces** bỏ hết.',
+      ] },
+      { h: 'Text' },
+      { p: 'Tab **Text**: cả chương trình dạng chữ (giống SFC của IEC), để copy, so sánh, gửi cho người khác hay cho AI agent. Sửa rồi bấm **Apply** (một bước Undo; lỗi ghi `dòng:cột`, bấm để tới chỗ đó), **Revert** bỏ chỗ đã sửa. Tag và địa chỉ không nằm trong text (thuộc thiết bị, sửa ở tab I/O Tags).' },
+      { code: '// comment\nPROGRAM AUTO                                   // AUTO | MANUAL\nVAR\n  nParts : INT := 0;   // mô tả\nEND_VAR\nSEQUENCE SEQ1 "Tên" FAULT WARN CYCLE S0         // DISABLED | FAULT STOP|WARN | CYCLE <step>: không bắt buộc\n  STEP S0 INITIAL "Tên step" TIMEOUT 3s\n    N CV1.RUN\n    D CV1.RUN, 2s\n    SET AX1.TARGET := 250\n    INC nParts\n    LOG "text"\n  TRANSITION T0 FROM S0 TO S1, S2 DELAY 0.5s WHEN PE1.ON AND NOT CYL1.BUSY\nEND_SEQUENCE' },
+      { h: 'Mẫu (templates)' },
+      { p: '**From template…** hỏi thiết bị cho từng vai trò (chỉ liệt kê thiết bị đúng loại) và vài tham số, rồi thêm một Sequence hoàn chỉnh (một bước Undo):' },
+      { table: [
+        ['**Stop a conveyor at a sensor**', 'Băng tải chạy tới khi cảm biến thấy sản phẩm, dừng N giây, chạy lại tới khi sản phẩm qua khỏi.'],
+        ['**Push onto a rotary table and index**', 'Cảm biến → dừng băng → pusher đẩy sản phẩm lên bàn → về → bàn chia độ → chờ INPOS → chạy lại (ví dụ dưới đây).'],
+        ['**Inspect and reject NG**', 'Cảm biến → camera chụp → NG: pusher đẩy ra rồi về; OK: đi tiếp (rẽ nhánh).'],
+        ['**Pick and place**', 'Có sản phẩm → xi lanh xuống → kẹp (hay hút) → chờ HOLD → lên → trục tới B → xuống → nhả → lên → trục về A.'],
+        ['**Cylinder in and out**', 'Ra, chờ AT_EXT, dừng, về, chờ AT_RET, dừng, lặp lại.'],
+        ['**Index a rotary table**', 'Chia độ, chờ INPOS, dừng, lặp lại.'],
+      ], head: ['Mẫu', 'Chu trình'] },
+      { h: 'Ví dụ: băng tải, đẩy sang bàn xoay, chia độ' },
+      { p: 'Băng tải `CV1` (dài 1500, rộng 300, cao 750, 150 mm/s, cấp sản phẩm mỗi 4 s), Photo Eye `PE1` gần cuối băng, Reject Pusher `PU1` ở mép gần (−Y) cùng vị trí X, hành trình 400 mm, bàn xoay `RT1` (Ø500, cao 750, **Motion type** Triggered, góc chia 90°, dỡ sản phẩm sau 180°) bên +Y của băng để sản phẩm bị đẩy rơi lên bàn. Chu trình: băng chạy tới khi PE1 thấy sản phẩm → dừng băng, đẩy sản phẩm lên bàn (đếm `nParts`) → pusher về → bàn quay một trạm → chờ bàn tới vị trí → băng chạy lại.' },
+      { code: PROG_TEXT },
+      { p: 'Cùng ví dụ qua API (dán vào console của trình duyệt):' },
+      { code: PROG_EXAMPLE },
+      { code: PROG_EXAMPLE_ADD },
+      { h: 'Lỗi thường gặp' },
+      { ul: [
+        '⚠ "RT1 is not in Triggered mode (Motion type), so it does not move": chọn bàn xoay (trục linear) và đặt **Motion type** = **Triggered**.',
+        '⛔ "CYL1 has a single solenoid valve: no RET coil (use R / FALSE on EXT)": xi lanh van đơn chỉ có cuộn `EXT`; muốn dùng `RET` thì đặt **Valve** = Double solenoid. Tay kẹp tương tự với `OPEN`.',
+        '⚠ "P on CV1.RUN (a level output) acts for one scan (1/60 s): use N, or S and R": lệnh level cần giữ (N, hoặc S rồi R); P chỉ dành cho lệnh pulse (`INDEX`, `FIRE`, `TRIG`, `GO_A`…).',
+        '⚠ "S on RT1.INDEX (a pulse command) acts once; use P".',
+        '⛔ "No initial step": tick **Initial** ở step bắt đầu. ⚠ "Step S5 has no transition out": Sequence dừng ở đó.',
+        '⛔ "PE1.ON is an input: a program reads it, it does not write it": action chỉ ghi output và biến.',
+        'Sản phẩm không lên bàn: đặt pusher cùng X với cảm biến, hành trình đủ dài để tâm sản phẩm qua mép băng, bàn sát mép băng cùng độ cao.',
+      ] },
+      { h: 'Qua API' },
+      { p: '`sim.seq.add / get / list / update / remove`, `addStep / updateStep / removeStep`, `addTrans / updateTrans / removeTrans`, `renumber`, `vars / addVar / updateVar / removeVar`, `text / setText`, `check`, `schema`, `templates / fromTemplate`, `setAuto`, `start / stop / reset / next / ack / stepMode / state`; `sim.io.list / get / read / rename / setAddr / setStyle / assign / force / unforce / unforceAll / forces / pulse / exportCsv`. Xem [[api]].' },
     ],
   },
   {

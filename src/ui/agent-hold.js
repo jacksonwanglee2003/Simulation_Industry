@@ -29,11 +29,12 @@ export function held() {
 
 // Controls that only view or export: they work while an agent's batch works. Also: the bar's Stop, a link that
 // downloads a file (Save, exports: download() in dialogs.js clicks one), a dialog button that only copies (data-safe),
-// opening Line Logic (its rules stay held), and the library's Favourites (kept in the library, not the document).
+// opening Line Logic (its rules stay held), the Program dock's tabs, sequence list and I/O filter (its edits stay held), and the library's Favourites (kept in the library, not the document).
 const VIEW = ['#agentBar', 'a[download]', '[data-safe]', '#bLogic', '[data-lfav]', '#lSelFav', '#bHelp', '#bSide', '#bLib', '#bTheme', '#bPng', '#bSave', '#pSave', '#pStep', '#bAsmStep', '#bFit', '#pNormal', '#pIso', '#pPlanes', '#pFit',
   '#bMeasure', '#bStats', '#bInterf', '#bBom', '#bRec', '#recBadge', '#rate', '#lExport', '#lPack', '#lStorage', '#lView', '#lPick', '#lSelAll', '#lSelExp', '#lCat', '#lSort',
   '#q', '#mtTree', '#mtPm', '#ptFeat', '#ptSketch', '#ribTabs', '#pribTabs', '#help', '#toast', '[data-view]', '[data-tool]', '[data-set]', '[data-vm]', '[data-lsel]',
-  '[data-mhelp]', '[data-help]', '[data-csys]', '[data-unsel]', '.eye', '.tabs', 'summary'].join(',');
+  '[data-mhelp]', '[data-help]', '[data-csys]', '[data-unsel]', '.eye', '.tabs', 'summary',
+  '#bProg', '#dockClose', '#dockGrip', '[data-dtab]', '#sbForce', '#seqList', '#ioFilter', '#ioShow', '#ioCsv'].join(',');
 // The right-click menu's rows that only view.
 const VIEW_ROWS = /^(Normal To|Zoom to Fit|Zoom to Selection|Top View|View Through Camera|Show Coordinate System|Hide Coordinate System|Clear Selection|Cancel|Show|Hide|Hide All Planes|Show All Planes|Properties|Export Component…|Version History…)$/;
 // Cancel and Close: they never change the document.

@@ -1,6 +1,6 @@
 // The Help panel (its labels are English like the rest of the interface, its guide Vietnamese): a drawer on the right (over the Component Library, so the 3D view stays in sight) with the
 // topic list, a search box and the topic. F1 or the ? button opens it on the topic of the environment in use
-// (Layout, Assembly, Library, Part, a sketch); Esc closes it. The text is in src/help/content.js; the
+// (Layout, Assembly, Library, Part, a sketch, the Program dock); Esc closes it. The text is in src/help/content.js; the
 // 'API cho agent' topic is written from the API's own descriptions (src/api), the same source as docs/API.md.
 import { S } from '../core/state.js';
 import { $, esc } from '../core/util.js';
@@ -19,6 +19,9 @@ export function helpContext() {
   if (S.meas && S.mode !== 'part') return 'measure';
   if (S.mode === 'part') return S.pe && S.pe.fi >= 0 ? 'sketch' : 'part';
   if (S.mode === 'design') return S.design && S.design.env === 'asm' ? 'assembly' : 'library';
+  // the Program dock, open and with the focus in it (F1 there opens the Program topic)
+  const ae = document.activeElement;
+  if (document.body.classList.contains('dockOpen') && ae && ae.closest && ae.closest('#dock')) return 'prog';
   return S.pm === 'logic' || S.pm === 'stats' ? 'logic' : 'line';
 }
 

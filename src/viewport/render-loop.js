@@ -9,6 +9,7 @@ import { advance } from '../document/playback.js';
 import { ovl, syncOverlays } from '../ui/mate-manager.js';
 import { livePos, refreshOverview } from '../ui/properties.js';
 import { refreshStats } from '../ui/stats.js';
+import { dockOpen, refreshProg } from '../ui/prog-dock.js';
 import { throughCamera } from './views.js';
 import { controls, fitClip } from './camera-controls.js';
 import { camera, renderer, scene, selHelper, stage, world } from './scene.js';
@@ -28,7 +29,7 @@ export function resize() {
 
 // A safety net for changes that come from none of the sources below: draw once every HEARTBEAT ms.
 const HEARTBEAT = 2000;
-let statT = 0, last = performance.now(), uiT = 0, drawnAt = -1e9, camKey = '', shownT = '';
+let statT = 0, progT = 0, last = performance.now(), uiT = 0, drawnAt = -1e9, camKey = '', shownT = '';
 export const stats = { frames: 0, draws: 0 };
 let mo = null;
 // The camera as a short string, to notice a view change made by code (a standard view, Zoom to Fit).
@@ -44,6 +45,8 @@ export function frame(now) {
     invalidate();
     advance(dt * S.rate);
     if (S.thru) throughCamera(S.thru); // View Through Camera follows a camera that moves (on an axis)
+    // the Program dock: at most 4 times a second, classes and texts only (ui/prog-dock.js)
+    if (now - progT > 250 && dockOpen()) { progT = now; refreshProg(); }
     if (now - uiT > 120) { uiT = now; setSimT(); livePos(); if (S.pm === 'stats' && S.mode === 'line') { if (now - statT > 250) { statT = now; refreshStats(); } } else if (!cur() && S.tab === 'prop' && !(S.pm && S.mode === 'line')) refreshOverview(); }
   } else setSimT();
   const k = camSig(); if (k !== camKey) { camKey = k; invalidate(); }
@@ -80,7 +83,7 @@ export function init() {
   // Anything that updates the page (tree, Property Manager) usually changes the model too. The readouts that
   // follow the mouse (coordinates, the cursor shape, a dragged library item), the run time and run-state chip and toasts
   // do not.
-  const quiet = new Set(['co', 'simT', 'simS', 'toast', 'ghost']);
+  const quiet = new Set(['co', 'simT', 'simS', 'toast', 'ghost', 'dock', 'sbForce']); // the Program dock is outside the 3D view
   const counts = r => {
     for (let n = r.target; n && n !== document.body; n = n.parentNode) if (n.id && quiet.has(n.id)) return false;
     return !(r.type === 'attributes' && r.attributeName === 'class' && r.target === stage);

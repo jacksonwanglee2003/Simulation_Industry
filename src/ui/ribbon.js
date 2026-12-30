@@ -27,6 +27,7 @@ import { ICONS } from './icons.js';
 import { logicOf } from '../simulation/logic.js';
 import { closeLogic, openLogic } from './logic-pm.js';
 import { closeStats, openStats } from './stats.js';
+import { dockUi } from './prog-dock.js';
 import { measPrompt } from './measure-pm.js';
 
 // Confirmation corner: OK and Cancel at the top right of the graphics area while a command is open.
@@ -57,6 +58,7 @@ export function ui() {
   $('#bDetach').disabled = !it || !(it.parent || mateCount(it.id)) || lk || !!S.mate;
   $('#bUndo').disabled = !undoS.length || lk; $('#bRedo').disabled = !redoS.length || lk;
   for (const [id, k] of [['#bLogic', 'logic'], ['#bStats', 'stats']]) { const b = $(id); b.classList.toggle('on', S.pm === k); b.setAttribute('aria-pressed', S.pm === k ? 'true' : 'false'); }
+  dockUi(); // the Program dock: its button, and the dock made again when the program or the run state changed
   const pb = $('#bPlay'); pb.classList.toggle('on', S.play);
   pb.querySelector('span').textContent = S.play ? 'Pause' : (world.t > 0 ? 'Resume' : 'Play');
   pb.querySelector('svg').innerHTML = S.play ? ICONS.pause : ICONS.play;
@@ -129,7 +131,7 @@ export function openLineFile(name, text, { onConflict = null } = {}) {
     pushUndo(); S.sel = null; S.isDemo = false; opened.defaulted = junk;
     const lg = logicOf(o);
     loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates, ...lg }); persist();
-    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}${junk.length ? `. ${junk.length} value${junk.length === 1 ? ' was' : 's were'} invalid and ${junk.length === 1 ? 'was' : 'were'} repaired (clamped to the range, rounded or set to the default): ${junk.slice(0, 4).map(x => `${x.name} ${x.param}`).join(', ')}${junk.length > 4 ? ', …' : ''}` : ''}`);
+    toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}${lg.prog && lg.prog.charts && lg.prog.charts.length ? `, ${lg.prog.charts.length} sequence${lg.prog.charts.length === 1 ? '' : 's'}` : ''}${junk.length ? `. ${junk.length} value${junk.length === 1 ? ' was' : 's were'} invalid and ${junk.length === 1 ? 'was' : 'were'} repaired (clamped to the range, rounded or set to the default): ${junk.slice(0, 4).map(x => `${x.name} ${x.param}`).join(', ')}${junk.length > 4 ? ', …' : ''}` : ''}`);
     return true;
   } catch (_) { toast('This file is not in this app\'s format'); return false; }
 }

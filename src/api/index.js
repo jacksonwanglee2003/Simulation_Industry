@@ -14,6 +14,7 @@ import './run.js';
 import './logic.js';
 import './seq.js';
 import './io.js';
+import './seq-templates.js';
 import './view.js';
 import './record.js';
 import './assembly.js';

@@ -12,7 +12,9 @@ if (!savedSet.gpu) { savedSet.shadow = 0; savedSet.gpu = 1; }
 
 export const S = {
   rev: 0, doc: null, sel: null, pm: null, thru: null, tool: 'select', mate: null, mc: null, mres: {}, play: false, rate: 1, tab: 'prop', isDemo: false, mode: 'line', dof: {}, design: null, part: null, pe: null,
-  set: { grid: 1, snap: 1, fov: 1, shadow: 0, axes: 1, hall: 1, ...savedSet },
+  set: { grid: 1, snap: 1, fov: 1, shadow: 0, axes: 1, hall: 1, dockH: 300, ...savedSet },
+  // the Program dock (ui/prog-dock.js): its tab ('seq' | 'io' | 'vars' | 'text'), the sequence shown, the selected step, the I/O filter
+  dock: { tab: 'seq', chart: null, step: null, io: { q: '', show: 'all', all: false } },
 };
 // An agent's batch and the person (ui/agent-hold.js): batch counts the API batches open now (sim.app.batch, the
 // outermost and the ones that joined it), api the API calls running synchronously right now (the JS call stack). While

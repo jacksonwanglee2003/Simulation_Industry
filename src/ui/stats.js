@@ -25,11 +25,14 @@ const prodVals = s => ({
   removed: String(s.removed), unloaded: String(s.unloaded), rejected: `${s.rejected}${s.rejected ? ` <small>(${s.rejectedNG} NG)</small>` : ''}`, throughput: nf(s.throughput, 2) + ' /min',
 });
 const camsOf = s => s.cameras.filter(c => c.trigger !== 'off' || c.triggers);
+// a sequence's row after its name: state, cycles, last / avg / min / max cycle time
+const cyT = x => x == null || !Number.isFinite(x) ? '–' : nf(x, 2);
+const seqCells = q => [String(q.state || '').toUpperCase() || '–', String(q.cycles || 0), cyT(q.last), cyT(q.avg), cyT(q.min), cyT(q.max)];
 const logNote = n => `Showing the last ${LOG_ROWS} of ${n} events. Export CSV has all of them.`;
 const headText = () => `${world.t > 0 ? (S.play ? 'Running' : 'Paused') + ' at ' + nf(world.t, 2) + ' s' : 'Ready · click Play or Step to collect numbers'}. Reset clears them.`;
 // What decides the panel's layout (its sections and rows); while it stays the same a refresh only writes numbers.
 const shapeOf = (s, evs) => JSON.stringify([s.sensors.map(x => [x.id, x.name]), camsOf(s).map(c => [c.id, c.name]), s.pushers.map(p => [p.id, p.name]),
-  s.rules.map(r => [r.id, r.name, r.on, r.text]), evs.length > 0]);
+  s.rules.map(r => [r.id, r.name, r.on, r.text]), (s.seq || []).map(q => [q.id, q.tag, q.name]), evs.length > 0]);
 let built = null; // { key, n, evs } of the last panel body made by bodyHTML
 
 function bodyHTML(s = lineStats(world)) {
@@ -40,12 +43,13 @@ function bodyHTML(s = lineStats(world)) {
   const insp = cams.length ? sec('Inspections', tbl(['Camera', 'Triggers', 'Whole', 'Partly', 'Missed', 'OK', 'NG'], cams.map(c => `<tr data-cam="${esc(c.id)}"><td>${esc(c.name)}</td><td class="n">${c.triggers}</td><td class="n">${c.full}</td><td class="n">${c.partial}</td><td class="n">${c.missed}</td><td class="n ok">${c.ok}</td><td class="n ng${c.ng ? ' hot' : ''}">${c.ng}</td></tr>`)) + '<small class="h">Whole: products whole in the field of view and in focus. Partly: partly in view or out of focus (a missed image). Missed: triggers that saw no whole product.</small>') : '';
   const push = s.pushers.length ? sec('Pushers', tbl(['Pusher', 'Fired', 'Rejected'], s.pushers.map(p => `<tr data-push="${esc(p.id)}"><td>${esc(p.name)}</td><td class="n">${p.fired}</td><td class="n">${p.rejected}</td></tr>`))) : '';
   const rules = s.rules.length ? sec('Rules', tbl(['Rule', 'Fired'], s.rules.map(r => `<tr data-rule="${esc(r.id)}" title="${esc(r.text)}"${r.on ? '' : ' class="off"'}><td>${esc(r.name)}</td><td class="n">${r.fired}</td></tr>`))) : '';
+  const seq = s.seq && s.seq.length ? sec('Sequences', tbl(['Sequence', 'State', 'Cycles', 'Last', 'Avg', 'Min', 'Max'], s.seq.map(q => `<tr data-seq="${esc(q.id)}"><td>${esc(q.tag)} · ${esc(q.name)}</td>${seqCells(q).map((x, j) => `<td${j ? ' class="n"' : ''}>${esc(x)}</td>`).join('')}</tr>`)) + '<small class="h">Program sequences: machine cycles done and their times in seconds (the last, the mean, the shortest, the longest). Program › Sequences.</small>') : '';
   const evs = world.events, from = Math.max(0, evs.length - LOG_ROWS);
   const log = evs.slice(from).map(logRow);
   const logSec = sec(`Event Log (${evs.length})`, `${evs.length ? `<div class="slog" id="sLog">${tbl(['t (s)', 'Event', 'Item', 'Product', 'Detail'], log)}</div>${from ? `<small class="h">${logNote(evs.length)}</small>` : ''}` : '<div class="empty">No events yet. Click Play or Step: transfers, photo eyes, inspections, rejects and rules are listed here.</div>'}
     <div class="acts"><button class="btn" id="sCsv"${evs.length ? '' : ' disabled'} title="Download the event log as a .csv file (one row per event)">Export CSV</button></div>`);
   built = { key: shapeOf(s, evs), n: evs.length, evs };
-  return sec('Production', prod) + eyes + insp + push + rules + logSec;
+  return sec('Production', prod) + eyes + insp + push + rules + seq + logSec;
 }
 export function statsHTML() {
   return `<div class="hd pmhd"><h2>${ic('stats')} Statistics</h2><div>${headText()}</div><button class="btn" id="sClose" title="Close Statistics (Esc)">Close</button></div><div id="statsBody">${bodyHTML()}</div>`;
@@ -62,6 +66,8 @@ function patch(b, s, evs, st, atEnd) {
   camsOf(s).forEach((x, k) => { const r = cams[k]; if (!r) return; const c = r.children; [x.triggers, x.full, x.partial, x.missed, x.ok, x.ng].forEach((v, j) => setT(c[j + 1], String(v))); c[6].classList.toggle('hot', !!x.ng); });
   const push = b.querySelectorAll('tr[data-push]');
   s.pushers.forEach((p, k) => { const r = push[k]; if (r) { setT(r.children[1], String(p.fired)); setT(r.children[2], String(p.rejected)); } });
+  const seqs = b.querySelectorAll('tr[data-seq]');
+  (s.seq || []).forEach((q, k) => { const r = seqs[k]; if (r) seqCells(q).forEach((x, j) => setT(r.children[j + 1], x)); });
   const rules = b.querySelectorAll('tr[data-rule]');
   s.rules.forEach((x, k) => { const r = rules[k]; if (r) setT(r.children[1], String(x.fired)); });
   const lg = $('#sLog');

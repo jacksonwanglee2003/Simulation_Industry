@@ -143,12 +143,33 @@
     <button class="hb part-only" id="pFit" title="Zoom to Fit (F)"><svg class="i xi" viewBox="0 0 24 24" data-ic="fit"></svg><span class="hl">Zoom to Fit</span></button>
    </div>
   </div>
+  <div id="dock" role="region" aria-label="Program">
+   <div id="dockGrip" role="separator" aria-orientation="horizontal" aria-label="Resize the Program dock (arrow keys)" title="Drag to resize"></div>
+   <div class="dkh">
+    <b class="dkt">Program</b>
+    <div class="dtabs" role="tablist" aria-label="Program"><button type="button" data-dtab="seq" role="tab" aria-controls="dSeq" title="Sequences: machine cycles as steps and transitions (SFC)">Sequences</button><button type="button" data-dtab="io" role="tab" aria-controls="dIo" title="I/O Tags: every signal, PLC addresses, values, forcing">I/O Tags</button><button type="button" data-dtab="vars" role="tab" aria-controls="dVars" title="Variables: flags, counters and numbers of the program">Variables</button><button type="button" data-dtab="text" role="tab" aria-controls="dText" title="Text: the whole program as text">Text</button></div>
+    <div id="opPanel" role="group" aria-label="Operator panel">
+     <span id="opLamp" class="idle" aria-hidden="true"></span><b id="opState" role="status">READY</b>
+     <button type="button" class="ob" id="opStart" title="Start — run the sequences (IDLE: from their initial steps; STOP / FAULT: go on). Presses Play when the simulation is not running">Start</button>
+     <button type="button" class="ob" id="opStop" title="Stop — freeze the sequences and their timers; outputs keep their state">Stop</button>
+     <button type="button" class="ob" id="opReset" title="Reset (sequences to their initial steps) — IDLE: steps off, variables to their initial values, outputs released. Not the Motion Study Reset">Reset</button>
+     <button type="button" class="ob" id="opStepMode" aria-pressed="false" title="Step mode — a transition fires only after Next">Step mode</button>
+     <button type="button" class="ob" id="opNext" title="Next — let one transition fire (Step mode)">Next</button>
+     <button type="button" class="ob" id="opAck" title="Ack — acknowledge the alarms">Ack</button>
+     <label class="ck" title="Auto start: the program runs (RUN) as soon as the simulation starts; off: it waits for Start"><input type="checkbox" id="opAuto" checked> Auto</label>
+     <span id="opCycle" title="Cycles of the selected sequence · the last cycle time"></span>
+    </div>
+    <button type="button" id="dockClose" title="Close the Program dock (Esc)" aria-label="Close the Program dock">×</button>
+   </div>
+   <div id="dockBody"><div id="dSeq" class="dpane" role="tabpanel" aria-label="Sequences"></div><div id="dIo" class="dpane" role="tabpanel" aria-label="I/O Tags" hidden></div><div id="dVars" class="dpane" role="tabpanel" aria-label="Variables" hidden></div><div id="dText" class="dpane" role="tabpanel" aria-label="Text" hidden></div></div>
+  </div>
   <div id="mm" class="simg"><div class="mmt"><span>Motion Study</span></div><div class="bs">
    <button class="rb play" id="bPlay" title="Play / Pause (Space) — run or pause the simulation"><svg class="i xi" viewBox="0 0 24 24" data-ic="play"></svg><span>Play</span></button>
    <button class="rb" id="bStep" title="Step (.) — advance 0.1 s"><svg class="i xi" viewBox="0 0 24 24" data-ic="stepFwd"></svg>Step</button>
    <button class="rb" id="bReset" title="Reset (Home) — return the system to where it was before the run"><svg class="i xi" viewBox="0 0 24 24" data-ic="reset"></svg>Reset</button>
    <button class="rb rec" id="bRec" title="Record — a video of the 3D view"><svg class="i xi r0" viewBox="0 0 24 24" data-ic="rec"></svg><svg class="i xi r1" viewBox="0 0 24 24" data-ic="recStop"></svg><span class="rl">Record</span></button>
    <button class="rb line-only" id="bLogic" title="Line Logic — IF-THEN rules between sensors, cameras and the equipment (sensor ON → stop a conveyor, trigger a camera, fire a pusher...)" aria-pressed="false"><svg class="i xi" viewBox="0 0 24 24" data-ic="logic"></svg><span>Line Logic</span></button>
+   <button class="rb line-only" id="bProg" title="Program — machine-cycle sequences (SFC), I/O tags, forcing and the operator panel" aria-pressed="false" aria-controls="dock"><svg class="i xi" viewBox="0 0 24 24" data-ic="prog"></svg><span>Program</span></button>
    <button class="rb line-only" id="bStats" title="Statistics — products fed, inspected, rejected, throughput and cycle time, and the event log of the run (Export CSV)" aria-pressed="false"><svg class="i xi" viewBox="0 0 24 24" data-ic="stats"></svg><span>Statistics</span></button>
    <div class="rsel"><label for="rate">Speed</label><select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
    <div class="simt"><b id="simT">0.00 s</b><small id="simS">Ready</small></div>
@@ -158,6 +179,7 @@
    <div id="prompt"></div>
    <button class="tg line-only" data-set="grid" aria-pressed="false" title="Show the 100 mm grid">Grid</button>
    <button class="tg" data-set="snap" aria-pressed="false" title="Snap to 10 mm and 15° (hold Shift to skip)">Snap</button>
+   <button type="button" id="sbForce" class="line-only" hidden title="Signals are forced (Program › I/O Tags): click to see them">FORCED 0</button>
    <span class="sp"></span>
    <button class="tg" data-set="fov" aria-pressed="false" title="Show camera fields of view">Field of View</button>
    <button class="tg line-only" data-set="hall" aria-pressed="false" title="Show the factory building around the line">Building</button>

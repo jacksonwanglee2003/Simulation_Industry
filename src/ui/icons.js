@@ -196,6 +196,10 @@ I.reset = bar(4.5, 5, 3.6, 14) + tri([[20, 5], [9.5, 12], [20, 19]], 'blue');
 I.logic = `<path d="M7.5 2.5l5 5-5 5-5-5z" fill="url(#ig-gt)" stroke="#7a5512" stroke-width="1" stroke-linejoin="round"/><path d="M7.5 12.5v4.5h4" fill="none" stroke="${INK}" stroke-width="1.2"/>`
   + `<rect x="11.5" y="13.5" width="10" height="7" rx="1" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width="1"/><path d="M12.5 7.5h5.5v6" fill="none" stroke="${INK}" stroke-width="1.2" stroke-dasharray="1.6 1"/>`
   + `<path d="M14 17h5" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`;
+// Program: an SFC chart — the initial step (double box), a transition bar, the next step, and a jump back on the left
+I.prog = `<rect x="7" y="2" width="10" height="6.5" rx=".5" fill="url(#ig-page)" stroke="#1d4f9e" stroke-width="1"/><rect x="8.6" y="3.6" width="6.8" height="3.3" fill="none" stroke="#1d4f9e" stroke-width=".8"/>`
+  + `<path d="M12 8.5v7" stroke="${INK}" stroke-width="1.2"/><path d="M9 12h6" stroke="${INK}" stroke-width="2"/>`
+  + `<rect x="7" y="15.5" width="10" height="6.5" rx=".5" fill="url(#ig-blue)" stroke="#1d4f9e" stroke-width="1"/><path d="M7 18.7H3.5V5.2H7" fill="none" stroke="${INK}" stroke-width="1" stroke-dasharray="1.6 1"/>`;
 // Statistics: a bar chart with a rising trend
 I.stats = `<path d="M3 3.5V20.5H21.5" fill="none" stroke="${INK}" stroke-width="1.2"/>` + bar(5.5, 13, 3.2, 7) + bar(10, 9, 3.2, 11) + bar(14.5, 11, 3.2, 9)
   + `<rect x="19" y="5" width="2.4" height="15" rx=".6" fill="url(#ig-green)" stroke="#1f6b2a" stroke-width="1"/>`;
