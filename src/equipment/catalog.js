@@ -325,6 +325,44 @@ export const TYPES = {
       F('H', 'Paddle above origin', 'mm', { min: 0, hint: '0 on a belt; the belt height when it stands on the floor' })],
     motion: [F('S', 'Stroke', 'mm', { min: 10 }), F('v', 'Speed', 'mm/s', { min: 1 }), F('dwell', 'Dwell at full stroke', 's', { min: 0 })],
   },
+  // ---- Control systems (round 9): library models with real sizes. They do not change the simulation; Properties and
+  // sim.line.get report the line's I/O against a PLC's inputs and outputs, and the line's cameras against an IPC's
+  // GigE ports (src/simulation/control.js). Origin on the bottom face, front −Y, no mount.
+  // PLC: modules stand on a DIN rail along +X: power supply (psu), CPU (cw wide), then the I/O modules (mw wide each).
+  // Both kinds take built-in I/O and modules (as compact S7-1500 / NX1P CPUs do); the kind sets the look.
+  plc: {
+    label: 'PLC', cat: 'Control Systems', grp: 'PLC', color: '#3a4148', mount: null,
+    sub: 'Compact or modular PLC on a DIN rail, with I/O modules',
+    p: { kind: 'compact', cw: 110, H: 100, Dp: 75, mw: 45, di: 14, dq: 10, ai: 2, aq: 0, hs: 6,
+      nDI: 0, cDI: 16, nDQ: 0, cDQ: 16, nAI: 0, cAI: 4, nAQ: 0, cAQ: 2, nHS: 0, nCM: 0, psu: 0 },
+    size: [SEL('kind', 'PLC type', [['compact', 'Compact PLC (CPU with built-in I/O)'], ['modular', 'Modular PLC (CPU and I/O modules on a rail)']]),
+      F('cw', 'CPU width', 'mm', { min: 20 }), F('H', 'Height', 'mm', { min: 40 }), F('Dp', 'Depth', 'mm', { min: 30 }), F('mw', 'Module width', 'mm', { min: 10 }),
+      F('di', 'Built-in digital inputs', '', { min: 0, maxV: 256, int: 1 }), F('dq', 'Built-in digital outputs', '', { min: 0, maxV: 256, int: 1 }),
+      F('ai', 'Built-in analog inputs', '', { min: 0, maxV: 256, int: 1 }), F('aq', 'Built-in analog outputs', '', { min: 0, maxV: 256, int: 1 }),
+      F('hs', 'Built-in high-speed counters / pulse outputs', '', { min: 0, maxV: 16, int: 1 }),
+      F('nDI', 'DI modules', '', { min: 0, maxV: 16, int: 1 }), SEL('cDI', 'Inputs per DI module', [8, 16, 32].map(n => [n, String(n)]), { num: 1, show: p => +p.nDI > 0 }),
+      F('nDQ', 'DQ modules', '', { min: 0, maxV: 16, int: 1 }), SEL('cDQ', 'Outputs per DQ module', [8, 16, 32].map(n => [n, String(n)]), { num: 1, show: p => +p.nDQ > 0 }),
+      F('nAI', 'AI modules', '', { min: 0, maxV: 16, int: 1 }), SEL('cAI', 'Inputs per AI module', [2, 4, 8].map(n => [n, String(n)]), { num: 1, show: p => +p.nAI > 0 }),
+      F('nAQ', 'AQ modules', '', { min: 0, maxV: 16, int: 1 }), SEL('cAQ', 'Outputs per AQ module', [2, 4].map(n => [n, String(n)]), { num: 1, show: p => +p.nAQ > 0 }),
+      F('nHS', 'High-speed counter modules', '', { min: 0, maxV: 8, int: 1, hint: '2 channels each' }),
+      F('nCM', 'Communication modules', '', { min: 0, maxV: 8, int: 1, hint: 'PROFINET, EtherNet/IP, RS-485...: drawn and counted, no I/O' }),
+      SEL('psu', 'Power supply module', [[0, 'No (external 24 V)'], [1, 'Yes, on the rail']], { num: 1 })],
+    motion: [],
+  },
+  // Industrial PC: box (size class), panel PC / HMI (screen size), 19-inch rack (height units) or DIN-rail PC.
+  ipc: {
+    label: 'Industrial PC', cat: 'Control Systems', grp: 'Industrial PCs', color: '#5a6068', mount: null,
+    sub: 'Box, panel (HMI), rack or DIN-rail industrial PC',
+    p: { kind: 'box', cls: 'M', scr: 15.6, U: 4, cpu: 'i5', lan: 4, gpu: 0 },
+    size: [SEL('kind', 'IPC type', [['box', 'Box IPC'], ['panel', 'Panel PC / HMI (touch screen)'], ['rack', 'Rack IPC (19-inch)'], ['din', 'DIN-rail IPC']]),
+      SEL('cls', 'Size class', [['S', 'Mini fanless · 140 × 110 × 50 mm'], ['M', 'Fanless box · 210 × 150 × 70 mm'], ['L', 'Expansion box (GPU) · 240 × 260 × 120 mm']], { kinds: ['box'] }),
+      SEL('scr', 'Screen size', [[7, '7"'], [10.1, '10.1"'], [12.1, '12.1" (4:3)'], [15.6, '15.6"'], [18.5, '18.5"'], [21.5, '21.5"']], { num: 1, kinds: ['panel'] }),
+      SEL('U', 'Height (rack units)', [[1, '1U · 44 mm'], [2, '2U · 89 mm'], [4, '4U · 177 mm']], { num: 1, kinds: ['rack'] }),
+      SEL('cpu', 'Processor', [['atom', 'Intel Atom / Celeron'], ['i3', 'Core i3'], ['i5', 'Core i5'], ['i7', 'Core i7'], ['i9', 'Core i9 / Xeon']], { hint: 'A label' }),
+      F('lan', 'LAN ports (GigE)', '', { min: 0, maxV: 16, int: 1, hint: 'For GigE cameras: one port per camera' }),
+      SEL('gpu', 'GPU', [[0, 'None'], [1, 'Yes (deep learning)']], { num: 1, hint: 'A label' })],
+    motion: [],
+  },
   product: {
     label: 'Product', cat: 'Products', color: '#b98b5e', mount: null,
     sub: 'Box or cylinder, carried by conveyors',
@@ -444,6 +482,17 @@ export const PRESETS = [
   { id: 'reedMR', type: 'sensor', name: 'Magnetic Cylinder Switch', sub: 'Magnetoresistive, ON at A (retracted), ±1 mm', group: 'Position and Motion', p: { kind: 'cylsw', at: 'A', tol: 1 }, color: '#2b2e33', tags: 'magnetoresistive, cylinder switch, magnetic sensor, cảm biến từ, cảm biến xi lanh', hint: 'A precise end position of a pneumatic axis; put it on the cylinder' },
   { id: 'limit', type: 'sensor', name: 'Limit Switch (Roller Lever)', sub: 'Mechanical contact', group: 'Position and Motion', p: { kind: 'limit', off: 52 }, color: '#c9ccd0', tags: 'limit switch, roller lever, end switch, mechanical, công tắc hành trình, công tắc giới hạn', hint: 'Mechanical contact: an end stop or a product touching the roller' },
   { id: 'pusher', type: 'pusher', name: 'Reject Pusher', sub: '300 mm stroke, 600 mm/s', group: 'Actuators', tags: 'reject pusher, kicker, ejector, đẩy loại, xi lanh đẩy, loại sản phẩm lỗi, gạt NG', hint: 'Pushes NG products off the belt when Line Logic fires it' },
+  // Control systems (round 9; the group is the type's: PLC, Industrial PCs; the icon comes from the kind)
+  { id: 'plcC', type: 'plc', name: 'Compact PLC 14 DI / 10 DQ', sub: 'Built-in 14 DI, 10 DQ, 2 AI, 6 high-speed counters', brand: 'Siemens', model: 'S7-1200 CPU 1214C DC/DC/DC', color: '#2f3a40', tags: 'PLC, programmable logic controller, CPU, I/O, DIN rail, bộ điều khiển, bộ điều khiển lập trình, bộ lập trình PLC, tủ điện, mô đun vào ra, S7-1200', hint: 'Counts the line\'s I/O against its inputs and outputs (Properties)' },
+  { id: 'plcC32', type: 'plc', name: 'Compact PLC 32 I/O', sub: '16 DI, 16 DQ, 2 AI, 1 AQ, 8 high-speed counters', brand: 'Mitsubishi', model: 'FX5U-32MT/ES', color: '#d9dcd6', p: { cw: 150, H: 90, Dp: 83, mw: 40, di: 16, dq: 16, ai: 2, aq: 1, hs: 8 }, tags: 'PLC, programmable logic controller, CPU, I/O, DIN rail, bộ điều khiển, bộ điều khiển lập trình, bộ lập trình PLC, tủ điện, mô đun vào ra, FX5U, iQ-F', hint: 'Counts the line\'s I/O against its inputs and outputs (Properties)' },
+  { id: 'plcCx', type: 'plc', name: 'Compact PLC + I/O Modules', sub: '1214C + 2 × DI16, DQ16, AI4', brand: 'Siemens', model: 'S7-1200', color: '#2f3a40', p: { nDI: 2, nDQ: 1, nAI: 1 }, tags: 'PLC, programmable logic controller, CPU, I/O, DIN rail, bộ điều khiển, bộ điều khiển lập trình, bộ lập trình PLC, tủ điện, mô đun vào ra, S7-1200, SM 1221, SM 1222, SM 1231, mở rộng', hint: 'Counts the line\'s I/O against its inputs and outputs (Properties)' },
+  { id: 'plcM', type: 'plc', name: 'Modular PLC Station', sub: 'CPU + power supply + 2 × DI32, DQ32, AI8, AQ4', brand: 'Siemens', model: 'S7-1500 CPU 1511-1 PN', color: '#2f3a40', p: { kind: 'modular', cw: 35, H: 147, Dp: 129, mw: 35, di: 0, dq: 0, ai: 0, hs: 0, nDI: 2, cDI: 32, nDQ: 1, cDQ: 32, nAI: 1, cAI: 8, nAQ: 1, cAQ: 4, psu: 1 }, tags: 'PLC, programmable logic controller, CPU, I/O, DIN rail, bộ điều khiển, bộ điều khiển lập trình, bộ lập trình PLC, tủ điện, mô đun vào ra, S7-1500, modular, nguồn', hint: 'Counts the line\'s I/O against its inputs and outputs (Properties)' },
+  { id: 'ipcBox', type: 'ipc', name: 'Fanless Box IPC', sub: 'Core i5, 4 × GigE', color: '#5a6068', tags: 'industrial PC, IPC, computer, máy tính công nghiệp, máy tính, PC công nghiệp, box PC, fanless, không quạt', hint: 'Counts the cameras of the line against its GigE ports' },
+  { id: 'ipcVis', type: 'ipc', name: 'Vision IPC with GPU', sub: 'Core i7, GPU, 8 × GigE', color: '#3a3f45', p: { cls: 'L', cpu: 'i7', gpu: 1, lan: 8 }, tags: 'industrial PC, IPC, computer, máy tính công nghiệp, máy tính, PC công nghiệp, vision PC, GPU, deep learning, xử lý ảnh, PoE', hint: 'Counts the cameras of the line against its GigE ports' },
+  { id: 'ipcPanel', type: 'ipc', name: 'Panel PC 15.6"', sub: 'Touch screen, Core i5, 2 × GigE', color: '#2b2e33', p: { kind: 'panel', scr: 15.6, lan: 2 }, tags: 'industrial PC, IPC, computer, máy tính công nghiệp, máy tính, PC công nghiệp, panel PC, HMI, touch screen, màn hình cảm ứng, màn hình HMI', hint: 'Counts the cameras of the line against its GigE ports' },
+  { id: 'hmi7', type: 'ipc', name: 'HMI Touch Panel 7"', sub: 'Operator panel, 1 × Ethernet', color: '#2b2e33', p: { kind: 'panel', scr: 7, cpu: 'atom', lan: 1 }, tags: 'industrial PC, IPC, computer, máy tính công nghiệp, máy tính, PC công nghiệp, panel PC, HMI, touch screen, màn hình cảm ứng, màn hình HMI, operator panel', hint: 'Counts the cameras of the line against its GigE ports' },
+  { id: 'ipcRack', type: 'ipc', name: 'Rack IPC 4U', sub: '19-inch, Core i7, 4 × GigE', color: '#c9ccd0', p: { kind: 'rack', U: 4, cpu: 'i7', lan: 4 }, tags: 'industrial PC, IPC, computer, máy tính công nghiệp, máy tính, PC công nghiệp, rack, 19 inch, tủ rack', hint: 'Counts the cameras of the line against its GigE ports' },
+  { id: 'ipcDin', type: 'ipc', name: 'DIN-Rail IPC', sub: 'Embedded PC on a rail, 2 × Ethernet', color: '#9aa1a9', p: { kind: 'din', cpu: 'atom', lan: 2 }, tags: 'industrial PC, IPC, computer, máy tính công nghiệp, máy tính, PC công nghiệp, embedded PC, DIN rail, thanh ray', hint: 'Counts the cameras of the line against its GigE ports' },
   { id: 'box', type: 'product', name: 'Box Product', sub: '120 × 100 × 80 mm', tags: 'product, box, carton, sản phẩm, hộp, thùng carton, phôi' },
   { id: 'can', type: 'product', name: 'Cylinder Product', sub: 'Ø80 × 120 mm', p: { shape: 'cyl', L: 80, H: 120, mat: 'steel' }, color: '#c0c6cc', tags: 'product, cylinder, can, bottle, sản phẩm, lon, chai, hình trụ, phôi' },
 ];

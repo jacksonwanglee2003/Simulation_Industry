@@ -399,6 +399,27 @@ E.sLimit = at(14, 27, () => B(0, 0, 0, 8, 8, 12, 'steel') + B(0, 0, 12, 8, 8, 3.
   + disc(3, 0, 13.6, 1.1, 'y', TONE.steel.top, '#56606b', .6) + C(-6, 0, 5.2, 2.3, 3.2, 'z', 'dark') + disc(-6, 0, 8.4, .8, 'z', TONE.steel.top, '#56606b', .5));
 E.pusher = at(9.5, 22, () => C(16.5, 0, 6, 3.9, 1.6, 'x', 'dark') + C(5, 0, 6, 3.6, 11.5, 'x', 'steel') + C(3.4, 0, 6, 3.9, 1.6, 'x', 'dark')
   + C(-1.5, 0, 6, 1.1, 4.9, 'x', 'steel') + B(-2.7, -5.5, 0, 1.2, 11, 12, 'white') + arrow(...pj(-4, 0, 6), ...pj(-10, 0, 6), 2));
+// ---- Control systems (round 9): fronts face −y (the right-hand faces); DIN rails along x behind; drawn back to front
+const rect = (x0, x1, y, z0, z1, fill, stroke = 'none', w = .5) => p3([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], fill, stroke, w);
+const dinRail = (x, len, y, z) => B(x, y, z, len, 1.2, 4.4, 'steel2');
+const leds = (pts, c) => pts.map(([x, y, z]) => disc(x, y, z, .55, 'y', c, 'none')).join('');
+E.plc = at(10, 26, () => dinRail(-3, 22, 9.5, 4.5) + B(0, 0, 0, 15, 9.5, 13, 'dark')
+  + B(1, -.9, 9.6, 13, .9, 2.4, 'rubber') + B(1, -.9, 1, 13, .9, 2.4, 'rubber')
+  + leds([2.6, 4.4, 6.2, 8, 9.8, 11.6].map(x => [x, -.05, 8.4]), '#35d05a') + leds([2.6, 4.4, 6.2, 8, 9.8].map(x => [x, -.05, 4.6]), '#ffb020')
+  + rect(5.5, 12.5, -.05, 5.6, 7.4, '#c7ccd1'));
+E.plcMod = at(9, 27, () => dinRail(-3, 26, 9.5, 6) + [17, 13.4, 9.8].map(x => B(x, 0, 0, 3.4, 9.5, 15, 'dark') + rect(x + .4, x + 3, -.05, 3, 11, '#5f6770', '#0b0d10', .4) + leds([[x + 1.7, -.1, 13.2]], '#35d05a')).join('')
+  + B(4, 0, 0, 5.6, 9.5, 15, 'dark') + rect(4.6, 9, -.05, 10.2, 13.2, '#0d1a2b', '#5f6770', .4) + rect(4.6, 9, -.05, 2, 9.2, '#3b4249', '#0b0d10', .4)
+  + B(0, 0, 0, 3.8, 9.5, 15, 'steel2') + leds([[1.9, -.1, 13.2]], '#35d05a'));
+E.ipcBox = at(12, 25, () => B(0, 0, 0, 18, 13, 6.5, 'steel2') + [16.4, 14, 11.6, 9.2, 6.8, 4.4, 2].map(x => B(x, .6, 6.5, .9, 11.8, 2.4, 'steel2')).join('')
+  + [3, 5.4, 7.8, 10.2].map(x => B(x, -.6, 1.6, 1.8, .6, 1.6, 'rubber')).join('') + leds([[15.5, -.05, 4.6]], '#35d05a'));
+E.ipcPanel = at(16, 27, () => B(-10, 0, 0, 20, 2.6, 15, 'dark') + rect(-9, 9, -.05, 1.2, 13.8, '#0d1a2b', '#5f6770', .5)
+  + [['#2f80ed', -8, 8], ['#35b05a', -2, 8], ['#e8a33a', 4, 8], ['#5a6573', -8, 2.4], ['#d0473d', -2, 2.4], ['#3aa3b8', 4, 2.4]].map(([c, x, z]) => rect(x, x + 4.6, -.1, z, z + 4, c)).join(''));
+E.ipcRack = at(15, 24, () => B(-9, 0, 0, 18, 15, 6, 'steel') + B(-11, -.6, 0, 22, .6, 6, 'steel')
+  + [-10, 10].map(x => B(x - .6, -2, 1, 1.2, 1.4, 4, 'steel2')).join('') + [1.6, 3, 4.4].map(z => rect(-7.5, -.5, -.65, z, z + .6, '#2a2f35')).join('')
+  + [2, 4, 6].map(x => B(x, -1.1, 2.2, 1.6, .5, 1.6, 'rubber')).join('') + leds([[8, -.7, 4.4]], '#35d05a'));
+E.ipcDin = at(12, 26, () => dinRail(-3, 16, 7.5, 5) + B(0, 0, 0, 10, 7.5, 13, 'steel2') + [8.6, 6.2, 3.8, 1.4].map(x => B(x, .5, 13, .8, 6.5, 1.4, 'steel2')).join('')
+  + rect(1, 9, -.05, 9.5, 11.6, '#c7ccd1') + [1.4, 4].map(x => B(x, -.6, 2, 2, .6, 1.8, 'rubber')).join('') + leds([[1.8, -.05, 7.4], [3.4, -.05, 7.4], [5, -.05, 7.4]], '#35d05a'));
+E.ipc = E.ipcBox; // the type's own key (kinds.js kindIcon gives each kind its key)
 // ---- Machine vision: cameras look down (−z) onto the floor (z = 0)
 const fovPyr = (z, a, b) => { const T = [0, 0, z], Q = [[-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0]];
   return { back: p3(Q, FOV, FOVL, .8, ' opacity=".55"') + l3([T, Q[2]], FOVL, .7, ' opacity=".8"'),
