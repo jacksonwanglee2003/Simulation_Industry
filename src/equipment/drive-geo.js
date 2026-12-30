@@ -8,56 +8,39 @@
 //
 // The tables are typical catalogue values (IEC 60072 frames of IE3 TEFC motors, NEMA hybrid steppers, Neugart / Apex
 // style planetaries, NMRV style worms, SEW R / K style helical and bevel-helical units). The speeds, torques and
-// efficiencies are in src/equipment/drives.js; the frame of an AC motor (AC_FRAME_OF) and the planetary stages must
-// agree with it.
+// efficiencies are in src/equipment/drives.js, whose size tables (AC frames, steppers, planetary stages) this file
+// uses, so the drawn models and the math always agree.
+
+import { AC_FRAME, AC_P, AC_TABLE, GEAR, STEPPER } from './drives.js';
 
 const num = (v, d) => { const x = typeof v === 'string' && v.trim() === '' ? NaN : +v; return Number.isFinite(x) ? x : d; };
 const near = (list, v) => { v = num(v, list[0]); let b = list[0]; for (const x of list) if (Math.abs(x - v) < Math.abs(b - v)) b = x; return b; };
 
 // ---------------------------------------------------------------- dimensions
-// IEC frames (mm): H shaft height, D × E shaft, AC body diameter over the fins, L shaft shoulder to fan cover end,
-// P5 B5 flange outer Ø, P14 B14 face Ø, A × B foot hole spacing (A across, B along the shaft).
-export const AC_FRAME = {
-  63: { H: 63, D: 11, E: 23, AC: 125, L: 215, P5: 140, P14: 90, A: 100, B: 80 },
-  71: { H: 71, D: 14, E: 30, AC: 140, L: 245, P5: 160, P14: 105, A: 112, B: 90 },
-  80: { H: 80, D: 19, E: 40, AC: 160, L: 275, P5: 200, P14: 120, A: 125, B: 100 },
-  '90S': { H: 90, D: 24, E: 50, AC: 180, L: 300, P5: 200, P14: 140, A: 140, B: 100 },
-  '90L': { H: 90, D: 24, E: 50, AC: 180, L: 325, P5: 200, P14: 140, A: 140, B: 125 },
-  '100L': { H: 100, D: 28, E: 60, AC: 200, L: 370, P5: 250, P14: 160, A: 160, B: 140 },
-  '112M': { H: 112, D: 28, E: 60, AC: 225, L: 390, P5: 250, P14: 160, A: 190, B: 140 },
-  '132S': { H: 132, D: 38, E: 80, AC: 265, L: 455, P5: 300, P14: 200, A: 216, B: 140 },
-  '132M': { H: 132, D: 38, E: 80, AC: 265, L: 495, P5: 300, P14: 200, A: 216, B: 178 },
-};
-// The frame of an AC motor by poles and rated power (kW), as drives.js AC_TABLE gives it.
-export const AC_POWERS = [0.18, 0.25, 0.37, 0.55, 0.75, 1.1, 1.5, 2.2, 3, 4, 5.5];
-export const AC_FRAME_OF = {
-  2: ['63', '63', '71', '71', '80', '80', '90S', '90L', '100L', '112M', '132S'],
-  4: ['63', '71', '71', '80', '80', '90S', '90L', '100L', '100L', '112M', '132S'],
-  6: ['71', '71', '80', '80', '90S', '90L', '100L', '112M', '132S', '132M', '132M'],
-};
+// The size tables are drives.js's (one table for the math and the models): AC_FRAME (IEC frames, mm: H shaft height,
+// D × E shaft, AC body diameter over the fins, L shaft shoulder to fan cover end, P5 B5 flange outer Ø, P14 B14 face Ø,
+// A × B foot hole spacing), STEPPER (NEMA steppers) and the frame of an AC motor by poles and power (AC_TABLE).
+export { AC_FRAME, STEPPER };
+export const AC_POWERS = AC_P;
+export const AC_FRAME_OF = Object.fromEntries([2, 4, 6].map(n => [n, AC_P.map(P => AC_TABLE[n][P][0])]));
 // the frame key of an AC motor's params (a power or pole count not in the table: the defaults 0.75 kW, 4 poles)
 export function acFrame(p) {
-  const poles = [2, 4, 6].includes(+p.poles) ? +p.poles : 4, i = AC_POWERS.indexOf(+p.P);
-  return AC_FRAME_OF[poles][i < 0 ? AC_POWERS.indexOf(0.75) : i];
+  const poles = AC_TABLE[+p.poles] ? +p.poles : 4, P = AC_TABLE[poles][+p.P] ? +p.P : 0.75;
+  return AC_TABLE[poles][P][0];
 }
 export const acDims = p => AC_FRAME[acFrame(p)];
-// The shaft axis height of an AC motor by its mounting: on its feet (B3) the frame height H; on a flange (B5) or a face
-// (B14) it is drawn standing on the lowest point of its flange / body.
+// The largest radius an AC motor is drawn with (its fan cover, builders/drives.js), as a share of AC.
+export const AC_R = 0.47;
+// The shaft axis height of an AC motor by its mounting, so that the model stands on z 0: on its feet (B3) the frame
+// height H; on a flange (B5) the lowest point of the flange (or of the fan cover, were it bigger); on a face (B14) the
+// lowest point of the fan cover, the widest part drawn (the face is smaller).
 export function acAxis(p) {
-  const f = acDims(p), m = p.mnt;
-  return m === 'B5' ? Math.max(f.P5, f.AC) / 2 : m === 'B14' ? f.AC / 2 : f.H;
+  const f = acDims(p), m = p.mnt, fan = Math.round(AC_R * f.AC * 1e6) / 1e6;
+  return m === 'B5' ? Math.max(f.P5 / 2, fan) : m === 'B14' ? fan : f.H;
 }
 
-// NEMA hybrid steppers: S square flange, L body length, Th holding torque (Nm), shaft d × E, pilot Ø, nc corner speed.
-export const STEPPER = {
-  '17S': { S: 42.3, L: 34, Th: 0.26, d: 5, E: 24, pilot: 22, nc: 300 },
-  '17M': { S: 42.3, L: 40, Th: 0.42, d: 5, E: 24, pilot: 22, nc: 300 },
-  '17L': { S: 42.3, L: 48, Th: 0.55, d: 5, E: 24, pilot: 22, nc: 300 },
-  '23S': { S: 56.4, L: 56, Th: 1.26, d: 6.35, E: 21, pilot: 38.1, nc: 250 },
-  '23L': { S: 56.4, L: 76, Th: 1.89, d: 8, E: 21, pilot: 38.1, nc: 250 },
-  '34S': { S: 86, L: 80, Th: 4.5, d: 14, E: 32, pilot: 73, nc: 150 },
-  '34L': { S: 86, L: 118, Th: 8.5, d: 14, E: 32, pilot: 73, nc: 150 },
-};
+// NEMA hybrid steppers (STEPPER, from drives.js): S square flange, L body length, Th holding torque (Nm), shaft d × E,
+// pilot Ø, nc corner speed.
 export const stepDims = p => STEPPER[p.st] || STEPPER['23L'];
 
 // Gearboxes. Planetary by flange size F: output shaft d × E. Worm by centre distance a: output shaft d × E (housing
@@ -69,8 +52,8 @@ export const HEL = {
   3: { Hc: 115, Lh: 230, Wh: 160, Hh: 215, d: 35, E: 70 }, 4: { Hc: 130, Lh: 275, Wh: 190, Hh: 250, d: 40, E: 80 },
   5: { Hc: 165, Lh: 330, Wh: 230, Hh: 310, d: 50, E: 100 },
 };
-// the planetary stages for a ratio (as drives.js: i ≤ 10 one stage, ≤ 100 two, else three)
-export const plStages = i => { i = num(i, 10); return i <= 10 ? 1 : i <= 100 ? 2 : 3; };
+// the planetary stages for a ratio (drives.js GEAR.pl: i ≤ 10 one stage, ≤ 100 two, else three)
+export const plStages = i => GEAR.pl.stages(num(i, 10));
 const GB_KINDS = ['pl', 'worm', 'helical', 'bevel'];
 export const gbKind = p => GB_KINDS.includes(p.kind) ? p.kind : 'pl';
 // Everything a gearbox model is drawn with, from its params.
@@ -177,17 +160,18 @@ export function snapRole(child, parent, items = null) {
   if (DRIVEN_TYPES.includes(parent.type) && (child.type === 'motor' || child.type === 'gearbox' || (child.type === 'servo' && parent.p.drive === 'motor'))) return 'host';
   return null;
 }
-// Does the chain above this gearbox reach a conveyor, axis or table through gearboxes only (no motor above it)?
+// Is this gearbox on the equipment side of its chain (the chain grows from it towards a motor still to come)? Walking up
+// through gearboxes: a motor above it says no; a conveyor, axis or table, or a gearbox at the top (a chain with no motor
+// yet: the motor will be its leaf, as the chain math reads a tree whose top is a gearbox), says yes.
 function towardsMotor(items, part) {
   let c = part;
   for (let n = 0; c && n < 1000; n++) {
     const up = c.parent && items.find(i => i.id === c.parent.id);
-    if (!up) return false;
+    if (!up || !isDrivePart(up)) return true;
     if (isMotorPart(up)) return false;
-    if (!isGearPart(up)) return DRIVEN_TYPES.includes(up.type);
     c = up;
   }
-  return false;
+  return true;
 }
 // The pose of child in parent's body frame for a 'gear', 'behind' or 'motor' snap; null otherwise.
 export function snapPose(child, parent, items = null) {
@@ -203,7 +187,7 @@ function mountMat(it, mount) {
   const F = near(SERVO_FRAMES, it.p.F);
   return poseMat([-SERVO_L[F] * 0.4, 0, F / 2 + F * 0.46], [0, 0, 0]);
 }
-const kids = (items, id) => items.filter(i => i.parent && i.parent.id === id && !i.sup && isDrivePart(i));
+export const kids = (items, id) => items.filter(i => i.parent && i.parent.id === id && !i.sup && isDrivePart(i));
 // The drive parts from root down (each with one drive-part child at most), or null when they branch.
 export function drivePath(items, root) {
   const path = [root];
@@ -213,6 +197,39 @@ export function drivePath(items, root) {
     if (!k.length) return path;
     c = k[0]; path.push(c);
   }
+}
+// The topmost drive part of the chain a drive part is in (walking up through motors, servos and gearboxes).
+export function topOf(items, part) {
+  let c = part;
+  for (let n = 0; c && c.parent && n < 1000; n++) {
+    const up = items.find(i => i.id === c.parent.id);
+    if (!up || !isDrivePart(up)) break;
+    c = up;
+  }
+  return c;
+}
+// The seated pose (in its parent's body frame, mount 'body') of every link of the chain below root, by the chain's
+// direction (as snapping puts them): root a motor or servo: each gearbox with its input on its parent's output; else
+// (a gearbox at the top, the motor at the leaf): each gearbox with its output on its parent's input, a motor with its
+// output on its parent gearbox's input. [{ id, pos, rot }]; [] when the parts under root branch. A link with no such
+// pose (a motor on a motor) is left out.
+export function chainPoses(items, root) {
+  const path = root && drivePath(items, root), out = [];
+  if (!path) return out;
+  const down = isMotorPart(root);
+  for (let k = 1; k < path.length; k++) {
+    const c = path[k], up = path[k - 1], pc = ports(c), pp = ports(up);
+    let A = null;
+    if (isGearPart(c) && (isMotorPart(up) || down)) A = pc.in && pp.out && mmul(portMat(pp.out), minv(portMat(pc.in)));
+    else if (isGearPart(up)) A = pc.out && pp.in && mmul(portMat(pp.in), minv(portMat(pc.out)));
+    if (A) out.push({ id: c.id, ...matPose(A) });
+  }
+  return out;
+}
+// Do two poses ({ pos, rot }) place a part the same (positions within 1e-3 mm, rotation matrices within 1e-6)?
+export function samePose(a, b) {
+  const A = poseMat(a.pos, a.rot), B = poseMat(b.pos, b.rot);
+  return A.t.every((v, i) => Math.abs(v - B.t[i]) <= 1e-3) && A.R.every((r, i) => r.every((v, j) => Math.abs(v - B.R[i][j]) <= 1e-6));
 }
 // The pose a chain's top part (root) takes under E so that the chain's output sits on E's drive point: the end of the
 // path opposite the motor (root a motor: the last part; else root itself) has its out port on drivePoint(E). null when

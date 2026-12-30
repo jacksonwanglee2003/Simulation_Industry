@@ -1,6 +1,6 @@
 // Agent C (tester), round 9: Line Logic, Help, docs/API.md and README (spec sections 7, 8, 11 ui199).
 // - Rule check: a conveyor / axis / table action on equipment with Drive 'motor' whose chain is not ok warns
-//   "<name> is set to be driven by a motor but <message>: it stands still" (none, two motors, branch, order); no
+//   "<name> is set to be driven by a motor, but it stands still: <message>" (none, two motors, branch, order); no
 //   warning with a sound chain or Drive 'set'.
 // - Run / Stop of a motor-driven conveyor by Line Logic (a timer): belt, products and motor rpm stop and start.
 // - Help: topics drives and control (titles, summaries), every new field label of sections 1.1–1.5 in Help, the
@@ -24,26 +24,27 @@ const probs = id => sim.logic.get(id).problems.map(p => p.msg);
   const r2 = sim.logic.add({ name: 'a', when: { type: 'start' }, then: [{ do: 'axis', id: L.id, to: 'B' }] });
   const r3 = sim.logic.add({ name: 't', when: { type: 'start' }, then: [{ do: 'rotary', id: R.id }] });
   const p1 = probs(r1.id), p2 = probs(r2.id), p3 = probs(r3.id);
-  ok(p1.some(m => m === `Action 1: ${C.name} is set to be driven by a motor but no motor drives it: attach a motor (and its gearboxes) to it: it stands still`), 'conveyor action, Drive motor, nothing attached: "… is set to be driven by a motor but no motor drives it…: it stands still" · ' + J(p1));
-  ok(p2.some(m => /is set to be driven by a motor but no motor drives it/.test(m)) && p3.some(m => /is set to be driven by a motor but no motor drives it/.test(m)), 'axis and table actions warn too · ' + J(p2) + J(p3));
+  ok(p1.some(m => m === `Action 1: ${C.name} is set to be driven by a motor, but it stands still: No motor drives it: attach a motor (and its gearboxes) to it`), 'conveyor action, Drive motor, nothing attached: "… is set to be driven by a motor, but it stands still: No motor drives it: attach a motor (and its gearboxes) to it" (round 9 fix 1, F8) · ' + J(p1));
+  ok(p2.some(m => /is set to be driven by a motor, but it stands still: No motor drives it/.test(m)) && p3.some(m => /is set to be driven by a motor, but it stands still: No motor drives it/.test(m)), 'axis and table actions warn too · ' + J(p2) + J(p3));
   ok(sim.logic.get(r1.id).problems.find(p => /driven by a motor/.test(p.msg)).level === 'warn', 'level warn (the rule still runs)');
   const g = sim.line.add({ preset: 'gbPl10', on: C.id });
-  ok(probs(r1.id).some(m => /driven by a motor but no motor in the chain: it stands still/.test(m)), 'a gearbox only: "… but no motor in the chain: it stands still"');
+  ok(probs(r1.id).some(m => /driven by a motor, but it stands still: No motor in the chain$/.test(m)), 'a gearbox only: "…, but it stands still: No motor in the chain"');
   const m = sim.line.add({ preset: 'acm075', on: g.id });
   ok(!probs(r1.id).some(m => /driven by a motor/.test(m)), 'motor attached: no warning');
   const m2 = sim.line.add({ type: 'motor', pos: [0, -3000, 0] }); sim.line.attach(m2.id, { to: m.id, snap: false });
-  ok(probs(r1.id).some(x => /but more than one motor in the chain: it stands still/.test(x)), 'two motors: "… but more than one motor in the chain…"');
+  ok(probs(r1.id).some(x => /, but it stands still: More than one motor in the chain$/.test(x)), 'two motors: "…, but it stands still: More than one motor in the chain"');
   sim.line.remove(m2.id);
   const g2 = sim.line.add({ type: 'gearbox', pos: [0, -3000, 0] }); sim.line.attach(g2.id, { to: m.id, snap: false });
-  ok(probs(r1.id).some(x => /but the motor must be at one end of the chain: it stands still/.test(x)), 'E → gearbox → motor → gearbox: "… but the motor must be at one end of the chain…"');
+  ok(probs(r1.id).some(x => /, but it stands still: The motor must be at one end of the chain$/.test(x)), 'E → gearbox → motor → gearbox: "…, but it stands still: The motor must be at one end of the chain"');
   sim.line.remove(g2.id);
   sim.line.update(C.id, { params: { drive: 'set' } });
   const Cb = sim.line.add({ preset: 'conv', pos: [0, 5000, 0] }), rb = sim.logic.add({ name: 'b', when: { type: 'start' }, then: [{ do: 'conveyor', id: Cb.id, run: true }] });
   ok(!probs(r1.id).some(x => /driven by a motor/.test(x)) && !probs(rb.id).some(x => /driven by a motor/.test(x)), 'Drive set: no warning');
-  // the text of the warning has no doubled colon or capital in the middle
+  // the text of the warning reads as one sentence: no colon before "it stands still" (round 9 fix 1, F8: the chain's
+  // message, with its capital, comes last after "it stands still:")
   sim.line.update(C.id, { params: { drive: 'motor' } }); sim.line.remove(m.id);
   const t = probs(r1.id).find(x => /driven by a motor/.test(x)) || '';
-  ok(!/but No|but More|but The|but Its/.test(t), 'the message is lower-cased after "but" · ' + t);
+  ok(/is set to be driven by a motor, but it stands still: [A-Z]/.test(t) && !/: it stands still/.test(t), 'the message: "…, but it stands still: <the chain\'s message>" · ' + t);
 }
 
 // ======== Run / Stop of a motor-driven conveyor by Line Logic

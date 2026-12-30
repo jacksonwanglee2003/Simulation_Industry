@@ -26,6 +26,11 @@ function want(type, p, id) {
   if (type === 'conveyor') return p.style === 'roller' ? 'convRoller' : 'conveyor';
   if (type === 'product') return p.shape === 'cyl' ? 'can' : 'product';
   if (type === 'sensor') return sensorIcon(p); // round 8: the sensor's kind
+  // round 9 (spec 4.9): the motor, gearbox, PLC and IPC icon by kind
+  if (type === 'motor') return p.kind === 'step' ? 'motorStep' : 'motorAc';
+  if (type === 'gearbox') return { pl: 'gbPl', worm: 'gbWorm', helical: 'gbHel', bevel: 'gbBev' }[p.kind] || 'gbPl';
+  if (type === 'plc') return p.kind === 'modular' ? 'plcMod' : 'plc';
+  if (type === 'ipc') return { box: 'ipcBox', panel: 'ipcPanel', rack: 'ipcRack', din: 'ipcDin' }[p.kind] || 'ipcBox';
   // the Pneumatic Cylinder preset is a Linear Axis (its model is the linear axis's): the linear icon in the library and
   // the tree alike (review F8: one icon for the same thing)
   return type;
@@ -145,7 +150,7 @@ const PR = sim.line.presets();
     const cn = c.querySelector('summary span').textContent;
     for (const e of c.querySelectorAll('.ent[data-pre]')) { const p = PR.find(x => x.id === e.dataset.pre), t = sim.line.types().find(x => x.type === p.type); if (t.category !== cn) wrong.push(`${p.id} in ${cn}`); }
   }
-  ok(!wrong.length && r.heads.join('|') === 'Mechanical/Frame and Profiles|Mechanical/Linear Motion|Mechanical/Motors and Gearboxes|Mechanical/Drives and Transmission|Mechanical/Pneumatics and Handling|Machine Vision/Cameras|Machine Vision/Lighting|Sensors and Actuators/Photoelectric|Sensors and Actuators/Proximity|Sensors and Actuators/Distance and Measuring|Sensors and Actuators/Position and Motion|Sensors and Actuators/Actuators', 'every preset is in its type\'s category, every heading in the right one · ' + r.heads.join(' | ') + ' ' + wrong.join(', '));
+  ok(!wrong.length && r.heads.join('|') === 'Mechanical/Frame and Profiles|Mechanical/Linear Motion|Mechanical/Motors and Gearboxes|Mechanical/Drives and Transmission|Mechanical/Pneumatics and Handling|Machine Vision/Cameras|Machine Vision/Lighting|Sensors and Actuators/Photoelectric|Sensors and Actuators/Proximity|Sensors and Actuators/Distance and Measuring|Sensors and Actuators/Position and Motion|Sensors and Actuators/Actuators|Control Systems/PLC|Control Systems/Industrial PCs', 'every preset is in its type\'s category, every heading in the right one · ' + r.heads.join(' | ') + ' ' + wrong.join(', '));
   await search('');
 }
 // ======== tooltips: name (maker model), sub text, a one-line use hint, how to add (spec §4: every new preset)

@@ -117,8 +117,9 @@ sim.run.reset();
   wd.rebuild(); const n2 = matCount();
   ok(n1 === n0 && n2 === n0, `engine: M() makes no new shared material in a second 10 s run (after Reset) or a rebuild (${n0} → ${n1} → ${n2})`);
   ok(objs1 - prods === objs0, `engine: the scene graph grows only by the products fed (${objs0} → ${objs1} with ${prods} product objects)`);
-  // the effective params are memoised per step: the same object within a step, a fresh one after the next step
-  const c = items[0], a = wd.ep(c), b2 = wd.ep(c); wd.step(1 / 60); const c3 = wd.ep(c);
-  ok(a === b2 && c3 !== a && c3.v === a.v, 'engine: ep() is the same object within a step (memoised), recomputed after the next step');
+  // the effective params are memoised for the run (round 9 fix 1, F5: a run allocates nothing for drives after its
+  // first step; edits are refused in a run): the same object step after step, a fresh one after a rebuild or Reset
+  const c = items[0], a = wd.ep(c), b2 = wd.ep(c); wd.step(1 / 60); const c3 = wd.ep(c); wd.rebuild(); const c4 = wd.ep(c);
+  ok(a === b2 && c3 === a && c4 !== a && c4.v === a.v, 'engine: ep() is the same object within a run (memoised), recomputed after a rebuild');
 }
 P.end();

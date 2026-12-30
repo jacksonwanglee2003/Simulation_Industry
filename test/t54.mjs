@@ -69,9 +69,10 @@ const vname = ([t, p]) => t + ' ' + Object.values(p).join('/');
   ok(pl(60, 10) === 75 && pl(60, 50) === 105 && pl(90, 200) === Math.round(1.25 * 90 * 1.8) && J(G.ports(mk('gearbox', 'g', { kind: 'pl', F: 60 })).out.pos) === J([75, 0, 30]), 'planetary length Lg = round(1.25·F·[1, 1.4, 1.8][stages−1]), axis at F/2');
   // bevel sz 2: Hc 100, tf 0.12·190 = 22.8, out [22.8 + 0.6·190, 135/2, 100]
   ok(J(b.out.pos.map(v => Math.round(v * 1000) / 1000)) === J([136.8, 67.5, 100]) && J(b.in.pos) === J([0, 0, 100]), `bevel size 2 ports (${J(b.out.pos)})`);
-  // AC motor axis heights: B3 = H; B5 = max(P5, AC)/2; B14 = AC/2 (frame 80: 80, 100, 80)
+  // AC motor axis heights: B3 = H; B5 = max(P5/2, 0.47·AC); B14 = 0.47·AC, the fan cover's radius, so the model rests on
+  // the floor (round 9 fix 1, SPEC-1) (frame 80: 80, 100, 75.2)
   const az = mnt => G.ports(mk('motor', 'm', { kind: 'ac', P: 0.75, poles: 4, mnt })).out.pos[2];
-  ok(az('B3') === 80 && az('B5') === 100 && az('B14') === 80 && G.ports(mk('motor', 'm', { kind: 'step', st: '23L' })).out.pos[2] === 28.2, 'motor axis heights: B3 H 80, B5 max(P5, AC)/2 = 100, B14 AC/2 = 80; stepper S/2');
+  ok(az('B3') === 80 && az('B5') === 100 && az('B14') === 75.2 && G.ports(mk('motor', 'm', { kind: 'step', st: '23L' })).out.pos[2] === 28.2, 'motor axis heights: B3 H 80, B5 max(P5/2, 0.47·AC) = 100, B14 0.47·AC = 75.2 (on its fan cover); stepper S/2');
   // the model stands on z 0 (origin on the bottom face) for B3 / B5 / B14 and every gearbox
   const bad = [];
   for (const v of VARIANTS.filter(v => v[0] !== 'servo')) { const it = mk(v[0], 'x', v[1]), w = world([it]); const bx = new THREE.Box3().setFromObject(w.rt.get('x').g); if (Math.abs(bx.min.z) > 1.5) bad.push(`${vname(v)} min z ${bx.min.z.toFixed(2)}`); }
@@ -103,10 +104,21 @@ const vname = ([t, p]) => t + ' ' + Object.values(p).join('/');
   for (const g1v of gears.filter((_, k) => k % 3 === 0)) for (const g2v of gears.filter((_, k) => k % 4 === 1)) {
     const g1 = mk('gearbox', 'g1', g1v[1], null, parentPose), g2 = mk('gearbox', 'g2', g2v[1], 'g1');
     Object.assign(g2, G.snapPose(g2, g1, [g1, g2])); const w = world([g1, g2]);
-    const a = portW(w, 'g2', G.ports(g2).in), b = portW(w, 'g1', G.ports(g1).out);
+    const a = portW(w, 'g2', G.ports(g2).out), b = portW(w, 'g1', G.ports(g1).in);
     if (!same(a, b)) b3.push(`${vname(g1v)} ← ${vname(g2v)}: ${desc(a, b)}`);
   }
-  ok(!b3.length, 'a gearbox snapped on a free gearbox: input on its output (worm / bevel outputs turn the next one 90°) · ' + b3.slice(0, 4).join(' | '));
+  // round 9 fix 1 (review F2): a chain with no motor yet has its motor at the leaf (the chain math reads it so), so a
+  // gearbox put on a free gearbox goes behind it, its output on the parent's input (worm / bevel outputs turn it 90°)
+  ok(!b3.length, 'a gearbox snapped on a free gearbox (no motor in its chain yet): its output on the parent\'s input · ' + b3.slice(0, 4).join(' | '));
+  // and on a gearbox of a chain whose top is a motor: input on its output (downstream)
+  const b4 = [];
+  for (const g1v of gears.filter((_, k) => k % 3 === 0)) for (const g2v of gears.filter((_, k) => k % 4 === 1)) {
+    const m = mk('motor', 'm', { kind: 'ac' }, null, parentPose), g1 = mk('gearbox', 'g1', g1v[1], 'm'), g2 = mk('gearbox', 'g2', g2v[1], 'g1');
+    Object.assign(g1, G.snapPose(g1, m, [m, g1, g2])); Object.assign(g2, G.snapPose(g2, g1, [m, g1, g2])); const w = world([m, g1, g2]);
+    const a = portW(w, 'g2', G.ports(g2).in), b = portW(w, 'g1', G.ports(g1).out);
+    if (!same(a, b)) b4.push(`${vname(g1v)} ← ${vname(g2v)}: ${desc(a, b)}`);
+  }
+  ok(!b4.length, 'a gearbox snapped on a gearbox of a motor\'s chain: input on its output (worm / bevel outputs turn the next one 90°) · ' + b4.slice(0, 4).join(' | '));
   // roles
   const m = mk('motor', 'm'), s = mk('servo', 's'), g = mk('gearbox', 'g'), c = mk('conveyor', 'c'), cm = mk('conveyor', 'cm', { drive: 'motor' }), L = mk('linear', 'L'), R = mk('rotary', 'R'), sen = mk('sensor', 'se'), b = mk('base', 'b');
   const roles = [[g, m], [g, s], [mk('gearbox', 'gg'), g], [m, g], [s, g], [m, c], [g, c], [s, c], [s, cm], [m, L], [g, R], [m, m], [s, m], [sen, c], [m, b], [g, b], [m, sen], [mk('gearbox', 'g2'), g]].map(([a, h]) => G.snapRole(a, h));

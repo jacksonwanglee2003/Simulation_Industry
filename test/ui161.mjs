@@ -43,11 +43,14 @@ ok(refs.size > 30 && !undef.length, `every gradient the icons use is defined in 
 ok($('#icdefs') && $('#icdefs').querySelectorAll('linearGradient,radialGradient').length === ids.size, 'the page holds the shared gradients once');
 
 // ---- equipment icons
+const J2 = x => JSON.stringify(x);
 const SPEC = ['conveyor', 'rotary', 'linear', 'base', 'post', 'arm', 'product', 'part', 'custom', 'sensor', 'pusher',
   'camArea', 'camSmart', 'camLine', 'camTele', 'ring', 'lowangle', 'dome', 'flatdome', 'coaxial', 'backlight', 'bar', 'spot', 'linelight',
   'profile', 'angle', 'guide', 'screw', 'servo', 'servoGb', 'cylCompact', 'cylIso', 'gripper', 'cup', 'bearing', 'coupling', 'belt',
   'foot', 'caster', 'fence', 'chain', 'camera', 'light', 'cad', 'aircyl',
-  'sThru', 'sDiffuse', 'sFiber', 'sFork', 'sColor', 'sInd', 'sCap', 'sUltra', 'sLaser', 'sCurtain', 'sEncoder', 'sReed', 'sLimit'];
+  'sThru', 'sDiffuse', 'sFiber', 'sFork', 'sColor', 'sInd', 'sCap', 'sUltra', 'sLaser', 'sCurtain', 'sEncoder', 'sReed', 'sLimit',
+  // round 9 (spec 4.9): motors, gearboxes, PLC, IPC
+  'motorAc', 'motorStep', 'gbPl', 'gbWorm', 'gbHel', 'gbBev', 'plc', 'plcMod', 'ipcBox', 'ipcPanel', 'ipcRack', 'ipcDin'];
 const noEq = SPEC.filter(k => !EQ[k]);
 ok(!noEq.length, `EQ has every key of the spec (${SPEC.length})${noEq.length ? ': missing ' + noEq : ''}`);
 const types = Object.keys(A.PRESETS.reduce((o, p) => (o[p.type] = 1, o), {}));
@@ -62,6 +65,9 @@ const LK = { ring: 'ring', lowangle: 'lowangle', dome: 'dome', flatdome: 'flatdo
 ok(Object.entries(LK).every(([kind, key]) => k('light', { kind }) === key) && k('light', {}) === 'ring' && k('light', { kind: 'xyz' }) === 'ring', 'eqKey: every light kind (back → backlight, line → linelight; none → ring)');
 ok(k('aircyl', { style: 'compact' }) === 'cylCompact' && k('aircyl', { style: 'iso' }) === 'cylIso' && k('servo', { gb: 'pl' }) === 'servoGb' && k('servo', { gb: 'none' }) === 'servo'
   && ['profile', 'angle', 'foot', 'caster', 'fence', 'guide', 'screw', 'chain', 'coupling', 'bearing', 'belt', 'gripper', 'cup'].every(t => k(t, {}) === t), 'eqKey: mechanical types (air cylinder style, servo gearbox)');
+ok(k('motor', {}) === 'motorAc' && k('motor', { kind: 'ac' }) === 'motorAc' && k('motor', { kind: 'step' }) === 'motorStep' && J2(['pl', 'worm', 'helical', 'bevel', undefined].map(kind => k('gearbox', { kind }))) === J2(['gbPl', 'gbWorm', 'gbHel', 'gbBev', 'gbPl'])
+  && k('plc', { kind: 'compact' }) === 'plc' && k('plc', { kind: 'modular' }) === 'plcMod' && J2(['box', 'panel', 'rack', 'din'].map(kind => k('ipc', { kind }))) === J2(['ipcBox', 'ipcPanel', 'ipcRack', 'ipcDin'])
+  && eqKey('motor') === 'motor' && EQ.motor === EQ.motorAc && EQ.gearbox === EQ.gbPl && EQ.ipc === EQ.ipcBox, 'eqKey: motor, gearbox, PLC and IPC kinds (round 9); the type keys motor, gearbox, ipc draw their default kind');
 ok(k('conveyor', { style: 'roller' }) === 'convRoller' && k('product', { shape: 'cyl' }) === 'can' && EQ[k('cad', {})] === EQ.part && eqKey({ type: 'libasm' }) === 'custom', 'eqKey: roller conveyor, cylinder product, CAD part, library assembly');
 ok(eqKey({ id: 'x', type: 'light', icon: 'dome' }) === 'dome' && eqKey({ id: 'x', type: 'light', icon: 'nope', p: { kind: 'spot' } }) === 'spot' && eqKey('camLine') === 'camLine' && eqKey('nope') === 'part', 'eqKey: a preset\'s own icon first, then its kind; a key string is taken as is');
 

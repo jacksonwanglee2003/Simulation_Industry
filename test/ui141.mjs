@@ -110,14 +110,14 @@ const strip = e => JSON.stringify(e);
   // every param whose options are just 1 and 0: the yes / no params the exception covers
   const yn = types.flatMap(t => (t.params || []).filter(p => Array.isArray(p.options) && p.options.length === 2 && p.options.map(o => String(Array.isArray(o) ? o[0] : o.value)).sort().join() === '0,1').map(p => `${t.type}.${p.key}`));
   ok(yn.includes('conveyor.run') && yn.includes('camera.show') && yn.includes('sensor.show'), `F2 types(): run (conveyor) and show (camera, photo eye) are 1 / 0 options · ${yn.join(', ')}`);
-  const preset = { conveyor: 'conv', camera: 'cam', sensor: 'eye', light: 'ring', aircyl: 'cylIso50', gripper: 'grip16' }; // r7: light.on + the mechanical 1 / 0 params
+  const preset = { conveyor: 'conv', camera: 'cam', sensor: 'eye', light: 'ring', aircyl: 'cylIso50', gripper: 'grip16', motor: 'acm075', plc: 'plcC', ipc: 'ipcBox' }; // r7: light.on + the mechanical 1 / 0 params; r9: motor.vfd, plc.psu, ipc.gpu
   const c = sim.line.add({ preset: 'conv' }), bad = [];
   for (const k of yn) {
     const [type, key] = k.split('.'); if (!preset[type]) { bad.push(`${k}: no preset to try`); continue; }
     const extra = type === 'sensor' ? { on: c.id } : type === 'camera' ? { pos: [0, 0, 1200] } : { pos: [0, 2000, 0] };
     for (const v of [true, false, 'true', '1', 2]) {
       const n0 = sim.line.list().length, x = await err(() => sim.line.add({ preset: preset[type], ...extra, params: { [key]: v } }));
-      if (code(x) !== 'BAD_ARG' || !new RegExp(`${key} must be one of 1, 0`).test(x.message) || sim.line.list().length !== n0) bad.push(`add ${k}=${JSON.stringify(v)}: ${code(x)} ${x.message || ''}`);
+      if (code(x) !== 'BAD_ARG' || !new RegExp(`${key} must be one of (1, 0|0, 1)`).test(x.message) || sim.line.list().length !== n0) bad.push(`add ${k}=${JSON.stringify(v)}: ${code(x)} ${x.message || ''}`);
     }
     const it = sim.line.add({ preset: preset[type], ...extra, params: { [key]: 0 } });
     if (sim.line.get(it.id).params[key] !== 0) bad.push(`add ${k}=0 not kept`);

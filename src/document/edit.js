@@ -171,6 +171,11 @@ export function dup() {
   pushUndo();
   const copies = src.map(i => { const c = JSON.parse(JSON.stringify(i)); c.id = map.get(i.id); if (c.parent && map.has(c.parent.id)) c.parent.id = map.get(c.parent.id); delete c.spawned; delete c.arr; delete c.sub; delete c.sup; return c; }); // a copy is a component of the assembly, not of a sub-assembly
   const top = copies[0];
+  // a copy of a motor, servo or gearbox of a drive chain stands free where the original is (in the line's frame): left
+  // on the chain it would branch it (two drives on one conveyor, axis or table: it stands still). Its own parts keep
+  // their poses on it.
+  const host = it.parent && item(it.parent.id), free = isDrivePart(it) && host && (isDrivePart(host) || snapRole(it, host) === 'host');
+  if (free) { const w = linePose(it.id); if (w) { top.parent = null; top.pos = w.pos; top.rot = w.rot; } }
   const a = top.rot[2] * D2R, off = it.type === 'conveyor' ? +it.p.W + 200 : 200;
   top.pos = [r1(top.pos[0] - Math.sin(a) * off), r1(top.pos[1] + Math.cos(a) * off), top.pos[2]];
   top.name = it.name + ' (copy)';
@@ -178,7 +183,17 @@ export function dup() {
   delete top.fixed;
   if (S.doc.drivers) S.doc.drivers.push(...S.doc.drivers.filter(d => map.has(d.part)).map(d => ({ ...JSON.parse(JSON.stringify(d)), id: 'd' + uid().slice(1), part: map.get(d.part) })));
   S.doc.items.push(...copies); S.doc.mates.push(...cm); S.sel = top.id; changed();
-  toast(copies.length > 1 ? `Copied ${it.name} and ${copies.length - 1} component${copies.length > 2 ? 's' : ''} mounted on it` : `Copied ${it.name}`);
+  const what = copies.length > 1 ? `Copied ${it.name} and ${copies.length - 1} component${copies.length > 2 ? 's' : ''} mounted on it` : `Copied ${it.name}`;
+  toast(free && !top.parent ? `${what} (standing free: attach it to drive something)` : what);
+}
+// An item's pose in the line's frame (world.root), positions to 0.001 mm, angles (ZYX) to 1e-6°.
+function linePose(id) {
+  const rt = world.rt.get(id); if (!rt) return null;
+  rt.g.updateWorldMatrix(true, false);
+  const m = new THREE.Matrix4().copy(world.root.matrixWorld).invert().multiply(rt.g.matrixWorld);
+  const p = new V3(), q = new THREE.Quaternion(); m.decompose(p, q, new V3());
+  const e = new THREE.Euler().setFromQuaternion(q, 'ZYX'), rd = (v, k) => { const x = Math.round(v * k) / k; return Math.abs(x) < 1e-12 ? 0 : x; };
+  return { pos: [p.x, p.y, p.z].map(v => rd(v, 1000)), rot: [e.x, e.y, e.z].map(v => rd(v / D2R, 1e6)) };
 }
 // The face a library component stands on in the line: kept with the component, used when it is saved.
 export function setMount(it, f) {

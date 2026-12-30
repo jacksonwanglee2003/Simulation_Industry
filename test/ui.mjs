@@ -19,7 +19,7 @@ await new Promise(r => setTimeout(r, 300));
 const A = w.__app;
 ok(A, 'app booted'); if (!A) { console.log(errs.join('\n')); process.exit(1) }
 ok(A.S.doc.items.length === 9, 'demo loaded ' + A.S.doc.items.length);
-ok(d.querySelectorAll('.ent[data-pre]').length === 74 && /* 15 presets + Photo Eye, Reject Pusher (round 5) + 7 cameras, 9 lights + 22 mechanical (round 7) + 19 sensors (round 8) */  d.querySelectorAll('.ent[data-lib]').length === 2, 'library entries ' + d.querySelectorAll('.ent').length);
+ok(d.querySelectorAll('.ent[data-pre]').length === 95 && /* 15 presets + Photo Eye, Reject Pusher (round 5) + 7 cameras, 9 lights + 22 mechanical (round 7) + 19 sensors (round 8) + 6 motors, 5 gearboxes, 4 PLC, 6 IPC (round 9) */  d.querySelectorAll('.ent[data-lib]').length === 2, 'library entries ' + d.querySelectorAll('.ent').length);
 ok(w.__renders > 0, 'render loop ran ' + w.__renders);
 // pointer helper
 const cv = d.querySelector('#stage canvas');

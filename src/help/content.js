@@ -232,6 +232,7 @@ export const TOPICS = [
         'Ghép nhiều hộp số nối tiếp (bất kỳ loại nào): mỗi hộp số mới khớp vào trục ra của cái trước. Tỷ số tổng là tích các tỷ số, hiệu suất tổng là tích các hiệu suất. Hộp số gắn sẵn của **Servo Motor** tính là hộp số đầu tiên.',
         'Đặt động cơ (hay cả cụm) lên băng tải, trục hay bàn xoay: chọn thiết bị rồi bấm động cơ, kéo thả lên thiết bị, hay **Moves with**. Trục ra cuối của chuỗi nằm ở chỗ nhận truyền động của thiết bị: trục tang chủ động của băng tải (ở thành băng phía −Y, đầu ra của băng), khối đầu trục tuyến tính (trục đứng: phía trên, hướng xuống), cổng vào bên hông bàn xoay. Thêm hộp số vào động cơ đã nằm trên băng tải thì động cơ lùi ra đúng bằng chiều dài hộp số.',
         'Một chuỗi phải thẳng: một động cơ ở một đầu, các hộp số nối tiếp, chỉ một cụm gắn trực tiếp vào thiết bị. Sai thì Properties báo lý do (không có động cơ, hai động cơ, rẽ nhánh, động cơ không ở đầu chuỗi) và thiết bị đứng yên.',
+        'Đổi tỷ số, cỡ hay loại (hay kích thước thiết bị) thì cụm đã khớp được khớp lại: trục vẫn nối nhau và trục ra cuối vẫn ở chỗ nhận truyền động (một bước Undo). Bản sao (Ctrl+D) của động cơ hay hộp số trong cụm đứng riêng, chưa gắn vào đâu.',
       ] },
       { h: 'Drive theo động cơ' },
       { p: 'Trong Properties của **Conveyor**, **Linear Axis** và **Rotary Table**, **Drive** "Speed set here" (mặc định, như trước) giữ tốc độ gõ tay; "By the attached motor" lấy tốc độ từ chuỗi động cơ gắn vào: băng tải không vẽ động cơ giảm tốc gắn sẵn nữa, trục tuyến tính không vẽ servo gắn sẵn.' },
@@ -249,7 +250,7 @@ export const TOPICS = [
         'Động cơ không kéo gì (đứng một mình, hay thiết bị có Drive "Speed set here") là mô hình tĩnh: trục không quay.',
       ] },
       { h: 'Qua API' },
-      { p: '`sim.line.get(id).drive` (thiết bị: tỷ số, hiệu suất, tốc độ động cơ, tốc độ ra, mô-men, tốc độ thiết bị, cảnh báo; động cơ và hộp số: tốc độ, mô-men, thiết bị nó kéo); `sim.run.equipment().motors` và `.gearboxes` (tốc độ lúc này); `sim.line.attach(id, { to, snap })` (snap mặc định true, false thì giữ nguyên chỗ); `sim.line.add({ preset: \'gbPl10\', on: motorId })` khớp trục. Xem [[api]].' },
+      { p: '`sim.line.get(id).drive` (thiết bị: tỷ số, hiệu suất, tốc độ động cơ, tốc độ ra, mô-men, tốc độ thiết bị, cảnh báo; động cơ và hộp số: tốc độ, mô-men, thiết bị nó kéo); `sim.run.equipment().motors` và `.gearboxes` (tốc độ lúc này: 0 trước khi chạy và sau Reset); `sim.line.attach(id, { to, snap })` (snap mặc định true, false thì giữ nguyên chỗ); `sim.line.add({ preset: \'gbPl10\', on: motorId })` khớp trục. Xem [[api]].' },
     ],
   },
   {

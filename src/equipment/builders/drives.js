@@ -9,7 +9,7 @@
 // presence depends on the params (an AC motor's foot plate or flange) comes last. Shared M() materials, low poly.
 import * as THREE from 'three';
 import { C, M, box, cylX, cylY, dbox, dcylX, dcylY, dcylZ, deco, geo } from '../parts.js';
-import { acAxis, acDims, gearDims, ports, stepDims } from '../drive-geo.js';
+import { AC_R, acAxis, acDims, gearDims, ports, stepDims } from '../drive-geo.js';
 
 const K = { chrome: '#e3e7eb', alu: '#b8bec5', label: '#c7ccd1', cast: '#2f343a' };
 const own = m => { m.userData.own = 1; return m; };
@@ -52,7 +52,7 @@ function buildAc(it) {
   // a flange or face ends at x = 0 itself, so the shield stops just short of it (no coplanar faces)
   const xe = mnt === 'B3' ? 0 : -0.5;
   own(cylX(g, 0.42 * AC, 0.1 * L + xe, (-0.1 * L + xe) / 2, 0, za, body, 24));
-  own(cylX(g, 0.47 * AC, 0.15 * L, -0.925 * L, 0, za, dark, 24));
+  own(cylX(g, AC_R * AC, 0.15 * L, -0.925 * L, 0, za, dark, 24)); // the widest part: B14 stands on it (drive-geo acAxis)
   const tz = za + 0.43 * AC + 0.11 * AC;
   own(box(g, 0.3 * L, 0.5 * AC, 0.22 * AC, -0.45 * L, 0, tz, body));
   const shaft = shaftAt(g, ports(it).out, f.D, f.E);

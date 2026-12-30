@@ -178,7 +178,7 @@ const worldOf = id => { const g = A.world.rt.get(id).g; g.updateMatrixWorld(true
   const C3 = sim.line.add({ preset: 'conv', pos: [0, 6000, 0], params: { drive: 'motor' } });
   sim.logic.add({ name: 'stop it', when: { type: 'start' }, then: [{ do: 'conveyor', id: C3.id, run: false }] });
   const probs = (sim.logic.list ? sim.logic.list() : []).flatMap(r => r.problems || []);
-  ok(probs.some(p => /is set to be driven by a motor but no motor drives it/.test(p.msg || p)), 'Line Logic: "<conveyor> is set to be driven by a motor but no motor drives it…: it stands still" · ' + J(probs).slice(0, 300));
+  ok(probs.some(p => /is set to be driven by a motor, but it stands still: No motor drives it/.test(p.msg || p)), 'Line Logic: "<conveyor> is set to be driven by a motor, but it stands still: No motor drives it…" · ' + J(probs).slice(0, 300));
 }
 
 // ======== library click with a motor selected; Duplicate; save / open
@@ -250,6 +250,60 @@ const worldOf = id => { const g = A.world.rt.get(id).g; g.updateMatrixWorld(true
   if (!atDrive(g.id, C.id)) bad.push(`dir 1 → −1: the drive point moved to the other end, the chain ${gap(portW(g.id, G.ports(item(g.id)).out), portW(C.id, G.drivePoint(item(C.id))))} mm away`);
   sim.app.undo();
   ok(!bad.length, 'edits that change a part\'s size or the drive point keep the chain seated (shafts meet, output on the drum axis) · ' + bad.join(' | '));
+}
+
+// ======== round 9 fix 1 (review F1, F2, F3, F6, F7): re-seat through Properties and Undo / Redo, hand placements
+// kept, a chain built from a gearbox, Ctrl+D of a chain part, pairs that never snap, plurals
+{
+  sim.app.new({ title: 'r9 fix1' });
+  const C = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { drive: 'motor' } }), m = sim.line.add({ preset: 'acm075', on: C.id }), g = sim.line.add({ preset: 'gbPl50', on: m.id, params: { ratio: 20 } });
+  await select(g.id);
+  await setF('p.ratio', '120'); // planetary 2 → 3 stages, by Properties
+  ok(item(g.id).p.ratio === 120 && atDrive(g.id, C.id) && inOnOut(g.id, m.id), 'Properties ratio 20 → 120 (2 → 3 stages): the output stays on the drum axis, the input on the motor shaft');
+  sim.app.undo();
+  ok(item(g.id).p.ratio === 20 && atDrive(g.id, C.id) && inOnOut(g.id, m.id), 'one Undo puts ratio and poses back (seated)');
+  sim.app.redo();
+  ok(item(g.id).p.ratio === 120 && atDrive(g.id, C.id) && inOnOut(g.id, m.id), 'Redo: ratio 120, seated');
+  await select(m.id); await setF('p.mnt', 'B14');
+  ok(atDrive(g.id, C.id) && inOnOut(g.id, m.id), 'motor Mounting B3 → B14 (axis height changes): seated');
+  await select(C.id); await setF('p.H', '900'); await setF('p.W', '500');
+  ok(atDrive(g.id, C.id) && inOnOut(g.id, m.id), 'conveyor H 900, W 500: the chain follows the drive point');
+  // a gearbox attached by hand (snap: false) keeps its pose through an edit
+  const m3 = sim.line.add({ preset: 'acm075', pos: [0, 3000, 0] }), h = sim.line.add({ type: 'gearbox', pos: [0, 4000, 0] }); sim.line.attach(h.id, { to: m3.id, snap: false });
+  const p0 = J([item(h.id).pos, item(h.id).rot]);
+  sim.line.update(h.id, { params: { ratio: 200 } }); sim.line.update(m3.id, { params: { P: 2.2 } });
+  ok(J([item(h.id).pos, item(h.id).rot]) === p0, 'a gearbox attached with snap: false keeps its pose through edits of itself and of its motor');
+  sim.line.update(m.id, { params: { P: 2.2 } });
+  ok(atDrive(g.id, C.id) && inOnOut(g.id, m.id), 'the snapped chain on the conveyor stays seated (its motor 2.2 kW)');
+}
+{
+  // F2: a gearbox on a free gearbox goes behind it; the motor added last sits behind that, the math's order
+  sim.app.new({ title: 'r9 fix1 f2' });
+  const g1 = sim.line.add({ preset: 'gbPl10', pos: [0, 0, 0] }), g2 = sim.line.add({ preset: 'gbHel20', on: g1.id }), m = sim.line.add({ preset: 'acm075', on: g2.id });
+  const onIn = (c, p) => same(portW(c, G.ports(item(c)).out), portW(p, G.ports(item(p)).in));
+  ok(onIn(g2.id, g1.id) && onIn(m.id, g2.id), 'gearbox on a free gearbox: its output on the parent\'s input; a motor on it: behind its input (motor → g2 → g1)');
+  // a pair of gearboxes put on a motor: the chain now runs from the motor, downstream
+  const m2 = sim.line.add({ preset: 'acm075', pos: [3000, 0, 0] }), h1 = sim.line.add({ preset: 'gbPl10', pos: [0, 3000, 0] }), h2 = sim.line.add({ preset: 'gbPl10', on: h1.id });
+  sim.line.attach(h1.id, { to: m2.id });
+  ok(inOnOut(h1.id, m2.id) && inOnOut(h2.id, h1.id), 'two gearboxes attached to a motor: both downstream of it (input on the output before)');
+}
+{
+  // F3: Ctrl+D of a chain part: the copy stands free and the equipment keeps running
+  sim.app.new({ title: 'r9 fix1 f3' });
+  const C = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { drive: 'motor' } }), m = sim.line.add({ preset: 'acm075', on: C.id }), g = sim.line.add({ preset: 'gbPl10', on: m.id });
+  const n0 = S.doc.items.length; toasts.length = 0;
+  sim.app.select(m.id); d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true })); await P.sleep(30);
+  const cp = S.doc.items.find(i => i.name === item(m.id).name + ' (copy)'), cg = cp && S.doc.items.find(i => i.parent && i.parent.id === cp.id);
+  ok(S.doc.items.length === n0 + 2 && cp && !cp.parent && cg && sim.line.get(C.id).drive.status === 'ok' && toasts.some(t => /standing free: attach it to drive something/.test(t)), 'Ctrl+D of the motor: it and its gearbox are copied, the copy stands free (no parent), the conveyor\'s chain stays ok, the toast says so · ' + toasts.join(' | '));
+  ok(near(sim.line.get(cp.id).world.pos[1] - sim.line.get(m.id).world.pos[1], 200, 0.01) || near(Math.hypot(sim.line.get(cp.id).world.pos[0] - sim.line.get(m.id).world.pos[0], sim.line.get(cp.id).world.pos[1] - sim.line.get(m.id).world.pos[1]), 200, 0.01), 'the copy is 200 mm from the original');
+  // F7: a motor on a motor without pos is refused (no mount), with pos placed as given
+  const e7 = (() => { try { sim.line.add({ preset: 'acm075', on: m.id }); return null; } catch (e) { return e; } })();
+  ok(e7 && e7.code === 'BAD_ARG' && /has no mount/.test(e7.message), 'sim.line.add a motor on a motor (no pos): BAD_ARG, no mount · ' + (e7 && e7.message.slice(0, 60)));
+  const ok7 = sim.line.add({ preset: 'step23', on: m.id, pos: [0, 300, 0] });
+  ok(ok7.parent && ok7.parent.id === m.id && J(item(ok7.id).pos) === J([0, 300, 0]), 'with pos it is placed as given on the motor');
+  // F6: plurals in the kind message
+  const e6 = (() => { try { sim.line.add({ type: 'ipc', params: { kind: 'box', U: 2 } }); return null; } catch (e) { return e; } })();
+  ok(e6 && /applies to industrial PCs of kind 'rack'/.test(e6.message), 'BAD_ARG names "industrial PCs" · ' + (e6 && e6.message));
 }
 
 // ======== PLC and IPC rows

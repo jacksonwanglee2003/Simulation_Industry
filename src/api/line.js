@@ -8,7 +8,7 @@ import { addPreset, del, dup, nudge, rotZ, toggleHidden } from '../document/edit
 import { T, item } from '../document/query.js';
 import { changed } from '../document/lifecycle.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
-import { isDrivePart } from '../equipment/drive-geo.js';
+import { isDrivePart, snapRole } from '../equipment/drive-geo.js';
 import { applyField, defMap } from '../ui/properties.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
@@ -96,13 +96,15 @@ export function checkTravel(full, type, p, given, old) {
 // looking down, for the one-sided kinds; M8 for inductive sensors) in a field the kind uses, given with a new value or
 // with kind in the same patch, is BAD_ARG naming its kinds.
 // (A camera body's 90 mm limit is its field's max: checkParams.)
+// the plural of a type's label in a message, where adding s is wrong
+const PLURAL = { gearbox: 'gearboxes', ipc: 'industrial PCs' };
 export function checkVision(full, type, p, given, old, base = old) {
   // every type with a kind (camera, light, sensor; motor, gearbox, PLC, IPC since round 9)
   if (!TYPES[type] || !('kind' in TYPES[type].p)) return;
   const moved = k => k in given && (!base || given[k] !== base[k]);
   for (const f of fieldsOf(type)) {
     if (!f.kinds || !moved(f.key) || f.kinds.includes(p.kind)) continue;
-    fail('BAD_ARG', `${full}: params.${f.key} (${f.label}) applies to ${TYPES[type].label.toLowerCase()}s of kind ${f.kinds.map(k => `'${k}'`).join(', ')}, not to kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
+    fail('BAD_ARG', `${full}: params.${f.key} (${f.label}) applies to ${PLURAL[type] || TYPES[type].label.toLowerCase() + 's'} of kind ${f.kinds.map(k => `'${k}'`).join(', ')}, not to kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
   }
   // with kind in the patch, every option it gives for a field the new kind uses is judged against that kind, whatever
   // the item had: { kind: 'retro', dir: 'z' } is BAD_ARG on any sensor (a field the new kind does not use keeps its value)
@@ -182,8 +184,9 @@ L('add', {
   let host = null;
   if (o.on) {
     host = need(full, o.on);
-    // a motor or gearbox goes on a drive part too, which has no mount (it snaps to its shaft, or stands at opts.pos)
-    if (!T(host).mount && host.type !== 'custom' && !(isDrivePart({ type: pr.type }) && isDrivePart(host))) fail('BAD_ARG', `${full}: ${host.name} (${T(host).label}) has no mount to put things on. Conveyors, rotary tables, linear axes, bases, posts and brackets have one, and of the mechanical parts ${Object.values(TYPES).filter(t => t.cat === 'Mechanical' && t.mount).map(t => `${t.label} (${t.mountLabel.toLowerCase()})`).join(', ')}.`);
+    // a motor or gearbox goes on a drive part too, which has no mount (it snaps to its shaft, or stands at opts.pos); a
+    // pair that never snaps (a motor or servo on a motor) given no pos or rot is refused as on any part with no mount
+    if (!T(host).mount && host.type !== 'custom' && !(isDrivePart({ type: pr.type }) && isDrivePart(host) && (o.pos || o.rot || snapRole({ type: pr.type, p: pr.p || {} }, host)))) fail('BAD_ARG', `${full}: ${host.name} (${T(host).label}) has no mount to put things on. Conveyors, rotary tables, linear axes, bases, posts and brackets have one, and of the mechanical parts ${Object.values(TYPES).filter(t => t.cat === 'Mechanical' && t.mount).map(t => `${t.label} (${t.mountLabel.toLowerCase()})`).join(', ')}.`);
     if (['conveyor', 'base'].includes(pr.type)) fail('BAD_ARG', `${full}: a ${TYPES[pr.type].label} stands on the floor; it can't be mounted on another component`);
   }
   return addVia(full, { ...pr, ...(o.name ? { name: o.name.trim() } : {}), ...(o.color ? { color: o.color } : {}), p: { ...(pr.p || {}), ...params } }, host, o);

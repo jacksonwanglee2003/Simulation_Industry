@@ -19,7 +19,7 @@ sim.app.new({ title: 'Library' }); await P.sleep(40);
   ok(names[0] === 'Motion' && iM === iS + 1 && names.indexOf('Machine Vision') > iM && names.indexOf('Sensors and Actuators') > iM, `the categories: ${names.join(' · ')} (Mechanical right after Structure)`);
   const m = cat('Mechanical'), heads = [...m.querySelectorAll('.lsub')];
   ok(heads.map(h => h.textContent).join('|') === 'Frame and Profiles|Linear Motion|Motors and Gearboxes|Drives and Transmission|Pneumatics and Handling', `Mechanical has 5 sub-headings (round 9: + Motors and Gearboxes): ${heads.map(h => h.textContent).join(' | ')}`);
-  ok(m.querySelector('summary em').textContent === '22' && presetsIn(m).length === 22, `its count is the number of presets (${m.querySelector('summary em').textContent}), not the rows`);
+  ok(m.querySelector('summary em').textContent === '33' && presetsIn(m).length === 33, /* 22 + 6 motors, 5 gearboxes (round 9) */ `its count is the number of presets (${m.querySelector('summary em').textContent}), not the rows`);
   // each sub-heading is followed by its group's presets
   const kids = [...m.children].filter(x => x.tagName !== 'SUMMARY'), seq = [];
   let gr = null; for (const k of kids) { if (k.classList.contains('lsub')) gr = k.textContent; else seq.push(`${gr}:${k.dataset.pre}`); }
@@ -48,7 +48,7 @@ sim.app.new({ title: 'Library' }); await P.sleep(40);
     ['giác hút', ['cup30', 'cup40b']], ['giac hut', ['cup30', 'cup40b']],
     ['nhôm định hình', ['prof40', 'prof45', 'prof4080', 'prof20', 'angle40']], ['nhom dinh hinh', ['prof40', 'prof45', 'prof4080', 'prof20', 'angle40']],
     ['ray dẫn hướng', ['guide20', 'guide25']], ['LM guide', ['guide20', 'guide25']],
-    ['động cơ servo', ['servo400', 'servo750', 'servoGb']], ['hộp số', ['servoGb']],
+    ['động cơ servo', ['servo400', 'servo750', 'servoGb']], ['hộp số', ['servoGb', 'gbPl10', 'gbPl50', 'gbWorm30', 'gbHel20', 'gbBev20']], /* round 9: + the gearboxes */
     ['xi lanh khí nén', ['cyl', 'cylC32', 'cylIso50']], ['Festo', ['cylC32', 'cylIso50']],
     ['hàng rào an toàn', ['fence']], ['SFU1605', ['screw16']], ['UCP', ['ucp205']], ['tay kẹp', ['grip16']],
     ['Linear Motion', ['guide20', 'guide25', 'screw16']], ['Pneumatics and Handling', ['cylC32', 'cylIso50', 'grip16', 'cup30', 'cup40b']],

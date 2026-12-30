@@ -99,7 +99,7 @@ export function ruleProblems(rule, items) {
     const A = ACTIONS[a.do]; if (!A.ref) return;
     const it = ref(a.id, A.ref, `Action ${k + 1}`); if (!it) return;
     // a conveyor, axis or table driven by its motor (round 9) whose drive chain is broken stands still
-    if (it.p.drive === 'motor') { const ch = chainOf(items, it); if (ch.status !== 'ok') out.push({ level: 'warn', msg: `Action ${k + 1}: ${it.name} is set to be driven by a motor but ${ch.message.charAt(0).toLowerCase() + ch.message.slice(1)}: it stands still` }); }
+    if (it.p.drive === 'motor') { const ch = chainOf(items, it); if (ch.status !== 'ok') out.push({ level: 'warn', msg: `Action ${k + 1}: ${it.name} is set to be driven by a motor, but it stands still: ${ch.message}` }); }
     if ((a.do === 'axis' || a.do === 'rotary') && it.p.mode !== 'trig') out.push({ level: 'warn', msg: `Action ${k + 1}: ${it.name} is not in Triggered mode (Motion type), so it does not move` });
     if (a.do === 'camera' && it.p.trig === 'off') out.push({ level: 'warn', msg: `Action ${k + 1}: the Trigger of ${it.name} is Off, so it does not inspect` });
     else if (a.do === 'camera' && it.p.kind === 'line' && it.p.trig !== 'logic') out.push({ level: 'warn', msg: `Action ${k + 1}: ${it.name} is a line-scan camera that images each product passing by itself (Trigger ${it.p.trig}): set its Trigger to By Line Logic to arm it with this action` });

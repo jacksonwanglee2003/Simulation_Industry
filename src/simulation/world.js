@@ -117,7 +117,7 @@ export class World {
     this.fedN = new Map();    // conveyor id -> products fed (for every N-th NG)
     this.fedNG = 0; this.count = {}; this.names = new Map(); this.qual = new Map();
     this.extSig = [];       // signals from outside a step (a camera fired by sim.run.trigger), for the next step's rules
-    this.dc = new Map();    // equipment id -> { ch, ep }: its drive chain and effective params (Drive 'motor'), for one step
+    this.dc = new Map();    // equipment id -> { ch, ep }: its drive chain and effective params (Drive 'motor'), for the run
     logicReset(this);
   }
   // Quality (OK / NG) of a product, also after it left the line.
@@ -133,9 +133,10 @@ export class World {
   // The parameters a conveyor, axis or table moves by (round 9): it.p itself with Drive 'set' (no lookup: as before);
   // with Drive 'motor' the copy whose speed comes from its drive chain (simulation/drive.js effP).
   ep(it) { const p = it.p; return p && p.drive === 'motor' ? this.drv(it).ep : p; }
-  // The drive chain of equipment with Drive 'motor' and its effective params: { ch, ep }. In a run kept for one step
-  // (cleared at each step, rebuild and Reset: edits are refused in a run); before a run (t 0, editing) computed afresh,
-  // so a Moves with or a parameter change that does not rebuild is seen at once.
+  // The drive chain of equipment with Drive 'motor' and its effective params: { ch, ep }. In a run kept until the run
+  // ends (edits are refused in a run, so a chain cannot change: cleared at rebuild and Reset), so a run allocates
+  // nothing for drives after its first step; before a run (t 0, editing) computed afresh, so a Moves with or a
+  // parameter change that does not rebuild is seen at once.
   drv(it) {
     let d = this.t > 0 && this.dc.get(it.id);
     if (!d) { const ch = chainOf(this.doc.items, it); d = { ch, ep: effP(this.doc.items, it, ch) }; if (this.t > 0) this.dc.set(it.id, d); }
@@ -254,13 +255,14 @@ export class World {
     }
   }
   // The motor and output speed (rpm) of E's drive chain now (Drive 'motor', chain ok; else null): a conveyor's full
-  // speed while it runs, an axis's or table's from its speed now (its acceleration and dwells included).
+  // speed while it runs, an axis's or table's from its speed now (its acceleration and dwells included); 0 before a run
+  // and after Reset (time 0: nothing turns yet).
   drvNow(E) {
     if (!E || !E.p || E.p.drive !== 'motor' || !DRIVEN.includes(E.type)) return null;
     const { ch, ep } = this.drv(E); if (ch.status !== 'ok') return null;
     const t = this.t, h = 1e-4, p = E.p;
     let out;
-    if (E.type === 'conveyor') out = (this.cmdRun.has(E.id) ? this.cmdRun.get(E.id) : +p.run) && +ep.v > 0 ? ch.outRpm : 0;
+    if (E.type === 'conveyor') out = t > 0 && (this.cmdRun.has(E.id) ? this.cmdRun.get(E.id) : +p.run) && +ep.v > 0 ? ch.outRpm : 0;
     else if (E.type === 'linear') out = t > 0 ? Math.abs(this.linPos(E, t) - this.linPos(E, t - h)) / h * 60 / (+p.lead || 10) : 0;
     else out = t > 0 ? Math.abs(this.rotAngle(E, t) - this.rotAngle(E, t - h)) / h * Math.max(1, +p.itab || 1) / 6 : 0;
     return { motorRpm: out * ch.i, outRpm: out };
@@ -398,6 +400,9 @@ export class World {
     r.g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     this.rt.delete(it.id);
     const gone = new Set([it.id, ...this.descendants(it.id).map(c => c.id)]);
+    // a drive part or driven equipment taken away changes a drive chain: read the chains afresh (a product leaving
+    // the belt, the usual removal in a run, does not)
+    if (this.doc.items.some(i => gone.has(i.id) && (isDrivePart(i) || DRIVEN.includes(i.type)))) this.dc.clear();
     this.doc.items = this.doc.items.filter(i => !gone.has(i.id));
   }
 
@@ -424,7 +429,6 @@ export class World {
   // Advance simulation by dt seconds.
   step(dt) {
     this.t += dt; this.jumped = null; // products a looping belt puts back to its start in this step
-    this.dc.clear(); // drive chains are read afresh each step
     const wp = new V3();
     for (const conv of this.doc.items.filter(i => i.type === 'conveyor')) {
       const p = this.ep(conv), sgn = p.dir < 0 ? -1 : 1, L = +p.L;

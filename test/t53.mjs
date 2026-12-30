@@ -192,9 +192,12 @@ const chain = (E, ratio = 20, extra = {}) => [mk('motor', 'm', {}, E), mk('gearb
   ok(near(w.belt.get('c'), V, 0.01), 'run 2 s at ratio 40: travel = v·2/2');
   w.resetSim(); parts[1].p.ratio = 10; w.rebuild(); run(w, 1);
   ok(near(w.belt.get('c'), 2 * V, 0.02), 'Reset, ratio 10, run 1 s: travel 2·376.99');
-  // in a run (engine only; the app refuses edits): the new ratio counts from the next step
+  // in a run (engine only; the app refuses edits in a run): the chain read at the run's first step is kept for the run
+  // (round 9 fix 1, F5: nothing is recomputed or allocated per step); a rebuild (as every edit makes) reads the new ratio
   const s1 = w.belt.get('c'); parts[1].p.ratio = 20; run(w, 1);
-  ok(near(w.belt.get('c') - s1, V, 0.02), 'ratio edited in an engine run: the next steps use it (dc cache cleared each step)');
+  ok(near(w.belt.get('c') - s1, 2 * V, 0.02), 'ratio edited in an engine run with no rebuild: the run keeps the chain it read (ratio 10: 2·376.99 mm in 1 s)');
+  const s2 = w.belt.get('c'); w.rebuild(); run(w, 1);
+  ok(near(w.belt.get('c') - s2, V, 0.02), 'after a rebuild the new ratio 20 counts (376.99 mm in 1 s)');
   // the motor switched to a stepper between runs
   w.resetSim(); Object.assign(parts[0].p, { kind: 'step', st: '23L', ms: 8, fp: 8 }); parts[1].p.ratio = 1.5; w.rebuild(); run(w, 1);
   ok(near(w.belt.get('c'), 200 * Math.PI * 100 / 60, 0.02), `motor kind switched to a stepper (300 rpm) / 1.5 → 200 rpm on the drum (${w.belt.get('c').toFixed(3)} mm in 1 s)`);

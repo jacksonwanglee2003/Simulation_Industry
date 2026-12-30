@@ -1,7 +1,7 @@
 // Property panel: shows and edits the selected item, the assembly tree and the shortcuts list.
 import { S, undoS } from '../core/state.js';
 import { $, $$, V3, esc, nf, numStr } from '../core/util.js';
-import { attachTo, canHost, detach, dropAtt, grpLabel, inMate, setFixed } from '../document/assembly.js';
+import { attachTo, canHost, detach, dropAtt, grpLabel, inMate, reseatAfter, seatState, setFixed } from '../document/assembly.js';
 import { del, dup, toggleCsys, toggleHidden, turnOnBelt } from '../document/edit.js';
 import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
@@ -321,6 +321,9 @@ export function applyField(el) {
       v = x;
     }
     if (it.p[key] === v) { if (isText(el)) el.value = numStr(v); return; }
+    // a snapped drive chain this part is in (or that hangs from this conveyor, axis or table) stays seated through an
+    // edit that changes a size or the drive point (assembly.js seatState): seated again below, in this Undo step
+    const seat = (isDrivePart(it) || DRIVEN.includes(it.type)) && seatState(it);
     pushUndo(); it.p[key] = v;
     // a camera's Trigger follows its kind: Every period is not for a line-scan camera, Each product that passes only for one
     if (it.type === 'camera' && key === 'kind' && !el.dataset.api) {
@@ -348,6 +351,7 @@ export function applyField(el) {
     // a field whose maximum follows another one (a linear axis's Lc ≤ L − 10): a value typed here is clamped; the API
     // (el.dataset.api) refuses such a value before it gets here and never clamps (an old file's value stays as it is)
     if (!el.dataset.api) for (const g of [...T(it).size, ...T(it).motion]) if (g.max && (key === g.k || key === g.max.k) && it.p[g.k] > it.p[g.max.k] + g.max.d) it.p[g.k] = Math.max(g.min || 0, it.p[g.max.k] + g.max.d);
+    if (seat) reseatAfter(seat);
     changed();
   }
 }

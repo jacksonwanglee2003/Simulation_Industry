@@ -532,6 +532,7 @@ E.gbHel = at(11, 23.5, () => C(14, 0, 6.6, 4, 2, 'x', 'steel') + B(.2, -5.6, 0, 
   + C(-.8, 0, 6.6, 3, 1.8, 'x', 'blue') + C(-4.4, 0, 6.6, 1.3, 3.6, 'x', 'steel'));
 E.gbBev = at(12, 24, () => C(14.4, 0, 6.6, 4, 2, 'x', 'steel') + B(-.4, -5.6, 0, 15, 11.2, 1.2, 'dark') + B(.4, -4.6, 1.2, 14, 9.2, 11, 'blue')
   + disc(5.6, -4.6, 6.6, 3.2, 'y', TONE.blue.right, '#1d4f9e', .8) + C(5.6, -8.8, 6.6, 1.3, 4.2, 'y', 'steel'));
+E.motor = E.motorAc; E.gearbox = E.gbPl; // the types' own keys (kinds.js kindIcon gives each kind its key)
 E.coupling = at(13, 22.5, () => C(15, 0, 5, 1.5, 3, 'x', 'steel') + C(7.2, 0, 5, 4.6, 7.8, 'x', 'steel') + C(4.4, 0, 5, 4, 2.8, 'x', 'orange')
   + C(-3.5, 0, 5, 4.6, 7.9, 'x', 'steel') + disc(-3.5, 0, 5, 1.5, 'x', '#3b4249', '#22272c', .7)
   + [[0, -4.6], [11, -4.6]].map(([x, y]) => disc(x, y, 5, .7, 'y', '#22272c')).join(''));
