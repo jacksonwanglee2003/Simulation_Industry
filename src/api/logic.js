@@ -9,7 +9,7 @@ import { world } from '../viewport/scene.js';
 import { clone, def, fail, idle, nameArg, num, oneOf } from './core.js';
 
 const G = (name, meta, fn) => def('logic', name, { modes: ['line'], ...meta }, fn);
-const TYPE_NAME = { sensor: 'photo eye', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
+const TYPE_NAME = { sensor: 'sensor', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
 // A rule as the API shows it: enabled (the file keeps it as on), fired = times it fired in this run (0 before a run).
 const ruleJSON = r => { const c = clone(r); return { id: c.id, name: c.name, enabled: c.on !== false, when: c.when, delay: c.delay, then: c.then, text: ruleText(r, S.doc.items), problems: ruleProblems(r, S.doc.items), fired: world.t > 0 && world.lg ? world.lg.fired.get(r.id) || 0 : 0 }; };
 // enabled (API) → on (the rule as the document keeps it)
@@ -64,7 +64,7 @@ G('schema', {
   modes: null, params: [], returns: '{ triggers: [{ type, label, summary, item, fields }], actions: [{ do, label, summary, item, fields }] }',
   example: "sim.logic.schema().actions.map(a => a.do) // → ['conveyor', 'axis', 'rotary', 'camera', 'pusher', 'wait']",
 }, () => ({
-  triggers: Object.entries(TRIGGERS).map(([type, t]) => ({ type, label: t.label, summary: t.summary, item: t.ref, fields: { sensor: { id: 'photo eye id', edge: "'on' (default) | 'off'", result: "optional: 'OK' | 'NG', only a product whose last inspection gave that result" }, camera: { id: 'camera id', result: "'OK' | 'NG'" }, timer: { every: 'seconds (≥ 0.05)', start: 'seconds before the first period (default 0)' }, start: {} }[type] })),
+  triggers: Object.entries(TRIGGERS).map(([type, t]) => ({ type, label: t.label, summary: t.summary, item: t.ref, fields: { sensor: { id: 'sensor id (any kind)', edge: "'on' (default) | 'off'", result: "optional: 'OK' | 'NG', only a product whose last inspection gave that result" }, camera: { id: 'camera id', result: "'OK' | 'NG'" }, timer: { every: 'seconds (≥ 0.05)', start: 'seconds before the first period (default 0)' }, start: {} }[type] })),
   actions: Object.entries(ACTIONS).map(([d, a]) => ({ do: d, label: a.label, summary: a.summary, item: a.ref, fields: { conveyor: { id: 'conveyor id', run: 'true (Run) | false (Stop)' }, axis: { id: 'linear axis id (Motion type Triggered)', to: "'A' | 'B'" }, rotary: { id: 'rotary table id (Motion type Triggered)' }, camera: { id: 'camera id (Trigger not Off)' }, pusher: { id: 'reject pusher id' }, wait: { s: 'seconds' } }[d] })),
 }));
 G('list', {

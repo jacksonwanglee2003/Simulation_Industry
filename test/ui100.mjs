@@ -263,7 +263,7 @@ await call('sim.run.setRate', 1); await call('sim.run.step', 2); await call('sim
 await call('sim.run.poses'); await call('sim.run.poses', { ids: [conv.id], parts: false });
 await call('sim.run.equipment'); await call('sim.run.events'); await call('sim.run.events', { kind: ['inspect', 'reject'], names: true });
 await call('sim.run.stats'); await call('sim.run.exportCsv');
-await call('sim.run.inspect', cam.id); await call('sim.run.trigger', cam.id); await call('sim.run.fire', pusher.id);
+await call('sim.run.inspect', cam.id); await call('sim.run.trigger', cam.id); await call('sim.run.fire', pusher.id); await call('sim.run.sensor', eye.id);
 await call('sim.run.play'); await call('sim.run.pause'); await call('sim.run.reset');
 // view, record, help
 await call('sim.view.list'); await call('sim.view.set', 'top'); await call('sim.view.fit'); await call('sim.view.camera');

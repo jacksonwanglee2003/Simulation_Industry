@@ -99,7 +99,7 @@ ok(sim.logic.remove(r2.id).removed[0] === r2.id && sim.logic.list().length === 1
 const cases = [
   [() => sim.logic.add({ when: { type: 'bogus' }, then: [] }), 'BAD_ARG', /when\.type must be one of/],
   [() => sim.logic.add({ when: { type: 'sensor', id: 'nope' }, then: [] }), 'NOT_FOUND', /no component nope/],
-  [() => sim.logic.add({ when: { type: 'sensor', id: conv.id }, then: [] }), 'BAD_ARG', /is a conveyor, not a photo eye/],
+  [() => sim.logic.add({ when: { type: 'sensor', id: conv.id }, then: [] }), 'BAD_ARG', /is a conveyor, not a sensor/],
   [() => sim.logic.add({ when: { type: 'start' }, then: [{ do: 'conveyor', id: conv.id }] }), 'BAD_ARG', /run must be true \(Run\) or false \(Stop\)/],
   [() => sim.logic.add({ when: { type: 'timer' }, then: [] }), 'BAD_ARG', /every/],
   [() => sim.logic.add({ when: { type: 'start' }, then: [{ do: 'fly' }] }), 'BAD_ARG', /then\[0\]\.do must be one of/],

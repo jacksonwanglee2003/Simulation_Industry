@@ -78,7 +78,7 @@ ok(w.events.filter(e => e.kind === 'sensor').every(e => e.t > 0), 'sensor events
   ok(!w5.rt.get(hid.id).mov.beam.visible, 'Show beam: No hides the beam');
 }
 // catalog
-ok(TYPES.sensor && TYPES.sensor.label === 'Photo Eye' && TYPES.sensor.p.L === 400 && TYPES.sensor.p.dir === 'y' && PRESETS.some(p => p.id === 'eye' && p.type === 'sensor'), 'catalog: type sensor (Photo Eye, beam 400 mm across), preset eye');
+ok(TYPES.sensor && TYPES.sensor.label === 'Sensor' && TYPES.sensor.p.kind === 'retro' && TYPES.sensor.p.L === 400 && TYPES.sensor.p.dir === 'y' && PRESETS.some(p => p.id === 'eye' && p.type === 'sensor'), 'catalog: type sensor (label Sensor, default kind retro: the photo eye, beam 400 mm across), preset eye');
 const fi = fixItem(JSON.parse(JSON.stringify({ ...newItem('sensor', { p: { L: 650, h: 55 } }), name: 'E' })));
 ok(fi.type === 'sensor' && fi.p.L === 650 && fi.p.h === 55 && fi.p.dir === 'y', 'a photo eye goes through a file (fixItem) with its parameters');
 const W6 = new World(); const e6 = newItem('sensor'); W6.doc = { items: [e6] }; W6.rebuild();

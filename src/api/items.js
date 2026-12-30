@@ -9,6 +9,7 @@ import { subById, subLabel } from '../mates/sub.js';
 import { world } from '../viewport/scene.js';
 import * as THREE from 'three';
 import { opticsCalc } from '../simulation/vision.js';
+import { sensing, sensorHost } from '../simulation/sensors.js';
 import { clone, fail, round, vec, worldPose } from './core.js';
 
 // Constraint state as the Assembly Tree marks it: fixed, full (fully defined), under, over, suppressed.
@@ -47,6 +48,7 @@ export function itemJSON(it, { D, full = false } = {}) {
     o.color = it.color; o.brand = it.brand; o.model = it.model; o.params = clone(it.p);
     const rt = world.rt.get(it.id); o.mounts = rt ? Object.keys(rt.mounts || {}) : [];
     if (it.type === 'camera') Object.assign(o, optics(it), { optics: opticsCalc(it.p) });
+    if (it.type === 'sensor') o.sensing = sensing(it.p, sensorHost(S.doc.items, it));
   }
   return o;
 }

@@ -86,18 +86,25 @@ export function checkTravel(full, type, p, given, old) {
   }
 }
 
-// The camera and light kinds (sim.line.types() gives a field's kinds): refused only for what the patch makes invalid,
+// The camera, light and sensor kinds (sim.line.types() gives a field's kinds): refused only for what the patch makes invalid,
 // never clamped, as checkTravel. A kind-specific parameter given with a value other than the one it has (base: the
 // item's params, or for a new component the preset's) for an item whose kind (after the patch) it does not apply to is
 // BAD_ARG naming the kinds, so a get → update round trip passes. A camera's Trigger 'pass' (each product that passes)
 // is for line-scan cameras and 'every' (every period) is not: a patch that gives such a trig, or a kind that makes the
-// trig it has invalid, is BAD_ARG (give trig in the same patch). (A camera body's 90 mm limit is its field's max: checkParams.)
+// trig it has invalid, is BAD_ARG (give trig in the same patch). A sensor's option for other kinds only (dir 'z',
+// looking down, for the one-sided kinds; M8 for inductive sensors) given with a new value is BAD_ARG naming its kinds.
+// (A camera body's 90 mm limit is its field's max: checkParams.)
 export function checkVision(full, type, p, given, old, base = old) {
-  if (type !== 'camera' && type !== 'light') return;
+  if (type !== 'camera' && type !== 'light' && type !== 'sensor') return;
   const moved = k => k in given && (!base || given[k] !== base[k]);
   for (const f of fieldsOf(type)) {
     if (!f.kinds || !moved(f.key) || f.kinds.includes(p.kind)) continue;
     fail('BAD_ARG', `${full}: params.${f.key} (${f.label}) applies to ${TYPES[type].label.toLowerCase()}s of kind ${f.kinds.map(k => `'${k}'`).join(', ')}, not to kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
+  }
+  if (type === 'sensor') for (const f of fieldsOf(type)) {
+    const o = f.options && moved(f.key) && f.options.find(x => x.value === p[f.key]);
+    if (!o || !o.kinds || o.kinds.includes(p.kind)) continue;
+    fail('BAD_ARG', `${full}: params.${f.key} ${JSON.stringify(o.value)} (${o.label}) is for kinds ${o.kinds.map(k => `'${k}'`).join(', ')}, not for kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
   }
   if (type !== 'camera') return;
   const line = p.kind === 'line', bad = (p.trig === 'pass' && !line) || (p.trig === 'every' && line);
@@ -115,7 +122,7 @@ L('types', {
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
 
 L('presets', {
-  summary: 'The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera, Line-Scan Camera 4k, Dome Light, Profile 40 × 40, Linear Guide 20...): ids for sim.line.add({ preset }). group is the sub-heading the library shows it under (Cameras, Lighting; Frame and Profiles, Linear Motion, Drives and Transmission, Pneumatics and Handling), tags the extra words its search finds it by (English and Vietnamese).',
+  summary: 'The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera, Line-Scan Camera 4k, Dome Light, Profile 40 × 40, Linear Guide 20...): ids for sim.line.add({ preset }). group is the sub-heading the library shows it under (Cameras, Lighting; Frame and Profiles, Linear Motion, Drives and Transmission, Pneumatics and Handling; Photoelectric, Proximity, Distance and Measuring, Position and Motion, Actuators), tags the extra words its search finds it by (English and Vietnamese).',
   params: [], returns: '[{ id, type, name, summary, group?, tags?, params }] (group, tags: presets that have them)',
   example: "sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'cam', 'camC', ..., 'lsc4k', ..., 'ring', 'dome', ..., 'box', 'can']",
   modes: null,
@@ -134,9 +141,9 @@ L('list', {
 });
 
 L('get', {
-  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus, and its optics (sensor size, mm per pixel, the focal length its field of view needs; a line-scan camera the line rate square pixels need). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
+  summary: 'One component with everything about it: parameters, color, brand, model, mounts (where others can be attached), pose and state; a camera also its lens and aim points (line frame), so a product can be placed in focus, and its optics; a sensor its sensing (what its kind and settings mean: sim.run.sensor(id) gives what it reads in a run) (sensor size, mm per pixel, the focal length its field of view needs; a line-scan camera the line rate square pixels need). parent: { id, mount, mate? } | null = the component it moves with (Properties › Moves with), mate = id of the mate that made the attachment (deleting that mate frees the part; absent when set by on, attach, a drop or Moves with), null = it stands on the ground.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }],
-  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim?, optics? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus. optics: cameras only, { sensor: [w, h] mm (resX·px × resY·px; a line-scan camera one pixel high), mmPerPx (fw / resX), mmPerPxY? (fh / resY, area and smart), focal (mm, ≈ wd × sensor width ÷ fw, thin lens; null for a telecentric lens), focalStd (the nearest standard FA lens: 4, 6, 8, 12, 16, 25, 35, 50 or 75 mm; null telecentric), magnification? (telecentric: sensor width ÷ fw), lineRateAt100? (line scan: lines/s for square pixels at a belt speed of 100 mm/s), lineRateMax? (line scan: lr in lines/s) })',
+  returns: '{ id, name, type, label, pos, rot, world, parent: { id, mount, mate? } | null, fixed, hidden, suppressed, spawned, state, dof, library?, parts?, params, color, brand, model, mounts, lens?, aim?, optics?, sensing? } (lens, aim: cameras only, [x, y, z] in the line frame: lens = where the field of view starts, 100 mm under the camera origin; aim = the centre of the field of view at the working distance wd from the lens, where a product top is in focus. optics: cameras only, { sensor: [w, h] mm (resX·px × resY·px; a line-scan camera one pixel high), mmPerPx (fw / resX), mmPerPxY? (fh / resY, area and smart), focal (mm, ≈ wd × sensor width ÷ fw, thin lens; null for a telecentric lens), focalStd (the nearest standard FA lens: 4, 6, 8, 12, 16, 25, 35, 50 or 75 mm; null telecentric), magnification? (telecentric: sensor width ÷ fw), lineRateAt100? (line scan: lines/s for square pixels at a belt speed of 100 mm/s), lineRateMax? (line scan: lr in lines/s) }; sensing: sensors only, { kind, unit, beam? (mm: L, a fork\'s gap), Sn? (mm: diffuse / colour sensing distance; ind / cap the rated Sn by barrel size and mounting, IEC 60947-5-2), Sa? (assured distance 0.81·Sn), onAlu? (inductive: Sn on aluminium), factors? (ind / cap: the part of Sn each product material mat is seen at), barrel?, range? [near, far] (ultra, laser), resolution? (mm: ultra 1, laser 0.01 up to 1000 mm else 1, light curtain pitch + 4), beams? (curtain), mmPerPulse? (encoder), contact? (limit: 6 mm), host? (encoder, cylsw: the conveyor or cylinder it reads, null: none) })',
   example: "sim.line.get(id).params.v // belt speed",
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 

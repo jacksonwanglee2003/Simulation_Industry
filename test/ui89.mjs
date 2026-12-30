@@ -168,7 +168,7 @@ doc.logic.push({ id: 'rBad', name: 'Bad', on: true, when: { type: 'sensor', id: 
 doc.logic.push({ id: 'rJunk', name: 'Junk', when: { type: 'nope' }, then: [] });
 await sim.app.loadDocument(doc);
 const bad = sim.logic.get('rBad');
-ok(bad.problems.filter(p => p.level === 'error').length === 2 && /is not a photo eye/.test(bad.problems[0].msg), `a rule naming a conveyor as its photo eye and a box as its pusher: ${bad.problems.map(p => p.msg).join(' | ')}`);
+ok(bad.problems.filter(p => p.level === 'error').length === 2 && /is not a sensor/.test(bad.problems[0].msg), `a rule naming a conveyor as its photo eye and a box as its pusher: ${bad.problems.map(p => p.msg).join(' | ')}`);
 ok(!sim.logic.list().some(r => r.id === 'rJunk'), 'a rule with an unknown trigger is dropped when the file opens');
 sim.run.advance(3);
 ok(!sim.run.events({ kind: 'rule' }).some(e => e.id === 'rBad'), 'the wrong-kind rule never fires');
