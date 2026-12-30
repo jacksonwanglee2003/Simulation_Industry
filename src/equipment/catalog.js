@@ -15,11 +15,19 @@ export const V3 = THREE.Vector3;
 const F = (k, l, u, o = {}) => ({ k, l, u, ...o });
 const SEL = (k, l, opts, o = {}) => ({ k, l, opts, ...o });
 
+// The sensor kinds each sensor field is for (kinds.js SENSOR_KINDS): two-ended beams, one-sided lenses, those that may
+// look down, every kind with a geometry (not the encoder and the cylinder switch), every kind with an output stage.
+const S_BEAM2 = ['retro', 'thru', 'fiber'], S_ONE = ['diffuse', 'color', 'ind', 'cap', 'ultra', 'laser', 'limit'], S_DOWN = ['diffuse', 'color', 'ind', 'cap', 'ultra', 'laser'];
+const S_GEO = ['retro', 'thru', 'diffuse', 'fiber', 'fork', 'color', 'ind', 'cap', 'ultra', 'laser', 'curtain', 'limit'];
+const S_OUT = [...S_GEO, 'cylsw'];
+// Product materials (product mat, a feeder's fMat): what an inductive or capacitive sensor sees (sensors.js MAT_IND, MAT_CAP).
+export const MATS = [['card', 'Cardboard / paper'], ['plastic', 'Plastic'], ['wood', 'Wood'], ['glass', 'Glass'], ['steel', 'Steel (ferrous metal)'], ['alu', 'Aluminium (non-ferrous metal)']];
+
 export const TYPES = {
   conveyor: {
     label: 'Conveyor', cat: 'Motion', color: '#56a7c8', mount: 'belt', mountLabel: 'Belt surface',
     sub: 'Carries products, with a built-in feeder',
-    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e', ngEvery: 0 },
+    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e', fMat: 'card', ngEvery: 0 },
     size: [SEL('style', 'Style', [['belt', 'Belt conveyor'], ['roller', 'Roller conveyor']]), F('L', 'Length', 'mm', { min: 200 }), F('W', 'Belt width', 'mm', { min: 50 }), F('H', 'Belt height', 'mm', { min: 50 })],
     motion: [
       SEL('run', 'State', [[1, 'Running'], [0, 'Stopped']], { num: 1 }),
@@ -34,6 +42,7 @@ export const TYPES = {
       F('fW', 'Width', 'mm', { min: 5, show: p => p.feed > 0 && p.fShape !== 'cyl' }),
       F('fH', 'Height', 'mm', { min: 5, show: p => p.feed > 0 }),
       { k: 'fColor', l: 'Product color', color: 1, show: p => p.feed > 0 },
+      SEL('fMat', 'Product material', MATS, { show: p => p.feed > 0 }),
       F('ngEvery', 'Every N-th product is NG', '', { min: 0, int: 1, hint: '0 = all good; 3 = every 3rd product fed is defective (NG)', show: p => p.feed > 0 }),
     ],
   },
@@ -261,14 +270,51 @@ export const TYPES = {
       SEL('on', 'State', [[1, 'On'], [0, 'Off']], { num: 1 })],
     motion: [],
   },
-  // Photo eye: a light beam across (or along) what it is mounted on; ON while a product breaks the beam.
+  // Sensor (round 8): one type with 14 real kinds (src/equipment/kinds.js SENSOR_KINDS), as cameras and lights have
+  // kinds. The default kind 'retro' is the photo eye of earlier versions (a light beam to a reflector, ON while a
+  // product breaks it): an old item with no kind opens as it, with its L, dir, h and show. The other kinds: through-beam,
+  // diffuse (background suppression), fibre-optic, fork, colour, inductive and capacitive proximity, ultrasonic and
+  // laser distance, light curtain, rotary encoder, cylinder switch and limit switch (src/simulation/sensors.js,
+  // world.js updateSensors). `insp` holds the output stage (NO / NC, delays, PNP / NPN), shown as Properties › Output.
   sensor: {
-    label: 'Photo Eye', cat: 'Sensors and Actuators', color: '#e0a526', mount: null,
-    sub: 'Light beam that sees products pass, with a count',
-    p: { L: 400, dir: 'y', h: 40, show: 1 },
-    size: [F('L', 'Beam length', 'mm', { min: 10 }), SEL('dir', 'Beam direction', [['y', 'Across (local Y)'], ['x', 'Along (local X)']]),
-      F('h', 'Beam height', 'mm', { min: 0, hint: 'Above the sensor origin (the surface it is mounted on)' }), SEL('show', 'Show beam', [[1, 'Yes'], [0, 'No']], { num: 1 })],
+    label: 'Sensor', cat: 'Sensors and Actuators', color: '#e0a526', mount: null,
+    sub: 'Photoelectric, proximity, distance, light curtain, encoder, cylinder and limit switches',
+    p: { L: 400, dir: 'y', h: 40, show: 1, kind: 'retro', gap: 50, off: 55, Sn: 150, M: 18, face: 'flush', rMin: 30, rMax: 300, sp: 0, Hc: 300, pitch: 10,
+      ppr: 1000, wheel: 200, outEvery: 0, at: 'B', tol: 3, tcol: '#b98b5e', ctol: 15, out: 'no', ton: 0, toff: 0, io: 'pnp' },
+    size: [SEL('kind', 'Sensor type', [['retro', 'Photoelectric, retro-reflective (reflector)'], ['thru', 'Photoelectric, through-beam (emitter + receiver)'],
+      ['diffuse', 'Photoelectric, diffuse with background suppression'], ['fiber', 'Fibre-optic (amplifier + fibre heads)'], ['fork', 'Fork / slot sensor (U-shaped)'],
+      ['color', 'Colour sensor'], ['ind', 'Inductive proximity (metal only)'], ['cap', 'Capacitive proximity (any material)'], ['ultra', 'Ultrasonic distance'],
+      ['laser', 'Laser distance / displacement'], ['curtain', 'Light curtain'], ['encoder', 'Rotary encoder with measuring wheel'],
+      ['cylsw', 'Cylinder position switch (reed / magnetic)'], ['limit', 'Limit switch (roller lever)']]),
+      F('L', 'Beam length', 'mm', { min: 10, kinds: [...S_BEAM2, 'curtain'], hint: 'Retro-reflective, through-beam, fibre: the beam runs from −L/2 to +L/2; light curtain: the distance between its two bars' }),
+      F('gap', 'Slot width', 'mm', { min: 2, maxV: 300, kinds: ['fork'] }),
+      F('off', 'Lens offset', 'mm', { min: 0, kinds: S_ONE, hint: 'The lens sits off before the origin (at −off along the beam direction) and looks past it; looking down, its post stands off beside it' }),
+      SEL('dir', 'Beam direction', [['y', 'Across (local Y)'], ['x', 'Along (local X)'], ['z', 'Down (local −Z)', S_DOWN]], { alt: { z: 'y' }, kinds: S_GEO }),
+      F('h', 'Beam height', 'mm', { min: 0, kinds: S_GEO, hint: 'Above the sensor origin (the surface it is mounted on): the beam, the sensing axis or the lens; light curtain: its lowest beam' }),
+      F('Sn', 'Sensing distance', 'mm', { min: 1, kinds: ['diffuse', 'color'], hint: 'Diffuse: background suppression, nothing farther is seen' }),
+      SEL('M', 'Barrel size', [[8, 'M8', ['ind']], [12, 'M12', ['ind', 'cap']], [18, 'M18'], [30, 'M30']], { num: 1, alt: { 8: 12, 12: 18 }, kinds: ['ind', 'cap', 'ultra'] }),
+      SEL('face', 'Mounting', [['flush', 'Flush (shielded)'], ['nonflush', 'Non-flush (unshielded)']], { kinds: ['ind', 'cap'], hint: 'Non-flush reaches farther; flush can be embedded in metal' }),
+      F('rMin', 'Measuring range, near', 'mm', { min: 0, kinds: ['ultra', 'laser'], hint: 'Blind zone: nothing nearer is measured' }),
+      F('rMax', 'Measuring range, far', 'mm', { min: 1, kinds: ['ultra', 'laser'] }),
+      F('sp', 'Switch point', 'mm', { min: 0, kinds: ['ultra', 'laser'], hint: 'The output is ON while the measured distance is at most this; 0 = ON whenever something is in range' }),
+      F('Hc', 'Curtain height', 'mm', { min: 10, maxV: 2000, kinds: ['curtain'], hint: 'From the lowest to the highest beam' }),
+      SEL('pitch', 'Beam pitch', [[5, '5 mm'], [10, '10 mm (finger protection, 14 mm)'], [20, '20 mm (hand protection, 24 mm)'], [25, '25 mm'], [40, '40 mm']], { num: 1, kinds: ['curtain'] }),
+      SEL('ppr', 'Pulses per revolution', [100, 360, 500, 1000, 1024, 2048, 2500, 5000].map(n => [n, String(n)]), { num: 1, kinds: ['encoder'] }),
+      SEL('wheel', 'Measuring wheel', [[200, '200 mm circumference (Ø63.7)'], [500, '500 mm circumference (Ø159.2)']], { num: 1, kinds: ['encoder'] }),
+      F('outEvery', 'Output a pulse every', 'mm', { min: 0, kinds: ['encoder'], hint: 'Belt travel between two ON pulses of the output (for Line Logic: trigger a camera every N mm); 0 = count only' }),
+      SEL('at', 'Switches at', [['A', 'Position A (retracted)'], ['B', 'Position B (extended)']], { kinds: ['cylsw'] }),
+      F('tol', 'Switching window', 'mm', { min: 0.1, kinds: ['cylsw'], hint: 'ON while the piston is within ± this of the position (reed about ±3 mm, magnetoresistive about ±1 mm)' }),
+      { k: 'tcol', l: 'Taught colour', color: 1, kinds: ['color'] },
+      F('ctol', 'Colour tolerance', '%', { min: 1, maxV: 100, kinds: ['color'], hint: 'How far a product colour may be from the taught one (RGB distance, 100 % = black to white)' }),
+      SEL('show', 'Show beam', [[1, 'Yes'], [0, 'No']], { num: 1, kinds: S_GEO })],
     motion: [],
+    // the output stage (Properties › Output): applies to what the kind detects, the same for every kind
+    insp: [
+      SEL('out', 'Output', [['no', 'NO: ON while it detects'], ['nc', 'NC: ON while it detects nothing']], { kinds: S_OUT }),
+      F('ton', 'On-delay', 's', { min: 0, kinds: S_OUT, hint: 'The output turns ON only after its condition has held this long' }),
+      F('toff', 'Off-delay', 's', { min: 0, kinds: S_OUT, hint: 'The output stays ON this long after its condition ends (stretches short pulses)' }),
+      SEL('io', 'Output type', [['pnp', 'PNP (sourcing)'], ['npn', 'NPN (sinking)']], { hint: 'A label for the wiring list; it does not change the simulation' }),
+    ],
   },
   // Reject pusher: a pneumatic cylinder with a paddle that pushes a product sideways (local +Y) off the belt when fired.
   pusher: {
@@ -282,9 +328,10 @@ export const TYPES = {
   product: {
     label: 'Product', cat: 'Products', color: '#b98b5e', mount: null,
     sub: 'Box or cylinder, carried by conveyors',
-    p: { shape: 'box', L: 120, W: 100, H: 80, q: 'OK' },
+    p: { shape: 'box', L: 120, W: 100, H: 80, mat: 'card', q: 'OK' },
     size: [SEL('shape', 'Shape', [['box', 'Box'], ['cyl', 'Cylinder']]), F('L', 'Length (or diameter)', 'mm', { min: 1 }),
       F('W', 'Width', 'mm', { min: 1, show: p => p.shape !== 'cyl' }), F('H', 'Height', 'mm', { min: 1 }),
+      SEL('mat', 'Material', MATS),
       SEL('q', 'Quality', [['OK', 'Good (OK)'], ['NG', 'Defective (NG)']])],
     motion: [],
   },

@@ -1,19 +1,20 @@
 // Production statistics of a run and its event log as CSV, from the World's counters and world.events.
 // No DOM, so it runs in Node tests. Units: seconds, products, products per minute.
 import { ruleText } from './logic.js';
+import { SENSOR_KINDS, sKind } from '../equipment/kinds.js';
 
 const r3 = x => Math.round(x * 1000) / 1000;
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 
 // Everything the Statistics panel shows: run time, products fed (OK / NG), passed on, removed, unloaded, rejected,
-// throughput (products per minute leaving the line at belt ends and table unload stations), photo eye counts with
-// the mean interval between products (the cycle time there), camera inspections, pushers, rules.
+// throughput (products per minute leaving the line at belt ends and table unload stations), sensor counts (each with
+// its kind and current value) with the mean interval between detections (the cycle time there), camera inspections, pushers, rules.
 export function lineStats(world) {
   const t = world.t, c = world.count || {}, items = world.doc.items, min = t / 60;
   const out = (c.remove || 0) + (c.unload || 0);
   const sensors = items.filter(i => i.type === 'sensor').map(s => {
     const st = world.sens.get(s.id) || { on: false, n: 0, rises: [] }, iv = st.rises.slice(1).map((x, k) => x - st.rises[k]);
-    return { id: s.id, name: s.name, on: !!st.on, count: st.n, cycle: iv.length ? r3(mean(iv)) : null };
+    return { id: s.id, name: s.name, kind: sKind(s.p), on: !!st.on, count: st.n, cycle: iv.length ? r3(mean(iv)) : null, value: st.value ?? null };
   });
   const cameras = items.filter(i => i.type === 'camera').map(cm => {
     const st = world.cams.get(cm.id) || { n: 0, full: 0, partial: 0, missed: 0, ok: 0, ng: 0, result: 'none' };
@@ -33,6 +34,13 @@ export function lineStats(world) {
   };
 }
 
+// A sensor's value as text: '123.4 mm', '#aabbcc', '120 mm (8 beams)', '4096 pulses'; '' when it has none.
+export function sensorValueText(kind, value, beams) {
+  if (value == null || !SENSOR_KINDS[kind] || !SENSOR_KINDS[kind].unit) return '';
+  if (kind === 'color') return String(value);
+  if (kind === 'encoder') return `${value} pulses`;
+  return `${+(+value).toFixed(2)} mm${kind === 'curtain' && beams != null ? ` (${beams} beam${beams === 1 ? '' : 's'})` : ''}`;
+}
 // One event as the row of the log: { t, kind, item, product, from, to, state, result, detail } with names.
 export function eventRow(world, e) {
   const nm = id => id ? (world.names.get(id) || (world.item(id) || {}).name || id) : '';
@@ -41,7 +49,12 @@ export function eventRow(world, e) {
   if (e.kind === 'transfer') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), to: nm(e.to) });
   else if (e.kind === 'remove') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), detail: 'left the line at the belt end' });
   else if (e.kind === 'unload') Object.assign(row, { item: nm(e.from), product: nm(e.id), from: nm(e.from), detail: 'unloaded from the table' });
-  else if (e.kind === 'sensor') Object.assign(row, { item: nm(e.id), product: nm(e.product), state: e.on ? 'ON' : 'OFF', detail: e.on ? '' : `blocked ${r3(e.dur || 0)} s` });
+  else if (e.kind === 'sensor') {
+    // a photo eye with an NO output was blocked while it was ON; any other sensor's output was just ON
+    const s = world.item(e.id), k = s ? sKind(s.p) : 'retro', blocked = SENSOR_KINDS[k].photo && !(s && s.p.out === 'nc');
+    const detail = [e.on ? '' : `${blocked ? 'blocked' : 'ON'} ${r3(e.dur || 0)} s`, sensorValueText(k, e.value, e.beams)].filter(Boolean).join(' · ');
+    Object.assign(row, { item: nm(e.id), product: nm(e.product), state: e.on ? 'ON' : 'OFF', detail });
+  }
   else if (e.kind === 'inspect') Object.assign(row, { item: nm(e.id), product: e.products.filter(p => p.full && p.focus).map(p => p.name).join(' '), result: e.result,
     detail: e.scan ? e.products.map(p => `line scan: ${p.name} ${p.aspect == null ? 'not scanned whole (on the line at the start, removed or turned back)' : `${p.full ? 'whole' : 'partly'} in the line, ${p.focus ? 'in focus' : 'out of focus'}, ${p.result}, ${p.lines} lines, aspect ${p.aspect}`}`).join('; ')
       : e.products.length ? e.products.map(p => `${p.name} ${p.full ? 'whole' : 'partly'} in view, ${p.focus ? 'in focus' : 'out of focus'}, ${p.result}`).join('; ') : 'nothing in view' });

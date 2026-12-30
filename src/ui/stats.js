@@ -1,10 +1,10 @@
 // Statistics PropertyManager (Motion Study › Statistics): production counts of the run (fed, passed on, left the
-// line, rejected), throughput, photo eye counts and cycle times, camera inspections, pushers, rules, and the event log
+// line, rejected), throughput, sensor counts, cycle times and values, camera inspections, pushers, rules, and the event log
 // with Export CSV. Numbers come from simulation/stats.js; while the simulation plays the render loop refreshes the
 // panel a few times a second (refreshStats), which costs no extra drawing of the 3D view.
 import { S } from '../core/state.js';
 import { $, esc, nf } from '../core/util.js';
-import { eventRow, eventsCsv, lineStats } from '../simulation/stats.js';
+import { eventRow, eventsCsv, lineStats, sensorValueText } from '../simulation/stats.js';
 import { world } from '../viewport/scene.js';
 import { download, slug, toast } from './dialogs.js';
 import { ic } from './icons.js';
@@ -14,6 +14,8 @@ const sec = (t, h) => `<div class="sec"><h4>${esc(t)}</h4>${h}</div>`;
 const row = (a, b, id) => `<tr><td>${esc(a)}</td><td class="n"${id ? ` data-stat="${id}"` : ''}>${b}</td></tr>`;
 const tbl = (head, rows) => `<table class="stbl"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 const v = x => x == null ? '–' : esc(String(x));
+// a sensor row's value: its kind's text (sensorValueText) or a dash
+const valText = x => sensorValueText(x.kind, x.value, x.beams) || '–';
 
 const evClass = r => `ev-${esc(r.kind)}${r.result === 'NG' ? ' res-ng' : r.result === 'OK' ? ' res-ok' : ''}`;
 const logRow = e => { const r = eventRow(world, e); return `<tr class="${evClass(r)}"><td class="n">${nf(r.t, 2)}</td><td>${esc(r.kind)}</td><td>${esc(r.item)}</td><td>${esc(r.product)}</td><td>${esc([r.state, r.result, r.detail].filter(Boolean).join(' · '))}</td></tr>`; };
@@ -33,7 +35,7 @@ let built = null; // { key, n, evs } of the last panel body made by bodyHTML
 function bodyHTML(s = lineStats(world)) {
   const pv = prodVals(s);
   const prod = `<table><tbody>${row('Run time', pv.time, 'time')}${row('Products fed', pv.fed, 'fed')}${row('In the line now', pv.inLine, 'inLine')}${row('Passed to the next conveyor or table', pv.transferred, 'transferred')}${row('Left the line at a belt end', pv.removed, 'removed')}${row('Unloaded from a rotary table', pv.unloaded, 'unloaded')}${row('Rejected by a pusher', pv.rejected, 'rejected')}${row('Throughput (leaving the line)', pv.throughput, 'throughput')}</tbody></table>`;
-  const eyes = s.sensors.length ? sec('Photo Eyes', tbl(['Photo eye', 'State', 'Count', 'Cycle time'], s.sensors.map(x => `<tr data-eye="${esc(x.id)}"><td>${esc(x.name)}</td><td class="${x.on ? 'son' : ''}">${x.on ? 'ON' : 'OFF'}</td><td class="n">${x.count}</td><td class="n">${x.cycle == null ? '–' : nf(x.cycle, 2) + ' s'}</td></tr>`)) + '<small class="h">Cycle time: the mean time between products at the photo eye.</small>') : '';
+  const eyes = s.sensors.length ? sec('Sensors', tbl(['Sensor', 'State', 'Count', 'Cycle time', 'Value'], s.sensors.map(x => `<tr data-eye="${esc(x.id)}"><td>${esc(x.name)}</td><td class="${x.on ? 'son' : ''}">${x.on ? 'ON' : 'OFF'}</td><td class="n">${x.count}</td><td class="n">${x.cycle == null ? '–' : nf(x.cycle, 2) + ' s'}</td><td class="n">${esc(valText(x))}</td></tr>`)) + '<small class="h">Count: detections (an encoder: output pulses). Cycle time: the mean time between them. Value: what a measuring sensor reads now (distance, colour, encoder pulses).</small>') : '';
   const cams = camsOf(s);
   const insp = cams.length ? sec('Inspections', tbl(['Camera', 'Triggers', 'Whole', 'Partly', 'Missed', 'OK', 'NG'], cams.map(c => `<tr data-cam="${esc(c.id)}"><td>${esc(c.name)}</td><td class="n">${c.triggers}</td><td class="n">${c.full}</td><td class="n">${c.partial}</td><td class="n">${c.missed}</td><td class="n ok">${c.ok}</td><td class="n ng${c.ng ? ' hot' : ''}">${c.ng}</td></tr>`)) + '<small class="h">Whole: products whole in the field of view and in focus. Partly: partly in view or out of focus (a missed image). Missed: triggers that saw no whole product.</small>') : '';
   const push = s.pushers.length ? sec('Pushers', tbl(['Pusher', 'Fired', 'Rejected'], s.pushers.map(p => `<tr data-push="${esc(p.id)}"><td>${esc(p.name)}</td><td class="n">${p.fired}</td><td class="n">${p.rejected}</td></tr>`))) : '';
@@ -55,7 +57,7 @@ function patch(b, s, evs, st, atEnd) {
   const pv = prodVals(s);
   for (const c of b.querySelectorAll('[data-stat]')) if (c.dataset.stat in pv) setH(c, pv[c.dataset.stat]);
   const eyes = b.querySelectorAll('tr[data-eye]');
-  s.sensors.forEach((x, k) => { const r = eyes[k]; if (!r) return; const c = r.children; if (c[1].className !== (x.on ? 'son' : '')) c[1].className = x.on ? 'son' : ''; setT(c[1], x.on ? 'ON' : 'OFF'); setT(c[2], String(x.count)); setT(c[3], x.cycle == null ? '–' : nf(x.cycle, 2) + ' s'); });
+  s.sensors.forEach((x, k) => { const r = eyes[k]; if (!r) return; const c = r.children; if (c[1].className !== (x.on ? 'son' : '')) c[1].className = x.on ? 'son' : ''; setT(c[1], x.on ? 'ON' : 'OFF'); setT(c[2], String(x.count)); setT(c[3], x.cycle == null ? '–' : nf(x.cycle, 2) + ' s'); setT(c[4], valText(x)); });
   const cams = b.querySelectorAll('tr[data-cam]');
   camsOf(s).forEach((x, k) => { const r = cams[k]; if (!r) return; const c = r.children; [x.triggers, x.full, x.partial, x.missed, x.ok, x.ng].forEach((v, j) => setT(c[j + 1], String(v))); c[6].classList.toggle('hot', !!x.ng); });
   const push = b.querySelectorAll('tr[data-push]');

@@ -2,7 +2,10 @@
 // Node tests. A rule is plain JSON kept in the line document (doc.logic):
 //
 //   { id, name, on: true,
-//     when: { type: 'sensor', id, edge: 'on' | 'off', result?: 'OK' | 'NG' }   a photo eye's beam blocked / cleared
+//     when: { type: 'sensor', id, edge: 'on' | 'off', result?: 'OK' | 'NG' }   a sensor's output turns ON / OFF (any kind:
+//                                                                         a photo eye's beam blocked / cleared, a metal part
+//                                                                         near, a distance under its switch point, an encoder
+//                                                                         pulse, a cylinder at its end position...)
 //         | { type: 'camera', id, result: 'OK' | 'NG' }                       a camera's inspection result
 //         | { type: 'timer', every: s, start?: s }                           every N s (first at start + every)
 //         | { type: 'start' },                                               once, when the simulation starts
@@ -20,7 +23,7 @@
 // call back into the World (cmdConveyor, cmdAxis, cmdRotary, triggerCamera, firePusher).
 
 export const TRIGGERS = {
-  sensor: { label: 'Photo Eye', ref: 'sensor', summary: 'A photo eye turns ON (a product breaks the beam) or OFF (the beam is clear again)' },
+  sensor: { label: 'Sensor', ref: 'sensor', summary: "A sensor's output turns ON or OFF (a product breaks a beam, a metal part comes near, a distance under its switch point, an encoder pulse, a cylinder at its end position...)" },
   camera: { label: 'Camera result', ref: 'camera', summary: 'A camera fired and saw a whole product in focus that is OK, or one that is NG' },
   timer: { label: 'Timer', ref: null, summary: 'Every N seconds of the run' },
   start: { label: 'Simulation start', ref: null, summary: 'Once, when the run starts' },
@@ -37,7 +40,7 @@ export const ACTIONS = {
 // refused (sim.logic.add / update), so a misspelt field never silently changes what the rule does.
 export const TRIGGER_FIELDS = { sensor: ['id', 'edge', 'result'], camera: ['id', 'result'], timer: ['every', 'start'], start: [] };
 export const ACTION_FIELDS = { conveyor: ['id', 'run'], axis: ['id', 'to'], rotary: ['id'], camera: ['id'], pusher: ['id'], wait: ['s'] };
-const TYPE_LABEL = { sensor: 'photo eye', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
+const TYPE_LABEL = { sensor: 'sensor', camera: 'camera', conveyor: 'conveyor', linear: 'linear axis', rotary: 'rotary table', pusher: 'reject pusher' };
 
 const num = (v, d, min = 0) => { const x = +v; return Number.isFinite(x) ? Math.max(min, x) : d; };
 const str = v => (v == null ? '' : String(v));
@@ -86,7 +89,9 @@ export function ruleProblems(rule, items) {
     return it;
   };
   const w = rule.when;
-  if (TRIGGERS[w.type].ref) ref(w.id, TRIGGERS[w.type].ref, 'When');
+  const wi = TRIGGERS[w.type].ref ? ref(w.id, TRIGGERS[w.type].ref, 'When') : null;
+  // an encoder or a cylinder switch sees no product: a product-result condition never holds
+  if (wi && w.type === 'sensor' && w.result && ['encoder', 'cylsw'].includes(wi.p.kind)) out.push({ level: 'warn', msg: `When: ${wi.name} sees no product, so "product inspected ${w.result}" never matches` });
   if (!rule.then.length) out.push({ level: 'error', msg: 'Then: no actions' });
   rule.then.forEach((a, k) => {
     const A = ACTIONS[a.do]; if (!A.ref) return;
@@ -117,7 +122,7 @@ export function ruleText(rule, items) {
 // ---- the run
 export function logicReset(world) { world.lg = { timers: new Map(), queue: [], seq: 0, started: false, fired: new Map() }; }
 
-// Run the rules for the step that ends at world.t. sig: the signals of the step, [{ type: 'sensor', id, on, product }
+// Run the rules for the step that ends at world.t. sig: the signals of the step, [{ type: 'sensor', id, on, product, value? }
 // | { type: 'camera', id, result }]; actions can add more (a camera action gives a camera result) in the same step.
 export function logicStep(world, sig) {
   const rules = (world.doc.logic || []).filter(r => r && r.on);

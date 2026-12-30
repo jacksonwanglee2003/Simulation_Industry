@@ -4,12 +4,21 @@ import * as THREE from 'three';
 import { BUILD } from '../equipment/builders/index.js';
 import { setRollers } from '../equipment/builders/conveyor.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
-import { BEAM, beamEnds } from '../equipment/builders/sensor.js';
+import { BEAM } from '../equipment/builders/sensor.js';
+import { SENSOR_KINDS, sDir, sKind } from '../equipment/kinds.js';
+import { CONE, colorMatch, lensAxis, matFactor, resolution, roundTo, sensorHost, sensorSegs } from './sensors.js';
 import { FOVC } from '../equipment/builders/vision.js';
 import { linearPos, prof, rotaryAngle } from './kinematics.js';
 import { logicReset, logicStep } from './logic.js';
 import { Mechanism } from './mechanism.js';
 import { inspect, scanFrame, scanSampling } from './vision.js';
+
+// A sensor's LED (mov.led): two shared materials swapped with its output (amber ON, dark OFF), never one per frame.
+export const SENSOR_LED = {
+  on: new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xffb020, emissiveIntensity: 0.9, roughness: 0.4 }),
+  off: new THREE.MeshStandardMaterial({ color: 0x4a3a10, roughness: 0.5 }),
+};
+const LEVER = 12 * Math.PI / 180, SPOT = new THREE.Vector3();
 
 // Half extents of a product in its parent frame (x, y), given its yaw.
 function halfXY(it) {
@@ -45,6 +54,28 @@ export function segHitsProduct(a, b, p) {
   return slab(0, -p.L / 2, +p.L / 2) && slab(1, -p.W / 2, +p.W / 2);
 }
 
+// Where the segment a-b (product frame, as segHitsProduct) first enters the product's body: the segment parameter
+// u in [0, 1] of the first point inside it (0 when a is inside), or −1 when it misses. Distance sensors use it.
+export function segEnter(a, b, p) {
+  let t0 = 0, t1 = 1;
+  const d = [b.x - a.x, b.y - a.y, b.z - a.z], o = [a.x, a.y, a.z];
+  const slab = (k, lo, hi) => {
+    if (Math.abs(d[k]) < 1e-12) return o[k] >= lo && o[k] <= hi;
+    let u0 = (lo - o[k]) / d[k], u1 = (hi - o[k]) / d[k]; if (u0 > u1) [u0, u1] = [u1, u0];
+    t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); return t0 <= t1;
+  };
+  if (!slab(2, 0, +p.H)) return -1;
+  if (p.shape === 'cyl') { // the first t in [t0, t1] whose point is within the radius of the axis
+    const r = +p.L / 2, ox = o[0] + d[0] * t0, oy = o[1] + d[1] * t0;
+    if (Math.hypot(ox, oy) <= r) return t0;
+    const qa = d[0] * d[0] + d[1] * d[1], qb = 2 * (ox * d[0] + oy * d[1]), qc = ox * ox + oy * oy - r * r, disc = qb * qb - 4 * qa * qc;
+    if (qa < 1e-18 || disc < 0) return -1;
+    const u = t0 + (-qb - Math.sqrt(disc)) / (2 * qa);
+    return u >= t0 - 1e-12 && u <= t1 + 1e-12 ? Math.max(t0, Math.min(t1, u)) : -1;
+  }
+  return slab(0, -p.L / 2, +p.L / 2) && slab(1, -p.W / 2, +p.W / 2) ? t0 : -1;
+}
+
 // A coordinate triad of length L (mm), drawn over the parts, never picked or used for mates.
 // Used for each component's own frame and for the global frame at the ground origin.
 const CSYS_MAT = [0xe5484d, 0x30a46c, 0x3e7bfa, 0xf2f2f2].map(c => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: 0.95, toneMapped: false }));
@@ -74,11 +105,11 @@ export class World {
   resetSim() {
     if (this.mech) this.mech.reset(); this.mech = null; this.t = 0; this.belt = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = [];
     // line logic, sensors and inspection (all runtime: Reset clears them, the document keeps the rules)
-    this.sens = new Map();    // photo eye id -> { on, n, product, tOn, rises: [t] }
+    this.sens = new Map();    // sensor id -> { on (output), n, product, tOn, rises: [t], det (detects now), want, tw, value, cur, beams?, pulses?, position? }
     this.cams = new Map();    // camera id -> { n, full, partial, missed, ok, ng, t, result }
     this.camPer = new Map();  // camera id -> periodic shots so far (Trigger Every period; extra shots not counted)
     this.scans = new Map();   // line-scan camera id -> { on: product id -> scan in progress, prev: product id -> [y0, y1], arms }
-    this.eyePrev = null; this.jumped = null; // poses at the previous photo eye check (swept beam test): { prods: id -> inverse matrix, beams: id -> [a, b] }
+    this.eyePrev = null; this.jumped = null; // poses at the previous sensor check (swept beam test): { prods: id -> inverse matrix, beams: id -> [a, b] (main segment) }
     this.push = new Map();    // pusher id -> { t0, att: [product ids], released }
     this.pushN = new Map();   // pusher id -> times fired
     this.cmdRun = new Map();  // conveyor id -> 1 / 0 set by a rule (overrides its State)
@@ -182,22 +213,51 @@ export class World {
       else if (it.type === 'custom' && r.mov.sub) { r.mov.sub.t = t; r.mov.sub.pose(); }
       else if (it.type === 'camera' && r.mov.fov) r.mov.fov.visible = this.showFov && !!+p.show;
       else if (it.type === 'pusher') r.mov.rod.position.y = this.pushY(it);
+      else if (it.type === 'sensor' && r.mov.wheel) {
+        // an encoder's measuring wheel rolls on its conveyor's belt: turned by travel / radius about its axle (local Y)
+        const host = this.sensorHost(it), R = Math.max(1, (+p.wheel || 200) / (2 * Math.PI));
+        r.mov.wheel.rotation.y = host ? -(host.p.dir < 0 ? -1 : 1) * (this.belt.get(host.id) || 0) / R : 0;
+      }
     }
     this.poseSignals();
   }
-  // Colours that show state: a photo eye's beam (green clear, red blocked), a camera's field of view for 0.2 s after
-  // it fired (green OK, red NG, orange when it saw no whole product in focus).
+  // Colours that show state: a sensor's beam or zone (green clear, red while it detects: a photo eye's beam blocked),
+  // its LED (the output: amber ON, dark OFF), a laser's spot on what it measures, a limit switch's lever turned while
+  // a product presses its roller; a camera's field of view for 0.2 s after it fired (green OK, red NG, orange when it
+  // saw no whole product in focus). Only shared materials are swapped and colours set: nothing is made per frame.
   poseSignals() {
     for (const r of this.rt.values()) {
       const it = r.it;
-      if (it.type === 'sensor' && r.mov.beam) {
-        const st = this.sens.get(it.id); r.mov.beam.visible = !!+it.p.show && !it.hidden && !it.sup;
-        r.mov.beam.material.color.setHex(st && st.on ? BEAM.blocked : BEAM.clear);
-      } else if (it.type === 'camera' && r.mov.fovMats) {
+      if (it.type === 'sensor') this.poseSensor(r, it);
+      else if (it.type === 'camera' && r.mov.fovMats) {
         const st = this.cams.get(it.id), on = st && st.n && this.t - st.t < 0.2 - 1e-9;
         const c = on ? (st.result === 'NG' ? FOVC.ng : st.result === 'OK' ? FOVC.ok : FOVC.miss) : null;
         const op = r.mov.fovOp || [0.1, 0.22];
         r.mov.fovMats[0].color.setHex(c ?? FOVC.line); r.mov.fovMats[1].color.setHex(c ?? FOVC.plane); r.mov.fovMats[1].opacity = on ? op[1] : op[0];
+      }
+    }
+  }
+  // The handles a sensor model may give (builders/sensor.js), each optional: mov.beam (the beam, zone, cone or the
+  // curtain's LineSegments: shown with Show beam, coloured by detection; a laser's stays red), mov.led (a mesh whose
+  // material becomes SENSOR_LED.on / .off with the output), mov.spot (a laser's spot: put at the measured point on the
+  // axis, in the sensor's own frame, hidden with nothing measured), mov.lever (a limit switch's lever: turned 12° about
+  // its own X while detecting), mov.wheel (an encoder's wheel: pose() turns it).
+  poseSensor(r, it) {
+    const st = this.sens.get(it.id), mv = r.mov, p = it.p, kind = sKind(p), shown = !!+p.show && !it.hidden && !it.sup, det = !!(st && st.det);
+    if (mv.beam) {
+      mv.beam.visible = shown;
+      if (kind !== 'laser' && mv.beam.material && mv.beam.material.color) mv.beam.material.color.setHex(det ? BEAM.blocked : BEAM.clear);
+    }
+    if (mv.led && mv.led.isMesh) { const m = st && st.on ? SENSOR_LED.on : SENSOR_LED.off; if (mv.led.material !== m) mv.led.material = m; }
+    if (mv.lever) mv.lever.rotation.x = det ? LEVER : 0;
+    if (mv.spot) {
+      const v = st && st.value != null && kind === 'laser' ? +st.value : null;
+      mv.spot.visible = shown && v != null;
+      if (v != null) {
+        const ax = lensAxis(p), q = SPOT.set(ax.a[0] + ax.u[0] * v, ax.a[1] + ax.u[1] * v, ax.a[2] + ax.u[2] * v);
+        // the point is in the sensor's own frame: into the spot's parent frame when that is a group inside the model
+        if (mv.spot.parent && mv.spot.parent !== r.g) { r.g.updateWorldMatrix(true, true); q.applyMatrix4(r.g.matrixWorld); mv.spot.parent.worldToLocal(q); }
+        mv.spot.position.copy(q);
       }
     }
   }
@@ -297,7 +357,7 @@ export class World {
     // every N-th product fed by this conveyor is defective (deterministic, so runs and tests repeat)
     const k = (this.fedN.get(conv.id) || 0) + 1, N = Math.round(+p.ngEvery || 0), q = N > 0 && k % N === 0 ? 'NG' : 'OK';
     this.fedN.set(conv.id, k); if (q === 'NG') this.fedNG++;
-    const it = newItem('product', { color: p.fColor, p: { shape: p.fShape, L: +p.fL, W: p.fShape === 'cyl' ? +p.fL : +p.fW, H: +p.fH, q } });
+    const it = newItem('product', { color: p.fColor, p: { shape: p.fShape, L: +p.fL, W: p.fShape === 'cyl' ? +p.fL : +p.fW, H: +p.fH, mat: p.fMat || 'card', q } });
     it.spawned = 1; it.name = 'Product ' + (++this.spawnN);
     // a deterministic id: <conveyor id>-p<k> (k-th product this conveyor fed in this run), so two identical runs give
     // identical events; never one that the document already uses
@@ -504,58 +564,185 @@ export class World {
     }
     st.att = [];
   }
-  // Photo eyes: ON while a product's body crosses the beam. Rising and falling edges are events and signals.
-  // The beam is also tested over the move since the last check (beam and product poses then and now, in the
-  // product's frame, at sub-steps finer than the product): a product that crossed the beam within one step (a fast
-  // belt, a small product) is counted, with an ON and an OFF edge at this step.
+  // Sensors (round 8: every kind of kinds.js SENSOR_KINDS). Each step: what the kind detects (det), then the output
+  // stage (NO / NC, on-delay, off-delay: sensorOut) whose edges are the events and the Line Logic signals.
+  // - Beams and short zones (retro, thru, fiber, fork; diffuse, color, limit; ind / cap on five parallel rays, each as
+  //   long as the product's material lets it see): a product's body crosses a segment. The main segment is also tested
+  //   over the move since the last check (its poses then and now, in the product's frame, at sub-steps finer than the
+  //   product): a product that crossed it within one step (a fast belt, a small product) is counted, with an ON and an
+  //   OFF edge at this step. The retro-reflective photo eye (the default kind) is exactly the photo eye of earlier
+  //   versions: the same test, the same edges and events.
+  // - ultra, laser: the nearest product body on their rays from rMin to rMax (and, looking down, the surface they stand
+  //   over at distance h): value in mm; ON within the switch point.
+  // - curtain: the beams blocked by any product (no swept test): value = the height of the highest blocked beam.
+  // - encoder: the belt travel of its conveyor, in pulses; an output pulse every outEvery mm.
+  // - cylsw: its cylinder (linear axis, reject pusher, air cylinder) at position A or B within ± tol.
   updateSensors() {
     const sig = [], prods = this.doc.items.filter(i => i.type === 'product' && !i.sup && this.rt.get(i.id));
     if (!this.doc.items.some(i => i.type === 'sensor')) { this.eyePrev = null; return sig; }
     const prev = this.eyePrev, now = { prods: new Map(), pos: new Map(), beams: new Map() }, jumped = this.jumped || new Set();
-    const inv = new Map(), a = new V3(), b = new V3(), la = new V3(), lb = new V3(), pa = new V3(), pb = new V3(), sa = new V3(), sb = new V3(), wpos = new V3();
+    const inv = new Map(), a = new V3(), b = new V3(), la = new V3(), lb = new V3(), pa = new V3(), pb = new V3(), sa = new V3(), sb = new V3(), wpos = new V3(), c1 = new V3();
     const invOf = pr => { let m = inv.get(pr.id); if (!m) { const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); m = g.matrixWorld.clone().invert(); inv.set(pr.id, m); now.prods.set(pr.id, m); now.pos.set(pr.id, new V3().setFromMatrixPosition(g.matrixWorld)); } return m; };
+    const radOf = pr => Math.hypot(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H);
     for (const pr of prods) invOf(pr);
     for (const s of this.doc.items) {
       if (s.type !== 'sensor' || s.sup) continue;
       const r = this.rt.get(s.id); if (!r) continue;
-      r.g.updateWorldMatrix(true, false);
-      const [ea, eb] = beamEnds(s.p); a.set(...ea).applyMatrix4(r.g.matrixWorld); b.set(...eb).applyMatrix4(r.g.matrixWorld);
-      now.beams.set(s.id, [a.clone(), b.clone()]);
-      const st = this.sens.get(s.id) || { on: false, n: 0, product: null, tOn: 0, rises: [] };
-      let hit = null, swept = null;
-      for (const pr of prods) {
-        const g = this.rt.get(pr.id).g; wpos.setFromMatrixPosition(g.matrixWorld);
-        const rad = Math.hypot(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H);
-        // the poses at the last check (none for a product just made, or one a belt end looped back to its start)
-        const pm = prev && !jumped.has(pr.id) && prev.prods.get(pr.id), pbm = prev && prev.beams.get(s.id);
-        const move = pm && pbm ? wpos.distanceTo(prev.pos.get(pr.id)) + pbm[0].distanceTo(a) + pbm[1].distanceTo(b) : 0;
-        if (segPointDist(a, b, wpos) > rad + move) continue;
-        const m = invOf(pr); la.copy(a).applyMatrix4(m); lb.copy(b).applyMatrix4(m);
-        if (segHitsProduct(la, lb, pr.p)) { hit = pr; break; }
-        // swept: only for an eye that is clear, a product it did not see at the last check
-        if (st.on || swept || !pm || !pbm) continue;
-        pa.copy(pbm[0]).applyMatrix4(pm); pb.copy(pbm[1]).applyMatrix4(pm);
-        const d = Math.max(pa.distanceTo(la), pb.distanceTo(lb)), size = Math.max(1, Math.min(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H) / 4);
-        const N = Math.min(400, Math.ceil(d / size));
-        for (let k = 1; k < N; k++) {
-          const u = k / N; sa.lerpVectors(pa, la, u); sb.lerpVectors(pb, lb, u);
-          if (segHitsProduct(sa, sb, pr.p)) { swept = pr; break; }
+      const p = s.p, kind = sKind(p);
+      let st = this.sens.get(s.id);
+      if (!st) {
+        // first evaluation: an NC output is ON while it detects nothing, with no event
+        const nc = p.out === 'nc' && kind !== 'encoder';
+        st = { on: nc, n: 0, product: null, tOn: 0, rises: [], det: false, want: nc, tw: this.t, value: null, cur: null };
+      }
+      if (kind === 'encoder') { this.sensorEncoder(s, st, sig); this.sens.set(s.id, st); continue; }
+      let det = false, hit = null, swept = null, value = null;
+      if (kind === 'cylsw') det = this.cylAt(s);
+      else {
+        r.g.updateWorldMatrix(true, false);
+        const W = r.g.matrixWorld, segs = sensorSegs(p);
+        if (kind === 'ultra' || kind === 'laser') {
+          // the nearest product body on any ray (every product, no break), then the surface looking down
+          const r0 = Math.max(0, +p.rMin || 0), span = Math.max(0, +p.rMax - r0);
+          a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W);
+          const wide = kind === 'ultra' ? (r0 + span) * Math.sin(CONE * Math.PI / 180) : 0;
+          let best = Infinity;
+          for (const pr of prods) {
+            wpos.setFromMatrixPosition(this.rt.get(pr.id).g.matrixWorld);
+            if (segPointDist(a, b, wpos) > radOf(pr) + wide) continue;
+            const m = invOf(pr);
+            for (const [ea, eb] of segs) {
+              la.set(...ea).applyMatrix4(W).applyMatrix4(m); lb.set(...eb).applyMatrix4(W).applyMatrix4(m);
+              const u = segEnter(la, lb, pr.p);
+              if (u >= 0 && r0 + u * span < best) { best = r0 + u * span; hit = pr; }
+            }
+          }
+          const h = +p.h || 0;
+          if (sDir(p) === 'z' && h >= r0 - 1e-9 && h <= r0 + span + 1e-9 && h < best) { best = h; hit = null; }
+          value = best < Infinity ? roundTo(best, resolution(p)) : null;
+          det = value != null && (!(+p.sp > 0) || value <= +p.sp + 1e-9);
+          if (!det) hit = null;
+        } else if (kind === 'curtain') {
+          // every beam against every product near the curtain; value: the height of the highest beam blocked
+          const n = segs.length, pitch = +p.pitch || 10, h = +p.h || 0, L = +p.L, along = sDir(p) === 'x' ? 'x' : 'y', across = along === 'x' ? 'y' : 'x';
+          if (!st.mask || st.mask.length !== n) st.mask = new Uint8Array(n); else st.mask.fill(0);
+          const ib = new V3(), invS = (this._invS || (this._invS = new THREE.Matrix4())).copy(W).invert();
+          a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W); pa.set(...segs[n - 1][0]).applyMatrix4(W); pb.set(...segs[n - 1][1]).applyMatrix4(W);
+          let top = -1, cnt = 0;
+          for (const pr of prods) {
+            ib.setFromMatrixPosition(this.rt.get(pr.id).g.matrixWorld).applyMatrix4(invS);
+            const rad = radOf(pr);
+            if (Math.abs(ib[across]) > rad || Math.abs(ib[along]) > L / 2 + rad || ib.z < h - rad || ib.z > h + (n - 1) * pitch + rad) continue;
+            const m = invOf(pr); la.copy(a).applyMatrix4(m); lb.copy(b).applyMatrix4(m); sa.copy(pa).applyMatrix4(m); sb.copy(pb).applyMatrix4(m);
+            for (let i = 0; i < n; i++) {
+              if (st.mask[i]) continue;
+              const u = n > 1 ? i / (n - 1) : 0;
+              wpos.lerpVectors(la, sa, u); c1.copy(wpos); wpos.lerpVectors(lb, sb, u);
+              if (segHitsProduct(c1, wpos, pr.p)) { st.mask[i] = 1; cnt++; if (i > top) { top = i; hit = pr; } }
+            }
+          }
+          det = cnt > 0; value = det ? Math.round((h + top * pitch) * 1000) / 1000 : null; st.beams = cnt;
+        } else {
+          // segments: the main one first (tested over the move too); ind / cap: their reach scaled by the material
+          const nr = segs.length, wa = [a], wb = [b];
+          a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W);
+          for (let k = 1; k < nr; k++) { wa.push(new V3(...segs[k][0]).applyMatrix4(W)); wb.push(new V3(...segs[k][1]).applyMatrix4(W)); }
+          now.beams.set(s.id, [a.clone(), b.clone()]);
+          const prox = kind === 'ind' || kind === 'cap';
+          let seen = null;
+          for (const pr of prods) {
+            const f = prox ? matFactor(p, pr.p.mat) : 1; if (f <= 0) continue;
+            const ok = kind !== 'color' || colorMatch(pr.color, p);
+            const g = this.rt.get(pr.id).g; wpos.setFromMatrixPosition(g.matrixWorld);
+            const rad = radOf(pr);
+            // the poses at the last check (none for a product just made, or one a belt end looped back to its start)
+            const pm = prev && !jumped.has(pr.id) && prev.prods.get(pr.id), pbm = prev && prev.beams.get(s.id);
+            const move = pm && pbm ? wpos.distanceTo(prev.pos.get(pr.id)) + pbm[0].distanceTo(a) + pbm[1].distanceTo(b) : 0;
+            let inside = false, near = false;
+            for (let k = 0; k < nr && !inside; k++) {
+              const A = wa[k], B = f === 1 ? wb[k] : c1.lerpVectors(wa[k], wb[k], f);
+              if (segPointDist(A, B, wpos) > rad + move) continue;
+              near = true;
+              const m = invOf(pr); la.copy(A).applyMatrix4(m); lb.copy(B).applyMatrix4(m);
+              if (segHitsProduct(la, lb, pr.p)) inside = true;
+            }
+            if (inside) { if (!seen) seen = pr; if (ok) { hit = pr; break; } continue; }
+            // swept: only for a sensor that saw nothing at the last check, a product it did not see then (main segment)
+            if (!near || !ok || st.det || swept || !pm || !pbm) continue;
+            const m = invOf(pr); la.copy(a).applyMatrix4(m); lb.copy(f === 1 ? b : c1.lerpVectors(a, b, f)).applyMatrix4(m);
+            pa.copy(pbm[0]).applyMatrix4(pm); pb.copy(pbm[1]).applyMatrix4(pm); if (f !== 1) pb.lerpVectors(pa, pb, f);
+            const d = Math.max(pa.distanceTo(la), pb.distanceTo(lb)), size = Math.max(1, Math.min(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H) / 4);
+            const N = Math.min(400, Math.ceil(d / size));
+            for (let k = 1; k < N; k++) {
+              const u = k / N; sa.lerpVectors(pa, la, u); sb.lerpVectors(pb, lb, u);
+              if (segHitsProduct(sa, sb, pr.p)) { swept = pr; break; }
+            }
+          }
+          det = !!hit;
+          // background suppression looking down: the surface it stands over is a target at distance h
+          if (kind === 'diffuse' && sDir(p) === 'z' && +p.Sn >= +p.h) det = true;
+          if (kind === 'color') value = seen ? seen.color : null;
         }
       }
-      if (hit && !st.on) {
-        st.on = true; st.n++; st.product = hit.id; st.tOn = this.t; st.rises.push(this.t); if (st.rises.length > 1000) st.rises.shift();
-        this.emit({ t: this.t, kind: 'sensor', id: s.id, on: true, product: hit.id }); sig.push({ type: 'sensor', id: s.id, on: true, product: hit.id });
-      } else if (!hit && st.on) {
-        st.on = false; this.emit({ t: this.t, kind: 'sensor', id: s.id, on: false, product: st.product, dur: this.t - st.tOn }); sig.push({ type: 'sensor', id: s.id, on: false, product: st.product });
-      } else if (!hit && swept) { // in and out of the beam within this step
-        st.n++; st.product = swept.id; st.tOn = this.t; st.rises.push(this.t); if (st.rises.length > 1000) st.rises.shift();
-        this.emit({ t: this.t, kind: 'sensor', id: s.id, on: true, product: swept.id }); sig.push({ type: 'sensor', id: s.id, on: true, product: swept.id });
-        this.emit({ t: this.t, kind: 'sensor', id: s.id, on: false, product: swept.id, dur: 0 }); sig.push({ type: 'sensor', id: s.id, on: false, product: swept.id });
-      }
+      this.sensorOut(s, st, det, hit, swept, value, sig);
       this.sens.set(s.id, st);
     }
     this.eyePrev = now;
     return sig;
+  }
+  // The output stage of a sensor (every kind but the encoder): NO (ON while it detects) or NC (ON while it detects
+  // nothing), switched once the wanted state has held the on-delay (turning ON) or the off-delay (turning OFF). A
+  // product in and out of a segment within one step (swept) gives the detection edge now and the clear edge now (or
+  // toff later). st.n / st.rises count detections (the edge into the detecting state).
+  sensorOut(s, st, det, hit, swept, value, sig) {
+    const p = s.p, t = this.t, nc = p.out === 'nc', ton = Math.max(0, +p.ton || 0), toff = Math.max(0, +p.toff || 0);
+    st.det = det; st.value = value; st.cur = hit ? hit.id : null;
+    const want = nc ? !det : det;
+    if (want !== st.want) { st.want = want; st.tw = t; }
+    const into = nc ? toff : ton; // the delay of the edge into the detecting state
+    if (!det && swept && into === 0 && st.on === nc) {
+      this.sensorEdge(s, st, !nc, swept.id, sig);
+      st.tw = t; // the clear edge comes after its delay from now
+      if ((nc ? ton : toff) === 0) this.sensorEdge(s, st, nc, swept.id, sig);
+    } else if (st.on !== st.want && t - st.tw >= (st.want ? ton : toff) - 1e-9) this.sensorEdge(s, st, st.want, hit ? hit.id : null, sig);
+  }
+  // The output switches: an event and a Line Logic signal. A detection edge names the product it detected and counts;
+  // a clear edge names the last one detected. OFF rows carry dur (how long the output was ON); kinds with a unit their
+  // value (a light curtain also the beams blocked).
+  sensorEdge(s, st, on, pid, sig) {
+    const t = this.t, nc = s.p.out === 'nc' && sKind(s.p) !== 'encoder', into = on !== nc, kind = sKind(s.p), unit = SENSOR_KINDS[kind].unit;
+    const dur = t - st.tOn;
+    st.on = on;
+    if (into) { st.n++; st.product = pid || null; st.rises.push(t); if (st.rises.length > 1000) st.rises.shift(); }
+    if (on) st.tOn = t;
+    const vx = unit ? { value: st.value, ...(kind === 'curtain' ? { beams: st.beams || 0 } : {}) } : {};
+    this.emit({ t, kind: 'sensor', id: s.id, on, product: st.product, ...(on ? {} : { dur }), ...vx });
+    sig.push({ type: 'sensor', id: s.id, on, product: st.product, ...(unit ? { value: st.value } : {}) });
+  }
+  // A sensor's host (sensors.js sensorHost): an encoder's conveyor, a cylinder switch's cylinder.
+  sensorHost(s) { return sensorHost(this.doc.items, s); }
+  // Rotary encoder on a conveyor: pulses = belt travel × ppr / wheel circumference; the output gives one short ON
+  // pulse (ON this step, OFF at the next) each time the belt has run another outEvery mm (at least 5); several in one
+  // step give ON / OFF pairs (dur 0) but the last, at most 20.
+  sensorEncoder(s, st, sig) {
+    const p = s.p, host = this.sensorHost(s), travel = host ? this.belt.get(host.id) || 0 : 0;
+    st.position = Math.round(travel * 10) / 10; st.pulses = Math.floor(travel * (+p.ppr || 1000) / (+p.wheel || 200) + 1e-6); st.value = st.pulses;
+    const E = +p.outEvery > 0 ? Math.max(5, +p.outEvery) : 0, k = E ? Math.floor(travel / E + 1e-6) : 0;
+    if (st.k == null) st.k = k;
+    if (st.on) this.sensorEdge(s, st, false, null, sig);
+    const c = Math.min(20, k - st.k); st.k = k;
+    for (let i = 0; i < c; i++) { this.sensorEdge(s, st, true, null, sig); if (i < c - 1) this.sensorEdge(s, st, false, null, sig); }
+    st.det = st.on; st.cur = null;
+  }
+  // Cylinder switch: ON when its cylinder is at position A or B within ± tol. A linear axis (Pneumatic Cylinder): its
+  // carriage at A or B (on its travel); a reject pusher: retracted (A) or at full stroke (B); an air cylinder (a static
+  // model): its rod Extended (B) or Retracted (A). No such host: never ON.
+  cylAt(s) {
+    const h = this.sensorHost(s); if (!h) return false;
+    const p = s.p, B = p.at !== 'A', tol = Math.max(0.1, +p.tol || 0) + 1e-9;
+    if (h.type === 'linear') { const lim = Math.max(0, (h.p.L - h.p.Lc) / 2), x = Math.max(-lim, Math.min(lim, +(B ? h.p.B : h.p.A) || 0)); return Math.abs(this.linPos(h) - x) <= tol; }
+    if (h.type === 'pusher') { const y = this.pushY(h); return B ? y >= +h.p.S - tol : y <= tol; }
+    return B ? +h.p.ext === 1 : +h.p.ext !== 1;
   }
   // Cameras whose Trigger is Every period fire at period, 2·period... seconds, whatever extra shots rules or
   // sim.run.trigger take in between.

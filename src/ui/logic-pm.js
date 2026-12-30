@@ -16,7 +16,7 @@ function itemOpts(type, id) {
   const its = S.doc.items.filter(i => i.type === type && !i.spawned);
   const list = its.map(i => [i.id, i.name]);
   if (id && !its.some(i => i.id === id)) list.unshift([id, S.doc.items.some(i => i.id === id) ? '(wrong type)' : '(deleted)']);
-  if (!id) list.unshift(['', `Choose a ${type === 'linear' ? 'linear axis' : type === 'rotary' ? 'rotary table' : type === 'sensor' ? 'photo eye' : type === 'pusher' ? 'pusher' : type}…`]);
+  if (!id) list.unshift(['', `Choose a ${type === 'linear' ? 'linear axis' : type === 'rotary' ? 'rotary table' : type === 'sensor' ? 'sensor' : type === 'pusher' ? 'pusher' : type}…`]);
   return opts(list, id || '');
 }
 const numIn = (attr, v, u, dis, title) => `<span class="u lnum"><input type="text" inputmode="decimal" ${attr} value="${esc(numStr(v))}"${dis} title="${esc(title)}"><span>${esc(u)}</span></span>`;
