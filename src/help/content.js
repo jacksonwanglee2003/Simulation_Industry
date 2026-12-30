@@ -561,7 +561,7 @@ export const TOPICS = [
         'Thiết bị không do luật điều khiển vẫn chạy theo chuyển động của nó như trước; dây chuyền cũ không có luật chạy y hệt.',
       ] },
       { h: 'Line Logic hay Program?' },
-      { p: 'Line Logic là luật sự kiện: "khi cảm biến ON thì dừng băng, chờ 2 s, chạy lại", hợp với một trạm đơn giản. Một **chu trình máy** nhiều bước (chờ sản phẩm → kẹp → nâng → di chuyển → nhả → về), nhiều cơ cấu chờ nhau, watchdog và bảng vận hành Start / Stop / Reset thì dùng **Program** (Sequence / SFC): xem [[program]]. Cả hai chạy cùng lúc được: luật trước, Sequence sau.' },
+      { p: 'Line Logic là luật sự kiện: "khi cảm biến ON thì dừng băng, chờ 2 s, chạy lại", hợp với một trạm đơn giản. Một chu trình máy nhiều bước (chờ sản phẩm → kẹp → nâng → di chuyển → nhả → về), nhiều cơ cấu chờ nhau, watchdog và bảng vận hành Start / Stop / Reset thì dùng **Program** (Sequence / SFC): xem [[program]]. Cả hai chạy cùng lúc được: luật trước, Sequence sau.' },
       { h: 'Camera kiểm tra khi có trigger' },
       { ul: [
         'Chọn camera, mục **Inspection**: **Trigger** = Off (no inspection), **Every period** (mỗi **Trigger every** giây) hoặc **By Line Logic**; **Depth of field** (mm).',
@@ -590,11 +590,11 @@ export const TOPICS = [
   {
     id: 'program', title: 'Lập trình logic (Sequence / SFC)', modes: ['prog'], summary: 'Program: tag và tín hiệu của từng cơ cấu, Sequence (SFC) step và transition, qualifier N S R P D L, biểu thức điều kiện, bảng vận hành Start / Stop / Reset, watchdog, chu kỳ máy, forcing, Text, mẫu.',
     blocks: [
-      { p: 'Lập trình máy như PLC: đọc cảm biến, đóng mở van khí nén, chạy và dừng băng tải, chia độ bàn xoay, gắp đặt sản phẩm, theo từng bước của một **chu trình máy** (machine cycle). Mỗi cơ cấu có sẵn **lệnh** (output) và **trạng thái** (input) của nó; một **Sequence** là biểu đồ SFC / GRAFCET (IEC 61131-3) gồm các **step** nối bằng **transition**. Nhiều Sequence chạy song song, mỗi bước mô phỏng (1/60 s) quét một lần, như vòng quét của PLC. Luật **Line Logic** (IF-THEN, xem [[automation]]) vẫn giữ nguyên và chạy trước các Sequence.' },
+      { p: 'Lập trình máy như PLC: đọc cảm biến, đóng mở van khí nén, chạy và dừng băng tải, chia độ bàn xoay, gắp đặt sản phẩm, theo từng bước của một chu trình máy (machine cycle). Mỗi cơ cấu có sẵn lệnh (output) và trạng thái (input) của nó; một **Sequence** là biểu đồ SFC / GRAFCET (IEC 61131-3) gồm các **step** nối bằng **transition**. Nhiều Sequence chạy song song, mỗi bước mô phỏng (1/60 s) quét một lần, như vòng quét của PLC. Luật **Line Logic** (IF-THEN, xem [[automation]]) vẫn giữ nguyên và chạy trước các Sequence.' },
       { h: 'Khái niệm' },
       { table: [
         ['**Tag**', 'Tên ngắn của một thiết bị có tín hiệu: `PE1`, `CV1`, `RT1`, `CYL1`. Tự đặt theo loại và thứ tự trong dây chuyền; đổi ở tab **I/O Tags** (mọi chỗ dùng tag trong chương trình đổi theo, một bước Undo).'],
-        ['**Tín hiệu** (signal)', '`TAG.SIG`, ví dụ `PE1.ON`, `CYL1.AT_EXT`. **Input**: chương trình đọc (cảm biến ON, xi lanh đã ra hết). **Output**: chương trình ghi (lệnh): kiểu **level** (theo giá trị: cuộn van, công tắc tơ động cơ), **pulse** (tác dụng ở sườn lên: chia độ bàn, bắn pusher, chụp camera), **setpoint** (một số: vị trí đích, tốc độ). Kiểu dữ liệu `BOOL`, `INT`, `REAL`.'],
+        ['Tín hiệu (**Signal**)', '`TAG.SIG`, ví dụ `PE1.ON`, `CYL1.AT_EXT`. **Input**: chương trình đọc (cảm biến ON, xi lanh đã ra hết). **Output**: chương trình ghi (lệnh): kiểu **level** (theo giá trị: cuộn van, công tắc tơ động cơ), **pulse** (tác dụng ở sườn lên: chia độ bàn, bắn pusher, chụp camera), **setpoint** (một số: vị trí đích, tốc độ). Kiểu dữ liệu `BOOL`, `INT`, `REAL`.'],
         ['**Step**', '`S0`, `S1`…: một trạng thái của máy, có tên, ô **Initial** (step bắt đầu), **Timeout** (watchdog, giây) và các **action**. Step đang active tô xanh.'],
         ['**Transition**', '`T0`, `T1`…: đi từ step này sang step khác khi **điều kiện** (biểu thức BOOL) đúng; **Delay**: điều kiện phải đúng liên tục chừng ấy giây. Nhiều transition cùng ra từ một step là rẽ nhánh (nhánh trên trước); một transition tới nhiều step là chạy song song (parallel), từ nhiều step là hợp nhánh (join, chờ đủ các step).'],
         ['**Action**', 'Việc một step làm: `N CV1.RUN` (bật khi step active), `S` / `R` (set / reset giữ), `P` (một xung), `D` / `L` (trễ / giới hạn thời gian), `SET`, `INC` / `DEC`, `LOG`, `ALARM`.'],
@@ -604,10 +604,10 @@ export const TOPICS = [
       { ul: [
         'Bấm **Program** trên thanh Motion Study (cạnh **Line Logic**): khung **Program** mở ở dưới khung 3D. Kéo mép trên để đổi chiều cao (được nhớ); **×** hoặc Esc (khi con trỏ đang ở trong khung) để đóng; F1 khi đang ở trong khung mở trang này.',
         'Bốn tab: **Sequences** (danh sách Sequence, bảng step và transition, sơ đồ SFC thu nhỏ), **I/O Tags** (mọi tín hiệu, địa chỉ PLC, giá trị lúc chạy, forcing), **Variables**, **Text** (cả chương trình dạng chữ).',
-        'Bên phải đầu khung là **bảng vận hành** (operator panel): đèn trạng thái, **Start**, **Stop**, **Reset**, **Step mode**, **Next**, **Ack**, số chu kỳ và thời gian chu kỳ.',
+        'Bên phải đầu khung là bảng vận hành (operator panel): đèn trạng thái, **Start**, **Stop**, **Reset**, **Step mode**, **Next**, **Ack**, số chu kỳ và thời gian chu kỳ.',
         'Khi đang chạy mô phỏng, các ô sửa bị khóa (như Line Logic): bấm **Reset** của Motion Study (Home) để sửa. Forcing, bảng vận hành và chọn Sequence vẫn dùng được.',
-        '**Sequences**: **+ New** thêm Sequence rỗng, **From template…** tạo từ mẫu; **Duplicate**, **Delete**, ↑ ↓ đổi thứ tự. Trên bảng: **+ Step** chèn một step sau step đang chọn (kèm transition `TRUE`), các nút ⧉ ↑ ↓ ✕ của từng step, **+ Branch** thêm một transition ra từ step đó, **Renumber** đánh số lại `S0…`, `T0…` theo thứ tự.',
-        'Action: bấm **+** trong ô Actions (hay bấm một action để sửa): chọn qualifier, chọn **cơ cấu** (tag · tên) rồi lệnh của nó hiện ở ô kế tiếp (với `SET`: cả setpoint và biến; nhóm **Variables** / **Flags** liệt kê biến).',
+        '**Sequences**: **+ New** thêm Sequence rỗng, **From template…** tạo từ mẫu; **Duplicate**, **Delete**, ↑ ↓ đổi thứ tự (thứ tự quét). Trên bảng: **+ Step** chèn một step sau step đang chọn (kèm transition `TRUE`), các nút ⧉ ↑ ↓ ✕ của từng step, **+ Branch** thêm một transition ra từ step đó, **Renumber** đánh số lại `S0…`, `T0…` theo thứ tự.',
+        'Action: bấm **+ Action** trong ô Actions (hay bấm một action để sửa): chọn qualifier, chọn cơ cấu ở ô **Mechanism** (tag · tên) rồi lệnh của nó hiện ở ô **Command** kế tiếp (với `SET`: cả setpoint và biến; nhóm **Variables** / **Flags** liệt kê biến). **OK** (Enter) ghi lại, **Cancel** (Esc) bỏ, **Remove** xóa action, ← đổi chỗ sang trái.',
         'Điều kiện: gõ thẳng (có gợi ý mọi tín hiệu, biến, cờ step), hoặc bấm nút chọn điều kiện: **Mechanism** → **Signal** → `= TRUE` / `= FALSE` hay `> < =` một số → nối bằng `AND` / `OR` → **Insert**.',
         'Lỗi (⛔, đỏ) và cảnh báo (⚠, cam) hiện dưới bảng; bấm vào một dòng để tới step hay transition đó. Sequence có lỗi không chạy (sự kiện alarm "has errors and does not run").',
       ] },
@@ -657,7 +657,7 @@ export const TOPICS = [
       { h: 'Bảng vận hành (operator panel)' },
       { table: [
         ['**Start**', 'IDLE → RUN: mọi step Initial active, biến về giá trị đầu. STOP / FAULT → RUN: chạy tiếp từ chỗ đang dừng (FAULT: xác nhận lỗi). Nếu mô phỏng chưa chạy, Start bấm luôn **Play**.'],
-        ['**Stop**', 'RUN → STOP: dừng chuyển step và bộ đếm thời gian; các output **giữ nguyên** (van ở đâu ở đó, băng tải giữ trạng thái). Chương trình đọc `OP.STOP` để tự làm "dừng cuối chu kỳ".'],
+        ['**Stop**', 'RUN → STOP: dừng chuyển step và bộ đếm thời gian; các output giữ nguyên (van ở đâu ở đó, băng tải giữ trạng thái). Chương trình đọc `OP.STOP` để tự làm "dừng cuối chu kỳ".'],
         ['**Reset**', 'Về IDLE: bỏ mọi step active, latch về 0, biến về giá trị đầu, nhả các output chương trình đã ghi (băng tải về State của nó, xi lanh van đơn về, giác hút nhả), xóa báo lỗi. Khác với **Reset** của Motion Study (Home), nút đưa cả hệ về trước khi chạy.'],
         ['**Step mode**', 'Chạy từng bước: transition chỉ chuyển khi bấm **Next** (điều kiện vẫn phải đúng).'],
         ['**Next**', 'Cho phép một lần chuyển step ở Step mode.'],
@@ -674,13 +674,14 @@ export const TOPICS = [
       { ul: [
         'Tab **I/O Tags**, cột **Force**: ép một input (cảm biến ON / OFF, một giá trị đo) hay một output (đẩy xi lanh ra, chạy băng tải) bất kể chương trình, để chạy thử từng cơ cấu (commissioning). Dòng bị ép có vạch cam và chữ **F**; thanh trạng thái hiện **FORCED n**.',
         'Input bị ép chỉ Sequence thấy (luật Line Logic vẫn theo cảm biến thật). Output bị ép được ghi ra thiết bị khi mô phỏng chạy (Play hay Step), kể cả khi chưa có chương trình.',
+        'Lệnh pulse (`INDEX`, `FIRE`, `TRIG`, `GO_A`…) có nút **Pulse**: gửi một xung (jog) ở lần quét sau.',
         'Forcing không lưu vào file và vẫn giữ sau Reset; **Clear forces** bỏ hết.',
       ] },
       { h: 'Text' },
       { p: 'Tab **Text**: cả chương trình dạng chữ (giống SFC của IEC), để copy, so sánh, gửi cho người khác hay cho AI agent. Sửa rồi bấm **Apply** (một bước Undo; lỗi ghi `dòng:cột`, bấm để tới chỗ đó), **Revert** bỏ chỗ đã sửa. Tag và địa chỉ không nằm trong text (thuộc thiết bị, sửa ở tab I/O Tags).' },
       { code: '// comment\nPROGRAM AUTO                                   // AUTO | MANUAL\nVAR\n  nParts : INT := 0;   // mô tả\nEND_VAR\nSEQUENCE SEQ1 "Tên" FAULT WARN CYCLE S0         // DISABLED | FAULT STOP|WARN | CYCLE <step>: không bắt buộc\n  STEP S0 INITIAL "Tên step" TIMEOUT 3s\n    N CV1.RUN\n    D CV1.RUN, 2s\n    SET AX1.TARGET := 250\n    INC nParts\n    LOG "text"\n  TRANSITION T0 FROM S0 TO S1, S2 DELAY 0.5s WHEN PE1.ON AND NOT CYL1.BUSY\nEND_SEQUENCE' },
       { h: 'Mẫu (templates)' },
-      { p: '**From template…** hỏi thiết bị cho từng vai trò (chỉ liệt kê thiết bị đúng loại) và vài tham số, rồi thêm một Sequence hoàn chỉnh (một bước Undo):' },
+      { p: '**From template…** hỏi thiết bị cho từng vai trò (chỉ liệt kê thiết bị đúng loại) và vài tham số; **Add Sequence** thêm một Sequence hoàn chỉnh (một bước Undo):' },
       { table: [
         ['**Stop a conveyor at a sensor**', 'Băng tải chạy tới khi cảm biến thấy sản phẩm, dừng N giây, chạy lại tới khi sản phẩm qua khỏi.'],
         ['**Push onto a rotary table and index**', 'Cảm biến → dừng băng → pusher đẩy sản phẩm lên bàn → về → bàn chia độ → chờ INPOS → chạy lại (ví dụ dưới đây).'],

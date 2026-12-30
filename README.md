@@ -152,6 +152,9 @@ src/
     asm-tools.js        PropertyManager Exploded View, Bill of Materials, Positions
     logic-pm.js         PropertyManager Line Logic (Motion Study): danh sách luật, When, Delay, Then
     stats.js            PropertyManager Statistics (Motion Study): số liệu, nhật ký sự kiện, Export CSV
+    prog-dock.js        khung Program dưới vùng 3D: tab, bảng vận hành, kéo đổi chiều cao, cập nhật trực tiếp (refreshProg)
+    prog-seq.js         tab Sequences: danh sách Sequence, bảng step / transition, sửa action, bộ chọn điều kiện, wizard mẫu, sơ đồ SFC (sfcSVG)
+    prog-io.js          tab I/O Tags (địa chỉ PLC, giá trị, forcing), Variables, Text
 
   api/                  API công khai window.sim cho script và AI agent (xem "API cho agent")
     conventions.js      quy ước của API viết một lần (tên hàm, id, cờ bật/tắt, dạng kết quả, async, mã lỗi): docs/API.md và chủ đề Help "API cho agent" cùng hiện danh sách này
@@ -263,6 +266,17 @@ Hướng dẫn chi tiết: Help › **Động cơ và hộp số** và **PLC và
 - **PLC** (`plc`) và **IPC** (`ipc`), nhóm Control Systems: mô hình kích thước thật, không đổi mô phỏng; `sim.line.get(id).io` so số I/O của PLC với nhu cầu của dây chuyền (cảm biến, camera, băng tải, trục, pusher, động cơ bước / servo / biến tần đang kéo), `.ports` so cổng GigE của IPC với số camera.
 - Ngân sách GPU: mỗi mô hình ≤ 16 mesh, ≤ 2200 tam giác (`node scripts/mech-budget.mjs --all`), vật liệu dùng chung `M()`.
 
+## Program (sequences): lập trình chu trình máy (vòng 10)
+
+Lập trình máy như PLC, ngay trong mô phỏng: đọc cảm biến, đóng mở van khí nén, chạy và dừng băng tải, chia độ bàn xoay, gắp đặt sản phẩm, theo từng bước của một chu trình máy. Hướng dẫn chi tiết: Help › **Lập trình logic (Sequence / SFC)** (F1 trong khung Program).
+
+- **Mở**: nút **Program** trên thanh Motion Study (cạnh Line Logic) mở khung **Program** dưới vùng 3D (`#dock`, kéo mép trên để đổi chiều cao, được nhớ; Esc khi con trỏ ở trong khung để đóng). Bốn tab: **Sequences** (danh sách Sequence, bảng step và transition, sơ đồ SFC thu nhỏ chỉ đọc), **I/O Tags** (mọi tín hiệu, địa chỉ PLC Siemens / Mitsubishi, giá trị lúc chạy, forcing, Export CSV), **Variables**, **Text** (cả chương trình dạng chữ, Apply = một bước Undo). Bảng vận hành: **Start**, **Stop**, **Reset**, **Step mode**, **Next**, **Ack**, **Auto**, đèn RUN / STOP / FAULT, số chu kỳ và thời gian chu kỳ.
+- **Tag và tín hiệu**: mỗi cơ cấu có tag (`CV1`, `PE1`, `RT1`, `CYL1`…) và bộ lệnh / trạng thái riêng (`CV1.RUN`, `RT1.INDEX`, `CYL1.EXT`, `PE1.ON`, `CYL1.AT_EXT`…). **Sequence** = biểu đồ SFC (IEC 61131-3): step với action N S R P D L, SET, INC / DEC, LOG, ALARM; transition với điều kiện (`PE1.ON AND NOT CYL1.BUSY`, `S2.T > 1.5s`, `RE(…)`), delay, rẽ nhánh, song song; watchdog, chu kỳ máy. Trong action, chọn **cơ cấu** thì ô kế tiếp chỉ liệt kê lệnh của nó; nút **…** cạnh điều kiện mở bộ chọn điều kiện (cơ cấu → tín hiệu → giá trị → AND / OR).
+- **Mẫu** (**From template…**, `sim.seq.templates / fromTemplate`, `src/simulation/prog-templates.js`): dừng băng tải tại cảm biến; đẩy sang bàn xoay rồi chia độ; chụp và loại NG; gắp đặt; xi lanh ra vào; chia độ bàn xoay. Wizard chỉ liệt kê thiết bị đúng loại cho từng vai trò.
+- **Forcing**: ép input / output ở tab I/O Tags khi chạy thử; dòng bị ép có vạch cam và chữ F, thanh trạng thái hiện **FORCED n**; không lưu vào file.
+- Giao diện kiểu công nghiệp: panel xám, đường kẻ 1 px, không gradient, không bóng, không hiệu ứng (trừ màu đèn); bảng dòng 24 px; một họ chữ giao diện và một họ chữ mono (tag, địa chỉ, điều kiện, Text). Mọi chỉnh sửa đi qua `src/document/prog-doc.js` (một bước Undo, khóa khi đang chạy). Mã: `src/ui/prog-dock.js` (khung, tab, bảng vận hành, cập nhật trực tiếp ≤ 4 lần/giây không dựng lại HTML), `src/ui/prog-seq.js` (Sequences, bộ chọn điều kiện, wizard mẫu, `sfcSVG`), `src/ui/prog-io.js` (I/O Tags, Variables, Text), `src/styles/prog.css`.
+- **Chữ**: một chuẩn cho cả app (`src/styles/pro.css`): `--font-ui` (Segoe UI, system-ui…), `--font-mono` (Consolas…), bốn cỡ `--fs-xs` 11 px (tiêu đề cột viết hoa, đơn vị), `--fs-sm` 12 px (nội dung, bảng, ô nhập), `--fs-md` 13 px, `--fs-lg` 15 px. Mọi khai báo `font-size` / `font-family` trong `src/styles/*.css` dùng các token này (trừ hai dòng `/* fs-exception */`).
+
 ## Các tầng và quy tắc phụ thuộc
 
 Mã chia làm hai tầng.
@@ -371,7 +385,7 @@ Nền trắng, chữ đen như SolidWorks vẫn có ở giao diện sáng. Biể
 - **Quay video (Record):** nút Record trong Motion Study quay lại đúng những gì vùng 3D đang hiện, nên xoay, zoom, pan, đổi hướng nhìn hay Zoom to Fit trong lúc quay đều có trong video. Khi quay, nút thành màu đỏ ghi `Stop 0:12` và góc trên bên trái vùng vẽ có nhãn REC (nhãn này không vào video, bấm vào nó cũng dừng). Bấm Stop thì video được lưu thành `<tên-hệ-thống>-<ngày>-<giờ>.mp4`. Trình duyệt tự mã hóa (`canvas.captureStream` + `MediaRecorder`) ở 30 hình/giây, kích thước bằng vùng vẽ: MP4 (H.264) khi trình duyệt quay được MP4 (Chrome, Edge bản mới, Safari), không thì WebM (VP9 hoặc VP8, ví dụ Firefox). Trong lúc quay vùng vẽ vẽ liên tục mọi khung để video không bị đứng hình, và kích thước khung được làm tròn về số chẵn cho bộ mã hóa H.264. Chỉ canvas WebGL được quay: thanh xem nổi, nhãn kích thước trong Part và thông báo không có trong video. Bài `ui29` kiểm tra phần này.
 - **Thanh trạng thái:** gợi ý ngắn cho lệnh đang dùng, tọa độ, các nút bật tắt Grid, Snap, Shadows, Origin, trạng thái sketch (Under Defined, Fully Defined, Over Defined) và dòng cho biết đang sửa gì (Editing Layout, Assembly, Library Component, Part, Sketch).
 
-Màu và cỡ chữ nằm trong `src/styles/theme.css` (bố cục kiểu SolidWorks) và `src/styles/pro.css` (bảng màu sáng/tối, ô X/Y/Z, nút trên cây; nạp sau theme.css, chỉ có help.css nạp sau nó). Bài `ui28` kiểm tra đổi giao diện, băng tải con lăn và các nút trên cây.
+Màu nằm trong `src/styles/theme.css` (bố cục kiểu SolidWorks) và `src/styles/pro.css` (bảng màu sáng/tối, token chữ `--font-ui`, `--font-mono`, `--fs-xs/sm/md/lg`, ô X/Y/Z, nút trên cây; nạp sau theme.css, chỉ có prog.css và help.css nạp sau nó). Cỡ chữ ở mọi file CSS chỉ dùng bốn token cỡ chữ. Bài `ui28` kiểm tra đổi giao diện, băng tải con lăn và các nút trên cây.
 
 ## Thêm một loại thiết bị mới
 

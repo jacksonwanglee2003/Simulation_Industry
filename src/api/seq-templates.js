@@ -21,7 +21,7 @@ G('fromTemplate', {
     { name: 'params', type: 'object', desc: '{ <param name>: seconds }, e.g. { wait: 3 }' },
   ],
   returns: '{ id, name, tag, enabled, fault, cycle, steps, trans, problems, text, runtime } (as sim.seq.get)',
-  example: "sim.seq.fromTemplate('index-push', { sensor: 'PE1', conveyor: 'CV1', pusher: 'PU1', table: 'RT1' })",
+  example: "const table = sim.line.list({ type: 'rotary' })[0];\nconst seq = sim.seq.fromTemplate('table-index', { table: table.id }, { dwell: 0.5 });   // roles by id or tag: { sensor: 'PE1', conveyor: 'CV1', pusher: 'PU1', table: 'RT1' } for 'index-push'\nseq.problems   // a warning when the table is not in Motion type Triggered",
 }, (id, roles, params) => {
   idle('sim.seq.fromTemplate');
   if (!TEMPLATES.some(t => t.id === id)) fail('NOT_FOUND', `sim.seq.fromTemplate: no template ${id}. Templates: ${TEMPLATES.map(t => t.id).join(', ')} (sim.seq.templates())`);

@@ -131,7 +131,7 @@ export function opCmd(cmd) {
 // ---- forced signals in the status bar
 function forceBadge() {
   const b = $('#sbForce'); if (!b) return;
-  const n = forceCount(), t = `FORCED ${n}`;
+  const n = forceCount(), t = n ? `FORCED ${n}` : 'FORCED';
   if (b.hidden !== !n) b.hidden = !n;
   setT(b, t);
 }

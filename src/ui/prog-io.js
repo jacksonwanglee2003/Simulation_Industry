@@ -91,7 +91,7 @@ function ioFind(el) {
   for (const tr of el.querySelectorAll('#ioTbl tr[data-key]')) ioCache.push({ tr, key: tr.dataset.key, lamp: tr.querySelector('.lamp'), val: tr.querySelector('.val'), bool: !!tr.querySelector('.lamp') });
 }
 export const ioTab = {
-  key: () => JSON.stringify([S.rev, S.doc && S.doc.items.length, locked(), io(), world.forces ? [...world.forces.keys()].join() : '', S.play]),
+  key: () => JSON.stringify([S.rev, locked(), io(), world.forces ? [...world.forces.keys()].join() : '', S.play]),
   render(el) { el.innerHTML = ioHTML(); ioFind(el); },
   live() {
     if (!ioCache) return;

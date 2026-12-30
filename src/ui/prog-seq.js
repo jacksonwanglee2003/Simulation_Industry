@@ -9,7 +9,7 @@ import { applyTemplate } from '../document/prog-tpl.js';
 import { ACTION_INFO, QUALS, chartProbs, progProblems, tagTable } from '../simulation/prog.js';
 import { actionText } from '../simulation/prog-text.js';
 import { TEMPLATES, roleCandidates, templateById } from '../simulation/prog-templates.js';
-import { modal, toast } from './dialogs.js';
+import { closeModal, modal, toast } from './dialogs.js';
 
 let hooks = { render: () => { }, ui: () => { } };
 const dk = () => S.dock || (S.dock = { tab: 'seq', chart: null });
@@ -52,7 +52,8 @@ const tagOfKey = key => String(key || '').split('.')[0];
 
 // ---- the tab: key (what decides the HTML), render, live
 export const seqTab = {
-  key: () => JSON.stringify([S.rev, S.doc && S.doc.items.length, dk().chart, locked(), ui.aed && [ui.aed.cid, ui.aed.sid, ui.aed.k]]),
+  // S.rev counts the document's edits; products fed during a run are no edit (they do not make the HTML again)
+  key: () => JSON.stringify([S.rev, dk().chart, locked(), ui.aed && [ui.aed.cid, ui.aed.sid, ui.aed.k]]),
   render(el) { el.innerHTML = seqHTML(); findCache(el); if (ui.pick) pickRender(); },
   live: (el, st) => seqLive(st),
 };
@@ -69,7 +70,7 @@ function seqHTML() {
   const side = `<div id="seqSide" class="dcol"><div class="dh"><span class="cap">Sequences (${n})</span></div><div id="seqList" role="listbox" aria-label="Sequences">${listHTML(p, cat)}</div>
     <div class="sbtn"><button class="ob" id="seqAdd" title="Add an empty sequence"${D}>+ New</button><button class="ob" id="seqTpl" title="Add a sequence made from a template (a ready machine cycle)"${D}>From template…</button>
     <button class="ob" id="seqDup" title="Copy this sequence"${D || (c ? '' : ' disabled')}>Duplicate</button><button class="ob dan" id="seqDel" title="Delete this sequence (Ctrl+Z to undo)"${D || (c ? '' : ' disabled')}>Delete</button>
-    <button class="ob" id="seqUp" title="Move up (sequences are scanned in this order)"${D || (k > 0 ? '' : ' disabled')}>↑ Up</button><button class="ob" id="seqDown" title="Move down"${D || (c && k < n - 1 ? '' : ' disabled')}>↓ Down</button></div></div>`;
+    <button class="ob" id="seqUp" title="Move the sequence up (sequences are scanned in this order)" aria-label="Move the sequence up"${D || (k > 0 ? '' : ' disabled')}>↑</button><button class="ob" id="seqDown" title="Move the sequence down" aria-label="Move the sequence down"${D || (c && k < n - 1 ? '' : ' disabled')}>↓</button></div></div>`;
   const lock = locked() ? `<div class="dlock">Editing is locked while the simulation runs. Click Reset (Home) to edit.</div>` : '';
   if (!c) return side + `<div id="seqMain" class="dcol">${lock}<div class="empty">No sequences yet. A sequence is a machine cycle: steps (what the machine does) joined by transitions (what it waits for). <b>+ New</b> adds an empty one; <b>From template…</b> builds a ready cycle (stop a conveyor at a sensor, push onto a rotary table and index, inspect and reject, pick and place…) from your equipment. F1: Help.</div></div><div id="sfc"></div>`;
   const stepOpts = (v, withEmpty) => (withEmpty ? opt('', '—', !v) : '') + c.steps.map(s => opt(s.id, `${s.id}${s.name ? ' ' + s.name : ''}`, s.id === v)).join('');
@@ -307,7 +308,7 @@ function openParallel(tid) {
   [{ t: 'Cancel', fn: () => hooks.render(true) }, { t: 'OK', pri: 1, keep: 1, fn: () => {
     const get = k => $$(`#mbox [data-mp="${k}"]`).filter(x => x.checked).map(x => x.value), from = get('from'), to = get('to');
     if (!from.length || !to.length) { $('#mpMsg').textContent = 'Tick at least one FROM step and one TO step.'; return; }
-    $('#modal').classList.remove('open');
+    closeModal();
     if (!updateTrans(c.id, tid, { from, to })) hooks.render(true);
   } }]);
 }
@@ -329,7 +330,7 @@ function wizard(id) {
     const prm = {}; for (const i of $$('#mbox input[data-tp]')) { const x = parseNum(i.value); if (x == null) { $('#tplMsg').textContent = `${i.dataset.tp}: a number of seconds, at least 0`; return; } prm[i.dataset.tp] = x; }
     const r = applyTemplate(t.id, roleIds, prm);
     if (!r.ok) { $('#tplMsg').textContent = r.msg; return; }
-    $('#modal').classList.remove('open');
+    closeModal();
     dk().chart = r.id; dk().step = null; hooks.render(true);
     const w = r.problems.filter(x => x.level === 'warn');
     toast(`Added a sequence from the template ${t.label}${w.length ? ` · ⚠ ${w[0].msg}` : ''}`, w.length ? 'warn' : 'ok');

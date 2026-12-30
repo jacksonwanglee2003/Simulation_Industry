@@ -38,6 +38,8 @@ import { init as initUiLibrary } from './ui/library.js';
 import { init as initUiProperties } from './ui/properties.js';
 import { init as initUiRibbon, ui as uiRibbon } from './ui/ribbon.js';
 import { init as initProgDock } from './ui/prog-dock.js';
+import * as progDock from './ui/prog-dock.js';
+import { sfcSVG } from './ui/prog-seq.js';
 import { init as initUiKeyboard } from './ui/keyboard.js';
 import { init as initViewportRenderLoop } from './viewport/render-loop.js';
 import { convertPicks, editDim, init as initSketchInput, parseValue, setTool } from './viewport/sketch-input.js';
@@ -99,4 +101,4 @@ function start() {
 start();
 // window.sim is the public API for scripts and AI agents (src/api, docs/API.md).
 window.sim = sim;
-window.__app = { movePm, subasm, interf, pattern, asmTools, library, libAsm, renderStats, rec: { startRec, stopRec, recording, recInfo }, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel, editDim, parseValue };
+window.__app = { progDock, sfcSVG, movePm, subasm, interf, pattern, asmTools, library, libAsm, renderStats, rec: { startRec, stopRec, recording, recInfo }, asm, libEnv, cadSrc, cadReg, axes, factory, tc, loadDoc, newItem, toggleCsys, dragPlane, panState: () => pan, S, world, scene, grid, select, addPreset, attachTo, detach, setFixed, openMate, mateClick, mateOK, mateCancel, M_setType, matePreview, menuAt, delMate, featFromHit, pickFeat, play, resetSim, stepOnce, undo, redo, del, dup, view, applyField, camera, controls, PRESETS, advance, openDesigner, closeDesigner, newComponent, saveToLibrary, libList, libDelete, partAction, cad, cadReady, part, partFeat, pickBody, sketch, setTool, convertPicks, sketchModel, editDim, parseValue };
