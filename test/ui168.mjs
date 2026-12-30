@@ -31,7 +31,7 @@ sim.app.new({ title: 'Library' }); await P.sleep(40);
   ok(presetsIn(m).every(id => $(`#libList .ent[data-pre="${id}"] .ic svg`)), 'every mechanical entry shows an icon');
   // the CSS of the sub-heading: small, uppercase, muted
   const css = d.documentElement.outerHTML;
-  ok(/\.lsub\{[^}]*font-size:11px[^}]*text-transform:uppercase[^}]*color:var\(--muted\)/.test(css), 'the sub-heading style: 11 px, uppercase, muted');
+  ok(/\.lsub\{[^}]*font-size:var\(--fs-xs\)[^}]*text-transform:uppercase[^}]*color:var\(--muted\)/.test(css), 'the sub-heading style: 11 px (var(--fs-xs)), uppercase, muted');
 }
 // ---- tooltip
 {

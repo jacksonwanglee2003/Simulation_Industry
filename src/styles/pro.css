@@ -8,8 +8,8 @@
    button uses a --*-fill colour with white text; an input boundary uses --line-field; a divider uses --rule; status
    text uses --st-* (with an optional --st-*-bg tint). All text colours are at least 4.5:1 on their background. */
 :root{
-  --font-ui:"Inter","Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;
-  --font-mono:"JetBrains Mono",Consolas,"SF Mono",ui-monospace,monospace;
+  --font-ui:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:Consolas,"SF Mono",ui-monospace,"JetBrains Mono",monospace;
   --fs-xs:11px;--fs-sm:12px;--fs-md:13px;--fs-lg:15px;--lh:1.45;
   --sp-0:2px;--sp-1:4px;--sp-2:6px;--sp-3:8px;--sp-4:12px;--sp-5:16px;--sp-6:24px;
   --h-ctl:26px;--h-ctl-sm:22px;--tb-h:38px;--sb-h:22px;--mm-h:38px;
@@ -54,7 +54,7 @@ body{font:var(--fs-sm)/var(--lh) var(--font-ui);background:var(--panel);color:va
 
 /* top bar */
 #tb{height:var(--tb-h);background:var(--bar);border-bottom:1px solid var(--rule);gap:6px;padding:0 10px}
-#tb .brand{font-size:13px;font-weight:600;letter-spacing:.01em}
+#tb .brand{font-size:var(--fs-md);font-weight:600;letter-spacing:.01em}
 #tb .brand b{width:22px;height:22px;border-radius:5px;background:var(--acc);display:grid;place-items:center}
 #tb .brand b svg{stroke:#fff;width:14px;height:14px}
 #title{background:var(--field);border:1px solid var(--line-field);border-radius:var(--r);height:26px;padding:0 9px;font-weight:500}
@@ -86,21 +86,21 @@ details.cat summary{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:u
 #q{height:28px;border-radius:var(--r);background:var(--field);border:1px solid var(--line-field);padding:0 10px}
 #q:focus{border-color:var(--acc);outline:none}
 .tabs{background:var(--panel)}
-.tabs button{height:30px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--muted)}
+.tabs button{height:30px;font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--muted)}
 .tabs button.on{background:transparent;color:var(--ink);border-bottom-color:var(--acc)}
 #pane .hd{padding:12px 12px 8px;border-bottom:1px solid var(--rule)}
-#pane .hd h2{font-size:14px;font-weight:600}
-#pane .hd > div{color:var(--muted);font-size:11.5px}
+#pane .hd h2{font-size:var(--fs-md);font-weight:600}
+#pane .hd > div{color:var(--muted);font-size:var(--fs-sm)}
 .sec{border-bottom:1px solid var(--rule);padding-bottom:8px}
 .sec h4{background:transparent;color:var(--muted);font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:10px 12px 5px;margin:0}
 .r{padding:3px 12px}
-.r label{color:var(--muted);font-size:11.5px}
+.r label{color:var(--muted);font-size:var(--fs-sm)}
 .r input:not([type=checkbox]):not([type=color]),.r select,.r textarea,.r3 input,.rsel select{height:var(--h-ctl);border-radius:var(--r);background:var(--field);border:1px solid var(--line-field);color:var(--ink);padding:2px 8px}
 .r input:hover:not(:disabled),.r select:hover:not(:disabled),.r3 input:hover:not(:disabled){border-color:color-mix(in srgb,var(--ink) 40%,var(--line-field))}
 .r input:focus,.r select:focus,.r textarea:focus,.r3 input:focus{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 22%,transparent)}
 .r input[type=color]{height:26px;border-radius:var(--r);border:1px solid var(--line-field);background:var(--field);padding:2px}
 /* X / Y / Z fields: a colored tag joined to the left of each box */
-.r3h{padding:6px 12px 2px;color:var(--muted);font-size:11.5px}
+.r3h{padding:6px 12px 2px;color:var(--muted);font-size:var(--fs-sm)}
 .r3.xyz{gap:6px;padding:2px 12px 4px}
 .r3.xyz > div{display:flex;align-items:stretch}
 .r3.xyz label.xt{flex:none;display:grid;place-items:center;width:20px;height:26px;margin:0;border-radius:var(--r) 0 0 var(--r);color:#fff;font-size:var(--fs-xs);font-weight:700;background:var(--ax-fill)}
@@ -159,7 +159,7 @@ details.cat summary{font-size:var(--fs-xs);letter-spacing:.06em;text-transform:u
 #mm .rb.play svg.i{color:#fff}
 #mm .rb.play:hover{background:color-mix(in srgb,var(--ok-fill) 88%,#000)}
 #mm .rb.play.on,:root[data-theme=dark] #mm .rb.play.on{background:var(--st-ok-bg);border-color:var(--st-ok);color:var(--ink)}
-.simt b{font:600 13px/1 var(--font-mono)}
+.simt b{font:600 var(--fs-md)/1 var(--font-mono)}
 
 /* status bar */
 #sb{height:var(--sb-h);background:var(--bar);border-top:1px solid var(--rule);color:var(--muted)}
@@ -174,7 +174,7 @@ aside,#pane,#libl{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #bRec.on .r1{display:inline}
 #bRec.on{background:var(--ng-fill);border-color:var(--ng-fill);color:#fff;font-variant-numeric:tabular-nums}
 #bRec .rl{min-width:0}
-#recBadge{position:absolute;top:8px;left:8px;z-index:4;display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:var(--r-pill);border:1px solid var(--ng-fill);background:rgba(20,20,20,.8);color:#fff;font:600 11.5px/1.2 var(--font-mono);cursor:pointer}
+#recBadge{position:absolute;top:8px;left:8px;z-index:4;display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:var(--r-pill);border:1px solid var(--ng-fill);background:rgba(20,20,20,.8);color:#fff;font:600 var(--fs-sm)/1.2 var(--font-mono);cursor:pointer}
 #recBadge[hidden]{display:none}
 #recBadge i{width:9px;height:9px;border-radius:50%;background:#ff5a4d;animation:recblink 1s steps(2,start) infinite}
 @keyframes recblink{to{visibility:hidden}}
@@ -190,7 +190,7 @@ aside,#pane,#libl{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .ph:not(.fsel){background:var(--panel)}
 #lib #q{position:sticky;top:36px;z-index:2;box-shadow:0 0 0 6px var(--panel)}
 /* the "pick a face" placeholder of a selection box (.fsel.ph) is a box, not a sticky caption */
-.fsel.ph{position:static;height:auto;display:flex;padding:6px 8px;font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted);background:var(--field);border:1px dashed var(--line-field)}
+.fsel.ph{position:static;height:auto;display:flex;padding:6px 8px;font-size:var(--fs-sm);font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted);background:var(--field);border:1px dashed var(--line-field)}
 
 /* U8: CommandManager buttons grow to fit a two-line label; a label never spills below its button */
 .cm .rb{height:auto;min-height:58px;padding:3px 4px;overflow-wrap:break-word}
