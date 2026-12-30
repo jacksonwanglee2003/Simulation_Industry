@@ -136,7 +136,12 @@ function ioClick(e) {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.id === 'ioClear') { if (world.forces) for (const k of [...world.forces.keys()]) { try { forceSet(world, k, null); } catch (_) { } } hooks.render(true); hooks.ui(); toast('Forces cleared'); return; }
   if (b.id === 'ioCsv') { let t = ''; try { t = ioCsv(S.doc.items, prog()); } catch (_) { t = ''; } download(slug() + '-io-tags.csv', t, 'text/csv'); return; }
-  if (b.id === 'ioAssign') { const r = assignAddrs(prog().addrStyle || 'siemens', !!io().all); if (r) toast(`Addresses assigned: DI ${r.di}, DQ ${r.dq}, AI ${r.ai}, AQ ${r.aq}${r.short && r.short.length ? ` · more than the PLCs have: ${r.short.map(x => x.toUpperCase()).join(', ')}` : ''}`, r.short && r.short.length ? 'warn' : 'ok'); return; }
+  if (b.id === 'ioAssign') {
+    const r = assignAddrs(prog().addrStyle || 'siemens', !!io().all); if (!r) return;
+    const plc = r.capacity && Object.values(r.capacity).some(x => x > 0), short = plc && r.short && r.short.length ? r.short : [];
+    toast(`Addresses assigned: DI ${r.di}, DQ ${r.dq}, AI ${r.ai}, AQ ${r.aq}${short.length ? ` · more than the line's PLCs have: ${short.map(x => x.toUpperCase()).join(', ')}` : plc ? '' : ' · no PLC in the line to compare with'}`, short.length ? 'warn' : 'ok');
+    return;
+  }
   const tr = b.closest('tr[data-key]'); if (!tr) return; const key = tr.dataset.key;
   if (b.dataset.io === 'fset') { const i = tr.querySelector('[data-io="fval"]'), x = parseNum(i && i.value); if (x == null) { toast('Type a number to force'); return; } doForce(key, x); return; }
   if (b.dataset.io === 'funf') { doForce(key, null); return; }

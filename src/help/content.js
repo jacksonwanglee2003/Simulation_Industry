@@ -48,7 +48,7 @@ sim.run.reset();`;
 export const PROG_TEXT = `// Line 1 program
 PROGRAM AUTO
 VAR
-  nParts : INT := 0;          // parts moved onto the table
+  nParts : INT := 0;  // parts moved onto the table
 END_VAR
 
 SEQUENCE SEQ1 "Infeed to table"

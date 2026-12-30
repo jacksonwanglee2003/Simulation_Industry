@@ -121,10 +121,11 @@ function opLive(st) {
   const cur = st.charts.find(c => c && c.id === dk().chart) || st.charts[0], cy = cur && cur.cycles;
   setT($('#opCycle'), cy && cy.n ? `${cur.tag || ''} Cycles ${cy.n} · ${nf(cy.last, 2)} s` : has ? 'Cycles 0' : 'No sequences');
 }
-// Operator commands: queued for the next scan (applied at once when the simulation is not stepping)
+// Operator commands: applied at once when the simulation is not playing (before the run or paused), else queued for
+// the next scan
 export function opCmd(cmd) {
   if (cmd === 'start' && !S.play) { if (!prog().charts.length) return; play(); }
-  try { seqCmd(world, cmd); } catch (_) { }
+  try { seqCmd(world, cmd, !S.play); } catch (_) { } // paused or before the run: at once; while playing: at the next scan
   refreshProg(); hooks.ui();
 }
 
