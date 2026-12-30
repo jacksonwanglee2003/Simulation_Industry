@@ -386,6 +386,12 @@ export function buildAircyl(it) {
 // open or closed by the jaw stroke.
 export const GRIP = { 10: { w: 22, d: 18, h: 40, s: 4 }, 16: { w: 30, d: 24, h: 52, s: 6 }, 20: { w: 38, d: 30, h: 62, s: 10 }, 25: { w: 46, d: 36, h: 74, s: 14 } };
 const gripOf = p => GRIP[[10, 16, 20, 25][near([10, 16, 20, 25], p.bore)]];
+// A gripper's jaw gaps (round 10): open gO (Finger opening fo > 0: the custom fingers this far apart, else the standard
+// fingers' gap), closed gC = gO − the jaw stroke (at least 0); s: the size row, Lf: the finger length.
+export function gripDims(p) {
+  const s = gripOf(p), fo = Math.max(0, num(p.fo, 0)), gO = fo > 0 ? fo : s.w * 0.16 + s.s;
+  return { s, Lf: Math.max(1, num(p.Lf, 30)), gO, gC: Math.max(0, gO - s.s) };
+}
 export function buildGripper(it) {
   const p = it.p, g = new THREE.Group(), s = gripOf(p), Lf = Math.max(1, num(p.Lf, 30)), dark = M(C.slot, 'black');
   own(box(g, s.w, s.d, s.h, 0, 0, -s.h / 2, M(it.color, 'alu')));

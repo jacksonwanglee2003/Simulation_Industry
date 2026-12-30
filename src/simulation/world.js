@@ -11,6 +11,8 @@ import { CONE, colorMatch, lensAxis, matFactor, resolution, roundTo, sensorHost,
 import { FOVC } from '../equipment/builders/vision.js';
 import { linearPos, prof, rotaryAngle } from './kinematics.js';
 import { logicReset, logicStep } from './logic.js';
+import { seqLive, seqReset, seqStep } from './seq.js';
+import { actCmd, actLive, actPose, actRead, actReset, actStep, cylPos } from './actuators.js';
 import { Mechanism } from './mechanism.js';
 import { inspect, scanFrame, scanSampling } from './vision.js';
 
@@ -99,6 +101,7 @@ export class World {
     this.root = new THREE.Group(); this.root.name = 'world';
     if (scene) scene.add(this.root);
     this.rt = new Map(); this.doc = { items: [] }; this.showFov = true;
+    this.forces = new Map(); // program forcing (round 10, seq.js): signal key -> value; runtime only, kept across Reset
     this.resetSim();
   }
   resetSim() {
@@ -113,12 +116,18 @@ export class World {
     this.pushN = new Map();   // pusher id -> times fired
     this.cmdRun = new Map();  // conveyor id -> 1 / 0 set by a rule (overrides its State)
     this.axCmd = new Map();   // Triggered linear axis id -> { from, to, t0 }
-    this.rotCmd = new Map();  // Triggered rotary table id -> { a0, t0 (null: at rest), n (indexes waiting) }
+    this.rotCmd = new Map();  // Triggered rotary table id -> { a0, t0 (null: at rest), n (indexes waiting), k (indexes completed) }
     this.fedN = new Map();    // conveyor id -> products fed (for every N-th NG)
     this.fedNG = 0; this.count = {}; this.names = new Map(); this.qual = new Map();
     this.extSig = [];       // signals from outside a step (a camera fired by sim.run.trigger), for the next step's rules
     this.dc = new Map();    // equipment id -> { ch, ep }: its drive chain and effective params (Drive 'motor'), for the run
+    // what a program writes (round 10, mech-io.js): conveyor speeds (id -> mm/s, over its own speed), setpoints
+    // (id -> { TARGET, STATION_SP, SPEED }), the time of each camera's last TRIG; the air cylinders, grippers and
+    // vacuum cups it moves (actuators.js)
+    this.cmdV = new Map(); this.sp = new Map(); this.camTrig = new Map();
+    actReset(this);
     logicReset(this);
+    seqReset(this);
   }
   // Quality (OK / NG) of a product, also after it left the line.
   qOf(id) { const it = this.item(id); return it ? (it.p.q === 'NG' ? 'NG' : 'OK') : this.qual.get(id) || null; }
@@ -227,6 +236,7 @@ export class World {
       else if (it.type === 'custom' && r.mov.sub) { r.mov.sub.t = t; r.mov.sub.pose(); }
       else if (it.type === 'camera' && r.mov.fov) r.mov.fov.visible = this.showFov && !!+p.show;
       else if (it.type === 'pusher') r.mov.rod.position.y = this.pushY(it);
+      else if (it.type === 'aircyl' || it.type === 'gripper') actPose(this, r, it);
       else if (r.mov.shaft && isDrivePart(it)) { r.mov.shaft.rotation.x = 0; if (r.mov.gbShaft) r.mov.gbShaft.rotation.x = 0; } // turned below while it drives
       else if (it.type === 'sensor' && r.mov.wheel) {
         // an encoder's measuring wheel rolls on its conveyor's belt: turned by travel / radius about its axle (local Y)
@@ -332,6 +342,8 @@ export class World {
   pushY(it, t = this.t) {
     const st = this.push.get(it.id); if (!st) return 0;
     const p = it.p, S = +p.S, v = Math.max(1, +p.v), Te = S / v, dw = Math.max(0, +p.dwell || 0), u = t - st.t0;
+    // held out by a program's EXT: out from y0 at t0 up to S; back from yr at tr down to 0
+    if (st.hold) return st.tr == null ? Math.min(S, st.y0 + v * Math.max(0, u)) : Math.max(0, st.yr - v * Math.max(0, t - st.tr));
     if (u <= 0) return 0; if (u < Te) return v * u; if (u < Te + dw) return S; if (u < 2 * Te + dw) return S - v * (u - Te - dw); return 0;
   }
 
@@ -432,9 +444,11 @@ export class World {
     const wp = new V3();
     for (const conv of this.doc.items.filter(i => i.type === 'conveyor')) {
       const p = this.ep(conv), sgn = p.dir < 0 ? -1 : 1, L = +p.L;
-      const on = (this.cmdRun.has(conv.id) ? this.cmdRun.get(conv.id) : +p.run) && +p.v > 0;
-      if (on) this.belt.set(conv.id, (this.belt.get(conv.id) || 0) + p.v * dt);
-      this.beltD.set(conv.id, on ? p.v * dt : 0); // the travel of this step (an encoder's first evaluation starts before it)
+      // the belt speed: a program's SPEED (mech-io.js) over its own
+      const v = this.cmdV.has(conv.id) ? this.cmdV.get(conv.id) : p.v;
+      const on = (this.cmdRun.has(conv.id) ? this.cmdRun.get(conv.id) : +p.run) && +v > 0;
+      if (on) this.belt.set(conv.id, (this.belt.get(conv.id) || 0) + v * dt);
+      this.beltD.set(conv.id, on ? v * dt : 0); // the travel of this step (an encoder's first evaluation starts before it)
       const mount = this.mountOf(conv.id);
       // feeder
       if (+p.feed > 0 && on) {
@@ -452,7 +466,7 @@ export class World {
       for (const it of prods) {
         const hx = halfXY(it)[0]; let looped = false;
         if (it.fixed) { ahead = sgn * it.pos[0] - hx; continue; } // held in place: acts as a stop
-        let x = sgn * it.pos[0] + p.v * dt; // coordinate along travel
+        let x = sgn * it.pos[0] + v * dt; // coordinate along travel
         if (ahead !== null) x = Math.min(x, ahead - hx - 2);
         let gone = false;
         if (x + hx > L / 2) {
@@ -490,12 +504,14 @@ export class World {
       }
     }
     const items = this.doc.items, has = t => items.some(i => i.type === t);
-    const live = this.extSig.length || this.rotCmd.size || this.push.size || has('sensor') || items.some(i => i.type === 'camera' && i.p.trig && i.p.trig !== 'off') || (this.doc.logic && this.doc.logic.length);
+    const live = this.extSig.length || this.rotCmd.size || this.push.size || has('sensor') || items.some(i => i.type === 'camera' && i.p.trig && i.p.trig !== 'off') || (this.doc.logic && this.doc.logic.length)
+      || actLive(this) || seqLive(this);
     if (live) this.stepCommands();
     this.pose();
     if (live) {
       const sig = this.extSig.splice(0).concat(this.updateSensors(), this.updateCameras(), this.updateLineScans());
       logicStep(this, sig);
+      seqStep(this, dt); // the program's sequences (seq.js): after the rules, one scan per step
       this.poseSignals();
     }
   }
@@ -516,20 +532,65 @@ export class World {
     else if (a.do === 'pusher' && it.type === 'pusher') this.firePusher(it);
     return null;
   }
-  cmdAxis(it, to) {
+  cmdAxis(it, to) { return this.cmdAxisTo(it, to === 'A' ? it.p.A : it.p.B); }
+  // A Triggered linear axis moves to x (mm from the body centre, clamped to its travel): Go to A / B of a rule, a
+  // program's GO_A / GO_B / GO (mech-io.js). T: the move's time, for INPOS.
+  cmdAxisTo(it, x) {
     if (it.p.mode !== 'trig') return false;
-    const p = it.p, lim = Math.max(0, (p.L - p.Lc) / 2), x = Math.max(-lim, Math.min(lim, +(to === 'A' ? p.A : p.B) || 0));
-    this.axCmd.set(it.id, { from: this.linPos(it), to: x, t0: this.t }); return true;
+    const p = it.p, lim = Math.max(0, (p.L - p.Lc) / 2), to = Math.max(-lim, Math.min(lim, +x || 0)), from = this.linPos(it), ep = this.ep(it);
+    this.axCmd.set(it.id, { from, to, t0: this.t, T: prof(to - from, ep.v, ep.acc).T }); return true;
+  }
+  // A linear axis is in position: a Triggered one's last move finished (none yet: at A), another moves slower than
+  // 1e-3 mm/s.
+  axisInPos(it) {
+    if (it.p.mode === 'trig') { const m = this.axCmd.get(it.id); return !m || this.t - m.t0 >= m.T - 1e-9; }
+    const h = 1e-3; return Math.abs(this.linPos(it) - this.linPos(it, this.t - h)) / h < 1e-3;
   }
   cmdRotary(it) {
     if (it.p.mode !== 'trig') return false;
-    const m = this.rotCmd.get(it.id) || { a0: +it.p.A || 0, t0: null, n: 0 };
+    const m = this.rotCmd.get(it.id) || { a0: +it.p.A || 0, t0: null, n: 0, k: 0 };
     if (m.t0 == null) m.t0 = this.t; else m.n++;
     this.rotCmd.set(it.id, m); return true;
   }
-  firePusher(it) {
+  // A rotary table's stations (round 10, a program's STATION / GOTO / HOME): N = 360 / index angle (rounded, at least
+  // 1). Station now: a Triggered table's indexes completed since the run started, modulo N; another's angle from its
+  // start angle in index steps, modulo N.
+  rotN(it) { return Math.max(1, Math.round(360 / Math.max(1e-6, Math.abs(+it.p.step || 0)))); }
+  rotStation(it) {
+    const N = this.rotN(it), mod = k => ((k % N) + N) % N;
+    if (it.p.mode === 'trig') { const m = this.rotCmd.get(it.id); return m ? mod(m.k || 0) : 0; }
+    const st = Math.abs(+it.p.step || 0); return st > 0 ? mod(Math.round((this.rotAngle(it) - (+it.p.A || 0)) / st)) : 0;
+  }
+  // The indexes a Triggered table has done or will do: completed + the one turning + those waiting.
+  rotPlanned(it) { const m = this.rotCmd.get(it.id); return m ? (m.k || 0) + (m.t0 != null ? 1 : 0) + m.n : 0; }
+  // Turn forward to a station: the indexes it needs after those planned (none when it gets there anyway).
+  rotGoto(it, station) {
+    if (it.p.mode !== 'trig') return false;
+    const N = this.rotN(it), k = (((Math.trunc(+station || 0) - this.rotPlanned(it)) % N) + N) % N;
+    for (let i = 0; i < k; i++) this.cmdRotary(it);
+    return true;
+  }
+  // hold (a program's EXT, round 10): the paddle extends and holds at full stroke until pushExt(it, false); a FIRE
+  // cycle (hold false) is the rules' action, unchanged.
+  firePusher(it, hold) {
     if (this.push.has(it.id)) return false; // still out: a second fire is ignored
-    this.push.set(it.id, { t0: this.t, att: [], released: false }); this.pushN.set(it.id, (this.pushN.get(it.id) || 0) + 1); return true;
+    const st = { t0: this.t, att: [], released: false };
+    if (hold) { st.hold = true; st.y0 = 0; st.tr = null; st.yr = 0; }
+    this.push.set(it.id, st); this.pushN.set(it.id, (this.pushN.get(it.id) || 0) + 1); return true;
+  }
+  // A program's pusher EXT (mech-io.js): on, extend and hold (from where it is when it was retracting); off, retract
+  // from where it is (products it carries are released at once when the stroke was not finished). A FIRE cycle
+  // running is left to finish.
+  pushExt(it, on) {
+    const st = this.push.get(it.id);
+    if (on) {
+      if (!st) return this.firePusher(it, true);
+      if (!st.hold || st.tr == null) return false;
+      const y = this.pushY(it); st.t0 = this.t; st.y0 = y; st.tr = null; st.released = false; st.yp = y; st.att = [];
+      return true;
+    }
+    if (!st || !st.hold || st.tr != null) return false;
+    st.yr = this.pushY(it); st.tr = this.t; return true;
   }
   // The camera fires: inspect, count, remember each whole product's result (for NG tracking), flash, log.
   triggerCamera(cam) {
@@ -549,13 +610,14 @@ export class World {
     for (const [id, m] of this.rotCmd) {
       const it = this.item(id); if (!it || m.t0 == null) continue;
       if (this.t - m.t0 >= prof(it.p.step, this.ep(it).w, it.p.acc).T - 1e-9) {
-        m.a0 += (it.p.dir < 0 ? -1 : 1) * Math.abs(+it.p.step || 0);
+        m.a0 += (it.p.dir < 0 ? -1 : 1) * Math.abs(+it.p.step || 0); m.k = (m.k || 0) + 1;
         if (m.n > 0) { m.n--; m.t0 = this.t; } else m.t0 = null;
       }
     }
     for (const [id, st] of [...this.push]) {
       const it = this.item(id), r = this.rt.get(id); if (!it || !r) { this.push.delete(id); continue; }
       const p = it.p, S = +p.S, v = Math.max(1, +p.v), Te = S / v, dw = Math.max(0, +p.dwell || 0), u = this.t - st.t0, y = this.pushY(it);
+      if (st.hold) { this.pushHeld(it, r, st, S, v, u, y); continue; }
       if (!st.released) {
         // the paddle face swept from where it was at the last step to where it is now (full stroke once the stroke
         // time is over, even when the stroke takes less than one step): every product in that sweep goes along
@@ -567,6 +629,22 @@ export class World {
       r.mov.rod.position.y = y;
       if (u >= 2 * Te + dw) this.push.delete(id);
     }
+    actStep(this); // air cylinders, grippers, vacuum cups: picks and releases (actuators.js)
+  }
+  // A pusher held out by a program's EXT: products in the paddle's sweep go along while it extends and are released
+  // at full stroke (as a FIRE cycle does); a retract before the full stroke releases them where they are. The entry
+  // ends once it is back.
+  pushHeld(it, r, st, S, v, u, y) {
+    if (!st.released) {
+      if (st.tr == null) {
+        const reach = u >= (S - st.y0) / v - 1e-9, yc = reach ? S : y;
+        r.mov.rod.position.y = yc;
+        this.pushContact(it, r, st.yp || 0, yc, st); st.yp = yc;
+        if (reach) { st.released = true; this.pushRelease(it, r, st); }
+      } else { st.released = true; this.pushRelease(it, r, st); }
+    }
+    r.mov.rod.position.y = y;
+    if (st.tr != null && y <= 0) this.push.delete(it.id);
   }
   // Products the paddle reaches go along with the paddle. In the pusher's frame: across the paddle's width and
   // height, and the paddle face swept over the product's near side in this step (from yp to y), so a fast paddle
@@ -576,7 +654,7 @@ export class World {
     r.g.updateWorldMatrix(true, false);
     const inv = r.g.matrixWorld.clone().invert(), M = new THREE.Matrix4(), c = new V3();
     for (const pr of this.doc.items) {
-      if (pr.type !== 'product' || pr.sup || pr.fixed || st.att.includes(pr.id)) continue;
+      if (pr.type !== 'product' || pr.sup || pr.fixed || pr.held || st.att.includes(pr.id)) continue; // held: in a gripper or cup
       const q = this.rt.get(pr.id); if (!q) continue;
       q.g.updateWorldMatrix(true, false); M.multiplyMatrices(inv, q.g.matrixWorld);
       const P = pr.p, hx = P.L / 2, hy = P.shape === 'cyl' ? P.L / 2 : P.W / 2;
@@ -823,14 +901,21 @@ export class World {
   }
   // Cylinder switch: ON when its cylinder is at position A or B within ± tol. A linear axis (Pneumatic Cylinder): its
   // carriage at A or B (on its travel); a reject pusher: retracted (A) or at full stroke (B); an air cylinder (a static
-  // model): its rod Extended (B) or Retracted (A). No such host: never ON.
+  // model): its rod Extended (B) or Retracted (A); once a program moved it, its rod travel at 0 or the stroke ± tol. No
+  // such host: never ON.
   cylAt(s) {
     const h = this.sensorHost(s); if (!h) return false;
     const p = s.p, B = p.at !== 'A', tol = Math.max(0.1, +p.tol || 0) + 1e-9;
     if (h.type === 'linear') { const lim = Math.max(0, (h.p.L - h.p.Lc) / 2), x = Math.max(-lim, Math.min(lim, +(B ? h.p.B : h.p.A) || 0)); return Math.abs(this.linPos(h) - x) <= tol; }
     if (h.type === 'pusher') { const y = this.pushY(h); return B ? y >= +h.p.S - tol : y <= tol; }
+    if (this.cyl.has(h.id)) { const x = cylPos(this, h), S = Math.max(1, Number.isFinite(+h.p.S) ? +h.p.S : 200); return B ? x >= S - tol : x <= tol; }
     return B ? +h.p.ext === 1 : +h.p.ext !== 1;
   }
+  // The air cylinders, parallel grippers and vacuum cups a program moves (actuators.js; mech-io.js reads and writes
+  // through these).
+  actCmd(it, sig, v) { return actCmd(this, it, sig, v); }
+  actRead(it, sig) { return actRead(this, it, sig); }
+  cylPos(it, t = this.t) { return cylPos(this, it, t); }
   // Cameras whose Trigger is Every period fire at period, 2·period... seconds, whatever extra shots rules or
   // sim.run.trigger take in between.
   updateCameras() {
