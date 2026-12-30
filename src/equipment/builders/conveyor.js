@@ -1,6 +1,7 @@
 // 3D model of a belt conveyor.
 import * as THREE from 'three';
 import { ALL4, C, M, beltTexture, box, brushed, cylY, dbox, dcylX, dcylY, dcylZ, deco, slots } from '../parts.js';
+import { drumR } from '../drive-geo.js';
 
 // Turns every roller of a roller conveyor to angle a (radians), as the belt would carry a product.
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _y = new THREE.Vector3(0, 1, 0);
@@ -13,8 +14,11 @@ export function setRollers(rm, a) {
 // Each builder returns { g (root group), mounts:{name:Group}, mov:{...} }. Origin = bottom centre.
 // The order and size of the pickable meshes is part of the file format (mates store mesh indices), so
 // new detail is only ever added with deco().
+// Drive 'motor' (round 9): the attached motor and gearboxes drive it, so its own gear motor is not drawn and the
+// head drum (discharge end) has the Drive drum diameter, its axis where the chain's output meets it (drive-geo.js
+// drivePoint). Drive 'set' (every conveyor before round 9): the model as it always was.
 export function buildConveyor(it) {
-  const p = it.p, g = new THREE.Group(), L = +p.L, W = +p.W, H = +p.H, roller = p.style === 'roller';
+  const p = it.p, g = new THREE.Group(), L = +p.L, W = +p.W, H = +p.H, roller = p.style === 'roller', byMotor = p.drive === 'motor';
   // powder-coated side frames in the item colour, galvanised legs, polished rollers (Open Industry Project palette)
   const frame = M(it.color, 'powder'), legs = M(C.steel, 'galv'), dark = M(C.black, 'black'), steel = M(C.roller, 'roller');
   const tex = beltTexture();
@@ -27,8 +31,12 @@ export function buildConveyor(it) {
   if (roller) belt.castShadow = belt.receiveShadow = false;
   // side rails (powder-coated profiles)
   for (const s of [-1, 1]) box(g, L, 30, 70, 0, s * (W / 2 + 15), H - 20, frame);
-  // end rollers
-  for (const s of [-1, 1]) cylY(g, 24, W, s * (L / 2 - 4), 0, H - 30, steel);
+  // end rollers (driven by a motor: the head drum at the discharge end)
+  const sd = p.dir < 0 ? -1 : 1, rd = drumR(p);
+  for (const s of [-1, 1]) {
+    if (byMotor && s === sd) cylY(g, rd, W, s * (L / 2 - rd), 0, H - 6 - rd, steel);
+    else cylY(g, 24, W, s * (L / 2 - 4), 0, H - 30, steel);
+  }
   // legs
   const lx = L > 500 ? L / 2 - 90 : L / 4;
   for (const sx of [-1, 1]) {
@@ -38,9 +46,11 @@ export function buildConveyor(it) {
   }
   if (L > 500) for (const sy of [-1, 1]) box(g, 2 * lx, 30, 30, 0, sy * (W / 2 + 15), 160, legs);
   // gear motor at the discharge end: motor outside, gearbox against the frame
-  const sd = p.dir < 0 ? -1 : 1, ex = sd * (L / 2 - 50), yo = -(W / 2 + 30), mz = H - 45;
-  cylY(g, 42, 130, ex, yo - 60 - 65, mz, M(C.motor, { roughness: 0.42, metalness: 0.3 }));
-  box(g, 90, 60, 90, ex, yo - 30, mz, M(C.gear, { roughness: 0.45, metalness: 0.3 }));
+  const ex = sd * (L / 2 - 50), yo = -(W / 2 + 30), mz = H - 45;
+  if (!byMotor) {
+    cylY(g, 42, 130, ex, yo - 60 - 65, mz, M(C.motor, { roughness: 0.42, metalness: 0.3 }));
+    box(g, 90, 60, 90, ex, yo - 30, mz, M(C.gear, { roughness: 0.45, metalness: 0.3 }));
+  }
 
   // --- rollers (roller conveyor): one instanced mesh, turned by world.update as the line runs ---
   let rollers = null;
@@ -77,14 +87,16 @@ export function buildConveyor(it) {
   }
   // motor cooling fins, fan cover and terminal box
   const my0 = yo - 60, my1 = yo - 190;
-  for (let k = 1; k <= 6; k++) dcylY(g, 45, 4, ex, my0 - k * 16, mz, M(C.motor), 32);
-  dcylY(g, 41, 24, ex, my1 - 12, mz, M(C.black, 'black'), 32);
-  for (let k = -2; k <= 2; k++) dbox(g, 62 - Math.abs(k) * 10, 1.2, 3, ex, my1 - 24.6, mz + k * 12, M('#0c0d0f', 'black'));
-  dbox(g, 48, 56, 30, ex, my0 - 52, mz + 42 + 13, M(C.motor));
-  dcylX(g, 6, 12, ex + sd * 30, my0 - 52, mz + 42 + 13, M(C.dark, 'black'), 12);
-  dbox(g, 100, 6, 100, ex, yo - 60 - 3, mz, M(C.gear));
-  // nameplate on the gearbox
-  dbox(g, 40, 1, 22, ex, yo - 60.6 - 6, mz + 20, M(C.label, 'alu'));
+  if (!byMotor) {
+    for (let k = 1; k <= 6; k++) dcylY(g, 45, 4, ex, my0 - k * 16, mz, M(C.motor), 32);
+    dcylY(g, 41, 24, ex, my1 - 12, mz, M(C.black, 'black'), 32);
+    for (let k = -2; k <= 2; k++) dbox(g, 62 - Math.abs(k) * 10, 1.2, 3, ex, my1 - 24.6, mz + k * 12, M('#0c0d0f', 'black'));
+    dbox(g, 48, 56, 30, ex, my0 - 52, mz + 42 + 13, M(C.motor));
+    dcylX(g, 6, 12, ex + sd * 30, my0 - 52, mz + 42 + 13, M(C.dark, 'black'), 12);
+    dbox(g, 100, 6, 100, ex, yo - 60 - 3, mz, M(C.gear));
+    // nameplate on the gearbox
+    dbox(g, 40, 1, 22, ex, yo - 60.6 - 6, mz + 20, M(C.label, 'alu'));
+  }
   // white sheet-steel guard on top of each side frame, and bright bolt heads along the frames
   for (const s of [-1, 1]) {
     dbox(g, L - 4, 3, 24, 0, s * (W / 2 + 15), H + 15 + 12, M(C.guard, 'sheet'));

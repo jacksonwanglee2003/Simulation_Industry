@@ -34,3 +34,16 @@ export const sKind = p => p && SENSOR_KINDS[p.kind] ? p.kind : 'retro';
 export const sDir = p => p.dir === 'x' ? 'x' : p.dir === 'z' && SENSOR_KINDS[sKind(p)].down ? 'z' : 'y';
 export const sBarrel = p => { const k = sKind(p), m = +p.M; return k === 'ultra' ? (m >= 30 ? 30 : 18) : k === 'cap' && m < 12 ? 12 : [8, 12, 18, 30].includes(m) ? m : 18; };
 export const sensorIcon = p => SENSOR_KINDS[sKind(p)].icon;
+
+// The equipment icon key of a motor, gearbox, PLC or IPC from its kind (round 9; src/ui/icons.js EQ): a stepper or an
+// AC motor; a planetary, worm, helical or bevel-helical gearbox; a compact or modular PLC; a box, panel, rack or
+// DIN-rail IPC (no kind, or an unknown one: the type's default kind). Other types: null.
+const KICON = { gearbox: { pl: 'gbPl', worm: 'gbWorm', helical: 'gbHel', bevel: 'gbBev' }, ipc: { box: 'ipcBox', panel: 'ipcPanel', rack: 'ipcRack', din: 'ipcDin' } };
+export function kindIcon(type, p = {}) {
+  p = p || {};
+  if (type === 'motor') return p.kind === 'step' ? 'motorStep' : 'motorAc';
+  if (type === 'gearbox') return KICON.gearbox[p.kind] || 'gbPl';
+  if (type === 'plc') return p.kind === 'modular' ? 'plcMod' : 'plc';
+  if (type === 'ipc') return KICON.ipc[p.kind] || 'ipcBox';
+  return null;
+}

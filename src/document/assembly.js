@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { V3 } from '../core/util.js';
 import { groups, slotKeys } from '../mates/geometry.js';
+import { driveHost, reseat, seatPose, snapPose, snapRole } from '../equipment/drive-geo.js';
 import { toast } from '../ui/dialogs.js';
 import { selBox, world } from '../viewport/scene.js';
 import { ownBox, tc } from '../viewport/selection.js';
@@ -15,17 +16,40 @@ export function canHost(hostId, it) {
   return !world.descendants(it.id).some(d => d.id === hostId);
 }
 export const grpLabel = (h, grp) => h && h.type === 'custom' && partName(h, grp) ? 'part ' + partName(h, grp) : grp && grp !== 'body' && T(h).mountLabel ? T(h).mountLabel.toLowerCase() : 'body';
-// Make `it` move with another component, keeping where it is now.
-export function attachTo(it, hostId, grp) {
+// Make `it` move with another component, keeping where it is now; a drive part (motor, servo, gearbox) attached to
+// another drive part or to a conveyor, linear axis or rotary table snaps shaft to shaft instead (snap: false keeps the
+// pose for those too). One Undo step either way.
+export function attachTo(it, hostId, grp, snap = true) {
   if (!it) return;
   if (locked()) return lockMsg();
   if (!canHost(hostId, it)) { toast('A component can\'t be attached to itself or to something mounted on it'); return; }
+  const h = item(hostId);
+  if (snap && snapRole(it, h)) {
+    pushUndo(); dropAtt(it.id);
+    const msg = snapOnto(it, h);
+    changed(); toast(msg); return;
+  }
   pushUndo();
   dropAtt(it.id);
   world.reparent(it, hostId, grp);
-  const h = item(hostId);
   changed(false);
   toast(`${it.name} now moves with the ${grpLabel(h, it.parent.mount)} of ${h.name}`);
+}
+// Snap a drive part onto h (drive-geo.js snapRole; the caller has checked it and made the Undo step and rebuilds the
+// scene): under h's body, its input on h's output (a gearbox), its output on h's input (a motor behind a gearbox), or
+// at the drive point of the conveyor, axis or table h; then the chain hanging from that equipment is re-seated, so
+// its output sits on the drum, screw or table input (a gearbox added to a motor already there pushes the motor back).
+// Returns the message to show.
+export function snapOnto(it, h) {
+  const items = S.doc.items, role = snapRole(it, h, items);
+  it.parent = { id: h.id, mount: 'body' };
+  const s = role === 'host' ? seatPose(items, it, h) : snapPose(it, h, items);
+  if (s) { it.pos = s.pos; it.rot = s.rot; }
+  const E = role === 'host' ? h : driveHost(items, it);
+  const rs = E && reseat(items, E), root = rs && item(rs.id);
+  if (root) { root.parent = { id: E.id, mount: 'body' }; root.pos = rs.pos; root.rot = rs.rot; }
+  const tail = !E || E.p.drive === 'motor' ? '' : role === 'host' ? `: set its Drive to "By the attached motor" to drive it` : `: set the Drive of ${E.name} to "By the attached motor" to drive it`;
+  return (role === 'host' ? `Put ${it.name} at the drive of ${h.name}` : `Snapped ${it.name} to the shaft of ${h.name}`) + tail;
 }
 export function detach(it) {
   if (!it || (!it.parent && !mateCount(it.id))) return;

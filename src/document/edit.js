@@ -6,6 +6,7 @@ import { D2R, newItem, uid } from '../equipment/catalog.js';
 import { camTop, lightHang } from '../equipment/builders/vision.js';
 import { featFromHit, featLocal, featWorld } from '../mates/features.js';
 import { HANGS, hangLen } from '../equipment/builders/mech.js';
+import { isDrivePart, snapRole } from '../equipment/drive-geo.js';
 import { slotKeys } from '../mates/geometry.js';
 import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
@@ -13,6 +14,7 @@ import { controls } from '../viewport/camera-controls.js';
 import { world } from '../viewport/scene.js';
 import { pruneGone } from './asm-extra.js';
 import { carry, changed, lockMsg, pushUndo } from './lifecycle.js';
+import { snapOnto } from './assembly.js';
 import { T, cur, item, locked } from './query.js';
 
 // A line-scan camera or a line light: its line is its local X.
@@ -57,6 +59,15 @@ export function addPreset(pr, at) {
     toast(it.fixed ? `Added ${it.name}. The first part is fixed, like the first part of a SolidWorks assembly.` : `Added ${it.name} · use Mate to assemble it`);
     return it;
   }
+  // a motor or gearbox clicked with a drive part (or a conveyor, axis or table) selected, or dropped on one, snaps
+  // shaft to shaft or to the equipment's drive point (drive-geo.js snapRole): one Undo step. pr.noSnap (sim.line.add
+  // with a pos or rot) places it as given instead.
+  const drive = isDrivePart(it), sh = drive && !pr.noSnap ? (at && at.hit ? item(at.hit.object.userData.id) : !at ? cur() : null) : null;
+  if (sh && snapRole(it, sh)) {
+    pushUndo(); S.doc.items.push(it); S.sel = it.id;
+    const msg = snapOnto(it, sh);
+    changed(); toast(msg); return;
+  }
   if (at && at.hit) {
     let hid = at.hit.object.userData.id;
     // a part of a designed component is a mount of its own
@@ -68,10 +79,11 @@ export function addPreset(pr, at) {
     }
   } else if (!at) {
     const s = cur();
-    if (s && T(s).mount && mountable) { host = s; local = new V3(); }
+    // a drive part may go on a drive part, which has no mount: on its body
+    if (s && (T(s).mount || (drive && isDrivePart(s))) && mountable) { host = s; local = new V3(); }
   }
   if (host) {
-    it.parent = { id: host.id, mount: hostMount || T(host).mount };
+    it.parent = { id: host.id, mount: hostMount || T(host).mount || 'body' };
     const sn = v => S.set.snap ? Math.round(v / 10) * 10 : r1(v);
     it.pos = [sn(local.x), sn(local.y), 0];
     // under a bracket: its top on the bracket's underside; on another mount: a camera's lens wd above it, a light's
@@ -120,7 +132,7 @@ export function addPreset(pr, at) {
     S.doc.mates.push({ id: 'm' + uid().slice(1), t: 'coin', s: -1, a: { id: it.id, auto: 'down', ...(mnt ? { grp: 'p:' + mnt.part } : {}) }, b: smart });
   }
   changed();
-  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel.toLowerCase()} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}${turned ? ', turned 90° so its line runs across the belt' : ''}` : `Added ${it.name}`);
+  toast(host ? `Mounted ${it.name} on the ${hostMount ? 'part ' + (host.def.items.find(x => 'p:' + x.id === hostMount) || {}).name : T(host).mountLabel ? T(host).mountLabel.toLowerCase() : 'body'} of ${host.name}${smart ? ', with a Coincident mate (SmartMate)' : ''}${turned ? ', turned 90° so its line runs across the belt' : ''}` : `Added ${it.name}`);
 }
 function subtree(id) { return [item(id), ...world.descendants(id)]; }
 // Where a new part goes so it sits clear of the others: to the right of everything (+X), 40 mm apart.
