@@ -8,7 +8,8 @@
 const N = sig => ({ q: 'N', sig }), Pq = sig => ({ q: 'P', sig }), Sq = sig => ({ q: 'S', sig }), Rq = sig => ({ q: 'R', sig });
 const step = (id, name, actions = [], o = {}) => ({ id, name, init: id === 'S0', timeout: o.timeout || 0, actions });
 const tr = (id, from, to, cond, delay = 0) => ({ id, from: [from], to: [to], cond, delay });
-// a cylinder or gripper with a double solenoid valve (5/2 bistable) keeps its position: it needs a pulse on each coil
+// a cylinder or gripper with a double solenoid valve (5/2 bistable) keeps its position: each coil acts on its rising edge,
+// so the step that moves it holds that coil (N) and the other coil moves it back
 const bi = it => !!(it && it.p && it.p.valve === 'bi');
 
 export const TEMPLATES = [
@@ -71,9 +72,9 @@ export const TEMPLATES = [
     params: [{ name: 'timeout', default: 3, unit: 's', desc: 'Watchdog of each step' }],
     build: ({ sensor: s, axis: a, cylinder: c, tool: g }, { timeout }) => {
       const cb = bi(c.it), cup = g.it && g.it.type === 'cup', gb = !cup && bi(g.it);
-      const down = cb ? [Pq(`${c.tag}.EXT`)] : [N(`${c.tag}.EXT`)], stay = cb ? [] : [N(`${c.tag}.EXT`)], up = cb ? [Pq(`${c.tag}.RET`)] : [];
-      const grip = cup ? [Sq(`${g.tag}.VAC`)] : gb ? [Pq(`${g.tag}.CLOSE`)] : [Sq(`${g.tag}.CLOSE`)];
-      const rel = cup ? [Rq(`${g.tag}.VAC`)] : gb ? [Pq(`${g.tag}.OPEN`)] : [Rq(`${g.tag}.CLOSE`)];
+      const down = [N(`${c.tag}.EXT`)], stay = cb ? [] : [N(`${c.tag}.EXT`)], up = cb ? [N(`${c.tag}.RET`)] : [];
+      const grip = cup ? [Sq(`${g.tag}.VAC`)] : gb ? [N(`${g.tag}.CLOSE`)] : [Sq(`${g.tag}.CLOSE`)];
+      const rel = cup ? [Rq(`${g.tag}.VAC`)] : gb ? [N(`${g.tag}.OPEN`)] : [Rq(`${g.tag}.CLOSE`)];
       return {
         name: `Pick and place ${a.tag}`, cycle: 'S0',
         steps: [
@@ -111,9 +112,9 @@ export const TEMPLATES = [
       return {
         name: `${c.tag} in and out`, cycle: 'S0',
         steps: [
-          step('S0', 'Extend', [b ? Pq(`${c.tag}.EXT`) : N(`${c.tag}.EXT`)], { timeout: 5 }),
+          step('S0', 'Extend', [N(`${c.tag}.EXT`)], { timeout: 5 }),
           step('S1', 'Dwell extended', b ? [] : [N(`${c.tag}.EXT`)]),
-          step('S2', 'Retract', b ? [Pq(`${c.tag}.RET`)] : [], { timeout: 5 }),
+          step('S2', 'Retract', b ? [N(`${c.tag}.RET`)] : [], { timeout: 5 }),
           step('S3', 'Dwell retracted'),
         ],
         trans: [tr('T0', 'S0', 'S1', `${c.tag}.AT_EXT`), tr('T1', 'S1', 'S2', 'TRUE', dwell), tr('T2', 'S2', 'S3', `${c.tag}.AT_RET`), tr('T3', 'S3', 'S0', 'TRUE', dwell)],

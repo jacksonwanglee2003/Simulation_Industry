@@ -59,7 +59,7 @@ body.dockOpen:not(.part):not(.design) #dock{display:flex}
 #dock table.dt th{position:sticky;top:0;z-index:1;height:22px;padding:0 6px;text-align:left;background:var(--head);color:var(--muted);font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--rule);white-space:nowrap}
 #dock table.dt td{height:24px;padding:1px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
 #dock table.dt td.n{text-align:right;font-variant-numeric:tabular-nums}
-#dock table.dt tr.sel>td{background:var(--hov)}
+#dock tr.sel>td{background:var(--hov)} /* weaker than the active step (.act) */
 
 /* Sequences: chart list | step table | SFC */
 #seqSide{width:200px;flex:none;border-right:1px solid var(--rule)}
@@ -151,7 +151,7 @@ body.dockOpen:not(.part):not(.design) #dock{display:flex}
 #ioTbl td.d{color:var(--muted)}
 #ioTbl tr.forced>td:first-child{box-shadow:inset 3px 0 var(--warn)}
 #ioTbl tr.forced .lamp{box-shadow:0 0 0 2px var(--warn)}
-#ioTbl .fb{display:inline-block;margin-left:4px;padding:0 4px;border-radius:var(--r-sm);background:var(--warn);color:#000;font-size:var(--fs-xs);font-weight:700;line-height:14px}
+#ioTbl .fb{display:inline-block;margin-left:4px;padding:0 4px;border-radius:var(--r-sm);background:var(--warn);color:var(--bg);font-size:var(--fs-xs);font-weight:700;line-height:14px}
 #ioTbl .fn{display:inline-flex;gap:3px;align-items:center}
 #ioTbl .fn input{width:60px;text-align:right}
 #ioTbl tr.grp>td{background:var(--head);color:var(--muted);font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;height:20px}
