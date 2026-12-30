@@ -166,3 +166,22 @@ const boxAt = (gap, mat) => [product('b', { mat })];
   const { w } = line([hs, ss, product('b', { mat: 'steel' })]); w.step(DT);
   ok(st(w, 'h').on && !w.sens.has('x'), 'a hidden sensor still detects; a suppressed one is left out');
 }
+
+// ======== fix round 2 (agent B): NC added mid-run, nearest product decides, blind zone, no rebuilt segments
+{
+  // an NC eye added at t 0.5 (no state until then): its first OFF edge counts dur from 0.5, not from 0
+  const box = product('b', { L: 30 }, [-285, 0, 0]), { w } = line([box], { run: 1, v: 150 });
+  run(w, 0.5); const nc = sensor('n', { out: 'nc' }); nc.parent = { id: 'conv', mount: 'belt' }; w.doc.items.push(nc); w.rebuild(); run(w, 2.5);
+  const off = w.events.find(e => e.kind === 'sensor' && e.id === 'n' && !e.on);
+  ok(off && near(off.dur, off.t - 0.5, DT + 1e-9), `an NC sensor added at 0.5 s: its first OFF edge has dur from 0.5 s (${off && off.t.toFixed(3)}, dur ${off && off.dur.toFixed(3)})`);
+  // a diffuse / inductive sensor names the nearest product, whatever the document order
+  const a = () => product('a', { L: 40, W: 40, mat: 'steel' }, [0, -30, 0]), b = () => product('b', { L: 40, W: 40, mat: 'steel' }, [0, 30, 0]);
+  const d1 = det1({ kind: 'diffuse', Sn: 300, off: 200 }, [b(), a()]), d2 = det1({ kind: 'diffuse', Sn: 300, off: 200 }, [a(), b()]);
+  ok(d1.cur === 'a' && d2.cur === 'a', `diffuse: the nearer of two products is the one it detects, in either document order (${d1.cur}, ${d2.cur})`);
+  // a target in the blind zone hides one farther away: nothing is measured
+  const lz = det1({ kind: 'laser', rMin: 130, rMax: 300, off: 170 }, [product('n', { L: 40, W: 40 }, [0, -60, 0]), product('f', { L: 40, W: 40 }, [0, 60, 0])]);
+  ok(lz.value === null && !lz.on && !lz.cur, `a laser with a product in its blind zone and another in range measures nothing (value ${lz.value})`);
+  // a light curtain's beams are made once, not every step
+  const c = sensor('c', { kind: 'curtain', L: 400, Hc: 1000, pitch: 5 }), lc = line([c]); lc.w.step(DT); const s0 = st(lc.w, 'c').segs; run(lc.w, 0.5);
+  ok(s0 && s0.length === 201 && st(lc.w, 'c').segs === s0, 'a light curtain keeps its 201 beams between steps (made again only when a parameter changes)');
+}

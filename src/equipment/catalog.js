@@ -526,13 +526,23 @@ function fixParams(T, p, name, id) {
   }
   // an option for other kinds only (a line-scan camera with Trigger 'every'): the option that does the same for this
   // kind (alt: 'pass'), else the default
-  if ('kind' in T.p) for (const f of fs) {
-    const op = f.opts && f.opts.find(x => x[0] === o[f.k]);
-    if (!op || !op[2] || op[2].includes(o.kind)) continue;
-    const alt = f.alt && f.alt[o[f.k]], ao = alt != null && f.opts.find(x => x[0] === alt);
-    fix(f.k, ao && (!ao[2] || ao[2].includes(o.kind)) ? alt : T.p[f.k]);
-  }
+  for (const [k, v] of kindOpts(T, o)) fix(k, v);
   return o;
+}
+// The options of p that are for other kinds only than p.kind (a line-scan camera's Trigger 'every', a retro-reflective
+// sensor's Beam direction 'z', a capacitive sensor's M8), each with the option that does the same for p.kind (alt),
+// else the type's default: [[key, value], ...]. An open repairs them (fixParams), and a change of kind (the Properties
+// panel, sim.line.update) maps them the same way, so the app's own file never opens with a repair.
+export function kindOpts(T, p) {
+  const out = [];
+  if (!T || !('kind' in T.p)) return out;
+  for (const f of [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])]) {
+    const op = f.opts && f.opts.find(x => x[0] === p[f.k]);
+    if (!op || !op[2] || op[2].includes(p.kind) || out.some(x => x[0] === f.k)) continue;
+    const alt = f.alt && f.alt[p[f.k]], ao = alt != null && f.opts.find(x => x[0] === alt);
+    out.push([f.k, ao && (!ao[2] || ao[2].includes(p.kind)) ? alt : T.p[f.k]]);
+  }
+  return out;
 }
 export function fixItem(i) {
   const T = TYPES[i && i.type];

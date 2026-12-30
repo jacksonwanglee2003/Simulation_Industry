@@ -506,7 +506,7 @@ export const TOPICS = [
         '**Beam direction** Down (local −Z) cho cảm biến nhìn xuống (khuếch tán, màu, tiệm cận, siêu âm, laser): mặt cảm biến ở độ cao **Beam height**, trụ gá đứng lệch Lens offset sang bên. Ví dụ đo chiều cao: Laser Displacement Sensor ở 300 mm trên băng đọc 300 mm khi trống, 220 mm khi có hộp cao 80 mm; **Switch point** 260 → ON khi có hộp.',
         'Vật liệu: sản phẩm có **Material** (Properties của Product; băng tải cấp sản phẩm: **Product material**). Tiệm cận điện cảm chỉ thấy Steel (Sn × 1) và Aluminium (Sn × 0,4); tiệm cận điện dung thấy mọi vật liệu với Sn × hệ số.',
         'Encoder: đặt lên băng tải (bánh xe tì lên mặt băng, gần mép băng), đếm theo quãng băng chạy; băng dừng thì không đếm. Cảm biến xi lanh: gắn (**Moves with**) lên trục, pusher hay xi lanh; nó không cần đặt đúng chỗ.',
-        'Light curtain: hai thanh hai bên băng (Beam length lớn hơn bề rộng băng), tia thấp nhất ở Beam height. Preset Safety Light Curtain (Type 4, độ phân giải 14 mm) cùng luật When Sensor ON → Stop conveyor là một bảo vệ an toàn đơn giản.',
+        'Light curtain: hai thanh hai bên băng (Beam length lớn hơn bề rộng băng), tia thấp nhất ở Beam height. Preset Safety Light Curtain (Type 4, độ phân giải 14 mm) cùng luật When Sensor ON → Stop conveyor mô phỏng ý tưởng dừng máy khi có vật đi qua; trong thực tế ngõ ra an toàn (OSSD, 2 kênh) phải qua relay hoặc PLC an toàn, Line Logic ở đây không phải một chức năng an toàn.',
       ] },
       { h: 'Ngõ ra' },
       { ul: [

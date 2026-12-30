@@ -5,7 +5,7 @@ import { attachTo, canHost, detach, dropAtt, grpLabel, inMate, setFixed } from '
 import { del, dup, toggleCsys, toggleHidden, turnOnBelt } from '../document/edit.js';
 import { carry, changed, lockMsg, persist, pushUndo } from '../document/lifecycle.js';
 import { T, cur, hostName, item, locked } from '../document/query.js';
-import { D2R, TYPES, fixMeta } from '../equipment/catalog.js';
+import { D2R, TYPES, fixMeta, kindOpts } from '../equipment/catalog.js';
 import { libGet, libUseSrcs } from '../document/library.js';
 import { dofMap } from '../mates/dof.js';
 import { MATE } from '../mates/types.js';
@@ -290,6 +290,15 @@ export function applyField(el) {
     if (it.type === 'camera' && key === 'kind' && !el.dataset.api) {
       const to = v === 'line' && it.p.trig === 'every' ? 'pass' : v !== 'line' && it.p.trig === 'pass' ? 'every' : null;
       if (to) { it.p.trig = to; toast(`Trigger set to ${to === 'pass' ? 'Each product that passes' : 'Every period'} for ${v === 'line' ? 'a line-scan' : v === 'smart' ? 'a smart' : 'an area'} camera`); }
+    }
+    // any other option for other kinds only (a sensor's Beam direction Down for a retro-reflective one, M8 for a
+    // capacitive one) is set to the option that does the same for the new kind, else the default, in this Undo step, as
+    // an open repairs it (catalog.js kindOpts): no value that is not in effect stays, and the saved file opens unrepaired
+    if (key === 'kind') {
+      const fs = [...T(it).size, ...T(it).motion, ...(T(it).feed || []), ...(T(it).insp || [])], lab = (f, x) => { const o = f.opts.find(y => y[0] === x); return o ? o[1] : String(x); };
+      const kf = fs.find(f => f.k === 'kind'), kl = kf && kf.opts ? lab(kf, v) : v;
+      const set = kindOpts(T(it), it.p).map(([k2, to]) => { const f = fs.find(g => g.k === k2), was = it.p[k2]; it.p[k2] = to; return `${f.l} ${lab(f, to)} (${lab(f, was)} is not for ${kl})`; });
+      if (set.length) toast(`Set ${set.join('; ')}`);
     }
     // a camera or light made line-scan / Line light on a conveyor with its line still along the belt (rot 0) is turned
     // 90° about Z in this Undo step, as when it is put there (an item turned another way is left as it is); the

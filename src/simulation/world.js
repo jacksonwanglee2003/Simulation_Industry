@@ -101,7 +101,7 @@ export class World {
     this.resetSim();
   }
   resetSim() {
-    if (this.mech) this.mech.reset(); this.mech = null; this.t = 0; this.belt = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = [];
+    if (this.mech) this.mech.reset(); this.mech = null; this.t = 0; this.belt = new Map(); this.beltD = new Map(); this.feedNext = new Map(); this.spawnN = 0; this.events = [];
     // line logic, sensors and inspection (all runtime: Reset clears them, the document keeps the rules)
     this.sens = new Map();    // sensor id -> { on (output), n, product, tOn, rises: [t], det (detects now), want, tw, value, cur, beams?, pulses?, position? }
     this.cams = new Map();    // camera id -> { n, full, partial, missed, ok, ng, t, result }
@@ -383,6 +383,7 @@ export class World {
       const p = conv.p, sgn = p.dir < 0 ? -1 : 1, L = +p.L;
       const on = (this.cmdRun.has(conv.id) ? this.cmdRun.get(conv.id) : +p.run) && +p.v > 0;
       if (on) this.belt.set(conv.id, (this.belt.get(conv.id) || 0) + p.v * dt);
+      this.beltD.set(conv.id, on ? p.v * dt : 0); // the travel of this step (an encoder's first evaluation starts before it)
       const mount = this.mountOf(conv.id);
       // feeder
       if (+p.feed > 0 && on) {
@@ -585,6 +586,9 @@ export class World {
     if (!this.doc.items.some(i => i.type === 'sensor')) { this.eyePrev = null; return sig; }
     const prev = this.eyePrev, now = { prods: new Map(), pos: new Map(), beams: new Map() }, jumped = this.jumped || new Set();
     const inv = new Map(), a = new V3(), b = new V3(), la = new V3(), lb = new V3(), pa = new V3(), pb = new V3(), sa = new V3(), sb = new V3(), wpos = new V3(), c1 = new V3();
+    // scratch vectors kept between steps (no allocation per sensor per step): a curtain's product centre, the four extra
+    // rays of an inductive / capacitive sensor
+    const sv = this._sv || (this._sv = { ib: new V3(), wa: [null, new V3(), new V3(), new V3(), new V3()], wb: [null, new V3(), new V3(), new V3(), new V3()] });
     const invOf = pr => { let m = inv.get(pr.id); if (!m) { const g = this.rt.get(pr.id).g; g.updateWorldMatrix(true, false); m = g.matrixWorld.clone().invert(); inv.set(pr.id, m); now.prods.set(pr.id, m); now.pos.set(pr.id, new V3().setFromMatrixPosition(g.matrixWorld)); } return m; };
     const radOf = pr => Math.hypot(+pr.p.L, pr.p.shape === 'cyl' ? +pr.p.L : +pr.p.W, +pr.p.H);
     for (const pr of prods) invOf(pr);
@@ -596,20 +600,25 @@ export class World {
       if (!st) {
         // first evaluation: an NC output is ON while it detects nothing, with no event
         const nc = p.out === 'nc' && kind !== 'encoder';
-        st = { on: nc, n: 0, product: null, tOn: 0, rises: [], det: false, want: nc, tw: this.t, value: null, cur: null };
+        st = { on: nc, n: 0, product: null, tOn: this.t, rises: [], det: false, want: nc, tw: this.t, value: null, cur: null };
       }
       if (kind === 'encoder') { this.sensorEncoder(s, st, sig); this.sens.set(s.id, st); continue; }
       let det = false, hit = null, swept = null, value = null;
       if (kind === 'cylsw') det = this.cylAt(s);
       else {
         r.g.updateWorldMatrix(true, false);
-        const W = r.g.matrixWorld, segs = sensorSegs(p);
+        // the segments in the sensor's frame, made again only when a parameter they depend on changes
+        const sk = `${kind}|${p.dir}|${p.L}|${p.gap}|${p.h}|${p.off}|${p.Sn}|${p.M}|${p.face}|${p.rMin}|${p.rMax}|${p.Hc}|${p.pitch}`;
+        if (st.segK !== sk) { st.segK = sk; st.segs = sensorSegs(p); }
+        const W = r.g.matrixWorld, segs = st.segs;
         if (kind === 'ultra' || kind === 'laser') {
           // the nearest product body on any ray (every product, no break), then the surface looking down
           const r0 = Math.max(0, +p.rMin || 0), span = Math.max(0, +p.rMax - r0);
           a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W);
           const wide = kind === 'ultra' ? (r0 + span) * Math.sin(CONE * Math.PI / 180) : 0;
-          let best = Infinity;
+          // a body already on a ray where the range starts reaches into the blind zone (nearer than rMin): nothing is
+          // measured while it is the nearest (value null), as a real sensor gives no valid reading there
+          let best = Infinity, blind = Infinity;
           for (const pr of prods) {
             wpos.setFromMatrixPosition(this.rt.get(pr.id).g.matrixWorld);
             if (segPointDist(a, b, wpos) > radOf(pr) + wide) continue;
@@ -617,11 +626,18 @@ export class World {
             for (const [ea, eb] of segs) {
               la.set(...ea).applyMatrix4(W).applyMatrix4(m); lb.set(...eb).applyMatrix4(W).applyMatrix4(m);
               const u = segEnter(la, lb, pr.p);
+              if (u === 0 && r0 > 0) {
+                // from the lens (r0 before the range) to the start of the range: where the body begins
+                c1.copy(la).sub(lb).multiplyScalar(span > 0 ? r0 / span : 0).add(la);
+                const e = span > 0 ? segEnter(c1, la, pr.p) : -1;
+                if (e >= 0 && e * r0 < r0 - 1e-6) { blind = Math.min(blind, e * r0); continue; }
+              }
               if (u >= 0 && r0 + u * span < best) { best = r0 + u * span; hit = pr; }
             }
           }
           const h = +p.h || 0;
           if (sDir(p) === 'z' && h >= r0 - 1e-9 && h <= r0 + span + 1e-9 && h < best) { best = h; hit = null; }
+          if (blind < best) { best = Infinity; hit = null; }
           value = best < Infinity ? roundTo(best, resolution(p)) : null;
           det = value != null && (!(+p.sp > 0) || value <= +p.sp + 1e-9);
           if (!det) hit = null;
@@ -629,7 +645,7 @@ export class World {
           // every beam against every product near the curtain; value: the height of the highest beam blocked
           const n = segs.length, pitch = +p.pitch || 10, h = +p.h || 0, L = +p.L, along = sDir(p) === 'x' ? 'x' : 'y', across = along === 'x' ? 'y' : 'x';
           if (!st.mask || st.mask.length !== n) st.mask = new Uint8Array(n); else st.mask.fill(0);
-          const ib = new V3(), invS = (this._invS || (this._invS = new THREE.Matrix4())).copy(W).invert();
+          const ib = sv.ib, invS = (this._invS || (this._invS = new THREE.Matrix4())).copy(W).invert();
           a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W); pa.set(...segs[n - 1][0]).applyMatrix4(W); pb.set(...segs[n - 1][1]).applyMatrix4(W);
           let top = -1, cnt = 0;
           for (const pr of prods) {
@@ -647,12 +663,16 @@ export class World {
           det = cnt > 0; value = det ? Math.round((h + top * pitch) * 1000) / 1000 : null; st.beams = cnt;
         } else {
           // segments: the main one first (tested over the move too); ind / cap: their reach scaled by the material
-          const nr = segs.length, wa = [a], wb = [b];
+          const nr = segs.length, wa = sv.wa, wb = sv.wb; wa[0] = a; wb[0] = b;
           a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W);
-          for (let k = 1; k < nr; k++) { wa.push(new V3(...segs[k][0]).applyMatrix4(W)); wb.push(new V3(...segs[k][1]).applyMatrix4(W)); }
+          for (let k = 1; k < nr; k++) { wa[k].set(...segs[k][0]).applyMatrix4(W); wb[k].set(...segs[k][1]).applyMatrix4(W); }
           now.beams.set(s.id, [a.clone(), b.clone()]);
           const prox = kind === 'ind' || kind === 'cap';
-          let seen = null;
+          // a beam (retro, through-beam, fibre, fork) is broken by any product in it (the first in the document, as the
+          // photo eye always named it); a one-sided sensor (diffuse, colour, limit, inductive, capacitive) sees the
+          // nearest product on its rays: that one decides (a colour sensor reads its colour, matched or not)
+          const one = kind !== 'retro' && kind !== 'thru' && kind !== 'fiber' && kind !== 'fork';
+          let seen = null, seenD = Infinity;
           for (const pr of prods) {
             const f = prox ? matFactor(p, pr.p.mat) : 1; if (f <= 0) continue;
             const ok = kind !== 'color' || colorMatch(pr.color, p);
@@ -661,15 +681,21 @@ export class World {
             // the poses at the last check (none for a product just made, or one a belt end looped back to its start)
             const pm = prev && !jumped.has(pr.id) && prev.prods.get(pr.id), pbm = prev && prev.beams.get(s.id);
             const move = pm && pbm ? wpos.distanceTo(prev.pos.get(pr.id)) + pbm[0].distanceTo(a) + pbm[1].distanceTo(b) : 0;
-            let inside = false, near = false;
-            for (let k = 0; k < nr && !inside; k++) {
+            let inside = false, near = false, dist = Infinity;
+            for (let k = 0; k < nr && (one || !inside); k++) {
               const A = wa[k], B = f === 1 ? wb[k] : c1.lerpVectors(wa[k], wb[k], f);
               if (segPointDist(A, B, wpos) > rad + move) continue;
               near = true;
               const m = invOf(pr); la.copy(A).applyMatrix4(m); lb.copy(B).applyMatrix4(m);
-              if (segHitsProduct(la, lb, pr.p)) inside = true;
+              if (!segHitsProduct(la, lb, pr.p)) continue;
+              inside = true;
+              if (one) { const u = segEnter(la, lb, pr.p); dist = Math.min(dist, (u >= 0 ? u : 1) * A.distanceTo(B)); }
             }
-            if (inside) { if (!seen) seen = pr; if (ok) { hit = pr; break; } continue; }
+            if (inside) {
+              if (!one) { if (!seen) seen = pr; if (ok) { hit = pr; break; } continue; }
+              if (dist < seenD) { seenD = dist; seen = pr; }
+              continue;
+            }
             // swept: only for a sensor that saw nothing at the last check, a product it did not see then (main segment)
             if (!near || !ok || st.det || swept || !pm || !pbm) continue;
             const m = invOf(pr); la.copy(a).applyMatrix4(m); lb.copy(f === 1 ? b : c1.lerpVectors(a, b, f)).applyMatrix4(m);
@@ -681,6 +707,7 @@ export class World {
               if (segHitsProduct(sa, sb, pr.p)) { swept = pr; break; }
             }
           }
+          if (one && seen && (kind !== 'color' || colorMatch(seen.color, p))) hit = seen;
           det = !!hit;
           // background suppression looking down: the surface it stands over is a target at distance h
           if (kind === 'diffuse' && sDir(p) === 'z' && +p.Sn >= +p.h) det = true;
@@ -731,7 +758,8 @@ export class World {
     const p = s.p, host = this.sensorHost(s), travel = host ? this.belt.get(host.id) || 0 : 0;
     st.position = Math.round(travel * 10) / 10; st.pulses = Math.floor(travel * (+p.ppr || 1000) / (+p.wheel || 200) + 1e-6); st.value = st.pulses;
     const E = +p.outEvery > 0 ? Math.max(5, +p.outEvery) : 0, k = E ? Math.floor(travel / E + 1e-6) : 0;
-    if (st.k == null) st.k = k;
+    // first evaluation: from the travel before this step, so the pulses crossed in it count (from 0 after Reset)
+    if (st.k == null) st.k = E ? Math.floor((travel - (host && this.beltD.get(host.id) || 0)) / E + 1e-6) : 0;
     if (st.on) this.sensorEdge(s, st, false, null, sig);
     const c = Math.min(20, k - st.k); st.k = k;
     for (let i = 0; i < c; i++) { this.sensorEdge(s, st, true, null, sig); if (i < c - 1) this.sensorEdge(s, st, false, null, sig); }
