@@ -98,7 +98,7 @@ const ins = id => sim.run.events({ kind: 'inspect' }).filter(e => e.id === id);
   ok(/'pass' Each product that passes \(line scan\) \[kinds: 'line'\]/.test(row('camera')) && /`bl` Body length \(mm\), ≥ 10, ≤ 90/.test(row('camera')) && /`z1` Teeth, first pulley, ≥ 10, whole number/.test(row('belt')), 'docs/API.md: an option\'s kinds, bl ≤ 90, teeth whole number');
   ok(/turned 90° about Z for you/.test(api) && /Belt Drive\*\*'s two pulleys turn about Y/.test(api), 'docs/API.md: the line-scan turn on a conveyor and the belt drive axes');
   const txt = sim.help.topic('line').text;
-  const order = ['Conveyor', 'Rotary Table', 'Linear Axis', 'Camera', 'Light', 'Photo Eye', 'Reject Pusher', 'Product', 'Base, Post, Bracket', 'Thiết bị cơ khí'].map(n => txt.indexOf(`\n${n} · `));
+  const order = ['Conveyor', 'Rotary Table', 'Linear Axis', 'Camera', 'Light', 'Sensor', 'Reject Pusher', 'Product', 'Base, Post, Bracket', 'Thiết bị cơ khí'].map(n => txt.indexOf(`\n${n} · `));
   ok(order.every(i => i > 0) && order.every((x, i) => i === 0 || x > order[i - 1]), 'Help line table: Light after Camera, the mechanical row last (library order) · ' + J(order));
   ok(/xoay sẵn 90° quanh Z/.test(sim.help.topic('vision').text), 'Help vision: the turn on a conveyor');
 }

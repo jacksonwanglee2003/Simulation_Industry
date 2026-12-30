@@ -26,7 +26,7 @@ sim.app.new({ title: 'Library' }); await P.sleep(40);
   const want = sim.line.presets().filter(p => p.group && sim.line.types().find(t => t.type === p.type).category === 'Mechanical').map(p => `${p.group}:${p.id}`);
   ok(seq.join() === want.join(), 'each preset is under the sub-heading of its group, in the catalog order');
   ok(heads.every(h => h.tabIndex < 0 && !h.hasAttribute('tabindex') && h.getAttribute('role') === 'presentation' && !h.dataset.pre), 'a sub-heading is not focusable and is no entry');
-  for (const c of ['Motion', 'Structure', 'Sensors and Actuators', 'Products']) ok(cat(c) && !cat(c).querySelector('.lsub'), `${c} has no sub-headings (its presets have no group)`);
+  for (const c of ['Motion', 'Structure', 'Products']) ok(cat(c) && !cat(c).querySelector('.lsub'), `${c} has no sub-headings (its presets have no group)`);
   ok($$('#libList .ent[data-pre]').length === sim.line.presets().length, `every preset has one entry (${$$('#libList .ent[data-pre]').length})`);
   ok(presetsIn(m).every(id => $(`#libList .ent[data-pre="${id}"] .ic svg`)), 'every mechanical entry shows an icon');
   // the CSS of the sub-heading: small, uppercase, muted
