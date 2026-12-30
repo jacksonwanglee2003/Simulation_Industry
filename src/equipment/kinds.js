@@ -19,3 +19,18 @@ export function visionIcon(type, p = {}) {
   if (type === 'camera' && isTele(p)) return 'camTele';
   return VICON[type] ? VICON[type][p.kind] || (type === 'camera' ? 'camArea' : 'ring') : null;
 }
+
+// A sensor's kind (catalog.js sensor, round 8): one type with 14 kinds. An item with no kind, or an unknown one, is the
+// retro-reflective photo eye it always was. photo: photoelectric (listed as photoEyes too); one: one-sided (a lens
+// looking one way); down: may look down (dir 'z'); unit: what its value is (none: ON / OFF only).
+export const SENSOR_KINDS = {
+  retro: { icon: 'sensor', photo: 1 }, thru: { icon: 'sThru', photo: 1 }, diffuse: { icon: 'sDiffuse', photo: 1, one: 1, down: 1 },
+  fiber: { icon: 'sFiber', photo: 1 }, fork: { icon: 'sFork', photo: 1 }, color: { icon: 'sColor', one: 1, down: 1, unit: 'colour' },
+  ind: { icon: 'sInd', one: 1, down: 1 }, cap: { icon: 'sCap', one: 1, down: 1 }, ultra: { icon: 'sUltra', one: 1, down: 1, unit: 'mm' },
+  laser: { icon: 'sLaser', one: 1, down: 1, unit: 'mm' }, curtain: { icon: 'sCurtain', unit: 'mm' }, encoder: { icon: 'sEncoder', unit: 'pulses' },
+  cylsw: { icon: 'sReed' }, limit: { icon: 'sLimit', one: 1 },
+};
+export const sKind = p => p && SENSOR_KINDS[p.kind] ? p.kind : 'retro';
+export const sDir = p => p.dir === 'x' ? 'x' : p.dir === 'z' && SENSOR_KINDS[sKind(p)].down ? 'z' : 'y';
+export const sBarrel = p => { const k = sKind(p), m = +p.M; return k === 'ultra' ? (m >= 30 ? 30 : 18) : k === 'cap' && m < 12 ? 12 : [8, 12, 18, 30].includes(m) ? m : 18; };
+export const sensorIcon = p => SENSOR_KINDS[sKind(p)].icon;
