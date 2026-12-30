@@ -4,7 +4,7 @@
 import { S } from '../core/state.js';
 import { $, $$, esc, numStr } from '../core/util.js';
 import { locked } from '../document/query.js';
-import { addChart, addTrans, dupChart, dupStep, insertStepAfter, moveChart, moveStep, prog, removeChart, removeStep, removeTrans, renameChartTag, renumber, setAuto, updateChart, updateStep, updateTrans } from '../document/prog-doc.js';
+import { addChart, addTrans, dupChart, dupStep, insertStepAfter, moveChart, moveStep, normExpr, prog, removeChart, removeStep, removeTrans, renameChartTag, renumber, setAuto, updateChart, updateStep, updateTrans } from '../document/prog-doc.js';
 import { applyTemplate } from '../document/prog-tpl.js';
 import { ACTION_INFO, QUALS, chartProbs, progProblems, tagTable } from '../simulation/prog.js';
 import { actionText } from '../simulation/prog-text.js';
@@ -21,17 +21,18 @@ let cache = null; // elements the live refresh touches, found once per build
 let memo = { rev: -1 };
 export function catalog() {
   if (memo.rev === S.rev && memo.doc === S.doc) return memo;
-  const p = prog(), rows = tagTable(S.doc.items, p), mechs = [], by = new Map(), sys = [], its = new Map(S.doc.items.map(i => [i.id, i]));
+  const p = prog(), rows = tagTable(S.doc.items, p), mechs = [], by = new Map(), sys = [], its = new Map(S.doc.items.map(i => [i.id, i])), shorts = new Map();
   for (const r of rows) {
     if (!r.id) { sys.push(r); continue; }
+    const sd = sigDef(its.get(r.id), r.sig); shorts.set(r.key, (sd && sd.short) || r.desc);
     let m = by.get(r.tag); if (!m) { m = { tag: r.tag, id: r.id, name: r.name, type: r.type, rows: [], cmds: [] }; by.set(r.tag, m); mechs.push(m); }
     m.rows.push(r);
     // the commands it offers: not a coil it does not have (RET / OPEN on a single solenoid valve is an error)
-    const it = its.get(r.id), d = r.dir === 'out' ? sigDef(it, r.sig) : null;
+    const it = its.get(r.id), d = r.dir === 'out' ? sd : null;
     if (d && !(d.bi && !(it.p && it.p.valve === 'bi'))) m.cmds.push(r);
   }
   let probs = []; try { probs = progProblems(p, S.doc.items, S.doc.logic); } catch (_) { probs = []; }
-  memo = { rev: S.rev, doc: S.doc, rows, mechs, sys, keys: new Map(rows.map(r => [r.key, r])), probs };
+  memo = { rev: S.rev, doc: S.doc, rows, mechs, sys, keys: new Map(rows.map(r => [r.key, r])), shorts, probs };
   return memo;
 }
 export function curChart() {
@@ -49,7 +50,9 @@ const varGroup = q => SIG_Q.includes(q) ? 'flags' : q === 'SET' ? 'vars' : 'coun
 const needsSig = q => q !== 'LOG' && q !== 'ALARM';
 
 // ---- formatting
-const opt = (v, l, sel, dis) => `<option value="${esc(v)}"${sel ? ' selected' : ''}${dis ? ' disabled' : ''}>${esc(l)}</option>`;
+const opt = (v, l, sel, dis, tip) => `<option value="${esc(v)}"${sel ? ' selected' : ''}${dis ? ' disabled' : ''}${tip ? ` title="${esc(tip)}"` : ''}>${esc(l)}</option>`;
+// a signal in a Command or Signal list: PU1.FIRE — full push cycle (pulse); the whole description is its tooltip
+const sigLabel = (r, mode) => `${r.key} — ${catalog().shorts.get(r.key) || r.desc}${mode && r.mode ? ` (${r.mode})` : ''}`;
 const parseNum = v => { const x = parseFloat(String(v).replace(/\s/g, '').replace(',', '.').replace(/s$/i, '')); return Number.isFinite(x) && x >= 0 ? x : null; };
 const dis = () => locked() ? ' disabled' : '';
 const tagOfKey = key => String(key || '').split('.')[0];
@@ -97,8 +100,10 @@ function datalist(c, cat) {
   const p = prog(), keys = [...cat.rows.map(r => r.key), ...p.vars.map(v => v.name), ...c.steps.flatMap(s => [`${s.id}.X`, `${s.id}.T`]), ...p.charts.filter(x => x !== c).flatMap(x => [`${x.tag}.CYCLES`, `${x.tag}.CYCLE_T`, ...x.steps.map(s => `${x.tag}.${s.id}.X`)])];
   return `<datalist id="progSigs">${keys.map(k => `<option value="${esc(k)}">`).join('')}</datalist>`;
 }
+// The step a machine cycle goes back to: the Cycle step, else the first initial step, else the first step
+const startStep = c => c.steps.find(s => s.id === c.cycle) || c.steps.find(s => s.init) || c.steps[0] || null;
 function stepRows(c, cat, probs) {
-  const D = dis(), sel = dk().step, out = [], ids = new Set(c.steps.map(s => s.id)), n = c.steps.length;
+  const D = dis(), sel = dk().step, out = [], ids = new Set(c.steps.map(s => s.id)), n = c.steps.length, st = startStep(c);
   const under = new Map(), rest = [];
   for (const t of c.trans) { const f = t.from[0]; if (f && ids.has(f)) { if (!under.has(f)) under.set(f, []); under.get(f).push(t); } else rest.push(t); }
   c.steps.forEach((s, i) => {
@@ -114,7 +119,7 @@ function stepRows(c, cat, probs) {
       <td class="nm"><input type="text" data-sf="name" value="${esc(s.name)}" aria-label="Name of step ${esc(s.id)}" placeholder="What the machine does"${D}></td>
       <td><div class="acts">${chips}<button type="button" class="chip add" data-aa="1" title="Add an action (N, S, R, P, D, L, SET, INC, DEC, LOG, ALARM)"${D || (s.actions.length >= 20 ? ' disabled' : '')}>+ Action</button></div></td>
       <td class="to"><input type="text" class="num" data-sf="timeout" value="${esc(numStr(s.timeout || 0))}" title="Watchdog: an alarm when the step stays active longer (0 = off)" aria-label="Timeout of step ${esc(s.id)} (s)"${D}> <span class="u">s</span></td>
-      <td class="bt"><button type="button" class="ob sm" data-ta="add" title="+ Branch: another transition out of this step (an alternative)"${D}>+ Branch</button> ${b('data-sa', 'dup', 'Duplicate the step', '⧉')}${b('data-sa', 'up', 'Move the step up', '↑', !i)}${b('data-sa', 'down', 'Move the step down', '↓', i === n - 1)}${b('data-sa', 'del', 'Delete the step (and its transitions)', '✕')}</td></tr>`);
+      <td class="bt">${st && st.id !== s.id && !c.trans.some(t => t.from.includes(s.id)) ? `<button type="button" class="ob sm" data-ta="close" title="Close the cycle: a transition from ${esc(s.id)} back to ${esc(st.id)} (the start of the cycle), then the machine repeats it"${D}>↺ ${esc(st.id)}</button> ` : ''}<button type="button" class="ob sm" data-ta="add" title="+ Branch: another transition out of this step (an alternative); on the last step it goes back to the first step"${D}>+ Branch</button> ${b('data-sa', 'dup', 'Duplicate the step', '⧉')}${b('data-sa', 'up', 'Move the step up', '↑', !i)}${b('data-sa', 'down', 'Move the step down', '↓', i === n - 1)}${b('data-sa', 'del', 'Delete the step: the step before goes on to the step after (Ctrl+Z to undo)', '✕')}</td></tr>`);
     if (ui.aed && ui.aed.cid === c.id && ui.aed.sid === s.id) out.push(`<tr class="aed" data-aed="${esc(s.id)}"><td></td><td colspan="5">${aedHTML()}</td></tr>`);
     for (const t of under.get(s.id) || []) out.push(transRow(c, t, probs));
   });
@@ -123,12 +128,14 @@ function stepRows(c, cat, probs) {
 }
 function transRow(c, t, probs) {
   const D = dis(), tp = probs.filter(x => x.trans === t.id), bad = tp.some(x => x.level === 'error');
-  const stepO = (v, multi) => (multi ? opt('__multi', multi, true) : '') + c.steps.map(s => opt(s.id, `${s.id}${s.name ? ' ' + s.name : ''}`, !multi && s.id === v)).join('') + opt('__par', 'Parallel / join…');
+  // the start of the cycle first (going back to it closes the machine cycle), then the steps in list order
+  const st = startStep(c), order = st ? [st, ...c.steps.filter(s => s !== st)] : c.steps;
+  const stepO = (v, multi) => (multi ? opt('__multi', multi, true) : '') + order.map(s => opt(s.id, `${s.id}${s.name ? ' ' + s.name : ''}${s === st ? ' ↺ start' : ''}`, !multi && s.id === v)).join('') + opt('__par', 'Parallel / join…');
   const to = t.to.length > 1 ? stepO(null, t.to.join(' + ')) : stepO(t.to[0]);
   const from = t.from.length > 1 ? `<span class="kw">FROM</span><select data-tf="from" title="All these steps must be active (a join)"${D}>${opt('__multi', t.from.join(' + '), true)}${opt('__par', 'Parallel / join…')}</select>` : '';
   return `<tr data-trans="${esc(t.id)}" class="${bad ? 'bad' : ''}" title="${esc(tp.map(x => x.msg).join(' · '))}">
     <td class="lp"><span class="tv" title="The condition now"></span></td><td class="id">${esc(t.id)}</td>
-    <td colspan="3"><div class="tr">${from}<span class="kw">TO</span><select data-tf="to" aria-label="${esc(t.id)} goes to"${D}>${to}</select>
+    <td colspan="3"><div class="tr">${from}<span class="kw">TO</span><select data-tf="to" aria-label="${esc(t.id)} goes to" title="The step it goes to; ↺ start: back to the start of the machine cycle"${D}>${to}</select>
       <span class="kw">WHEN</span><input type="text" data-tf="cond" list="progSigs" value="${esc(t.cond)}" spellcheck="false" autocomplete="off" aria-label="Condition of ${esc(t.id)}" title="A condition: PE1.ON, NOT CYL1.BUSY, DS1.VALUE > 120, S2.T > 1.5s … (Enter to apply)"${D}>
       <button type="button" class="ib" data-ta="pick" title="Condition picker: mechanism → signal → value" aria-label="Condition picker"${D}>…</button>
       <span class="kw">DELAY</span><input type="text" class="num" data-tf="delay" value="${esc(numStr(t.delay || 0))}" title="The condition must hold this long (s)" aria-label="Delay of ${esc(t.id)} (s)"${D}><span class="u">s</span></div></td>
@@ -152,7 +159,7 @@ function sigOpts(q, tag, sig) {
     return h || opt('', 'No variable of that type: add one in the Variables tab', true, true);
   }
   const m = catalog().mechs.find(x => x.tag.toUpperCase() === tag.toUpperCase()), rs = m ? outsFor(q, m) : [];
-  let h = rs.map(r => opt(r.key, `${r.sig} — ${r.desc}${r.mode ? ` (${r.mode})` : ''}`, r.key === String(sig).toUpperCase())).join('');
+  let h = rs.map(r => opt(r.key, sigLabel(r, true), r.key === String(sig).toUpperCase(), false, r.desc)).join('');
   if (sig && !rs.some(r => r.key === String(sig).toUpperCase())) h = opt(sig, `${sig} (not a command of ${tag} for ${q})`, true) + h;
   return h || opt('', '—', true);
 }
@@ -223,6 +230,7 @@ function aedCommit() {
   const fields = $$('#stepTbl tr.aed [data-af]'); for (const el of fields) if (el.dataset.af !== 'q' && el.dataset.af !== 'tag') aedField(el);
   const c = curChart(), s = c && c.steps.find(x => x.id === A.sid); if (!s) { ui.aed = null; hooks.render(); return; }
   const a = { ...A.a }; if (needsSig(a.q) && !a.sig) { toast('Choose a command or a variable first'); return; }
+  if (a.q === 'SET') a.expr = normExpr(a.expr == null ? '0' : a.expr) || '0';
   if ((a.q === 'D' || a.q === 'L') && !(a.t > 0)) { toast('D and L need a time above 0 s'); return; }
   const acts = s.actions.slice(); if (A.k >= 0) acts[A.k] = a; else acts.push(a);
   ui.aed = null;
@@ -241,7 +249,7 @@ function aedLeft() {
 const CMP = [['=TRUE', '= TRUE'], ['=FALSE', '= FALSE'], ['RE', 'rising edge (RE)'], ['FE', 'falling edge (FE)']];
 const NCMP = ['>', '>=', '<', '<=', '=', '<>'];
 function pickSources() {
-  const c = curChart(), cat = catalog(), p = prog(), src = cat.mechs.map(m => ({ k: m.tag, l: `${m.tag} · ${m.name}`, rows: m.rows.map(r => ({ key: r.key, l: `${r.sig} — ${r.desc}`, t: r.dtype })) }));
+  const c = curChart(), cat = catalog(), p = prog(), src = cat.mechs.map(m => ({ k: m.tag, l: `${m.tag} · ${m.name}`, rows: m.rows.map(r => ({ key: r.key, l: sigLabel(r), tip: r.desc, t: r.dtype })) }));
   src.push({ k: '@vars', l: 'Variables', rows: p.vars.map(v => ({ key: v.name, l: `${v.name} : ${v.type}${v.desc ? ' — ' + v.desc : ''}`, t: v.type })) });
   if (c) src.push({ k: '@steps', l: `Steps of ${c.tag}`, rows: c.steps.flatMap(s => [{ key: `${s.id}.X`, l: `${s.id}.X — ${s.name || s.id} is active`, t: 'BOOL' }, { key: `${s.id}.T`, l: `${s.id}.T — seconds ${s.name || s.id} has been active`, t: 'REAL' }]) });
   for (const x of p.charts) if (x !== c) src.push({ k: '@' + x.tag, l: `Sequence ${x.tag} · ${x.name}`, rows: [{ key: `${x.tag}.CYCLES`, l: 'CYCLES — cycles done', t: 'INT' }, { key: `${x.tag}.CYCLE_T`, l: 'CYCLE_T — the last cycle time (s)', t: 'REAL' }, ...x.steps.map(s => ({ key: `${x.tag}.${s.id}.X`, l: `${s.id}.X — ${s.name || s.id} is active`, t: 'BOOL' }))] });
@@ -269,7 +277,7 @@ function pickRender() {
   if (P.t === 'BOOL' && !CMP.some(([k]) => k === P.op)) P.op = '=TRUE';
   if (P.t !== 'BOOL' && !NCMP.includes(P.op)) P.op = '>';
   el.innerHTML = `<div class="r2"><label>Mechanism</label><select data-pf="src">${src.map(x => opt(x.k, x.l, x.k === P.src)).join('')}</select>
-    <label>Signal</label><select data-pf="sig" class="mono">${s ? s.rows.map(r => opt(r.key, r.l, r.key === P.sig)).join('') : ''}</select>
+    <label>Signal</label><select data-pf="sig" class="mono">${s ? s.rows.map(r => opt(r.key, r.l, r.key === P.sig, false, r.tip)).join('') : ''}</select>
     <label>${P.t === 'BOOL' ? 'Is' : 'Compare'}</label><div>${P.t === 'BOOL' ? `<select data-pf="op">${CMP.map(([k, l]) => opt(k, l, k === P.op)).join('')}</select>` : `<select data-pf="op">${NCMP.map(k => opt(k, k, k === P.op)).join('')}</select> <input type="text" data-pf="val" class="num" value="${esc(P.val == null ? '0' : P.val)}" aria-label="Value">`}</div>
     <label>Join with</label><select data-pf="join">${opt('AND', 'AND (both)', P.join === 'AND')}${opt('OR', 'OR (either)', P.join === 'OR')}${opt('replace', 'Replace the condition', P.join === 'replace')}</select></div>
     <div class="pv" id="pickPrev" title="The condition after Insert">${esc(pickResult())}</div>
@@ -290,7 +298,7 @@ function pickClose() { ui.pick = null; const el = $('#seqPop'); if (el) { el.hid
 function pickOk() {
   const P = ui.pick; if (!P) return;
   const v = $('#seqPop [data-pf="val"]'); if (v) P.val = v.value;
-  const cond = pickResult(); pickClose();
+  const cond = normExpr(pickResult()); pickClose();
   const c = curChart(); if (!c || c.id !== P.cid) return;
   if (!updateTrans(c.id, P.tid, { cond })) hooks.render(true);
   const inp = $(`#stepTbl tr[data-trans="${P.tid}"] [data-tf="cond"]`); if (inp) inp.focus();
@@ -441,10 +449,11 @@ function onClick(e) {
     if (b.dataset.act != null) { openAed(sid, +b.dataset.act); return; }
     if (b.dataset.aa) { openAed(sid, -1); return; }
     if (b.dataset.ta === 'add') { addTrans(c.id, { from: [sid], to: [stepAfter(c, sid)], cond: 'TRUE', delay: 0 }); return; }
+    if (b.dataset.ta === 'close') { const st = startStep(c), tid = st && addTrans(c.id, { from: [sid], to: [st.id], cond: 'TRUE', delay: 0 }); if (tid) { hooks.render(true); const i = $(`#stepTbl tr[data-trans="${tid}"] [data-tf="cond"]`); if (i) i.focus(); } return; }
     const sa = b.dataset.sa;
     if (sa === 'dup') { const n = dupStep(c.id, sid); if (n) dk().step = n; return; }
     if (sa === 'up' || sa === 'down') { moveStep(c.id, sid, sa === 'up' ? -1 : 1); return; }
-    if (sa === 'del') { removeStep(c.id, sid); return; }
+    if (sa === 'del') { removeStep(c.id, sid, true); return; }
   }
   if (tr) {
     const tid = tr.dataset.trans;
@@ -477,7 +486,7 @@ function onChange(e) {
   if (tr && el.dataset.tf) {
     const tid = tr.dataset.trans, k = el.dataset.tf, t = c.trans.find(x => x.id === tid); if (!t) return;
     if (k === 'to' || k === 'from') { if (el.value === '__par') return openParallel(tid); if (el.value === '__multi') return; return redo(updateTrans(c.id, tid, { [k]: [el.value] })); }
-    if (k === 'cond') { const v = el.value.trim() || 'TRUE'; if (v === t.cond) return; return redo(updateTrans(c.id, tid, { cond: v })); }
+    if (k === 'cond') { const v = normExpr(el.value) || 'TRUE'; if (v === t.cond) { if (el.value !== v) el.value = v; return; } return redo(updateTrans(c.id, tid, { cond: v })); }
     if (k === 'delay') { const x = parseNum(el.value); if (x == null) { el.value = numStr(t.delay || 0); return; } return redo(updateTrans(c.id, tid, { delay: x })); }
   }
 }

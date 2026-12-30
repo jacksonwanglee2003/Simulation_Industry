@@ -8,7 +8,9 @@
 //   ai  1 per ultrasonic or laser distance sensor (its analog value)
 //   hs  1 per encoder, 1 per stepper or servo that drives equipment (its pulse train)
 //   dq  1 per conveyor (its motor contactor or inverter run), 1 per reject pusher (its valve), 2 per linear axis that
-//       moves (to A / to B), 1 per rotary table that moves, 1 per camera triggered by Line Logic (its trigger)
+//       moves (to A / to B), 1 per rotary table that moves, 1 per camera triggered by Line Logic (its trigger),
+//       1 per air cylinder or gripper on a single solenoid valve (coil 14) and 2 on a double solenoid valve (coils 14
+//       and 12, as the I/O Tags list them), 1 per vacuum cup (its vacuum valve)
 //   aq  1 per AC motor on an inverter that drives equipment (its speed reference)
 import { sKind } from '../equipment/kinds.js';
 import { partStatus } from './drive.js';
@@ -37,6 +39,8 @@ export function ioDemand(items) {
       case 'camera': { const t = p.trig || 'off'; if (t !== 'off') d.di++; if (t === 'logic') d.dq++; break; }
       case 'conveyor': d.dq++; break;
       case 'pusher': d.dq++; break;
+      case 'aircyl': case 'gripper': d.dq += p.valve === 'bi' ? 2 : 1; break;
+      case 'cup': d.dq++; break;
       case 'linear': if (p.mode !== 'stop') d.dq += 2; break;
       case 'rotary': if (p.mode !== 'stop') d.dq++; break;
       case 'servo': if (partStatus(items, it) === 'driving') d.hs++; break;

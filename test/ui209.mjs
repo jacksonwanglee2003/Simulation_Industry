@@ -175,7 +175,7 @@ function pick(tid, src, sig, op = '=TRUE', join = 'replace') {
   const e5 = sim.line.add({ preset: 'eye', on: c.id, pos: [600, 0, 0] }), k5 = sim.io.list({ item: e5.id })[0].key;
   let err = null; try { sim.io.setAddr(k5, 'I0.3'); } catch (x) { err = x; }
   ok(!err && sim.io.list({ item: e5.id })[0].addr === 'I0.3', `R10-7: PE3 (I0.3) deleted, a new eye ${k5} can take I0.3 (the deleted component's address is not kept out of sight; Undo of the delete still brings it back) · ` + (err && err.message) + ' · addr ' + J(S.doc.prog.addr));
-  sim.app.undo(); sim.app.undo();
+  sim.app.undo(); sim.app.undo(); sim.app.undo(); // the address of PE5, the add of PE5, the delete of PE3
   ok(view().includes('PE3.ON@I0.3'), 'Undo of the delete brings PE3 back with I0.3 · ' + view());
 }
 

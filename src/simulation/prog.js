@@ -166,8 +166,19 @@ export function progOf(o) {
   if (Array.isArray(o.items)) {
     const ids = new Set(o.items.map(i => i && i.id)), named = progRefs(p).firsts;
     for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && !named.has(up(t))) delete p.tags[id];
+    dropOrphanAddrs(o.items, p);
   }
   return p.charts.length || p.vars.length || Object.keys(p.addr).length || Object.keys(p.tags).length ? { prog: p } : {};
+}
+
+// An address lives only as long as its signal is in the tag table: the address of a deleted component (or of a coil
+// its valve no longer has) goes with it, so it is free again and no new component inherits it. Undo of the delete
+// brings it back (the document snapshot holds it). Changes p.addr; returns p.
+export function dropOrphanAddrs(items, p) {
+  const keys = Object.keys(p.addr || {}); if (!keys.length) return p;
+  const live = new Set(tagTable(items, p).map(r => r.key));
+  for (const k of keys) if (!live.has(k)) delete p.addr[k];
+  return p;
 }
 
 // ---- tags
@@ -356,7 +367,9 @@ export function tagTable(items, prog) {
   for (const it of items || []) {
     const tag = tags.get(it.id); if (!tag) continue;
     const kind = it.type === 'sensor' ? sKind(it.p || {}) : (it.p && it.p.kind) || null;
+    const bi = !!(it.p && it.p.valve === 'bi');
     for (const d of signalsOf(it)) {
+      if (d.bi && !bi) continue; // a single solenoid valve has no RET / OPEN coil: no row, no address, no wire
       const key = `${up(tag)}.${up(d.sig)}`;
       rows.push({ key, tag, sig: d.sig, id: it.id, name: it.name, type: it.type, kind, dir: d.dir, dtype: d.type, mode: d.mode || null, unit: d.unit || '', phys: d.phys || null, desc: d.desc || '', addr: addr[key] || null });
     }
@@ -385,15 +398,17 @@ export const addrFormat = (style, cls, n) => (fmt[style] || fmt.siemens)[cls](n)
 export function addrPlan(items, prog, style, all = false) {
   prog = prog || EMPTY; style = style === 'mitsubishi' ? 'mitsubishi' : 'siemens';
   const refs = progRefs(prog).keys, n = { di: 0, dq: 0, ai: 0, aq: 0 }, addr = {}, used = new Set();
-  const phys = new Set();
+  const phys = new Set(), live = new Set();
   for (const r of tagTable(items, prog)) {
+    live.add(r.key);
     if (!r.phys || !(r.phys in n)) continue;
     phys.add(r.key);
     if (!all && !refs.has(r.key)) continue;
     const a = addrFormat(style, r.phys, n[r.phys]++); addr[r.key] = a; used.add(a);
   }
-  // an address typed on a signal with no PLC class (a system signal) stays when it fits the style and is free
-  for (const [k, a] of Object.entries(prog.addr || {})) if (!phys.has(k) && !(k in addr) && addrClass(style, a) && !used.has(a)) { addr[k] = a; used.add(a); }
+  // an address typed on a signal with no PLC class (a system signal) stays when it fits the style and is free; the
+  // address of a signal no longer in the table (a deleted component's) goes
+  for (const [k, a] of Object.entries(prog.addr || {})) if (live.has(k) && !phys.has(k) && !(k in addr) && addrClass(style, a) && !used.has(a)) { addr[k] = a; used.add(a); }
   const capacity = { di: 0, dq: 0, ai: 0, aq: 0 };
   for (const it of items || []) if (it && it.type === 'plc' && !it.spawned && !it.sup) { const c = ioCapacity(it.p || {}); for (const k of Object.keys(capacity)) capacity[k] += c[k]; }
   return { addr, report: { style, ...n, capacity, short: Object.keys(n).filter(k => n[k] > capacity[k]) } };

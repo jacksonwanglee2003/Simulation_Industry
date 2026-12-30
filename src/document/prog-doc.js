@@ -3,8 +3,8 @@
 // dock (ui/prog-*.js), the templates and sim.seq / sim.io all go through here. Every function returns something
 // falsy when refused (locked, unknown chart / step...), so callers can tell.
 import { S } from '../core/state.js';
-import { EMPTY, LIMITS, TAG_RE, VAR_RE, addrClass, addrPlan, autoTags, chartId, fixChart, fixProg, fixStep, fixTrans, fixVar, progOf, progProblems, progRefs, reserved, tagTable } from '../simulation/prog.js';
-import { renameRefs, rewriteRefs } from '../simulation/prog-expr.js';
+import { EMPTY, LIMITS, TAG_RE, VAR_RE, addrClass, addrPlan, autoTags, chartId, dropOrphanAddrs, fixChart, fixProg, fixStep, fixTrans, fixVar, progOf, progProblems, progRefs, reserved, tagTable } from '../simulation/prog.js';
+import { normCase, renameRefs, rewriteRefs } from '../simulation/prog-expr.js';
 import { textToProg } from '../simulation/prog-text.js';
 import { world } from '../viewport/scene.js';
 import { changed, lockMsg, pushUndo } from './lifecycle.js';
@@ -13,6 +13,13 @@ import { locked } from './query.js';
 export const prog = () => (S.doc && S.doc.prog) || EMPTY;
 const up = s => String(s).toUpperCase();
 const J = o => JSON.stringify(o);
+// An expression typed in the Program dock as the table writes it: tags, signals and keywords upper case, variables
+// as declared (pe1.on and not pu1.busy → PE1.ON AND NOT PU1.BUSY). Names are not case sensitive, so nothing changes
+// in what it means; the API keeps what a script gives.
+export function normExpr(src) {
+  const vars = new Map(prog().vars.map(v => [up(v.name), v.name]));
+  return normCase(src, U => vars.get(U) || null);
+}
 export const chartById = id => prog().charts.find(c => c.id === id) || null;
 // a chart by id, or by tag (any case)
 export const chartOf = idOrTag => chartById(idOrTag) || prog().charts.find(c => up(c.tag) === up(idOrTag)) || null;
@@ -20,12 +27,14 @@ export const chartOf = idOrTag => chartById(idOrTag) || prog().charts.find(c => 
 // The program as it is stored: cleaned; with a chart or a PLC address, every component's tag pinned (names never
 // shift afterwards, so an address stays on its component when another one is deleted);
 // tags of deleted components kept only while the program names them (so Undo of the delete works).
+// The address of a deleted component goes with it, so it is free again and no new component inherits it (Undo of
+// the delete brings it back: it is in the document snapshot).
 export function finish(p0) {
   const p = fixProg(p0), items = S.doc.items, ids = new Set(items.map(i => i.id));
   if (p.charts.length || Object.keys(p.addr).length) for (const [id, t] of autoTags(p, items)) p.tags[id] = t;
   const named = progRefs(p).firsts;
   for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && !named.has(up(t))) delete p.tags[id];
-  return p;
+  return dropOrphanAddrs(items, p);
 }
 function store(p) { const o = progOf({ prog: p }); if (o.prog) S.doc.prog = o.prog; else delete S.doc.prog; changed(false); }
 // Change the program: fn gets a copy to change and returns the result (falsy: refused, nothing changed). A change
@@ -101,14 +110,29 @@ export function updateStep(cid, sid, patch) {
     c.steps[k] = s; return true;
   });
 }
-// Remove a step: it leaves the transitions too; a transition left without FROM or TO is removed.
+// Remove a step: it leaves the transitions too; a transition left without FROM or TO is removed. join (the Program
+// dock's ✕): the chain stays whole, as in an SFC editor: when the step has one transition out (from it alone), the
+// transitions into it go on to that transition's TO steps (S1 → S2 → S3 becomes S1 → S3, with the condition of
+// S1's transition) and the transition out goes with the step; the initial step deleted, the step after it becomes
+// the initial step. One Undo step.
 // Returns the removed ids ([stepId, ...transIds]).
-export function removeStep(cid, sid) {
-  return edit(p => { const c = inChart(p, cid); return c && c.steps.some(s => s.id === up(sid)) ? removeStepIn(c, sid) : null; });
+export function removeStep(cid, sid, join = false) {
+  return edit(p => { const c = inChart(p, cid); return c && c.steps.some(s => s.id === up(sid)) ? removeStepIn(c, sid, join) : null; });
 }
-// (on a draft) take step sid out of chart c and of its transitions; → [stepId, ...transIds removed]
-export function removeStepIn(c, sid) {
+// (on a draft) take step sid out of chart c and of its transitions (join: see removeStep); → [stepId, ...transIds removed]
+export function removeStepIn(c, sid, join = false) {
   const id = up(sid), gone = [];
+  if (join) {
+    const outs = c.trans.filter(t => t.from.includes(id)), o = outs.length === 1 && outs[0].from.length === 1 ? outs[0] : null;
+    const next = o ? o.to.filter(s => s !== id) : [];
+    if (next.length) {
+      for (const t of c.trans) if (t !== o && t.to.includes(id) && !t.from.includes(id)) t.to = [...new Set(t.to.flatMap(s => s === id ? next : [s]))];
+      c.trans = c.trans.filter(t => t !== o); gone.push(o.id);
+      // the initial step deleted: the step after it starts the sequence instead
+      const me = c.steps.find(s => s.id === id), nx = c.steps.find(s => s.id === next[0]);
+      if (me && me.init && nx && !c.steps.some(s => s.init && s !== me)) nx.init = true;
+    }
+  }
   c.steps = c.steps.filter(s => s.id !== id);
   c.trans = c.trans.filter(t => {
     t.from = t.from.filter(s => s !== id); t.to = t.to.filter(s => s !== id);
@@ -300,14 +324,15 @@ export function retagChartIn(p, x, tag) {
 // ---- PLC addresses
 // Why addr can not be the address of key in this program, or ''.
 export function addrRefusal(p, key, addr) {
-  const k = up(key), row = tagTable(S.doc.items, p).find(r => r.key === k);
+  const k = up(key), rows = tagTable(S.doc.items, p), row = rows.find(r => r.key === k);
   if (!row) return `no signal ${key} (the I/O Tags tab lists the signals)`;
   const a = up(String(addr).trim()), cls = addrClass(p.addrStyle, a);
   if (!cls) return `${addr} is not a ${p.addrStyle === 'mitsubishi' ? 'Mitsubishi' : 'Siemens'} address: ${p.addrStyle === 'mitsubishi' ? 'X0 (inputs, octal), Y0 (outputs, octal), D100 (analog in), D200 (analog out)' : 'I0.0 (inputs), Q0.0 (outputs), IW64 (analog in), QW64 (analog out)'}`;
   const want = row.phys ? [row.phys] : row.dir === 'in' ? ['di', 'ai'] : ['dq', 'aq'];
   const fits = want.includes(cls) || (p.addrStyle === 'mitsubishi' && /^D/.test(a) && want.some(w => w === 'ai' || w === 'aq'));
   if (!fits) return `${k} is ${row.dir === 'in' ? 'an input' : 'an output'}${row.phys ? ` (${row.phys.toUpperCase()})` : ''}: ${a} is ${{ di: 'a digital input', dq: 'a digital output', ai: 'an analog input', aq: 'an analog output' }[cls]} address`;
-  const other = Object.entries(p.addr).find(([kk, v]) => v === a && kk !== k);
+  // an address kept for a signal no longer in the table (a deleted component's, until the next commit drops it) is free
+  const other = Object.entries(p.addr).find(([kk, v]) => v === a && kk !== k && rows.some(r => r.key === kk));
   if (other) return `${a} is already the address of ${other[0]}`;
   return '';
 }
@@ -317,6 +342,7 @@ export function setAddr(key, addr) {
   const r = edit(p => {
     if (addr == null || String(addr).trim() === '') { if (!(k in p.addr)) return true; delete p.addr[k]; return true; }
     msg = addrRefusal(p, k, addr); if (msg) return false;
+    dropOrphanAddrs(S.doc.items, p); // an orphan holding this address goes first (finish keeps the first of two)
     p.addr[k] = up(String(addr).trim()); return true;
   });
   return { ok: !!r, msg };

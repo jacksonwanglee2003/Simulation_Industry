@@ -216,7 +216,7 @@ export function openPack(o, choice = null) {
     const mv = (r && r.moved) || {};
     for (const it of items) if (it.type === 'custom' && it.lib && mv[it.lib]) it.lib = mv[it.lib];
     pushUndo(); S.sel = null; S.isDemo = false;
-    loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates, ...logicOf(o.line) }); persist();
+    loadDoc({ app: 'vsim3d', v: 2, title: String(o.line.title || o.title || 'Line'), items, mates, ...logicOf({ ...o.line, items }) }); persist();
     toast(`Opened ${S.doc.title}: ${plural(items.length, 'component')}${o.components.length ? `, its ${plural(o.components.length, 'library component')} are in My Components` : ''}`);
   };
   if (!importComponents({ kind: 'library', components: o.components || [], parts: o.parts }, load, '', choice)) load();

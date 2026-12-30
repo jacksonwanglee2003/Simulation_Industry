@@ -273,12 +273,13 @@ G('updateStep', {
   return { ...stepJSON(st), ref: refOf(c1, st), problems: problemsOf(prog(), c.id).filter(x => x.step === s.id) };
 });
 G('removeStep', {
-  summary: "Delete a step, named by its ref 'SEQ1.S2'; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. One Undo step.",
-  params: [{ name: 'id', type: 'string', required: true, desc: "The step's ref: 'SEQ1.S2'" }],
-  returns: '{ removed: [stepId, ...transition ids] }', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.removeStep(s.tag + '.S1') // → { removed: ['S1', 'T0', 'T1'] }",
-}, ref => {
+  summary: "Delete a step, named by its ref 'SEQ1.S2'; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. opts.join (as ✕ in the Program dock): the chain stays whole: when the step has one transition out (from it alone), the transitions into it go on to that transition's TO steps (S1 → S2 → S3 becomes S1 → S3 with S1's condition) and the transition out is deleted with the step; a deleted initial step passes Initial to the step after it. One Undo step.",
+  params: [{ name: 'id', type: 'string', required: true, desc: "The step's ref: 'SEQ1.S2'" }, { name: 'opts', type: 'object' }, { name: 'opts.join', type: 'boolean', default: false, desc: 'Join the step before to the step after (the chain stays whole)' }],
+  returns: '{ removed: [stepId, ...transition ids] }', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.removeStep(s.tag + '.S1', { join: true }) // → { removed: ['S1', 'T1'] }: T0 goes S0 → S2",
+}, (ref, o = {}) => {
   const full = 'sim.seq.removeStep'; idle(full); const { c: c0, x: s0 } = needRef(full, ref, 'step');
-  const p = draft(), c = chartIn(p, c0.id), removed = removeStepIn(c, s0.id);
+  obj(full, 'opts', o); known(full, 'opts', o, ['join']); if (o.join !== undefined) bool(full, 'opts.join', o.join);
+  const p = draft(), c = chartIn(p, c0.id), removed = removeStepIn(c, s0.id, o.join === true);
   commit(full, p, null, () => false); return { removed };
 });
 const transParams = (o) => [{ name: o, type: 'object', required: true }, ...(o === 'tr' ? [{ name: 'tr.id', type: 'string', desc: "Transition id ('T4'; default the next free)" }] : []),

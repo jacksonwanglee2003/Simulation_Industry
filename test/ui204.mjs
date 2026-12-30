@@ -5,6 +5,8 @@
 //   kept while the program names it (red problem, Undo of the delete brings it back);
 // - setAddr per style (formats, direction / class, duplicates), setStyle (clears what does not fit), assign (only the
 //   program's signals or all; the report against the PLC's capacity and the short classes), exportCsv;
+// - fix 2 (F8): the address of a deleted component goes with it: free at once, inherited by no new component, back with
+//   Undo of the delete, dropped from a file that has one;
 // - force / unforce / forces / unforceAll / pulse before a run, in a run and paused; type checks; a forced input is
 //   seen by sequences, not by rules; forces kept across sim.run.reset(), never saved in the file.
 import { simPage } from './lib/sim-page.mjs';
@@ -169,5 +171,41 @@ END_SEQUENCE
   sim.line.remove(e1.id);
   const rows = sim.io.list({ item: e2.id });
   ok(rows[0].addr === 'I0.5', 'deleting the first sensor: the second keeps its address I0.5 (addresses belong to the component, as the spec says: tags never shift) · ' + J(rows.map(r => [r.key, r.addr])));
+}
+// ======== fix 2 (review F8 / R10-7): the address of a deleted component goes with it
+{
+  // (a) its address is free at once
+  sim.app.new({ title: 'orphan a' });
+  const c = sim.line.add({ preset: 'conv' });
+  const e1 = sim.line.add({ preset: 'eye', on: c.id, pos: [-300, 0, 0] }); sim.line.add({ preset: 'eye', on: c.id, pos: [300, 0, 0] });
+  sim.io.setAddr('PE1.ON', 'I0.4'); sim.line.remove(e1.id);
+  const ea = await E(() => sim.io.setAddr('PE2.ON', 'I0.4'));
+  ok(!ea && sim.io.get('PE2.ON').addr === 'I0.4' && !('PE1.ON' in S.doc.prog.addr), '(a) I0.4 on PE1.ON, eye 1 deleted: PE2.ON takes I0.4 (the deleted eye\'s address blocks nothing) · ' + (ea && ea.message) + ' · ' + J(S.doc.prog.addr));
+}
+{
+  // (b) no new component inherits it; Undo back to before the delete brings it back
+  sim.app.new({ title: 'orphan b' });
+  const c = sim.line.add({ preset: 'conv' });
+  const e1 = sim.line.add({ preset: 'eye', on: c.id, pos: [-300, 0, 0] }); sim.line.add({ preset: 'eye', on: c.id, pos: [300, 0, 0] });
+  sim.io.setAddr('PE1.ON', 'I0.4');
+  sim.line.remove(e1.id);
+  sim.seq.add({ name: 'any commit', steps: [{ next: 'TRUE' }] });
+  ok(!('PE1.ON' in S.doc.prog.addr) && !Object.values(S.doc.prog.addr).includes('I0.4'), '(b) after a program commit the deleted eye\'s address is gone from the program · ' + J(S.doc.prog.addr));
+  const e3 = sim.line.add({ preset: 'eye', on: c.id, pos: [600, 0, 0] }), r3 = sim.io.list({ item: e3.id }), csv = sim.io.exportCsv();
+  ok(r3.every(r => !r.addr) && !/I0\.4/.test(csv) && !csv.split('\n').some(l => /^PE1,I0\.4/.test(l)), `(b) a new eye (${r3[0].key}) has no address, the CSV has no I0.4 row · ` + J(r3.map(r => [r.key, r.addr])));
+  sim.app.undo(); sim.app.undo(); sim.app.undo(); // the new eye, the sequence, the delete
+  ok(sim.io.get('PE1.ON').addr === 'I0.4' && S.doc.items.some(i => i.id === e1.id), 'Undo back to before the delete: eye 1 is back with I0.4 · ' + J(sim.io.list({ dir: 'in' }).filter(r => r.tag.startsWith('PE')).map(r => [r.key, r.addr])));
+}
+{
+  // (c) a saved file with an orphan address opens without it
+  sim.app.new({ title: 'orphan c' });
+  const c = sim.line.add({ preset: 'conv' }); sim.line.add({ preset: 'eye', on: c.id, pos: [0, 0, 0] });
+  sim.io.setAddr('PE1.ON', 'I0.1');
+  const doc = JSON.parse(J(sim.app.getDocument()));
+  doc.prog.addr['PE7.ON'] = 'I0.2'; doc.prog.tags['gone-item'] = 'PE7';
+  await sim.app.loadDocument(doc);
+  ok(J(S.doc.prog.addr) === J({ 'PE1.ON': 'I0.1' }) && !Object.values(S.doc.prog.tags).includes('PE7') && !sim.io.exportCsv().includes('I0.2'), '(c) a file with an orphan address (PE7.ON I0.2, no PE7) opens without it; PE1.ON keeps I0.1 · ' + J(S.doc.prog));
+  const ec = await E(() => sim.io.setAddr('CV1.RUN', 'I0.2'));
+  ok(code(ec, 'BAD_ARG', /is an output/), 'I0.2 is refused on CV1.RUN only because it is an input address');
 }
 P.end();

@@ -244,6 +244,26 @@ export function rewriteRefs(src, fn) {
   return { text: out + s.slice(at), n };
 }
 
+// The way the table writes an expression typed in any case (pe1.on and not pu1.busy → PE1.ON AND NOT PU1.BUSY):
+// keywords and names upper case, a variable's name as it is declared (names are not case sensitive, so the meaning
+// stays: varName(UPPER) → the declared name, or null). Only those tokens change: spaces, parentheses, numbers and
+// texts in quotes stay as typed. A source that does not tokenize is returned trimmed.
+export function normCase(src, varName) {
+  const s = String(src == null ? '' : src).trim();
+  let toks; try { toks = tokenize(s); } catch (e) { return s; }
+  let out = '', at = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.k === 'kw') { out += s.slice(at, t.pos) + t.v; at = t.end; continue; }
+    if (t.k !== 'id') continue;
+    const parts = [t.v]; let j = i, end = t.end;
+    while (toks[j + 1] && toks[j + 1].k === 'op' && toks[j + 1].v === '.' && toks[j + 2] && toks[j + 2].k === 'id') { parts.push(toks[j + 2].v); end = toks[j + 2].end; j += 2; }
+    const U = parts.join('.').toUpperCase(), v = parts.length === 1 && varName ? varName(U) : null;
+    out += s.slice(at, t.pos) + (v || U); at = end; i = j;
+  }
+  return out + s.slice(at);
+}
+
 // ---- types. resolve(name, node) → { type: 'BOOL' | 'INT' | 'REAL', read: w => number } | { error: 'message' } | null
 const num = t => t === 'INT' || t === 'REAL';
 export function typeOf(n, resolve) {

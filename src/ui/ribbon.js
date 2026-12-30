@@ -129,7 +129,7 @@ export function openLineFile(name, text, { onConflict = null } = {}) {
     fixedNumbers(); const items = o.items.map(fixItem).filter(Boolean), mates = fixMates(o.mates, new Set(items.map(i => i.id))), junk = fixedNumbers();
     if (S.mate) mateCancel();
     pushUndo(); S.sel = null; S.isDemo = false; opened.defaulted = junk;
-    const lg = logicOf(o);
+    const lg = logicOf({ ...o, items }); // the items as opened: their program's orphan tags and addresses go
     loadDoc({ app: 'vsim3d', v: 2, title: String(o.title || f.name.replace(/\.json$/i, '')), items, mates, ...lg }); persist();
     toast(`Opened ${items.length} component${items.length === 1 ? '' : 's'}${mates.length ? `, ${mates.length} mate${mates.length === 1 ? '' : 's'}` : ''}${lg.logic ? `, ${lg.logic.length} logic rule${lg.logic.length === 1 ? '' : 's'}` : ''}${lg.prog && lg.prog.charts && lg.prog.charts.length ? `, ${lg.prog.charts.length} sequence${lg.prog.charts.length === 1 ? '' : 's'}` : ''}${junk.length ? `. ${junk.length} value${junk.length === 1 ? ' was' : 's were'} invalid and ${junk.length === 1 ? 'was' : 'were'} repaired (clamped to the range, rounded or set to the default): ${junk.slice(0, 4).map(x => `${x.name} ${x.param}`).join(', ')}${junk.length > 4 ? ', …' : ''}` : ''}`);
     return true;
