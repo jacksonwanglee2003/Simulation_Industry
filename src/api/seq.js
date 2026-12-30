@@ -208,7 +208,7 @@ G('add', {
   return chartJSON(chartOf(id));
 });
 G('update', {
-  summary: "Change a sequence: the fields given replace its own (steps and trans are replaced whole, with the same rules and step.next sugar as add). A new tag rewrites every reference to it (SEQ1.S3.X in other sequences). One Undo step.",
+  summary: "Change a sequence: the fields given replace its own (steps and trans are replaced whole, with the same rules and step.next sugar as add; steps given without trans keep the transitions, unless a step has next: then the transitions are those next makes). A new tag rewrites every reference to it (SEQ1.S3.X in other sequences). One Undo step.",
   params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string', desc: 'Name' }, { name: 'patch.tag', type: 'string', desc: 'Tag' },
     { name: 'patch.enabled', type: 'boolean', desc: 'false: does not run' }, { name: 'patch.fault', type: 'string', desc: "'stop' | 'warn'" }, { name: 'patch.cycle', type: 'string', desc: 'The step a cycle starts at' },
     { name: 'patch.steps', type: 'object[]', desc: 'The steps (whole list)' }, { name: 'patch.trans', type: 'object[]', desc: 'The transitions (whole list)' }],
@@ -221,7 +221,9 @@ G('update', {
   if (patch.enabled !== undefined) c.on = patch.enabled;
   if (patch.fault !== undefined) c.fault = patch.fault;
   if (patch.steps !== undefined || patch.trans !== undefined) {
-    const b = buildSteps(full, patch.steps !== undefined ? patch.steps : c.steps.map(s => ({ ...s })), patch.trans !== undefined ? patch.trans : (patch.steps !== undefined ? [] : c.trans.map(t => ({ ...t }))));
+    // steps given without trans: the transitions stay, unless a step has next (then they are what next makes)
+    const sugar = Array.isArray(patch.steps) && patch.steps.some(x => x && x.next !== undefined);
+    const b = buildSteps(full, patch.steps !== undefined ? patch.steps : c.steps.map(s => ({ ...s })), patch.trans !== undefined ? patch.trans : sugar ? [] : c.trans.map(t => ({ ...t })));
     c.steps = b.steps; c.trans = b.trans;
     if (patch.cycle === undefined && !c.steps.some(s => s.id === c.cycle)) c.cycle = '';
   }

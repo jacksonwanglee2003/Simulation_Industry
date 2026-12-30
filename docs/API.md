@@ -1585,7 +1585,7 @@ sim.seq.add({ name: 'Index cycle', steps: [{ name: 'Index', timeout: 5, actions:
 sim.seq.update(id, patch)
 ```
 
-Change a sequence: the fields given replace its own (steps and trans are replaced whole, with the same rules and step.next sugar as add). A new tag rewrites every reference to it (SEQ1.S3.X in other sequences). One Undo step.
+Change a sequence: the fields given replace its own (steps and trans are replaced whole, with the same rules and step.next sugar as add; steps given without trans keep the transitions, unless a step has next: then the transitions are those next makes). A new tag rewrites every reference to it (SEQ1.S3.X in other sequences). One Undo step.
 
 Modes: `line`
 
