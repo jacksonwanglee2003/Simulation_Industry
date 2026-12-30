@@ -24,7 +24,9 @@ const toasts = []; new w.MutationObserver(() => { const t = d.getElementById('to
 const ALL = ['retro', 'thru', 'diffuse', 'fiber', 'fork', 'color', 'ind', 'cap', 'ultra', 'laser', 'curtain', 'encoder', 'cylsw', 'limit'];
 const TS = sim.line.types().find(t => t.type === 'sensor');
 // the options of params that are for other kinds than params.kind (from types(), not from the catalog)
-const stray = p => TS.params.filter(f => f.options).flatMap(f => { const o = f.options.find(x => x.value === p[f.key]); return o && o.kinds && !o.kinds.includes(p.kind) ? [`${f.key} ${p[f.key]}`] : []; });
+// (R8-8: only the fields the kind uses; a field it does not use keeps its value, not in effect)
+const uses = (key, k) => { const f = TS.params.find(x => x.key === key); return !f.kinds || f.kinds.includes(k); };
+const stray = p => TS.params.filter(f => f.options && (!f.kinds || f.kinds.includes(p.kind))).flatMap(f => { const o = f.options.find(x => x.value === p[f.key]); return o && o.kinds && !o.kinds.includes(p.kind) ? [`${f.key} ${p[f.key]}`] : []; });
 const params = id => sim.line.get(id).params;
 const reopen = async () => { const doc = JSON.parse(J(sim.app.getDocument())); const r = await sim.app.loadDocument(doc); return r; };
 
@@ -81,15 +83,16 @@ const FROM = [
     const e = await E(() => sim.line.update(s.id, { params: { kind: k } }));
     const after = params(s.id);
     if (e !== 'none' || after.kind !== k || stray(after).length) bad.push(`${name} → ${k}: ${e} ${stray(after)}`);
-    // the mapping: Down → Across, M8 → M12 (ind / cap) → M18
-    const wantDir = p0.dir === 'z' && !['diffuse', 'color', 'ind', 'cap', 'ultra', 'laser'].includes(k) ? 'y' : p0.dir || 'y';
-    const wantM = p0.M === 8 ? (k === 'ind' ? 8 : k === 'cap' ? 12 : 18) : p0.M === 12 ? (['ind', 'cap'].includes(k) ? 12 : 18) : p0.M || 18;
+    // the mapping: Down → Across, M8 → M12 (ind / cap) → M18, in the fields the new kind uses; a field it does not use
+    // (dir for an encoder or a cylinder switch, M for all but ind / cap / ultra) keeps its value (R8-8)
+    const wantDir = !uses('dir', k) ? p0.dir || 'y' : p0.dir === 'z' && !['diffuse', 'color', 'ind', 'cap', 'ultra', 'laser'].includes(k) ? 'y' : p0.dir || 'y';
+    const wantM = !uses('M', k) ? p0.M || 18 : p0.M === 8 ? (k === 'ind' ? 8 : k === 'cap' ? 12 : 18) : p0.M === 12 ? (['ind', 'cap'].includes(k) ? 12 : 18) : p0.M || 18;
     if (after.dir !== wantDir || after.M !== wantM) bad.push(`${name} → ${k}: dir ${after.dir} (want ${wantDir}), M ${after.M} (want ${wantM})`);
     sim.app.undo(); if (J(params(s.id)) !== before) undoBad.push(`${name} → ${k}: Undo gives ${J(params(s.id))}`);
     sim.app.redo(); if (J(params(s.id)) !== J(after)) undoBad.push(`${name} → ${k}: Redo gives ${J(params(s.id))}`);
     sim.line.remove(s.id);
   }
-  ok(!bad.length, `sim.line.update kind: from ${FROM.length} settings that are for some kinds only to every other kind, no option for another kind is left, Down becomes Across, M8 → M12 → M18 · ` + bad.slice(0, 6).join(' | '));
+  ok(!bad.length, `sim.line.update kind: from ${FROM.length} settings that are for some kinds only to every other kind, no option for another kind is left in a field it uses, Down becomes Across, M8 → M12 → M18 (a field it does not use keeps its value) · ` + bad.slice(0, 6).join(' | '));
   ok(!undoBad.length, 'a kind change through sim.line.update is one Undo step that brings back every parameter exactly; Redo the changed ones · ' + undoBad.slice(0, 6).join(' | '));
   // all of them in one document: it opens with nothing repaired and every parameter the same
   sim.app.new({ title: 'kinds 2' }); const cv = sim.line.add({ preset: 'conv', pos: [0, 0, 0], params: { L: 6000, run: 0, feed: 0 } });
@@ -127,7 +130,7 @@ const choose = async v => { const s = d.querySelector('#pane select[data-k="p.ki
     if ((dsel && dsel.value !== String(after.dir)) || (msel && msel.value !== String(after.M))) bad.push(`${name} → ${k}: panel shows dir ${dsel && dsel.value}, M ${msel && msel.value}`);
     sim.line.remove(s.id);
   }
-  ok(!bad.length, 'Properties Sensor type: from each setting for some kinds only, the new kind has no option for another kind, and the panel shows the values in effect · ' + bad.slice(0, 6).join(' | '));
+  ok(!bad.length, 'Properties Sensor type: from each setting for some kinds only, the new kind has no option for another kind in a field it uses, and the panel shows the values in effect · ' + bad.slice(0, 6).join(' | '));
   ok(!tb.length, 'Properties Sensor type: the toast names every field it set, and there is none when nothing was set · ' + tb.slice(0, 4).join(' | '));
   ok(!ub.length, 'Properties Sensor type: one Undo step back to the exact parameters, Redo again · ' + ub.slice(0, 4).join(' | '));
   // every kind made through Properties from a Down M8 inductive sensor, saved and opened

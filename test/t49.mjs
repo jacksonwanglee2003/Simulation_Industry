@@ -43,7 +43,10 @@ for (const f of fs.readdirSync('test/fixtures').filter(f => /^line-.*\.json$/.te
   ok(ss.length && ss.every(s => s.p.kind === 'retro') && !fx.length && its.filter(i => i.type === 'product').every(p => p.p.mat === 'card'), `${f}: its photo eyes open as retro, products as card, defaulted []`);
 }
 const fz = fixItem({ id: 'z', type: 'sensor', p: { kind: 'retro', dir: 'z', M: 8 } });
-ok(fz.p.dir === 'y' && fz.p.M === 18, 'a file with dir z (Down) on a retro sensor opens with y (alt), M8 on retro with the default 18');
+// (round 8 fix 3, R8-8: a field the kind does not use keeps its value, as kindOpts does on a kind change, so the app's
+// own file of an M8 inductive sensor made retro opens unrepaired; a cap sensor uses M, so M8 there becomes 12)
+const fc = fixItem({ id: 'c', type: 'sensor', p: { kind: 'cap', M: 8 } });
+ok(fz.p.dir === 'y' && fz.p.M === 8 && fc.p.M === 12, 'a file with dir z (Down) on a retro sensor opens with y (alt); M8 stays on retro (Barrel size is not used by it), on a capacitive sensor becomes M12 (alt)');
 ok(fixItem({ id: 'c', type: 'sensor', p: { kind: 'cap', M: 8 } }).p.M === 12 && fixItem({ id: 'u', type: 'sensor', p: { kind: 'ultra', M: 12 } }).p.M === 18 && fixItem({ id: 'd', type: 'sensor', p: { kind: 'diffuse', dir: 'z' } }).p.dir === 'z', 'cap M8 opens as M12, ultra M12 as M18 (alt), diffuse keeps dir z');
 fixedNumbers();
 ok(sKind({}) === 'retro' && sKind({ kind: 'xyz' }) === 'retro' && fixItem({ id: 'x', type: 'sensor', p: { kind: 'xyz' } }).p.kind === 'retro' && fixedNumbers().length === 1, 'an unknown kind is retro (repaired on open)');

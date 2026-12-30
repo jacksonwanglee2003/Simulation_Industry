@@ -530,13 +530,17 @@ function fixParams(T, p, name, id) {
   return o;
 }
 // The options of p that are for other kinds only than p.kind (a line-scan camera's Trigger 'every', a retro-reflective
-// sensor's Beam direction 'z', a capacitive sensor's M8), each with the option that does the same for p.kind (alt),
+// sensor's Beam direction 'z', a capacitive sensor's M8), in the fields p.kind uses (a field with kinds that do not
+// include p.kind is left as it is), each with the option that does the same for p.kind (alt),
 // else the type's default: [[key, value], ...]. An open repairs them (fixParams), and a change of kind (the Properties
 // panel, sim.line.update) maps them the same way, so the app's own file never opens with a repair.
 export function kindOpts(T, p) {
   const out = [];
   if (!T || !('kind' in T.p)) return out;
   for (const f of [...T.size, ...T.motion, ...(T.feed || []), ...(T.insp || [])]) {
+    // a field the kind does not use (its own kinds) keeps its value: nothing of it is in effect, as for every
+    // kind-only field (an M8 inductive sensor made retro-reflective and back is M8 again)
+    if (f.kinds && !f.kinds.includes(p.kind)) continue;
     const op = f.opts && f.opts.find(x => x[0] === p[f.k]);
     if (!op || !op[2] || op[2].includes(p.kind) || out.some(x => x[0] === f.k)) continue;
     const alt = f.alt && f.alt[p[f.k]], ao = alt != null && f.opts.find(x => x[0] === alt);

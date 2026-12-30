@@ -6,7 +6,7 @@ import { setRollers } from '../equipment/builders/conveyor.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
 import { BEAM, LED_OFF, LED_ON } from '../equipment/builders/sensor.js';
 import { SENSOR_KINDS, sDir, sKind } from '../equipment/kinds.js';
-import { CONE, colorMatch, matFactor, resolution, roundTo, sensorHost, sensorSegs } from './sensors.js';
+import { CONE, colorMatch, lensAxis, matFactor, resolution, roundTo, sensorHost, sensorSegs } from './sensors.js';
 import { FOVC } from '../equipment/builders/vision.js';
 import { linearPos, prof, rotaryAngle } from './kinematics.js';
 import { logicReset, logicStep } from './logic.js';
@@ -609,34 +609,39 @@ export class World {
         r.g.updateWorldMatrix(true, false);
         // the segments in the sensor's frame, made again only when a parameter they depend on changes
         const sk = `${kind}|${p.dir}|${p.L}|${p.gap}|${p.h}|${p.off}|${p.Sn}|${p.M}|${p.face}|${p.rMin}|${p.rMax}|${p.Hc}|${p.pitch}`;
-        if (st.segK !== sk) { st.segK = sk; st.segs = sensorSegs(p); }
+        if (st.segK !== sk) { st.segK = sk; st.segs = sensorSegs(p); st.lens = kind === 'ultra' || kind === 'laser' ? lensAxis(p).a : null; }
         const W = r.g.matrixWorld, segs = st.segs;
         if (kind === 'ultra' || kind === 'laser') {
           // the nearest product body on any ray (every product, no break), then the surface looking down
           const r0 = Math.max(0, +p.rMin || 0), span = Math.max(0, +p.rMax - r0);
           a.set(...segs[0][0]).applyMatrix4(W); b.set(...segs[0][1]).applyMatrix4(W);
           const wide = kind === 'ultra' ? (r0 + span) * Math.sin(CONE * Math.PI / 180) : 0;
-          // a body already on a ray where the range starts reaches into the blind zone (nearer than rMin): nothing is
-          // measured while it is the nearest (value null), as a real sensor gives no valid reading there
+          // the blind zone (nearer than rMin): a body that a ray enters between the lens and rMin (reaching into the
+          // blind zone, wholly inside it, or the surface below looking down) is measured as nothing (value null) and
+          // hides whatever is farther, as a real sensor gives no valid reading there
           let best = Infinity, blind = Infinity;
+          const L0 = st.lens, lens = pa.set(L0[0], L0[1], L0[2]).applyMatrix4(W);
           for (const pr of prods) {
             wpos.setFromMatrixPosition(this.rt.get(pr.id).g.matrixWorld);
-            if (segPointDist(a, b, wpos) > radOf(pr) + wide) continue;
+            if (segPointDist(r0 > 0 ? lens : a, b, wpos) > radOf(pr) + wide) continue;
             const m = invOf(pr);
+            if (r0 > 0) c1.copy(lens).applyMatrix4(m);
             for (const [ea, eb] of segs) {
-              la.set(...ea).applyMatrix4(W).applyMatrix4(m); lb.set(...eb).applyMatrix4(W).applyMatrix4(m);
-              const u = segEnter(la, lb, pr.p);
-              if (u === 0 && r0 > 0) {
-                // from the lens (r0 before the range) to the start of the range: where the body begins
-                c1.copy(la).sub(lb).multiplyScalar(span > 0 ? r0 / span : 0).add(la);
-                const e = span > 0 ? segEnter(c1, la, pr.p) : -1;
+              la.set(...ea).applyMatrix4(W).applyMatrix4(m);
+              if (r0 > 0) {
+                // from the lens to the start of the range (r0 long on every ray): where the body begins
+                const e = segEnter(c1, la, pr.p);
                 if (e >= 0 && e * r0 < r0 - 1e-6) { blind = Math.min(blind, e * r0); continue; }
               }
+              lb.set(...eb).applyMatrix4(W).applyMatrix4(m);
+              const u = segEnter(la, lb, pr.p);
               if (u >= 0 && r0 + u * span < best) { best = r0 + u * span; hit = pr; }
             }
           }
           const h = +p.h || 0;
-          if (sDir(p) === 'z' && h >= r0 - 1e-9 && h <= r0 + span + 1e-9 && h < best) { best = h; hit = null; }
+          if (sDir(p) === 'z' && h <= r0 + span + 1e-9 && h < best) {
+            if (h >= r0 - 1e-6) { best = h; hit = null; } else blind = Math.min(blind, Math.max(0, h));
+          }
           if (blind < best) { best = Infinity; hit = null; }
           value = best < Infinity ? roundTo(best, resolution(p)) : null;
           det = value != null && (!(+p.sp > 0) || value <= +p.sp + 1e-9);

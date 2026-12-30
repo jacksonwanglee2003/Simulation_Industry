@@ -3,7 +3,8 @@
 //   (boxes and cylinders) in every document order, along Y, along X and looking down; a beam sensor (retro) keeps
 //   naming the first product in the document; the swept test still catches a fast product.
 // - Blind zone (R8-5): ultrasonic and laser, across and looking down: a body that reaches into the blind zone, a body
-//   wholly inside it, a face exactly at rMin, a target behind a body in the blind zone.
+//   wholly inside it (on the axis, on an ultrasonic cone ray only, near a long-range laser's lens), a face exactly at
+//   rMin, a target behind a body in the blind zone, a surface nearer than rMin looking down.
 // - Encoder (R8-4): exact output pulses at several speeds, stop / start, Reset. (outEvery or the host changed in a
 //   run is not tested: the app refuses edits in a run, ui193.)
 // - Cached segments (F3): a parameter changed in a run (the engine only; the app refuses it) (L, h, dir, pitch, Hc, kind, rMin / rMax, off, Sn, M, face)
@@ -123,6 +124,29 @@ const perms = a => a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0
     if (s.value !== null || s.on) bad2.push(`${k}: value ${s.value}, cur ${s.cur}`);
   }
   ok(!bad2.length, 'ultrasonic and laser across: a body wholly inside the blind zone hides the target behind it (no reading, as a body reaching into it does) · ' + bad2.join(' | '));
+  // (fix 3) a thin body wholly inside the blind zone 8 mm off the axis: only an ultrasonic cone ray reaches it (laser:
+  // the axis misses it, the far target reads 280); a small body 45 mm from a long-range laser's lens (rMax 2000) hides
+  // the target behind it; looking down over a surface nearer than rMin: nothing is measured, a product on it neither
+  const bad4 = [];
+  {
+    const C = k => ({ kind: k, M: 18, rMin: 130, rMax: 300, off: 170 });
+    const far = () => product('f', { L: 40, W: 40 }, [0, 60, 0]);
+    const u = det1(C('ultra'), [product('t', { L: 10, W: 20 }, [8, -100, 0]), far()]);
+    if (u.value !== null || u.on) bad4.push(`ultra cone ray: value ${u.value}, cur ${u.cur}`);
+    const l = det1(C('laser'), [product('t', { L: 10, W: 20 }, [8, -100, 0]), far()]);
+    if (l.value !== 210) bad4.push(`laser off-axis body: value ${l.value}`);
+    const P = { kind: 'laser', rMin: 100, rMax: 2000, off: 100, h: 20 };
+    const lr = det1(P, [product('t', { L: 10, W: 10, H: 30 }, [0, -50, 0]), product('f', { L: 40, W: 40 }, [0, 200, 0])]);
+    if (lr.value !== null || lr.on) bad4.push(`long-range laser, small body 45 mm away: value ${lr.value}, cur ${lr.cur}`);
+    const lr2 = det1(P, [product('f', { L: 40, W: 40 }, [0, 200, 0])]);
+    if (lr2.value !== 280) bad4.push(`long-range laser, target alone: value ${lr2.value}`);
+    for (const k of ['ultra', 'laser']) {
+      const Dn = { kind: k, M: 18, dir: 'z', h: 80, rMin: 100, rMax: 400 };
+      const e = det1(Dn, []), b = det1(Dn, [product('b', { H: 50 })]);
+      if (e.value !== null || e.on || b.value !== null || b.on) bad4.push(`${k} down over a surface at 80 mm (rMin 100): ${e.value} / ${b.value}`);
+    }
+  }
+  ok(!bad4.length, 'blind zone: a body 8 mm off the axis hides the target for an ultrasonic cone ray (a laser reads past it); a small body 45 mm from a long-range laser hides the target; a surface nearer than rMin gives null · ' + bad4.join(' | '));
   // looking down: lens at h 300, range 100…400: a 250 mm box (top 50 mm from the lens) is in the blind zone; 150 mm box reads 150
   const D = k => ({ kind: k, M: 18, dir: 'z', h: 300, rMin: 100, rMax: 400 });
   const bad3 = [];

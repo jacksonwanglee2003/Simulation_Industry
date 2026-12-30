@@ -166,11 +166,14 @@ const doc = items => ({ app: 'vsim3d', v: 2, title: 'f', items: items.map((it, i
   const r2 = await sim.app.loadDocument(doc(items2));
   const bad = [];
   for (const [id, t, k, key, v, f] of ex2) {
-    const now = sim.line.get(id).params[key], o = f.options.find(x => x.value === now);
-    if (now === v || !o || (o.kinds && !o.kinds.includes(k)) || !r2.defaulted.some(x => x.id === id && x.param === key)) bad.push(`${t} ${k} ${key} ${v}→${now}`);
+    const now = sim.line.get(id).params[key], o = f.options.find(x => x.value === now), rep = r2.defaulted.some(x => x.id === id && x.param === key);
+    // (round 8 fix 3, R8-8) a field the kind does not use (f.kinds: a sensor's Barrel size on a retro one, Beam
+    // direction on an encoder) keeps its value, not in effect and not reported; a field it uses is repaired
+    if (f.kinds && !f.kinds.includes(k)) { if (now !== v || rep) bad.push(`${t} ${k} ${key} ${v}→${now} (unused field changed)`); }
+    else if (now === v || !o || (o.kinds && !o.kinds.includes(k)) || !rep) bad.push(`${t} ${k} ${key} ${v}→${now}`);
     const e = await E(() => sim.line.update(id, { params: sim.line.get(id).params })); if (e !== 'none') bad.push(`${id} rt ${e}`);
   }
-  ok(ex2.length >= 3 && !bad.length && sim.line.get(ex2.find(x => x[2] === 'line')[0]).params.trig === 'pass', `open: an option for other kinds (${ex2.length} cases) becomes one for the item's kind (a line-scan camera's 'every' → 'pass'), reported, round trip passes · ${bad.join(' | ')}`);
+  ok(ex2.length >= 3 && !bad.length && sim.line.get(ex2.find(x => x[2] === 'line')[0]).params.trig === 'pass', `open: an option for other kinds (${ex2.length} cases) in a field the item's kind uses becomes one for that kind (a line-scan camera's 'every' → 'pass'), reported (a field it does not use keeps its value), round trip passes · ${bad.join(' | ')}`);
 
   const r3 = await sim.app.loadDocument(doc([
     { id: 'a', type: 'camera', p: { kind: 'line', trig: 'xyz' } }, { id: 'b', type: 'camera', p: { kind: 'xyz', trig: 'pass' } },

@@ -92,7 +92,8 @@ export function checkTravel(full, type, p, given, old) {
 // BAD_ARG naming the kinds, so a get → update round trip passes. A camera's Trigger 'pass' (each product that passes)
 // is for line-scan cameras and 'every' (every period) is not: a patch that gives such a trig, or a kind that makes the
 // trig it has invalid, is BAD_ARG (give trig in the same patch). A sensor's option for other kinds only (dir 'z',
-// looking down, for the one-sided kinds; M8 for inductive sensors) given with a new value is BAD_ARG naming its kinds.
+// looking down, for the one-sided kinds; M8 for inductive sensors) in a field the kind uses, given with a new value or
+// with kind in the same patch, is BAD_ARG naming its kinds.
 // (A camera body's 90 mm limit is its field's max: checkParams.)
 export function checkVision(full, type, p, given, old, base = old) {
   if (type !== 'camera' && type !== 'light' && type !== 'sensor') return;
@@ -101,8 +102,12 @@ export function checkVision(full, type, p, given, old, base = old) {
     if (!f.kinds || !moved(f.key) || f.kinds.includes(p.kind)) continue;
     fail('BAD_ARG', `${full}: params.${f.key} (${f.label}) applies to ${TYPES[type].label.toLowerCase()}s of kind ${f.kinds.map(k => `'${k}'`).join(', ')}, not to kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
   }
+  // with kind in the patch, every option it gives for a field the new kind uses is judged against that kind, whatever
+  // the item had: { kind: 'retro', dir: 'z' } is BAD_ARG on any sensor (a field the new kind does not use keeps its value)
+  const judged = k => 'kind' in given ? k in given : moved(k);
   if (type === 'sensor') for (const f of fieldsOf(type)) {
-    const o = f.options && moved(f.key) && f.options.find(x => x.value === p[f.key]);
+    if (f.kinds && !f.kinds.includes(p.kind)) continue;
+    const o = f.options && judged(f.key) && f.options.find(x => x.value === p[f.key]);
     if (!o || !o.kinds || o.kinds.includes(p.kind)) continue;
     fail('BAD_ARG', `${full}: params.${f.key} ${JSON.stringify(o.value)} (${o.label}) is for kinds ${o.kinds.map(k => `'${k}'`).join(', ')}, not for kind '${p.kind}'${'kind' in given ? '' : ' (give kind in the same patch)'}`);
   }
@@ -116,7 +121,7 @@ export function checkVision(full, type, p, given, old, base = old) {
 
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, max?, maxOf?, int?, options?, color?, hint?, kinds?, default }] }] (min / max: the smallest / largest value, as a camera body\'s bl ≤ 90 mm (a new value past either is BAD_ARG); int: true for a count that takes whole numbers only (a belt pulley\'s teeth, a camera\'s sensor pixels, a feeder\'s every N-th NG): a fraction is BAD_ARG; maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera, light or sensor the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate, [\'ind\', \'cap\', \'ultra\'] for a sensor\'s barrel size M: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\'; a sensor\'s dir \'z\' (looking down) for the one-sided kinds \'diffuse\', \'color\', \'ind\', \'cap\', \'ultra\', \'laser\', its M 8 for \'ind\' and M 12 for \'ind\', \'cap\': giving such an option a new value for another kind is BAD_ARG, and a change of kind that leaves one sets it to the option that does the same for the new kind, else the default (dir \'z\' → \'y\', M 8 → 12 → 18), as sim.line.update says)',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, max?, maxOf?, int?, options?, color?, hint?, kinds?, default }] }] (min / max: the smallest / largest value, as a camera body\'s bl ≤ 90 mm (a new value past either is BAD_ARG); int: true for a count that takes whole numbers only (a belt pulley\'s teeth, a camera\'s sensor pixels, a feeder\'s every N-th NG): a fraction is BAD_ARG; maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera, light or sensor the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate, [\'ind\', \'cap\', \'ultra\'] for a sensor\'s barrel size M: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\'; a sensor\'s dir \'z\' (looking down) for the one-sided kinds \'diffuse\', \'color\', \'ind\', \'cap\', \'ultra\', \'laser\', its M 8 for \'ind\' and M 12 for \'ind\', \'cap\': giving such an option a new value for another kind is BAD_ARG, and a change of kind that leaves one in a field the new kind uses sets it to the option that does the same for the new kind, else the default (dir \'z\' → \'y\'; M 8 → 12 for \'cap\', else 18; M 12 → 18 for \'ultra\'); a field the new kind does not use keeps its value (an M8 inductive sensor made retro-reflective and back is M8 again), as sim.line.update says)',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
@@ -195,7 +200,7 @@ export function addVia(full, pr, host, o) {
 }
 
 L('update', {
-  summary: 'Change a component as its Properties panel does: name, color, brand, model, position, rotation, parameters (belt speed, index angle, strokes...), and its on/off states: fixed (Fix / Float) and hidden (the eye in the tree). Position and rotation are in the frame of what it is mounted on. Mated components move with it; a move the mates do not allow is refused. A fixed component keeps its place: give fixed: false in the same patch to move it. A camera or light on a conveyor given kind \'line\' (line-scan, Line light) while its rot is [0, 0, 0] is turned to [0, 0, 90], so its line runs across the belt, as sim.line.add turns it (a rot in the same patch is used instead; a component already turned is left as it is; a fixed one, or one its mates hold, is not turned: give fixed: false in the same patch, or a rot). A sensor given a kind its option is not for (dir \'z\', looking down, for a retro-reflective one; M 8 for a capacitive one) has that option set to the one that does the same for the new kind, else the default (dir \'y\'; M 12, else 18), as the Properties panel does, so no value that is not in effect stays (a camera\'s trig is not set: give it in the same patch). One Undo step.',
+  summary: 'Change a component as its Properties panel does: name, color, brand, model, position, rotation, parameters (belt speed, index angle, strokes...), and its on/off states: fixed (Fix / Float) and hidden (the eye in the tree). Position and rotation are in the frame of what it is mounted on. Mated components move with it; a move the mates do not allow is refused. A fixed component keeps its place: give fixed: false in the same patch to move it. A camera or light on a conveyor given kind \'line\' (line-scan, Line light) while its rot is [0, 0, 0] is turned to [0, 0, 90], so its line runs across the belt, as sim.line.add turns it (a rot in the same patch is used instead; a component already turned is left as it is; a fixed one, or one its mates hold, is not turned: give fixed: false in the same patch, or a rot). A sensor given a kind its option is not for, in a field the new kind uses (dir \'z\', looking down, for a retro-reflective one; M 8 for a capacitive one), has that option set to the one that does the same for the new kind, else the default (dir \'y\'; M 12, else 18), as the Properties panel does, so no value that is not in effect stays; a field the new kind does not use (M for a retro-reflective one, dir for an encoder) keeps its value, so changing the kind back brings it back (a camera\'s trig is not set: give it in the same patch). The kind of a patch is applied first, and every option the same patch gives is judged against the new kind: { kind: \'retro\', dir: \'z\' } or { kind: \'cap\', M: 8 } is BAD_ARG naming the kinds the option is for, whatever the sensor had. One Undo step.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }, { name: 'patch', type: 'object', required: true },
     { name: 'patch.name', type: 'string', desc: 'New name' }, { name: 'patch.color', type: 'string', desc: "'#rrggbb'" },
     { name: 'patch.brand', type: 'string', desc: 'Manufacturer' }, { name: 'patch.model', type: 'string', desc: 'Model / part number' },
@@ -222,7 +227,8 @@ export function updateItem(full, it, p, { place = false, fixedHolds = false } = 
   try { oneStep(() => {
     if (p.fixed === false && I().fixed) listen(() => setFixed(I(), false));
     for (const k of ['name', 'brand', 'model', 'color']) if (p[k] != null && I()[k] !== p[k]) field(I(), k, p[k]);
-    // kind first: a change of kind sets an option it leaves for other kinds only (a sensor's dir 'z' → 'y'), and a key
+    // kind first: a change of kind sets an option it leaves for other kinds only in a field the new kind uses (a
+    // sensor's dir 'z' → 'y'; checkVision has already refused such an option given in the patch), and a key
     // the patch gives with the value the item already had (a get → update round trip) does not set it back
     const old = { ...I().p }, ks = Object.keys(params).sort((a, b) => (b === 'kind') - (a === 'kind'));
     for (const k of ks) { const v = params[k]; if (I().p[k] !== v && (k === 'kind' || old[k] !== v)) field(I(), 'p.' + k, v, false, p.rot ? { rotGiven: '1' } : null); }
