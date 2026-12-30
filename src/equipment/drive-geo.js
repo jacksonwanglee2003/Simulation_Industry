@@ -235,16 +235,41 @@ export function chainPoses(items, root, hows = null) {
   return out;
 }
 // The links below root that sit where a snap puts them, on the body of their parent, either way round (a gearbox's
-// input on its parent's output, or its output on its parent gearbox's input): Map id → 'gear' | 'behind'. Empty when
-// the parts under root branch.
+// input on its parent's output, or its output on its parent gearbox's input): Map id → 'gear' | 'behind'. Every link
+// of the tree below root is looked at, so when the parts under root branch, the links of each branch are recorded too
+// (seated again once a removal or detach leaves one branch).
 export function seatedLinks(items, root) {
-  const out = new Map(), path = root && isDrivePart(root) && drivePath(items, root);
-  if (!path) return out;
-  for (let k = 1; k < path.length; k++) {
-    const c = path[k], up = path[k - 1];
-    if ((c.parent.mount || 'body') !== 'body') continue;
-    for (const how of ['gear', 'behind']) { const q = linkPose(c, up, how); if (q && samePose(c, q)) { out.set(c.id, how); break; } }
-  }
+  const out = new Map();
+  if (!root || !isDrivePart(root)) return out;
+  const walk = (up, n) => {
+    if (n > 1000) return;
+    for (const c of kids(items, up.id)) {
+      if ((c.parent.mount || 'body') === 'body')
+        for (const how of ['gear', 'behind']) { const q = linkPose(c, up, how); if (q && samePose(c, q)) { out.set(c.id, how); break; } }
+      walk(c, n + 1);
+    }
+  };
+  walk(root, 0);
+  return out;
+}
+// The chain below root one branch at a time: for each path from root to a leaf, the items with the drive parts that
+// branch off that path left out (with what hangs from them), so drivePath / seatPose / reseat see that branch alone.
+// [items] when the chain does not branch; at most 64 branches.
+export function branchItems(items, root) {
+  if (!root || drivePath(items, root)) return [items];
+  const out = [];
+  const walk = (path, n) => {
+    if (out.length >= 64 || n > 1000) return;
+    const k = kids(items, path[path.length - 1].id);
+    if (!k.length) {
+      const on = new Set(path.map(i => i.id)), off = new Set();
+      for (const c of path) for (const x of kids(items, c.id)) if (!on.has(x.id)) off.add(x.id);
+      out.push(items.filter(i => !off.has(i.id)));
+      return;
+    }
+    for (const c of k) walk([...path, c], n + 1);
+  };
+  walk([root], 0);
   return out;
 }
 // Do two poses ({ pos, rot }) place a part the same (positions within 1e-3 mm, rotation matrices within 1e-6)?

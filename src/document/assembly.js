@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { S } from '../core/state.js';
 import { V3 } from '../core/util.js';
 import { groups, slotKeys } from '../mates/geometry.js';
-import { DRIVEN_TYPES, chainPoses, driveHost, isDrivePart, kids, reseat, samePose, seatPose, seatedLinks, snapPose, snapRole, topOf } from '../equipment/drive-geo.js';
+import { DRIVEN_TYPES, branchItems, chainPoses, driveHost, isDrivePart, kids, reseat, samePose, seatPose, seatedLinks, snapPose, snapRole, topOf } from '../equipment/drive-geo.js';
 import { toast } from '../ui/dialogs.js';
 import { selBox, world } from '../viewport/scene.js';
 import { ownBox, tc } from '../viewport/selection.js';
@@ -57,12 +57,15 @@ export function snapOnto(it, h) {
   const tail = !E || E.p.drive === 'motor' ? '' : role === 'host' ? `: set its Drive to "By the attached motor" to drive it` : `: set the Drive of ${E.name} to "By the attached motor" to drive it`;
   return (role === 'host' ? `Put ${it.name} at the drive of ${h.name}` : `Snapped ${it.name} to the shaft of ${h.name}`) + tail;
 }
-// Does the top of the chain hanging from E sit at E's re-seat pose (E's single drive-part child, on its body)?
+// Does the top of the chain hanging from E sit at E's re-seat pose (E's single drive-part child, on its body)? When the
+// chain under it branches, it counts as sat if it sits at the re-seat pose of any one branch (that branch alone), so a
+// removal or detach that leaves one branch seats that one.
 function topSat(items, E) {
   const top = E && kids(items, E.id);
   if (!top || top.length !== 1) return false;
-  const r = top[0], rs = reseat(items, E);
-  return !!(rs && rs.id === r.id && (r.parent.mount || 'body') === 'body' && samePose(r, rs));
+  const r = top[0];
+  if ((r.parent.mount || 'body') !== 'body') return false;
+  return branchItems(items, r).some(its => { const rs = reseat(its, E); return !!(rs && rs.id === r.id && samePose(r, rs)); });
 }
 // Put the links named in ids at their poses (chainPoses).
 function setPoses(poses, ids) {

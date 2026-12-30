@@ -444,7 +444,7 @@ sim.line.rotate(id, { by: [0, 0, 90] })
 sim.line.remove(id)
 ```
 
-Delete a component, with the components mounted on it and its mates, as Delete does (Undo brings them back).
+Delete a component, with the components mounted on it and its mates, as Delete does (Undo brings them back). Removing a link of a drive chain on a conveyor, linear axis or rotary table: the chain left on that equipment moves back onto its drive point (its snapped links joined again, its output on the drum, screw or table input, when its top sat there before, also for one branch of a branched chain), in the same Undo step.
 
 Modes: `line`
 
@@ -510,7 +510,7 @@ sim.line.attach(gb.id, { to: motor.id }) // the gearbox snaps to the motor shaft
 sim.line.detach(id)
 ```
 
-Detach a component (U): it no longer moves with its host and its mates are removed. It stays where it is.
+Detach a component (U): it no longer moves with its host and its mates are removed. It stays where it is. Detaching a link of a drive chain on a conveyor, linear axis or rotary table: the chain left on that equipment moves back onto its drive point (its snapped links joined again, its output on the drum, screw or table input, when its top sat there before, also for one branch of a branched chain), in the same Undo step.
 
 Modes: `line`
 

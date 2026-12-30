@@ -294,7 +294,7 @@ L('rotate', {
 });
 
 L('remove', {
-  summary: 'Delete a component, with the components mounted on it and its mates, as Delete does (Undo brings them back).',
+  summary: 'Delete a component, with the components mounted on it and its mates, as Delete does (Undo brings them back). Removing a link of a drive chain on a conveyor, linear axis or rotary table: the chain left on that equipment moves back onto its drive point (its snapped links joined again, its output on the drum, screw or table input, when its top sat there before, also for one branch of a branched chain), in the same Undo step.',
   params: [{ name: 'id', type: 'string', required: true }],
   returns: '{ removed: [ids] } (the component and the components mounted on it)',
   example: 'sim.line.remove(id).removed',
@@ -336,7 +336,7 @@ L('attach', {
   return itemJSON(item(id), { full: true });
 });
 L('detach', {
-  summary: 'Detach a component (U): it no longer moves with its host and its mates are removed. It stays where it is.',
+  summary: 'Detach a component (U): it no longer moves with its host and its mates are removed. It stays where it is. Detaching a link of a drive chain on a conveyor, linear axis or rotary table: the chain left on that equipment moves back onto its drive point (its snapped links joined again, its output on the drum, screw or table input, when its top sat there before, also for one branch of a branched chain), in the same Undo step.',
   params: [{ name: 'id', type: 'string', required: true }],
   returns: 'the component, as sim.line.get(id)',
   example: 'sim.line.detach(id)',
