@@ -13,9 +13,9 @@ import { simPage } from './lib/sim-page.mjs';
 
 let fails = 0;
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); fails++; process.exitCode = 1; } else console.log('ok', m); };
-const STY = ['styles/base.css', 'styles/panels.css', 'styles/theme.css', 'styles/pro.css', 'styles/help.css'];
+const STY = ['styles/base.css', 'styles/panels.css', 'styles/theme.css', 'styles/pro.css', 'styles/prog.css', 'styles/help.css']; // round 10: prog.css (the Program dock) after pro.css
 const build = fs.readFileSync('scripts/build.mjs', 'utf8');
-ok(STY.every(s => build.includes(`'${s}'`)) && /\[\s*'styles\/base\.css',\s*'styles\/panels\.css',\s*'styles\/theme\.css',\s*'styles\/pro\.css',\s*'styles\/help\.css'\s*\]/.test(build), 'the build puts the style sheets in the page in this order: base, panels, theme, pro, help');
+ok(STY.every(s => build.includes(`'${s}'`)) && /\[\s*'styles\/base\.css',\s*'styles\/panels\.css',\s*'styles\/theme\.css',\s*'styles\/pro\.css',\s*'styles\/prog\.css',\s*'styles\/help\.css'\s*\]/.test(build), 'the build puts the style sheets in the page in this order: base, panels, theme, pro, prog, help');
 const strip = t => t.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = Object.fromEntries(STY.map(s => [s, strip(fs.readFileSync('src/' + s, 'utf8'))]));
 // rules: [selectors, body]; @media and @supports wrappers are looked through
