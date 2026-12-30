@@ -18,7 +18,7 @@ sim.app.new({ title: 'Library' }); await P.sleep(40);
   const iS = names.indexOf('Structure'), iM = names.indexOf('Mechanical');
   ok(names[0] === 'Motion' && iM === iS + 1 && names.indexOf('Machine Vision') > iM && names.indexOf('Sensors and Actuators') > iM, `the categories: ${names.join(' · ')} (Mechanical right after Structure)`);
   const m = cat('Mechanical'), heads = [...m.querySelectorAll('.lsub')];
-  ok(heads.map(h => h.textContent).join('|') === 'Frame and Profiles|Linear Motion|Drives and Transmission|Pneumatics and Handling', `Mechanical has 4 sub-headings: ${heads.map(h => h.textContent).join(' | ')}`);
+  ok(heads.map(h => h.textContent).join('|') === 'Frame and Profiles|Linear Motion|Motors and Gearboxes|Drives and Transmission|Pneumatics and Handling', `Mechanical has 5 sub-headings (round 9: + Motors and Gearboxes): ${heads.map(h => h.textContent).join(' | ')}`);
   ok(m.querySelector('summary em').textContent === '22' && presetsIn(m).length === 22, `its count is the number of presets (${m.querySelector('summary em').textContent}), not the rows`);
   // each sub-heading is followed by its group's presets
   const kids = [...m.children].filter(x => x.tagName !== 'SUMMARY'), seq = [];

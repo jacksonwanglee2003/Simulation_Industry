@@ -10,6 +10,8 @@ import { world } from '../viewport/scene.js';
 import * as THREE from 'three';
 import { opticsCalc } from '../simulation/vision.js';
 import { sensing, sensorHost } from '../simulation/sensors.js';
+import { DRIVEN, driveOf, isDrivePart, partReport } from '../simulation/drive.js';
+import { controlJSON } from '../simulation/control.js';
 import { clone, fail, round, vec, worldPose } from './core.js';
 
 // Constraint state as the Assembly Tree marks it: fixed, full (fully defined), under, over, suppressed.
@@ -49,8 +51,18 @@ export function itemJSON(it, { D, full = false } = {}) {
     const rt = world.rt.get(it.id); o.mounts = rt ? Object.keys(rt.mounts || {}) : [];
     if (it.type === 'camera') Object.assign(o, optics(it), { optics: opticsCalc(it.p) });
     if (it.type === 'sensor') o.sensing = sensing(it.p, sensorHost(S.doc.items, it));
+    const d = driveJSON(S.doc.items, it); if (d) o.drive = d;
+    const c = controlJSON(S.doc.items, it); if (c) Object.assign(o, c);
   }
   return o;
+}
+// The drive report of a conveyor, axis or table with Drive 'motor', a motor (or servo) or a gearbox (simulation/
+// drive.js), numbers rounded to 0.001; null for anything else (equipment with Drive 'set': no drive key, as before).
+export function driveJSON(items, it) {
+  const d = DRIVEN.includes(it.type) ? driveOf(items, it) : isDrivePart(it) ? partReport(items, it) : null;
+  if (!d) return null;
+  for (const [k, v] of Object.entries(d)) if (typeof v === 'number' && Number.isFinite(v)) d[k] = round(v, 1000);
+  return d;
 }
 export function need(full, id) {
   if (typeof id !== 'string' || !id) fail('BAD_ARG', `${full}: give a component id (string)`);

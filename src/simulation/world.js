@@ -6,6 +6,7 @@ import { setRollers } from '../equipment/builders/conveyor.js';
 import { D2R, TYPES, V3, newItem } from '../equipment/catalog.js';
 import { BEAM, LED_OFF, LED_ON } from '../equipment/builders/sensor.js';
 import { SENSOR_KINDS, sDir, sKind } from '../equipment/kinds.js';
+import { DRIVEN, chainOf, effP, isDrivePart } from './drive.js';
 import { CONE, colorMatch, lensAxis, matFactor, resolution, roundTo, sensorHost, sensorSegs } from './sensors.js';
 import { FOVC } from '../equipment/builders/vision.js';
 import { linearPos, prof, rotaryAngle } from './kinematics.js';
@@ -116,6 +117,7 @@ export class World {
     this.fedN = new Map();    // conveyor id -> products fed (for every N-th NG)
     this.fedNG = 0; this.count = {}; this.names = new Map(); this.qual = new Map();
     this.extSig = [];       // signals from outside a step (a camera fired by sim.run.trigger), for the next step's rules
+    this.dc = new Map();    // equipment id -> { ch, ep }: its drive chain and effective params (Drive 'motor'), for one step
     logicReset(this);
   }
   // Quality (OK / NG) of a product, also after it left the line.
@@ -128,13 +130,25 @@ export class World {
     if (e.products) for (const x of e.products) this.names.set(x.id, x.name);
   }
   item(id) { return this.doc.items.find(i => i.id === id); }
+  // The parameters a conveyor, axis or table moves by (round 9): it.p itself with Drive 'set' (no lookup: as before);
+  // with Drive 'motor' the copy whose speed comes from its drive chain (simulation/drive.js effP).
+  ep(it) { const p = it.p; return p && p.drive === 'motor' ? this.drv(it).ep : p; }
+  // The drive chain of equipment with Drive 'motor' and its effective params: { ch, ep }. In a run kept for one step
+  // (cleared at each step, rebuild and Reset: edits are refused in a run); before a run (t 0, editing) computed afresh,
+  // so a Moves with or a parameter change that does not rebuild is seen at once.
+  drv(it) {
+    let d = this.t > 0 && this.dc.get(it.id);
+    if (!d) { const ch = chainOf(this.doc.items, it); d = { ch, ep: effP(this.doc.items, it, ch) }; if (this.t > 0) this.dc.set(it.id, d); }
+    return d;
+  }
 
   disposeAll() {
     this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) { o.material.map.dispose(); o.material.dispose(); } });
     this.root.clear(); this.rt.clear();
   }
   build(it) {
-    const r = BUILD[it.type](it);
+    // a type with no model yet (a new type before its builder is registered) is an empty group
+    const r = BUILD[it.type] ? BUILD[it.type](it) : { g: new THREE.Group(), mounts: {}, mov: {} };
     r.g.userData.root = it.id;
     r.g.traverse(o => { o.userData.id = it.id; });
     r.g.rotation.order = 'ZYX';
@@ -169,6 +183,7 @@ export class World {
   rebuild() {
     if (this.mech) this.mech = null;
     this.eyePrev = null; // the scene is new: no swept beam test against the poses before
+    this.dc.clear();
     this.disposeAll();
     const ids = new Set(this.doc.items.map(i => i.id));
     for (const it of this.doc.items) {
@@ -211,13 +226,44 @@ export class World {
       else if (it.type === 'custom' && r.mov.sub) { r.mov.sub.t = t; r.mov.sub.pose(); }
       else if (it.type === 'camera' && r.mov.fov) r.mov.fov.visible = this.showFov && !!+p.show;
       else if (it.type === 'pusher') r.mov.rod.position.y = this.pushY(it);
+      else if (r.mov.shaft && isDrivePart(it)) { r.mov.shaft.rotation.x = 0; if (r.mov.gbShaft) r.mov.gbShaft.rotation.x = 0; } // turned below while it drives
       else if (it.type === 'sensor' && r.mov.wheel) {
         // an encoder's measuring wheel rolls on its conveyor's belt: turned by travel / radius about its axle (local Y)
         const w = r.mov.wheel, host = this.sensorHost(it), R = Math.max(1, w.userData.R || (+p.wheel || 200) / (2 * Math.PI));
         w.rotation.y = host ? -(host.p.dir < 0 ? -1 : 1) * (this.belt.get(host.id) || 0) / R : 0;
       }
     }
+    for (const r of this.rt.values()) if (r.it.p && r.it.p.drive === 'motor' && DRIVEN.includes(r.it.type)) this.poseShafts(r.it);
     this.poseSignals();
+  }
+  // The shafts of the motor and gearboxes that drive E (Drive 'motor', chain ok) turn with it: the motor angle from
+  // E's motion (belt travel ÷ drum radius, carriage travel ÷ lead, table angle × its own ratio) × the total ratio; each
+  // gearbox's output shaft that ÷ the ratios up to it (the servo's built-in gearbox first). A model's mov.shaft (its
+  // output shaft; mov.gbShaft the servo's gearbox output) turns about its local X; a missing handle does nothing.
+  poseShafts(E) {
+    const ch = this.drv(E).ch; if (ch.status !== 'ok') return;
+    const p = E.p, i = ch.i;
+    const th = E.type === 'conveyor' ? (p.dir < 0 ? -1 : 1) * 2 * (this.belt.get(E.id) || 0) * i / (+p.drum || 100)
+      : E.type === 'linear' ? 2 * Math.PI * this.linPos(E) * i / (+p.lead || 10) : this.rotAngle(E) * D2R * Math.max(1, +p.itab || 1) * i;
+    const mr = this.rt.get(ch.motor.id); if (mr && mr.mov.shaft) mr.mov.shaft.rotation.x = th;
+    let q = 1;
+    for (const s of ch.stages) {
+      q *= s.data.ratio;
+      const r = this.rt.get(s.id), h = r && (s.builtin ? r.mov.gbShaft : r.mov.shaft);
+      if (h) h.rotation.x = th / q;
+    }
+  }
+  // The motor and output speed (rpm) of E's drive chain now (Drive 'motor', chain ok; else null): a conveyor's full
+  // speed while it runs, an axis's or table's from its speed now (its acceleration and dwells included).
+  drvNow(E) {
+    if (!E || !E.p || E.p.drive !== 'motor' || !DRIVEN.includes(E.type)) return null;
+    const { ch, ep } = this.drv(E); if (ch.status !== 'ok') return null;
+    const t = this.t, h = 1e-4, p = E.p;
+    let out;
+    if (E.type === 'conveyor') out = (this.cmdRun.has(E.id) ? this.cmdRun.get(E.id) : +p.run) && +ep.v > 0 ? ch.outRpm : 0;
+    else if (E.type === 'linear') out = t > 0 ? Math.abs(this.linPos(E, t) - this.linPos(E, t - h)) / h * 60 / (+p.lead || 10) : 0;
+    else out = t > 0 ? Math.abs(this.rotAngle(E, t) - this.rotAngle(E, t - h)) / h * Math.max(1, +p.itab || 1) / 6 : 0;
+    return { motorRpm: out * ch.i, outRpm: out };
   }
   // Colours that show state: a sensor's beam or zone (green clear, red while it detects: a photo eye's beam blocked),
   // its LED (the output: amber ON, dark OFF), a laser's spot on what it measures, a limit switch's lever turned while
@@ -266,7 +312,7 @@ export class World {
   }
   // Carriage position (mm) of a linear axis now: its own profile, or for a Triggered axis the last Go to A / B.
   linPos(it, t = this.t) {
-    const p = it.p;
+    const p = this.ep(it);
     if (p.mode !== 'trig') return linearPos(p, t);
     const lim = Math.max(0, (p.L - p.Lc) / 2), c = x => Math.max(-lim, Math.min(lim, +x || 0)), m = this.axCmd.get(it.id);
     if (!m) return c(p.A);
@@ -274,7 +320,7 @@ export class World {
   }
   // Table angle (degrees) of a rotary table now: its own profile, or for a Triggered table its indexes so far.
   rotAngle(it, t = this.t) {
-    const p = it.p;
+    const p = this.ep(it);
     if (p.mode !== 'trig') return rotaryAngle(p, t);
     const m = this.rotCmd.get(it.id); if (!m) return +p.A || 0;
     if (m.t0 == null || t <= m.t0) return m.a0;
@@ -378,9 +424,10 @@ export class World {
   // Advance simulation by dt seconds.
   step(dt) {
     this.t += dt; this.jumped = null; // products a looping belt puts back to its start in this step
+    this.dc.clear(); // drive chains are read afresh each step
     const wp = new V3();
     for (const conv of this.doc.items.filter(i => i.type === 'conveyor')) {
-      const p = conv.p, sgn = p.dir < 0 ? -1 : 1, L = +p.L;
+      const p = this.ep(conv), sgn = p.dir < 0 ? -1 : 1, L = +p.L;
       const on = (this.cmdRun.has(conv.id) ? this.cmdRun.get(conv.id) : +p.run) && +p.v > 0;
       if (on) this.belt.set(conv.id, (this.belt.get(conv.id) || 0) + p.v * dt);
       this.beltD.set(conv.id, on ? p.v * dt : 0); // the travel of this step (an encoder's first evaluation starts before it)
@@ -450,7 +497,7 @@ export class World {
   }
   rotaryIdle(it) {
     if (it.p.mode === 'trig') { const m = this.rotCmd.get(it.id); return !m || m.t0 == null; }
-    return Math.abs(rotaryAngle(it.p, this.t) - rotaryAngle(it.p, this.t - 0.03)) < 1e-4;
+    const p = this.ep(it); return Math.abs(rotaryAngle(p, this.t) - rotaryAngle(p, this.t - 0.03)) < 1e-4;
   }
 
   // ---- line logic: what rules command, sensors, cameras, the reject pusher
@@ -497,7 +544,7 @@ export class World {
   stepCommands() {
     for (const [id, m] of this.rotCmd) {
       const it = this.item(id); if (!it || m.t0 == null) continue;
-      if (this.t - m.t0 >= prof(it.p.step, it.p.w, it.p.acc).T - 1e-9) {
+      if (this.t - m.t0 >= prof(it.p.step, this.ep(it).w, it.p.acc).T - 1e-9) {
         m.a0 += (it.p.dir < 0 ? -1 : 1) * Math.abs(+it.p.step || 0);
         if (m.n > 0) { m.n--; m.t0 = this.t; } else m.t0 = null;
       }

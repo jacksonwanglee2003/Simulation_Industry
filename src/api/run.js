@@ -18,6 +18,8 @@ import { clone, def, fail, listen, oneOf, round, worldPose } from './core.js';
 import { need } from './items.js';
 import { SENSOR_KINDS, sKind } from '../equipment/kinds.js';
 import { sensorHost } from '../simulation/sensors.js';
+import { hostOf, isGear, isMotor, partStatus } from '../simulation/drive.js';
+import { motorData } from '../equipment/drives.js';
 
 const R = (name, meta, fn) => def('run', name, { modes: ['line', 'assembly', 'library'], ...meta }, fn);
 const timeOf = () => ({ time: round(world.t, 1000), state: S.play ? 'running' : world.t > 0 ? 'paused' : 'ready', rate: S.rate });
@@ -118,17 +120,26 @@ function inView(cam) {
   return out;
 }
 R('equipment', {
-  summary: 'The state of the equipment at this moment (sim.run.stats() gives the counts since the run started instead): linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (the photoelectric sensors: ON while a product breaks the beam, count of products seen), sensors (every sensor of any kind: its output on, count, the product it detects, its value and unit), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view; a line-scan camera: the products on its scan line), inspections (one row per camera, by its id: triggers, products seen whole / partly, missed triggers, OK, NG, the last result) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.',
-  params: [], returns: '{ time, axes: [{ id, name, position }], tables: [{ id, name, angle }], conveyors: [{ id, name, running, speed, direction, products }], photoEyes: [{ id, name, on, count, product }] (photoelectric kinds: retro, thru, diffuse, fiber, fork), sensors: [{ id, name, kind, on, count, product, value, unit }] (every sensor; product: the product it detects now, as sim.run.sensor(id), whether its output is NO or NC (photoEyes: the product while the output is ON); value: mm (ultra, laser, curtain), a colour #rrggbb (color), pulses (encoder), else null; unit: \'mm\' | \'colour\' | \'pulses\' | null), pushers: [{ id, name, position, fired }], cameras: [{ id, name, inView: [ids] }], inspections: [{ id, name, triggers, full, partial, missed, ok, ng, last }], motions: [{ id, part, name, kind, value, item? }] }',
+  summary: 'The state of the equipment at this moment (sim.run.stats() gives the counts since the run started instead): linear axes (carriage position mm), rotary tables (angle °), conveyors (running, speed mm/s, direction; running follows Line Logic Run/Stop), photo eyes (the photoelectric sensors: ON while a product breaks the beam, count of products seen), sensors (every sensor of any kind: its output on, count, the product it detects, its value and unit), reject pushers (paddle position mm, times fired), cameras (products whose centre is inside the field of view; a line-scan camera: the products on its scan line), inspections (one row per camera, by its id: triggers, products seen whole / partly, missed triggers, OK, NG, the last result), motors (every motor and servo: the equipment it is mounted on to drive, whether it turns now, its shaft speed and the speed at the end of its chain now, rpm: 0 unless it drives a conveyor, axis or table with Drive \'motor\' that moves now; an axis or table accelerates and dwells, so these follow its motion), gearboxes (every gearbox: input and output speed now, rpm) and Library motions (driven parts: value = mm along or degrees about the motion axis driven now, kind linear or rotary). In Layout this is the line, and motions lists the motions of the library components placed in it (item: the component, part: the part inside it); in the Library environment the motions being made.',
+  params: [], returns: '{ time, axes: [{ id, name, position }], tables: [{ id, name, angle }], conveyors: [{ id, name, running, speed, direction, products }] (speed: mm/s, from the motor with Drive \'motor\'), photoEyes: [{ id, name, on, count, product }] (photoelectric kinds: retro, thru, diffuse, fiber, fork), sensors: [{ id, name, kind, on, count, product, value, unit }] (every sensor; product: the product it detects now, as sim.run.sensor(id), whether its output is NO or NC (photoEyes: the product while the output is ON); value: mm (ultra, laser, curtain), a colour #rrggbb (color), pulses (encoder), else null; unit: \'mm\' | \'colour\' | \'pulses\' | null), pushers: [{ id, name, position, fired }], cameras: [{ id, name, inView: [ids] }], inspections: [{ id, name, triggers, full, partial, missed, ok, ng, last }], motions: [{ id, part, name, kind, value, item? }], motors: [{ id, name, type, kind, drives, running, rpm, outRpm }] (type motor | servo, kind ac | step | servo; drives: an equipment id or null), gearboxes: [{ id, name, drives, inRpm, outRpm }] }',
   example: 'sim.run.advance(3); sim.run.equipment().cameras[0].inView',
 }, () => {
   const t = world.t, its = S.doc.items;
-  const out = { time: round(t, 1000), axes: [], tables: [], conveyors: [], photoEyes: [], sensors: [], pushers: [], cameras: [], inspections: [], motions: [] };
+  const out = { time: round(t, 1000), axes: [], tables: [], conveyors: [], photoEyes: [], sensors: [], pushers: [], cameras: [], inspections: [], motions: [], motors: [], gearboxes: [] };
+  // a drive part's speeds now: its chain's motor speed now ÷ the ratios up to it (0 unless it drives moving equipment)
+  const now = it => {
+    const E = hostOf(its, it), ch = E && world.drv(E).ch;
+    if (!E || partStatus(its, it, ch) !== 'driving') return { E, rpm: 0, inRpm: 0, outRpm: 0 };
+    const m = world.drvNow(E).motorRpm, k = ch.stages.findIndex(s => s.id === it.id && !(isMotor(it) && s.builtin));
+    if (isMotor(it)) return { E, rpm: m, outRpm: m / ch.i };
+    let q = 1; for (let j = 0; j < k; j++) q *= ch.stages[j].data.ratio;
+    return { E, inRpm: m / q, outRpm: m / (q * ch.stages[k].data.ratio) };
+  };
   const mot = (d, name, extra) => ({ id: d.id, part: d.part, name, kind: d.k === 'lin' ? 'linear' : 'rotary', value: round(t > 0 ? driverValue(d, t) : +d.A || 0, 1000), ...extra });
   for (const it of its) {
     if (it.type === 'linear') out.axes.push({ id: it.id, name: it.name, position: round(world.linPos(it), 1000) });
     else if (it.type === 'rotary') out.tables.push({ id: it.id, name: it.name, angle: round(world.rotAngle(it), 1000) });
-    else if (it.type === 'conveyor') out.conveyors.push({ id: it.id, name: it.name, running: !!(world.cmdRun.has(it.id) ? world.cmdRun.get(it.id) : +it.p.run), speed: +it.p.v, direction: +it.p.dir || 1, products: its.filter(x => x.type === 'product' && x.parent && x.parent.id === it.id).map(x => x.id) });
+    else if (it.type === 'conveyor') out.conveyors.push({ id: it.id, name: it.name, running: !!(world.cmdRun.has(it.id) ? world.cmdRun.get(it.id) : +it.p.run), speed: it.p.drive === 'motor' ? round(+world.ep(it).v, 1000) : +it.p.v, direction: +it.p.dir || 1, products: its.filter(x => x.type === 'product' && x.parent && x.parent.id === it.id).map(x => x.id) });
     else if (it.type === 'sensor') {
       const st = world.sens.get(it.id), k = sKind(it.p), base = { id: it.id, name: it.name, on: !!(st && st.on), count: st ? st.n : 0, product: st && st.on ? st.product : null };
       if (SENSOR_KINDS[k].photo) out.photoEyes.push(base);
@@ -139,6 +150,8 @@ R('equipment', {
       const st = world.cams.get(it.id), ins = { id: it.id, name: it.name, triggers: st ? st.n : 0, full: st ? st.full : 0, partial: st ? st.partial : 0, missed: st ? st.missed : 0, ok: st ? st.ok : 0, ng: st ? st.ng : 0, last: st && st.n ? st.result : null };
       out.cameras.push({ id: it.id, name: it.name, inView: inView(it) }); out.inspections.push(ins);
     }
+    else if (isMotor(it)) { const n = now(it); out.motors.push({ id: it.id, name: it.name, type: it.type, kind: motorData(it).kind, drives: n.E ? n.E.id : null, running: n.rpm > 0, rpm: round(n.rpm, 1000), outRpm: round(n.outRpm, 1000) }); }
+    else if (isGear(it)) { const n = now(it); out.gearboxes.push({ id: it.id, name: it.name, drives: n.E ? n.E.id : null, inRpm: round(n.inRpm, 1000), outRpm: round(n.outRpm, 1000) }); }
     else if (it.type === 'custom') { const sub = world.rt.get(it.id)?.mov?.sub; if (sub) for (const d of sub.doc.drivers || []) { const p = sub.item(d.part); if (p && !p.fixed) out.motions.push(mot(d, `${it.name} / ${p.name}`, { item: it.id })); } }
   }
   for (const d of S.doc.drivers || []) { const p = item(d.part); if (p && !p.fixed) out.motions.push(mot(d, p.name)); }

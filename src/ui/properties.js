@@ -14,6 +14,8 @@ import { opticsCalc } from '../simulation/vision.js';
 import { sensing, sensorHost } from '../simulation/sensors.js';
 import { sensorValueText } from '../simulation/stats.js';
 import { sKind } from '../equipment/kinds.js';
+import { DRIVEN, driveOf, effP, isDrivePart, isMotor, partReport } from '../simulation/drive.js';
+import { controlRows } from '../simulation/control.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
 import { menuAt } from './context-menu.js';
@@ -45,7 +47,10 @@ function fieldHTML(it, f) {
   return `<div class="r"><label>${esc(f.l)}</label><div class="u"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(numStr(v))}"${al}${dis}><span>${esc(f.u || '')}</span></div>${f.hint ? `<small class="h">${esc(f.hint)}</small>` : ''}</div>`;
 }
 function calcHTML(it) {
-  const p = it.p, rows = [];
+  // the speeds of a conveyor, axis or table with Drive 'motor' come from its motor (the rows below use them)
+  const p = DRIVEN.includes(it.type) ? effP(S.doc.items, it) : it.p, rows = [];
+  if (DRIVEN.includes(it.type)) rows.push(...driveRows(it));
+  if (isDrivePart(it)) rows.push(...partRows(it));
   if (it.type === 'linear') {
     const lim = Math.max(0, (p.L - p.Lc) / 2);
     rows.push(['Maximum stroke', `${nf(2 * lim)} mm (±${nf(lim)})`]);
@@ -67,8 +72,39 @@ function calcHTML(it) {
     if (p.kind === 'line') rows.push(['Square pixels at 100 mm/s', `${nf(o.lineRateAt100)} lines/s (max ${nf(o.lineRateMax)})`]);
   }
   if (it.type === 'sensor') rows.push(...sensingRows(it));
+  rows.push(...controlRows(S.doc.items, it)); // a PLC's I/O and an IPC's ports against the line (simulation/control.js)
   if (!rows.length) return '';
   return `<div class="calc">${rows.map(([a, b]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`;
+}
+// Drive rows (round 9, simulation/drive.js): a conveyor, axis or table with Drive 'motor': what drives it (or why
+// nothing does: ⚠), the total ratio and efficiency, the motor and output speeds, its own speed and the output torque.
+const rpm = x => x == null ? '–' : `${nf(x, x < 10 ? 2 : 1)} rpm`, nm = x => x == null ? '–' : `${nf(x, x < 10 ? 3 : 1)} Nm`;
+const warnRows = ws => ws.map(w => ['Warning', '⚠ ' + w]);
+function driveRows(it) {
+  const d = driveOf(S.doc.items, it); if (!d) return [];
+  if (d.status !== 'ok') return [['Driven by', '⚠ ' + d.message]];
+  return [['Driven by', (S.doc.items.find(i => i.id === d.motor) || {}).name || '–'], ['Total ratio', `i = ${nf(d.ratio, 3)} (η ${nf(d.efficiency * 100, 1)} %)`],
+    ['Motor speed', rpm(d.motorRpm)], ['Output speed', rpm(d.outRpm)],
+    [it.type === 'conveyor' ? 'Belt speed' : it.type === 'linear' ? 'Speed' : 'Rotation speed', `${nf(d.speed, 2)} ${d.unit}`], ['Output torque', nm(d.outTorque)], ...warnRows(d.warnings)];
+}
+// A motor's or gearbox's rows: its data (frame, speeds, torques, steps, stages, efficiency), what it drives and the
+// output speed and torque of its chain (– when the chain is not ok: the message says why).
+function partRows(it) {
+  const d = partReport(S.doc.items, it), rows = [], E = d.drives && S.doc.items.find(i => i.id === d.drives);
+  if (isMotor(it)) {
+    if (d.kind === 'ac') rows.push(['Frame', `IEC ${d.frame}`], ['Synchronous speed', rpm(d.syncRpm)], ['Rated speed', `${rpm(d.ratedRpm)} at ${nf(+it.p.hz)} Hz`], ['Slip', `${rpm(d.slip)} (${nf(100 * d.slip / (6000 / +it.p.poles), 1)} % at 50 Hz)`], ['Rated torque', nm(d.ratedTorque)], ['Speed', rpm(d.rpm)]);
+    else if (d.kind === 'step') rows.push(['Steps per revolution', `${d.stepsPerRev} × ${nf(+it.p.ms)} microsteps = ${nf(d.stepsPerRev * +it.p.ms)}`], ['Speed', rpm(d.rpm)], ['Holding torque', nm(d.ratedTorque)], ['Torque at this speed', nm(d.torque)]);
+    else rows.push(['Rated torque', `${nm(d.ratedTorque)} at ${rpm(d.ratedRpm)}`], ['Speed', rpm(d.rpm)]);
+  } else {
+    rows.push(['Stages', String(d.stages)], ['Efficiency', `${nf(d.efficiency * 100, 1)} %${+it.p.eff > 0 ? ` (typical ${nf(d.typicalEfficiency * 100, 1)} %)` : ''}`], ['Rated output torque', nm(d.ratedTorque)]);
+    if (d.kind === 'worm') rows.push(['Self-locking', d.selfLocking ? 'Yes (statically, from 60:1)' : 'No']);
+    rows.push(['Input speed', rpm(d.inRpm)]);
+  }
+  const st = { driving: '', idle: ' (its Drive is set here: it does not drive)', free: '' }[d.status];
+  rows.push(['Drives', E ? E.name + (st ?? '') : '–']);
+  if (d.message) rows.push(['Chain', '⚠ ' + d.message]);
+  rows.push(['Output speed', rpm(d.outRpm)], ['Output torque', nm(d.outTorque)], ...warnRows(d.warnings));
+  return rows;
 }
 // What a sensor's settings mean (sensors.js sensing): rated and assured distance, the reach on aluminium, the measuring
 // range and resolution, the beams of a light curtain, mm per pulse, the conveyor or cylinder it reads.
@@ -157,7 +193,7 @@ function propHTML() {
   ${it.type === 'part' ? partHTML(it) + legacyHTML(it) : ''}
   ${it.type === 'cad' ? cadHTML(it) : ''}
   ${it.type === 'custom' ? customHTML(it) : ''}
-  ${it.type === 'camera' ? grp('Camera and Optics', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : it.type === 'sensor' ? grp('Sensor', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size)}
+  ${it.type === 'camera' ? grp('Camera and Optics', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : it.type === 'sensor' ? grp('Sensor', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') : Ty.motion.length ? grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size) : grp(it.type === 'part' || it.type === 'cad' ? 'Appearance' : 'Dimensions', Ty.size).replace(/<\/div>$/, calcHTML(it) + '</div>') /* a type with no Motion fields (gearbox, PLC, IPC) shows its calc rows here */}
   ${Ty.motion.length ? grp('Motion', Ty.motion).replace(/<\/div>$/, calcHTML(it) + '</div>') : ''}
   ${Ty.feed ? grp('Product Feeder', Ty.feed) : ''}
   ${Ty.insp ? grp(it.type === 'sensor' ? 'Output' : 'Inspection', Ty.insp) : ''}

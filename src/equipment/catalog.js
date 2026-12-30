@@ -23,15 +23,21 @@ const S_OUT = [...S_GEO, 'cylsw'];
 // Product materials (product mat, a feeder's fMat): what an inductive or capacitive sensor sees (sensors.js MAT_IND, MAT_CAP).
 export const MATS = [['card', 'Cardboard / paper'], ['plastic', 'Plastic'], ['wood', 'Wood'], ['glass', 'Glass'], ['steel', 'Steel (ferrous metal)'], ['alu', 'Aluminium (non-ferrous metal)']];
 
+// Drive (round 9) of a conveyor, linear axis or rotary table: its own speed field ('set', as before), or the motor and
+// gearboxes attached to it (simulation/drive.js: speed from the motor speed, the gear ratios and its transmission field).
+const DRIVE = () => SEL('drive', 'Drive', [['set', 'Speed set here'], ['motor', 'By the attached motor']]);
+
 export const TYPES = {
   conveyor: {
     label: 'Conveyor', cat: 'Motion', color: '#56a7c8', mount: 'belt', mountLabel: 'Belt surface',
     sub: 'Carries products, with a built-in feeder',
-    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e', fMat: 'card', ngEvery: 0 },
+    p: { L: 1500, W: 300, H: 750, style: 'belt', run: 1, v: 150, dir: 1, end: 'stop', feed: 0, fShape: 'box', fL: 120, fW: 100, fH: 80, fColor: '#b98b5e', fMat: 'card', ngEvery: 0, drive: 'set', drum: 100 },
     size: [SEL('style', 'Style', [['belt', 'Belt conveyor'], ['roller', 'Roller conveyor']]), F('L', 'Length', 'mm', { min: 200 }), F('W', 'Belt width', 'mm', { min: 50 }), F('H', 'Belt height', 'mm', { min: 50 })],
     motion: [
+      DRIVE(),
+      F('drum', 'Drive drum diameter', 'mm', { min: 10, show: p => p.drive === 'motor', hint: 'Belt speed = drum turns per second × π × this (for a roller conveyor: the driven roller diameter)' }),
       SEL('run', 'State', [[1, 'Running'], [0, 'Stopped']], { num: 1 }),
-      F('v', 'Belt speed', 'mm/s', { min: 0 }),
+      F('v', 'Belt speed', 'mm/s', { min: 0, show: p => p.drive !== 'motor' }),
       SEL('dir', 'Direction', [[1, 'Forward (+X)'], [-1, 'Reverse (−X)']], { num: 1 }),
       SEL('end', 'At the end of the belt', [['stop', 'Stop and accumulate'], ['loop', 'Return to the start'], ['remove', 'Remove from the system']]),
     ],
@@ -49,15 +55,17 @@ export const TYPES = {
   rotary: {
     label: 'Rotary Table', cat: 'Motion', color: '#bfc5cb', mount: 'plate', mountLabel: 'Table top',
     sub: 'Continuous, indexing or oscillating',
-    p: { D: 500, H: 180, mode: 'index', w: 90, acc: 360, step: 90, dwell: 1, dir: 1, A: 0, B: 180, delay: 0, out: 0 },
+    p: { D: 500, H: 180, mode: 'index', w: 90, acc: 360, step: 90, dwell: 1, dir: 1, A: 0, B: 180, delay: 0, out: 0, drive: 'set', itab: 1 },
     size: [F('D', 'Table diameter', 'mm', { min: 50 }), F('H', 'Height', 'mm', { min: 40 })],
     motion: [
+      DRIVE(),
+      F('itab', 'Table reduction ratio', '', { min: 1, show: p => p.drive === 'motor' && p.mode !== 'stop', hint: 'The table\'s own gearing from its input shaft to the plate: 1 = direct drive; cam indexers and worm tables 10 to 90' }),
       SEL('mode', 'Motion type', [['index', 'Indexing'], ['cont', 'Continuous'], ['osc', 'Oscillate between 2 angles'], ['trig', 'Triggered (index on Line Logic)'], ['stop', 'Stationary']]),
       F('A', 'Start angle', '°', { show: p => p.mode !== 'osc' }),
       F('A', 'Angle A', '°', { show: p => p.mode === 'osc' }),
       F('B', 'Angle B', '°', { show: p => p.mode === 'osc' }),
       F('step', 'Index angle', '°', { min: 1, show: p => p.mode === 'index' || p.mode === 'trig' }),
-      F('w', 'Rotation speed', '°/s', { min: 0, show: p => p.mode !== 'stop' }),
+      F('w', 'Rotation speed', '°/s', { min: 0, show: p => p.mode !== 'stop' && p.drive !== 'motor' }),
       F('acc', 'Acceleration', '°/s²', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' || p.mode === 'trig' }),
       F('dwell', 'Dwell time', 's', { min: 0, show: p => p.mode === 'index' || p.mode === 'osc' }),
       SEL('dir', 'Direction', [[1, 'Counterclockwise'], [-1, 'Clockwise']], { num: 1, show: p => p.mode === 'index' || p.mode === 'cont' || p.mode === 'trig' }),
@@ -68,17 +76,19 @@ export const TYPES = {
   linear: {
     label: 'Linear Axis', cat: 'Motion', color: '#cfd4d9', mount: 'car', mountLabel: 'Carriage',
     sub: 'Ball screw or belt, horizontal or vertical',
-    p: { orient: 'h', L: 800, Lc: 160, W: 100, Hb: 70, mode: 'recip', A: -250, B: 250, v: 250, acc: 1000, dA: 0.5, dB: 0.5, delay: 0 },
+    p: { orient: 'h', L: 800, Lc: 160, W: 100, Hb: 70, mode: 'recip', A: -250, B: 250, v: 250, acc: 1000, dA: 0.5, dB: 0.5, delay: 0, drive: 'set', lead: 10 },
     size: [
       SEL('orient', 'Orientation', [['h', 'Horizontal (travels along X)'], ['v', 'Vertical (travels along Z)']]),
       F('L', 'Body length', 'mm', { min: 150 }), F('Lc', 'Carriage length', 'mm', { min: 30, max: { k: 'L', d: -10 }, hint: 'At most L − 10 (the carriage stays on the body)' }),
       F('W', 'Body width', 'mm', { min: 20 }), F('Hb', 'Body height', 'mm', { min: 20 }),
     ],
     motion: [
+      DRIVE(),
+      F('lead', 'Travel per revolution', 'mm', { min: 0.1, show: p => p.drive === 'motor' && p.mode !== 'stop', hint: 'Ball screw lead (5, 10, 20 mm), or for a belt axis the drive pulley circumference (π × pitch diameter)' }),
       SEL('mode', 'Motion type', [['recip', 'Back and forth A ↔ B'], ['once', 'Once from A → B'], ['trig', 'Triggered (Go to A / B on Line Logic)'], ['stop', 'Stay at A']]),
       F('A', 'Position A', 'mm', { hint: 'From the body centre, within ±(L − Lc)/2: past that the carriage stops at the end of its travel' }),
       F('B', 'Position B', 'mm', { hint: 'From the body centre, within ±(L − Lc)/2', show: p => p.mode !== 'stop' }),
-      F('v', 'Speed', 'mm/s', { min: 0, show: p => p.mode !== 'stop' }),
+      F('v', 'Speed', 'mm/s', { min: 0, show: p => p.mode !== 'stop' && p.drive !== 'motor' }),
       F('acc', 'Acceleration', 'mm/s²', { min: 0, show: p => p.mode !== 'stop' }),
       F('dA', 'Dwell at A', 's', { min: 0, show: p => p.mode === 'recip' }),
       F('dB', 'Dwell at B', 's', { min: 0, show: p => p.mode === 'recip' }),
@@ -167,12 +177,46 @@ export const TYPES = {
     motion: [],
   },
   servo: {
-    label: 'Servo Motor', cat: 'Mechanical', grp: 'Drives and Transmission', color: '#2b2e33', mount: 'top', mountLabel: 'Body top',
-    sub: 'AC servo, 100 W to 1.5 kW, gearbox option',
-    p: { F: 60, gb: 'none', ratio: 10 },
+    label: 'Servo Motor', cat: 'Mechanical', grp: 'Motors and Gearboxes', color: '#2b2e33', mount: 'top', mountLabel: 'Body top',
+    sub: 'AC servo, 100 W to 1.5 kW, gearbox option; drives a conveyor, axis or table',
+    p: { F: 60, gb: 'none', ratio: 10, rpm: 3000 },
     size: [SEL('F', 'Flange size', [[40, '40 mm · 100 W, Ø8 shaft'], [60, '60 mm · 400 W, Ø14 shaft'], [80, '80 mm · 750 W, Ø19 shaft'], [130, '130 mm · 1.5 kW, Ø22 shaft']], { num: 1 }),
       SEL('gb', 'Gearbox', [['none', 'None'], ['pl', 'Planetary gearbox']]),
       SEL('ratio', 'Gear ratio', [[3, '3:1'], [5, '5:1'], [10, '10:1'], [20, '20:1 (2-stage)'], [50, '50:1 (2-stage)']], { num: 1, show: p => p.gb === 'pl' })],
+    motion: [F('rpm', 'Motor speed', 'rpm', { min: 0, maxV: 6000, hint: 'The speed it runs at while it drives (rated 3000 rpm; frame 130: 2000 rpm, max 3000)' })],
+  },
+  // Motors and gearboxes (round 9; equipment/drives.js has their data, simulation/drive.js the chains): a motor and its
+  // gearboxes mounted on one another (Moves with) drive the conveyor, axis or table they hang from when its Drive is
+  // 'By the attached motor'. They lie along X: mounting / input face at x 0, shaft towards +X.
+  motor: {
+    label: 'Motor', cat: 'Mechanical', grp: 'Motors and Gearboxes', color: '#4f6d8a', mount: null,
+    sub: 'AC induction motor (IEC) or stepper motor (NEMA)',
+    p: { kind: 'ac', P: 0.75, poles: 4, mnt: 'B3', hz: 50, vfd: 0, fo: 50, st: '23L', step: 1.8, ms: 8, fp: 8 },
+    size: [SEL('kind', 'Motor type', [['ac', 'AC induction motor (IEC, 3-phase)'], ['step', 'Stepper motor (NEMA, microstep driver)']]),
+      SEL('P', 'Rated power', [0.18, 0.25, 0.37, 0.55, 0.75, 1.1, 1.5, 2.2, 3, 4, 5.5].map(v => [v, v + ' kW']), { num: 1, u: 'kW', kinds: ['ac'] }),
+      SEL('poles', 'Poles', [[2, '2-pole (≈ 3000 rpm at 50 Hz)'], [4, '4-pole (≈ 1500 rpm)'], [6, '6-pole (≈ 1000 rpm)']], { num: 1, kinds: ['ac'] }),
+      SEL('mnt', 'Mounting', [['B3', 'B3 foot'], ['B5', 'B5 flange (FF)'], ['B14', 'B14 face (FT)']], { kinds: ['ac'] }),
+      SEL('st', 'Size', [['17S', 'NEMA 17 · 42 × 34 mm, 0.26 Nm'], ['17M', 'NEMA 17 · 42 × 40 mm, 0.42 Nm'], ['17L', 'NEMA 17 · 42 × 48 mm, 0.55 Nm'], ['23S', 'NEMA 23 · 57 × 56 mm, 1.26 Nm'],
+        ['23L', 'NEMA 23 · 57 × 76 mm, 1.89 Nm'], ['34S', 'NEMA 34 · 86 × 80 mm, 4.5 Nm'], ['34L', 'NEMA 34 · 86 × 118 mm, 8.5 Nm']], { kinds: ['step'] }),
+      SEL('step', 'Step angle', [[1.8, '1.8° (200 steps/rev)'], [0.9, '0.9° (400 steps/rev)']], { num: 1, kinds: ['step'] })],
+    motion: [
+      SEL('hz', 'Mains frequency', [[50, '50 Hz'], [60, '60 Hz']], { num: 1, kinds: ['ac'] }),
+      SEL('vfd', 'Speed control', [[0, 'Direct on line (mains)'], [1, 'Inverter (VFD)']], { num: 1, kinds: ['ac'] }),
+      F('fo', 'Inverter output frequency', 'Hz', { min: 1, maxV: 120, show: p => +p.vfd === 1, kinds: ['ac'] }),
+      SEL('ms', 'Microstepping', [1, 2, 4, 8, 16, 32, 64, 128, 256].map(n => [n, n === 1 ? '1 (full step)' : '1/' + n]), { num: 1, kinds: ['step'] }),
+      F('fp', 'Pulse frequency', 'kHz', { min: 0, maxV: 500, kinds: ['step'], hint: 'Speed = 60 × pulses per second ÷ (steps per revolution × microsteps)' }),
+    ],
+  },
+  gearbox: {
+    label: 'Gearbox', cat: 'Mechanical', grp: 'Motors and Gearboxes', color: '#3a4048', mount: null,
+    sub: 'Planetary, worm, helical or bevel-helical reducer',
+    p: { kind: 'pl', ratio: 10, eff: 0, F: 60, a: 50, sz: 2 },
+    size: [SEL('kind', 'Gearbox type', [['pl', 'Planetary (inline)'], ['worm', 'Worm (right angle)'], ['helical', 'Helical (inline)'], ['bevel', 'Bevel-helical (right angle)']]),
+      F('ratio', 'Gear ratio', '', { min: 1, maxV: 1000, hint: 'Input turns per output turn (i): 10 for 10:1; any value, as the catalogue gives it' }),
+      F('eff', 'Efficiency', '%', { min: 0, maxV: 100, hint: '0 = typical for the type and ratio' }),
+      SEL('F', 'Size (flange)', [[42, '42 · 15 Nm, Ø10 shaft'], [60, '60 · 40 Nm, Ø14 shaft'], [90, '90 · 120 Nm, Ø22 shaft'], [115, '115 · 280 Nm, Ø32 shaft'], [142, '142 · 550 Nm, Ø40 shaft']], { num: 1, kinds: ['pl'] }),
+      SEL('a', 'Size (centre distance)', [[30, '030 · 20 Nm'], [40, '040 · 45 Nm'], [50, '050 · 85 Nm'], [63, '063 · 150 Nm'], [75, '075 · 250 Nm'], [90, '090 · 400 Nm'], [110, '110 · 700 Nm']], { num: 1, kinds: ['worm'] }),
+      SEL('sz', 'Size', [[1, '1 · 85 Nm, Ø20 shaft'], [2, '2 · 200 Nm, Ø25'], [3, '3 · 400 Nm, Ø35'], [4, '4 · 820 Nm, Ø40'], [5, '5 · 1550 Nm, Ø50']], { num: 1, kinds: ['helical', 'bevel'] })],
     motion: [],
   },
   coupling: {

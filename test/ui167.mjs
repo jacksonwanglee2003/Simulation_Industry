@@ -12,7 +12,8 @@ const ptr = (el, type) => { const e = new w.MouseEvent(type, { bubbles: true, ca
 const pclick = el => { ptr(el, 'pointerdown'); ptr(el, 'pointerup'); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); };
 const near = (a, b, e = 0.01) => Math.abs(a - b) <= e;
 
-const MECH = ['profile', 'angle', 'foot', 'caster', 'fence', 'guide', 'screw', 'servo', 'coupling', 'bearing', 'belt', 'aircyl', 'gripper', 'cup'];
+// round 9: + motor, gearbox (Motors and Gearboxes, after the servo)
+const MECH = ['profile', 'angle', 'foot', 'caster', 'fence', 'guide', 'screw', 'servo', 'motor', 'gearbox', 'coupling', 'bearing', 'belt', 'aircyl', 'gripper', 'cup'];
 const IDS = ['prof40', 'prof45', 'prof4080', 'prof20', 'angle40', 'foot16', 'caster100', 'fence', 'guide20', 'guide25', 'screw16', 'servo400', 'servo750', 'servoGb', 'coupling25', 'ucp205', 'belt', 'cylC32', 'cylIso50', 'grip16', 'cup30', 'cup40b'];
 const HANG = new Set(['gripper', 'cup']);
 
@@ -47,9 +48,9 @@ function model(id) {
 // ---- the types
 {
   const types = sim.line.types(), mech = types.filter(t => t.category === 'Mechanical');
-  ok(MECH.every(t => mech.some(x => x.type === t)) && mech.length === MECH.length, `sim.line.types() lists the 14 mechanical types in category Mechanical (${mech.map(t => t.type).join(', ')})`);
+  ok(MECH.every(t => mech.some(x => x.type === t)) && mech.length === MECH.length, `sim.line.types() lists the 16 mechanical types in category Mechanical (${mech.map(t => t.type).join(', ')})`);
   const keys = Object.fromEntries(mech.map(t => [t.type, t.params.map(p => p.key).join(',')]));
-  const want = { profile: 'ser,L,orient', angle: 'S', foot: 'M', caster: 'D', fence: 'W,H,clear', guide: 'size,L,x,blocks', screw: 'd,lead,L,x', servo: 'F,gb,ratio', coupling: 'D', bearing: 'd', belt: 'z1,z2,C,bw', aircyl: 'style,bore,S,ext', gripper: 'bore,Lf,open', cup: 'D,style,hl' };
+  const want = { profile: 'ser,L,orient', angle: 'S', foot: 'M', caster: 'D', fence: 'W,H,clear', guide: 'size,L,x,blocks', screw: 'd,lead,L,x', servo: 'F,gb,ratio,rpm', motor: 'kind,P,poles,mnt,st,step,hz,vfd,fo,ms,fp', gearbox: 'kind,ratio,eff,F,a,sz', coupling: 'D', bearing: 'd', belt: 'z1,z2,C,bw', aircyl: 'style,bore,S,ext', gripper: 'bore,Lf,open', cup: 'D,style,hl' };
   const bad = Object.entries(want).filter(([t, k]) => keys[t] !== k);
   ok(!bad.length, `each type has its params ${bad.map(([t]) => `${t}: ${keys[t]} (want ${want[t]})`).join(' | ')}`);
   const guide = mech.find(t => t.type === 'guide');
@@ -66,7 +67,8 @@ function model(id) {
   const pr = sim.line.presets(), m = pr.filter(p => MECH.includes(p.type));
   ok(m.map(p => p.id).join() === IDS.join(), `sim.line.presets() has the 22 mechanical presets in order (${m.length})`);
   const groups = [...new Set(m.map(p => p.group))];
-  ok(groups.join('|') === 'Frame and Profiles|Linear Motion|Drives and Transmission|Pneumatics and Handling', `with their groups: ${groups.join(' | ')}`);
+  ok(groups.join('|') === 'Frame and Profiles|Linear Motion|Motors and Gearboxes|Drives and Transmission|Pneumatics and Handling', // round 9: servos in Motors and Gearboxes
+    `with their groups: ${groups.join(' | ')}`);
   ok(m.every(p => typeof p.tags === 'string' && p.tags.length > 10 && /[à-ỹđ]/i.test(p.tags)), 'every mechanical preset has tags with Vietnamese words');
   const conv = pr.find(p => p.id === 'conv');
   ok(conv && !('group' in conv) && /băng tải/.test(conv.tags), 'a preset without a group has no group key (additive); the core presets have Vietnamese tags too (round 7 R7-7: conv → băng tải)');
