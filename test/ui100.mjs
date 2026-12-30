@@ -258,6 +258,8 @@ await call('sim.io.setAddr', 'PE1.ON', 'I0.0'); await call('sim.io.assign', { al
 await call('sim.io.force', 'PE1.ON', true); await call('sim.io.forces'); await call('sim.io.unforce', 'PE1.ON'); await call('sim.io.force', 'CV1.RUN', false); await call('sim.io.unforceAll');
 await call('sim.io.pulse', 'CAM1.TRIG'); await call('sim.io.rename', pusher.id, 'PU_NG');
 const sq2 = await call('sim.seq.add', { steps: [{ next: 'TRUE' }] }); await call('sim.seq.remove', sq2.id);
+// round 10 (B3): the sequence templates
+await call('sim.seq.templates'); const sq3 = await call('sim.seq.fromTemplate', 'conveyor-stop', { sensor: eye.id, conveyor: conv.id }, { wait: 1 }); await call('sim.seq.remove', sq3.id);
 await call('sim.mates.types');
 const ef = await call('sim.mates.features', conv.id, { kind: 'plane', normal: [0, 0, 1], near: [0, 0, 800], limit: 1 });
 const box = await call('sim.line.add', { preset: 'box', pos: [0, -1500, 0] });
