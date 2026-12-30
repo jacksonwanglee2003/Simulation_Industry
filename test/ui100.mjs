@@ -242,6 +242,22 @@ const r2 = await call('sim.logic.add', { name: 'Reject', when: { type: 'camera',
 const r3 = await call('sim.logic.add', { name: 'Spare', enabled: false, when: { type: 'timer', every: 5 }, then: [{ do: 'wait', s: 1 }] });
 await call('sim.logic.schema'); await call('sim.logic.list'); await call('sim.logic.get', r1.id); await call('sim.logic.check');
 await call('sim.logic.update', r3.id, { enabled: true, name: 'Spare 2' }); await call('sim.logic.remove', r3.id);
+// round 10 (B1): the Program (sim.seq) and the I/O tags (sim.io)
+await call('sim.seq.schema'); await call('sim.seq.addVar', { name: 'nParts', type: 'INT', init: 0 }); await call('sim.seq.vars');
+const sq = await call('sim.seq.add', { name: 'Feed', steps: [{ actions: [{ q: 'N', sig: 'CV1.RUN' }, { q: 'INC', sig: 'nParts' }], next: 'PE1.ON' }, { timeout: 5, next: 'S1.T > 1' }] });
+await call('sim.seq.list'); await call('sim.seq.get', sq.tag); await call('sim.seq.update', sq.id, { name: 'Feed 2' });
+const st1 = await call('sim.seq.addStep', sq.id, { name: 'Wait' }, { after: 'S1' }); await call('sim.seq.updateStep', st1.ref, { timeout: 2 });
+const tr1 = await call('sim.seq.addTrans', sq.id, { from: 'S1', to: 'S2', cond: 'nParts > 3' }); await call('sim.seq.updateTrans', tr1.ref, { delay: 0.5 });
+await call('sim.seq.removeTrans', tr1.ref); await call('sim.seq.removeStep', st1.ref); await call('sim.seq.renumber', sq.id);
+await call('sim.seq.updateVar', 'nParts', { desc: 'parts' }); await call('sim.seq.addVar', { name: 'bSpare', type: 'BOOL' }); await call('sim.seq.removeVar', 'bSpare');
+await call('sim.seq.setText', await call('sim.seq.text')); await call('sim.seq.check'); await call('sim.seq.setAuto', true);
+await call('sim.seq.stepMode', true); await call('sim.seq.next'); await call('sim.seq.stepMode', false);
+await call('sim.seq.stop'); await call('sim.seq.start'); await call('sim.seq.ack'); await call('sim.seq.reset'); await call('sim.seq.start'); await call('sim.seq.state');
+await call('sim.io.list'); await call('sim.io.list', { dir: 'in', used: true }); await call('sim.io.get', 'pe1.on'); await call('sim.io.read', 'nParts');
+await call('sim.io.setAddr', 'PE1.ON', 'I0.0'); await call('sim.io.assign', { all: true }); await call('sim.io.setStyle', 'siemens'); await call('sim.io.exportCsv');
+await call('sim.io.force', 'PE1.ON', true); await call('sim.io.forces'); await call('sim.io.unforce', 'PE1.ON'); await call('sim.io.force', 'CV1.RUN', false); await call('sim.io.unforceAll');
+await call('sim.io.pulse', 'CAM1.TRIG'); await call('sim.io.rename', pusher.id, 'PU_NG');
+const sq2 = await call('sim.seq.add', { steps: [{ next: 'TRUE' }] }); await call('sim.seq.remove', sq2.id);
 await call('sim.mates.types');
 const ef = await call('sim.mates.features', conv.id, { kind: 'plane', normal: [0, 0, 1], near: [0, 0, 800], limit: 1 });
 const box = await call('sim.line.add', { preset: 'box', pos: [0, -1500, 0] });
@@ -350,6 +366,7 @@ const editors = {
   'sim.line.remove': [c0], 'sim.line.duplicate': [c0], 'sim.line.detach': [c0], 'sim.line.attach': [L[1].id, { to: c0 }], 'sim.line.loadSample': [],
   'sim.app.undo': [], 'sim.app.redo': [], 'sim.app.new': [], 'sim.app.setTitle': ['x'], 'sim.app.loadDocument': [{ app: 'vsim3d', v: 2, items: [] }], 'sim.app.batch': [() => 1],
   'sim.logic.add': [{ when: { type: 'start' }, then: [{ do: 'wait', s: 1 }] }],
+  'sim.seq.add': [{ steps: [{ next: 'TRUE' }] }], 'sim.seq.addVar': [{ name: 'nRun', type: 'INT' }], 'sim.seq.setText': ['PROGRAM AUTO\n'], 'sim.seq.setAuto': [false], 'sim.io.setStyle': ['mitsubishi'], 'sim.io.assign': [],
   'sim.library.insert': [lib0, { pos: [0, 3000, 0] }],
 };
 const notRunning = [];

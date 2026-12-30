@@ -40,12 +40,12 @@ G('list', {
 G('get', {
   summary: "One signal by its key (any case: 'pe1.on'), as sim.io.list() gives it.",
   params: [{ name: 'key', type: 'string', required: true, key: true, desc: "Signal key ('PE1.ON', 'OP.START')" }],
-  returns: '{ key, tag, sig, item, name, type, kind, dir, dtype, mode, unit, desc, addr, value, forced }', example: "sim.io.get('cyl1.at_ext').value",
+  returns: '{ key, tag, sig, item, name, type, kind, dir, dtype, mode, unit, desc, addr, value, forced }', example: "sim.io.get('cv1.run').value",
 }, key => rowJSON(needRow('sim.io.get', key)));
 G('read', {
   summary: "The value of a name now, as a sequence reads it (forces included): a signal (PE1.ON), a system signal (SYS.T), a variable (nParts), a sequence's step flag or cycle count (SEQ1.S2.X, SEQ1.CYCLES). BOOL as true / false; null when not available.",
   params: [{ name: 'key', type: 'string', required: true, key: true, desc: "A name ('PE1.ON', 'nParts', 'SEQ1.S2.X')" }],
-  returns: 'boolean | number | null', example: "sim.run.advance(5); sim.io.read('PE1.COUNT')",
+  returns: 'boolean | number | null', example: "sim.run.advance(1); sim.io.read('CV1.RUNNING')",
 }, key => {
   const full = 'sim.io.read';
   if (!key.trim()) fail('BAD_ARG', `${full}: give a name ('PE1.ON')`);
@@ -60,7 +60,7 @@ G('read', {
 G('rename', {
   summary: "Give a component a new tag (PE1 → PE_IN): every reference in the program is rewritten (conditions token by token, so PE10 stays; action signals; addresses), forces follow. Tags are case-insensitive and unique among components, sequences and variables. One Undo step.",
   params: [{ name: 'id', type: 'string', required: true, desc: 'Component id' }, { name: 'tag', type: 'string', required: true, desc: 'New tag (a letter, then letters, digits or _ ; 16 at most)' }],
-  returns: '{ tag, renamed }', example: "sim.io.rename(eye.id, 'PE_IN')",
+  returns: '{ tag, renamed }', example: "const cv = sim.line.list({ type: 'conveyor' }).pop(); sim.io.rename(cv.id, 'CV_OUT')",
 }, (id, tag) => {
   const full = 'sim.io.rename'; idle(full); const it = need(full, id);
   if (!autoTags(prog(), S.doc.items).has(it.id)) fail('BAD_ARG', `${full}: ${it.name} has no signals, so it has no tag`);
@@ -71,7 +71,7 @@ G('rename', {
 G('setAddr', {
   summary: "The PLC address of a signal, in the address style of the line (sim.io.setStyle): Siemens I0.0 (inputs), Q0.0 (outputs), IW64 / QW64 (analog); Mitsubishi X0 / Y0 (octal), D100 / D200. null clears it. An address already used, of the wrong style or of the wrong direction is BAD_ARG. Addresses are labels: they never change the simulation. One Undo step.",
   params: [{ name: 'key', type: 'string', required: true, key: true, desc: "Signal key ('PE1.ON')" }, { name: 'addr', type: 'string', desc: "The address ('I0.0'), or null to clear it" }],
-  returns: 'the signal, as sim.io.get(key)', example: "sim.io.setAddr('PE1.ON', 'I0.0')",
+  returns: 'the signal, as sim.io.get(key)', example: "sim.io.setAddr('CV1.RUN', 'Q0.0')",
 }, (key, addr) => {
   const full = 'sim.io.setAddr'; idle(full); const r0 = needRow(full, key);
   if (addr != null) { const why = addrRefusal(prog(), r0.key, addr); if (why) fail('BAD_ARG', `${full}: ${why}`); }
@@ -98,8 +98,8 @@ G('assign', {
 });
 G('force', {
   summary: "Force a signal of a component (commissioning): an input is seen by the sequences with this value (Line Logic rules still react to the sensor itself); an output is written to the equipment with it, whatever the program says, also with no program, while the simulation steps (Play, Step, advance). BOOL: true / false; INT / REAL: a number. Works before, during and after a run; forces stay across Reset and are never saved. System signals can not be forced.",
-  params: [{ name: 'key', type: 'string', required: true, key: true, desc: "Signal key ('PE1.ON', 'CYL1.EXT')" }, { name: 'value', type: 'boolean|number', required: true, desc: 'The forced value' }],
-  returns: '{ key, value }', example: "sim.io.force('CYL1.EXT', true); sim.run.advance(1)",
+  params: [{ name: 'key', type: 'string', required: true, key: true, desc: "Signal key ('PE1.ON', 'CYL1.EXT')" }, { name: 'value', type: 'number|boolean', required: true, desc: 'The forced value' }],
+  returns: '{ key, value }', example: "sim.io.force('CV1.RUN', false); sim.run.advance(1) // a cylinder: sim.io.force('CYL1.EXT', true)",
 }, (key, value) => {
   const full = 'sim.io.force', r = needRow(full, key);
   if (!r.id) fail('BAD_ARG', `${full}: ${r.key} is a system signal: it can not be forced (press the operator buttons: sim.seq.start(), stop(), reset(), next())`);
@@ -110,7 +110,7 @@ G('force', {
 });
 G('unforce', {
   summary: 'Remove the force of a signal: an input reads its sensor again; an output goes back to what the program writes (a level output no program writes is released).',
-  params: [{ name: 'key', type: 'string', required: true, key: true, desc: 'Signal key' }], returns: '{ key }', example: "sim.io.unforce('CYL1.EXT')",
+  params: [{ name: 'key', type: 'string', required: true, key: true, desc: 'Signal key' }], returns: '{ key }', example: "sim.io.unforce('CV1.RUN')",
 }, key => { const r = needRow('sim.io.unforce', key); forceSet(world, r.key, null); return { key: r.key }; });
 G('unforceAll', {
   summary: 'Remove every force (Clear forces in the I/O Tags tab).', params: [], returns: '{ removed: n }', example: 'sim.io.unforceAll()',

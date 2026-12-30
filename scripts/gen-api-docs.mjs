@@ -39,6 +39,8 @@ const NS = {
   mates: 'SolidWorks-style mates in Layout, Assembly and Library: types, the features of a component, add/update (suppressed too)/remove, degrees of freedom.',
   run: 'The Motion Study: play, pause, step, advance, reset, poses, the state of the equipment now (axes, tables, conveyors, photo eyes, pushers, cameras), inspection, events, statistics since the run started and the event log as CSV.',
   logic: 'Line Logic: IF-THEN rules between photo eyes, cameras, timers and the equipment (conveyors, Triggered axes and tables, cameras, reject pushers).',
+  seq: 'The Program: Sequences (SFC machine cycles: steps with actions, transitions with conditions), variables, the program as text, the operator panel (Start, Stop, Reset, Step mode, Next, Ack) and the state of the run.',
+  io: 'The I/O tags of the line: every signal a program reads or writes (PE1.ON, CV1.RUN, CYL1.EXT), PLC addresses (Siemens / Mitsubishi), values now, forcing and jogging, CSV export.',
   view: 'The 3D view: standard views, fit, camera, screenshot, theme, view toggles.',
   record: 'Video of the 3D view.',
   assembly: 'The Assembly environment: insert parts and STEP, components, Move/Rotate Component, sub-assemblies, Exploded View, BOM, Positions, Interference Detection, patterns, Export STEP, Save to Library, Add Motion.',

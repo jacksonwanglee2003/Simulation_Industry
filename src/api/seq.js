@@ -54,6 +54,15 @@ const needTrans = (full, c, tid) => {
   return t;
 };
 
+// a step or transition by its ref 'SEQ1.S2' / 'SEQ1.T0': the sequence (id or tag), a dot, the step / transition id
+function needRef(full, ref, what) {
+  const S_ = what === 'step', ex = S_ ? "'SEQ1.S2'" : "'SEQ1.T0'";
+  if (typeof ref !== 'string' || !/^[^.\s]+\.[A-Za-z]\d{1,4}$/.test(ref.trim())) fail('BAD_ARG', `${full}: id must be a ${what} ref: the sequence id or tag, a dot and the ${what} id (${ex}), got ${shown(ref)}`);
+  const [cid, xid] = ref.trim().split('.'), c = needChart(full, cid);
+  return { c, x: S_ ? needStep(full, c, xid) : needTrans(full, c, xid) };
+}
+const refOf = (c, x) => `${c.tag}.${x.id}`;
+
 // ---- strict checks of what a script gives
 function known(full, what, o, fields, extra = '') {
   const bad = Object.keys(o).filter(k => !fields.includes(k));
@@ -174,7 +183,7 @@ G('list', {
 G('get', {
   summary: 'One sequence by id or tag (any case): its steps and transitions, problems, its text (as the Text tab shows it) and its state in the run (active steps with their time, cycles, alarm).',
   params: [{ name: 'id', type: 'string', required: true, desc: "Sequence id or tag ('SEQ1')" }],
-  returns: '{ id, name, tag, enabled, fault, cycle, steps, trans, problems, text, runtime: { active: [{ step, t }], cycles, alarm } }', example: "sim.seq.get('SEQ1').runtime.active",
+  returns: '{ id, name, tag, enabled, fault, cycle, steps, trans, problems, text, runtime: { active: [{ step, t }], cycles, alarm } }', example: "const s = sim.seq.add({ steps: [{ actions: [{ q: 'N', sig: 'CV1.RUN' }], next: 'S0.T > 2' }, { next: 'S1.T > 1' }] }); sim.seq.get(s.tag).runtime.active",
 }, id => chartJSON(needChart('sim.seq.get', id)));
 G('add', {
   summary: "Add a sequence (a machine cycle). steps: [{ id?, name?, init?, timeout?, actions?, next? }]; actions: [{ q: 'N'|'S'|'R'|'P', sig } | { q: 'D'|'L', sig, t } | { q: 'SET', sig, expr } | { q: 'INC'|'DEC', sig } | { q: 'LOG'|'ALARM', text }]; trans: [{ id?, from, to, cond, delay? }]. Sugar: step.next = a condition makes a transition from that step to the next one in the list (the last to the first), so a cycle is a list of steps each with 'wait until'. The first step is initial when none is. Step ids default S0, S1... in order. An unknown field, a bad qualifier, a condition that does not parse or type, an unknown tag or signal, writing an input, RET on a single solenoid cylinder: BAD_ARG with details.problems; warnings are accepted and listed in problems. One Undo step; saved in the line file.",
@@ -183,7 +192,7 @@ G('add', {
     { name: 'chart.cycle', type: 'string', desc: 'The step a cycle starts at (default the first initial step): each time a transition enters it, a cycle is counted' },
     { name: 'chart.steps', type: 'object[]', required: true, desc: 'The steps in order' }, { name: 'chart.trans', type: 'object[]', desc: 'The transitions in priority order' }],
   returns: 'the sequence, as sim.seq.get(id)',
-  example: "sim.seq.add({ name: 'Cylinder cycle', steps: [{ name: 'Extend', actions: [{ q: 'N', sig: 'CYL1.EXT' }], next: 'CYL1.AT_EXT' }, { name: 'Retract', next: 'CYL1.AT_RET' }] })",
+  example: "sim.seq.add({ name: 'Index cycle', steps: [{ name: 'Index', timeout: 5, actions: [{ q: 'P', sig: 'RT1.INDEX' }], next: 'RT1.INPOS AND S0.T > 0.1' }, { name: 'Dwell', next: 'S1.T > 1' }] }) // a cylinder: [{ actions: [{ q: 'N', sig: 'CYL1.EXT' }], next: 'CYL1.AT_EXT' }, { next: 'CYL1.AT_RET' }]",
 }, c => {
   const full = 'sim.seq.add'; idle(full); checkChart(full, c);
   if (c.steps === undefined) fail('BAD_ARG', `${full}: steps is required: a list of at least one step ([{ actions, next }])`);
@@ -203,7 +212,7 @@ G('update', {
   params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string', desc: 'Name' }, { name: 'patch.tag', type: 'string', desc: 'Tag' },
     { name: 'patch.enabled', type: 'boolean', desc: 'false: does not run' }, { name: 'patch.fault', type: 'string', desc: "'stop' | 'warn'" }, { name: 'patch.cycle', type: 'string', desc: 'The step a cycle starts at' },
     { name: 'patch.steps', type: 'object[]', desc: 'The steps (whole list)' }, { name: 'patch.trans', type: 'object[]', desc: 'The transitions (whole list)' }],
-  returns: 'the sequence, as sim.seq.get(id)', example: "sim.seq.update('SEQ1', { enabled: false })",
+  returns: 'the sequence, as sim.seq.get(id)', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }] }); sim.seq.update(s.id, { name: 'Spare', enabled: false })",
 }, (id, patch) => {
   const full = 'sim.seq.update'; idle(full); const c0 = needChart(full, id); checkChart(full, patch, true);
   const p = draft(), c = chartIn(p, c0.id);
@@ -222,7 +231,7 @@ G('update', {
 });
 G('remove', {
   summary: 'Delete a sequence. One Undo step.', params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }],
-  returns: '{ removed: [id] }', example: "sim.seq.remove('SEQ2')",
+  returns: '{ removed: [id] }', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }] }); sim.seq.remove(s.id)",
 }, id => {
   const full = 'sim.seq.remove'; idle(full); const c = needChart(full, id), p = draft();
   p.charts = p.charts.filter(x => x.id !== c.id); commit(full, p, null, () => false); return { removed: [c.id] };
@@ -233,7 +242,7 @@ const stepParams = [{ name: 'step', type: 'object', required: true }, { name: 's
 G('addStep', {
   summary: "Add a step to a sequence, after opts.after (default: at the end). It has no transitions yet: add them with addTrans. Its actions are checked (BAD_ARG with details.problems on an error). One Undo step.",
   params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, ...stepParams, { name: 'opts', type: 'object' }, { name: 'opts.after', type: 'string', desc: 'The step it comes after in the list' }],
-  returns: '{ id, name, init, timeout, actions, problems }', example: "sim.seq.addStep('SEQ1', { name: 'Dwell', timeout: 5 }, { after: 'S2' })",
+  returns: "{ id, name, init, timeout, actions, ref, problems } (ref: 'SEQ1.S4', the id updateStep / removeStep take)", example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }] }); sim.seq.addStep(s.id, { name: 'Dwell', timeout: 5 }, { after: 'S0' })",
 }, (id, step, o = {}) => {
   const full = 'sim.seq.addStep'; idle(full); const c0 = needChart(full, id); checkStep(full, 'step', step);
   if (step.next !== undefined) fail('BAD_ARG', `${full}: step.next is for add / update (whole lists); here add the transition with sim.seq.addTrans`);
@@ -245,31 +254,32 @@ G('addStep', {
   const k = o.after != null ? c.steps.findIndex(x => x.id === up(o.after)) + 1 : c.steps.length;
   c.steps.splice(k, 0, { name: '', init: false, timeout: 0, actions: [], ...s });
   commit(full, p, c.id, x => x.step === s.id);
-  const st = chartOf(c.id).steps.find(x => x.id === s.id);
-  return { ...stepJSON(st), problems: problemsOf(prog(), c.id).filter(x => x.step === s.id) };
+  const c1 = chartOf(c.id), st = c1.steps.find(x => x.id === s.id);
+  return { ...stepJSON(st), ref: refOf(c1, st), problems: problemsOf(prog(), c.id).filter(x => x.step === s.id) };
 });
 G('updateStep', {
-  summary: 'Change a step: name, init, timeout, actions (the list replaced whole). One Undo step.',
-  params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, { name: 'stepId', type: 'string', required: true, desc: "Step id ('S2')" }, { name: 'patch', type: 'object', required: true },
+  summary: "Change a step, named by its ref 'SEQ1.S2' (the sequence id or tag, a dot, the step id): name, init, timeout, actions (the list replaced whole). One Undo step.",
+  params: [{ name: 'id', type: 'string', required: true, desc: "The step's ref: 'SEQ1.S2'" }, { name: 'patch', type: 'object', required: true },
     { name: 'patch.name', type: 'string', desc: 'Name' }, { name: 'patch.init', type: 'boolean', desc: 'Initial step' }, { name: 'patch.timeout', type: 'number', desc: 'Watchdog (s), 0 = none' }, { name: 'patch.actions', type: 'object[]', desc: 'Actions (whole list)' }],
-  returns: '{ id, name, init, timeout, actions, problems }', example: "sim.seq.updateStep('SEQ1', 'S1', { actions: [{ q: 'N', sig: 'PU1.EXT' }], timeout: 3 })",
-}, (id, sid, patch) => {
-  const full = 'sim.seq.updateStep'; idle(full); const c0 = needChart(full, id); needStep(full, c0, sid); checkStep(full, 'patch', patch, true);
-  const p = draft(), c = chartIn(p, c0.id), s = c.steps.find(x => x.id === up(sid));
+  returns: '{ id, name, init, timeout, actions, ref, problems }', example: "const s = sim.seq.add({ steps: [{ next: 'S0.T > 1' }] }); sim.seq.updateStep(s.tag + '.S0', { actions: [{ q: 'N', sig: 'CV1.RUN' }], timeout: 3 })",
+}, (ref, patch) => {
+  const full = 'sim.seq.updateStep'; idle(full); const { c: c0, x: s0 } = needRef(full, ref, 'step'); checkStep(full, 'patch', patch, true);
+  const p = draft(), c = chartIn(p, c0.id), s = c.steps.find(x => x.id === s0.id);
   Object.assign(s, patch, patch.name !== undefined ? { name: patch.name.trim() } : {});
   commit(full, p, c.id, x => x.step === s.id || (x.msg || '').startsWith('No initial step'));
-  return { ...stepJSON(chartOf(c.id).steps.find(x => x.id === s.id)), problems: problemsOf(prog(), c.id).filter(x => x.step === s.id) };
+  const c1 = chartOf(c.id), st = c1.steps.find(x => x.id === s.id);
+  return { ...stepJSON(st), ref: refOf(c1, st), problems: problemsOf(prog(), c.id).filter(x => x.step === s.id) };
 });
 G('removeStep', {
-  summary: 'Delete a step; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. One Undo step.',
-  params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, { name: 'stepId', type: 'string', required: true, desc: 'Step id' }],
-  returns: '{ removed: [stepId, ...transition ids] }', example: "sim.seq.removeStep('SEQ1', 'S3')",
-}, (id, sid) => {
-  const full = 'sim.seq.removeStep'; idle(full); const c0 = needChart(full, id); needStep(full, c0, sid);
-  const p = draft(), c = chartIn(p, c0.id), removed = removeStepIn(c, sid);
+  summary: "Delete a step, named by its ref 'SEQ1.S2'; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. One Undo step.",
+  params: [{ name: 'id', type: 'string', required: true, desc: "The step's ref: 'SEQ1.S2'" }],
+  returns: '{ removed: [stepId, ...transition ids] }', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.removeStep(s.tag + '.S1') // → { removed: ['S1', 'T0', 'T1'] }",
+}, ref => {
+  const full = 'sim.seq.removeStep'; idle(full); const { c: c0, x: s0 } = needRef(full, ref, 'step');
+  const p = draft(), c = chartIn(p, c0.id), removed = removeStepIn(c, s0.id);
   commit(full, p, null, () => false); return { removed };
 });
-const transParams = (o) => [{ name: o, type: 'object', required: o === 'tr' }, ...(o === 'tr' ? [{ name: 'tr.id', type: 'string', desc: "Transition id ('T4'; default the next free)" }] : []),
+const transParams = (o) => [{ name: o, type: 'object', required: true }, ...(o === 'tr' ? [{ name: 'tr.id', type: 'string', desc: "Transition id ('T4'; default the next free)" }] : []),
   { name: `${o}.from`, type: 'string|string[]', required: o === 'tr', desc: "The step(s) it leaves ('S0', or ['S2', 'S5'] to join parallel branches)" },
   { name: `${o}.to`, type: 'string|string[]', required: o === 'tr', desc: "The step(s) it activates ('S1', or ['S2', 'S5'] for a parallel split)" },
   { name: `${o}.cond`, type: 'string', required: o === 'tr', desc: "The condition: a BOOL expression ('PE1.ON AND NOT CYL1.BUSY', 'TRUE')" },
@@ -277,7 +287,7 @@ const transParams = (o) => [{ name: o, type: 'object', required: o === 'tr' }, .
 G('addTrans', {
   summary: 'Add a transition to a sequence (at the end of its list: transitions leaving the same step are tried in list order). Its condition is checked (BAD_ARG with details.problems on an error). One Undo step.',
   params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, ...transParams('tr')],
-  returns: '{ id, from, to, cond, delay, problems }', example: "sim.seq.addTrans('SEQ1', { from: 'S2', to: 'S0', cond: 'CYL1.AT_RET', delay: 0.2 })",
+  returns: "{ id, from, to, cond, delay, ref, problems } (ref: 'SEQ1.T4', the id updateTrans / removeTrans take)", example: "const s = sim.seq.add({ steps: [{ name: 'Wait' }, { name: 'Run', actions: [{ q: 'N', sig: 'CV1.RUN' }], next: 'S1.T > 2' }] }); sim.seq.addTrans(s.id, { from: 'S0', to: 'S1', cond: 'AX1.AT_A', delay: 0.2 })",
 }, (id, tr) => {
   const full = 'sim.seq.addTrans'; idle(full); const c0 = needChart(full, id); checkTrans(full, 'tr', tr);
   const p = draft(), c = chartIn(p, c0.id); if (c.trans.length >= LIMITS.trans) fail('REFUSED', `${full}: a sequence has at most ${LIMITS.trans} transitions`);
@@ -286,30 +296,32 @@ G('addTrans', {
   if (t.id === undefined) t.id = freeId('T', used);
   c.trans.push({ delay: 0, ...t });
   commit(full, p, c.id, x => x.trans === t.id);
-  return { ...transJSON(chartOf(c.id).trans.find(x => x.id === t.id)), problems: problemsOf(prog(), c.id).filter(x => x.trans === t.id) };
+  const c1 = chartOf(c.id), tt = c1.trans.find(x => x.id === t.id);
+  return { ...transJSON(tt), ref: refOf(c1, tt), problems: problemsOf(prog(), c.id).filter(x => x.trans === t.id) };
 });
 G('updateTrans', {
-  summary: 'Change a transition: from, to, cond, delay. One Undo step.',
-  params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, { name: 'transId', type: 'string', required: true, desc: "Transition id ('T1')" }, ...transParams('patch')],
-  returns: '{ id, from, to, cond, delay, problems }', example: "sim.seq.updateTrans('SEQ1', 'T0', { cond: 'PE1.ON AND RT1.INPOS' })",
-}, (id, tid, patch) => {
-  const full = 'sim.seq.updateTrans'; idle(full); const c0 = needChart(full, id); needTrans(full, c0, tid); checkTrans(full, 'patch', patch, true);
-  const p = draft(), c = chartIn(p, c0.id), t = c.trans.find(x => x.id === up(tid));
+  summary: "Change a transition, named by its ref 'SEQ1.T0' (the sequence id or tag, a dot, the transition id): from, to, cond, delay. One Undo step.",
+  params: [{ name: 'id', type: 'string', required: true, desc: "The transition's ref: 'SEQ1.T0'" }, ...transParams('patch')],
+  returns: '{ id, from, to, cond, delay, ref, problems }', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.updateTrans(s.tag + '.T0', { cond: 'RT1.INPOS AND AX1.INPOS' })",
+}, (ref, patch) => {
+  const full = 'sim.seq.updateTrans'; idle(full); const { c: c0, x: t0 } = needRef(full, ref, 'transition'); checkTrans(full, 'patch', patch, true);
+  const p = draft(), c = chartIn(p, c0.id), t = c.trans.find(x => x.id === t0.id);
   Object.assign(t, docTrans(patch));
   commit(full, p, c.id, x => x.trans === t.id);
-  return { ...transJSON(chartOf(c.id).trans.find(x => x.id === t.id)), problems: problemsOf(prog(), c.id).filter(x => x.trans === t.id) };
+  const c1 = chartOf(c.id), tt = c1.trans.find(x => x.id === t.id);
+  return { ...transJSON(tt), ref: refOf(c1, tt), problems: problemsOf(prog(), c.id).filter(x => x.trans === t.id) };
 });
 G('removeTrans', {
-  summary: 'Delete a transition. One Undo step.', params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }, { name: 'transId', type: 'string', required: true, desc: 'Transition id' }],
-  returns: '{ removed: [transId] }', example: "sim.seq.removeTrans('SEQ1', 'T3')",
-}, (id, tid) => {
-  const full = 'sim.seq.removeTrans'; idle(full); const c0 = needChart(full, id), t0 = needTrans(full, c0, tid);
+  summary: "Delete a transition, named by its ref 'SEQ1.T0'. One Undo step.", params: [{ name: 'id', type: 'string', required: true, desc: "The transition's ref: 'SEQ1.T0'" }],
+  returns: '{ removed: [transId] }', example: "const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.removeTrans(s.tag + '.T1')",
+}, ref => {
+  const full = 'sim.seq.removeTrans'; idle(full); const { c: c0, x: t0 } = needRef(full, ref, 'transition');
   const p = draft(), c = chartIn(p, c0.id); c.trans = c.trans.filter(x => x.id !== t0.id);
   commit(full, p, null, () => false); return { removed: [t0.id] };
 });
 G('renumber', {
   summary: 'Renumber the steps S0, S1... and the transitions T0, T1... in list order; every reference is rewritten (transitions, CYCLE, S3.X in conditions, SEQ1.S3.X in other sequences). One Undo step.',
-  params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }], returns: 'the sequence, as sim.seq.get(id)', example: "sim.seq.renumber('SEQ1').steps.map(s => s.id)",
+  params: [{ name: 'id', type: 'string', required: true, desc: 'Sequence id or tag' }], returns: 'the sequence, as sim.seq.get(id)', example: "const s = sim.seq.add({ steps: [{ id: 'S10', next: 'TRUE' }, { id: 'S20', next: 'S20.T > 1' }] }); sim.seq.renumber(s.id).steps.map(x => x.id) // → ['S0', 'S1']",
 }, id => {
   const full = 'sim.seq.renumber'; idle(full); const c0 = needChart(full, id), p = draft();
   renumberIn(p, chartIn(p, c0.id)); commit(full, p, null, () => false); return chartJSON(chartOf(c0.id));
@@ -349,7 +361,7 @@ G('vars', {
 G('addVar', {
   summary: 'Add a variable. Names are case-insensitive and unique among variables, component tags and sequence tags. One Undo step.',
   params: [{ name: 'v', type: 'object', required: true }, { name: 'v.name', type: 'string', required: true, key: true, desc: 'Name (a letter, then letters, digits or _ ; 24 at most)' },
-    { name: 'v.type', type: 'string', required: true, desc: "'BOOL' | 'INT' | 'REAL'" }, { name: 'v.init', type: 'boolean|number', desc: 'Initial value (BOOL: true / false; INT: a whole number; default false / 0)' }, { name: 'v.desc', type: 'string', desc: 'Description' }],
+    { name: 'v.type', type: 'string', required: true, desc: "'BOOL' | 'INT' | 'REAL'" }, { name: 'v.init', type: 'number|boolean', desc: 'Initial value (BOOL: true / false; INT: a whole number; default false / 0)' }, { name: 'v.desc', type: 'string', desc: 'Description' }],
   returns: '{ name, type, init, desc, value }', example: "sim.seq.addVar({ name: 'nParts', type: 'INT', init: 0, desc: 'parts moved' })",
 }, v => {
   const full = 'sim.seq.addVar'; idle(full); checkVar(full, v, false); checkInit(full, v.type, v.init);
@@ -360,9 +372,9 @@ G('addVar', {
 });
 G('updateVar', {
   summary: 'Change a variable: name (every reference is rewritten), type, initial value, description. One Undo step.',
-  params: [{ name: 'name', type: 'string', required: true, key: true, desc: 'Variable name' }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string', key: true, desc: 'New name' },
-    { name: 'patch.type', type: 'string', desc: "'BOOL' | 'INT' | 'REAL'" }, { name: 'patch.init', type: 'boolean|number', desc: 'Initial value' }, { name: 'patch.desc', type: 'string', desc: 'Description' }],
-  returns: '{ name, type, init, desc, value }', example: "sim.seq.updateVar('nParts', { init: 10 })",
+  params: [{ name: 'id', type: 'string', required: true, desc: 'The variable (its name, any case)' }, { name: 'patch', type: 'object', required: true }, { name: 'patch.name', type: 'string', key: true, desc: 'New name' },
+    { name: 'patch.type', type: 'string', desc: "'BOOL' | 'INT' | 'REAL'" }, { name: 'patch.init', type: 'number|boolean', desc: 'Initial value' }, { name: 'patch.desc', type: 'string', desc: 'Description' }],
+  returns: '{ name, type, init, desc, value }', example: "sim.seq.addVar({ name: 'nDone', type: 'INT' }); sim.seq.updateVar('nDone', { init: 10, desc: 'parts done' })",
 }, (name, patch) => {
   const full = 'sim.seq.updateVar'; idle(full); const v0 = needVar(full, name); checkVar(full, patch, true, v0.name);
   const type = patch.type || v0.type; checkInit(full, type, patch.init);
@@ -374,7 +386,7 @@ G('updateVar', {
 });
 G('removeVar', {
   summary: 'Delete a variable. Refused (BAD_ARG) while a sequence uses it: change those first. One Undo step.',
-  params: [{ name: 'name', type: 'string', required: true, key: true, desc: 'Variable name' }], returns: '{ removed: [name] }', example: "sim.seq.removeVar('nParts')",
+  params: [{ name: 'id', type: 'string', required: true, desc: 'The variable (its name, any case)' }], returns: '{ removed: [name] }', example: "sim.seq.addVar({ name: 'bSpare', type: 'BOOL' }); sim.seq.removeVar('bSpare')",
 }, name => {
   const full = 'sim.seq.removeVar'; idle(full); const v = needVar(full, name);
   if (progRefs(prog()).keys.has(up(v.name))) {
@@ -392,7 +404,7 @@ G('text', {
 G('setText', {
   summary: 'Replace the program (variables and sequences) by a text in the form sim.seq.text() gives. A line that does not parse is BAD_ARG with details.errors: [{ line, col, msg }]; a program with an error problem is BAD_ARG with details.problems. A sequence whose tag matches one of the line keeps its id. One Undo step.',
   params: [{ name: 'text', type: 'string', required: true, desc: 'The program text' }], returns: '{ charts, vars, problems }',
-  example: "sim.seq.setText(sim.seq.text().replace('TIMEOUT 3s', 'TIMEOUT 5s'))",
+  example: "sim.seq.setText(sim.seq.text().replace(/TIMEOUT 5s/g, 'TIMEOUT 6s'))",
 }, text => {
   const full = 'sim.seq.setText'; idle(full);
   const { prog: p, errors } = textToProg(text, prog());
@@ -402,7 +414,7 @@ G('setText', {
 });
 G('check', {
   summary: 'What is wrong with the program now: for each sequence with problems (and chart null for the program\'s own: variables), its problems (error: the sequence does not run; warn: it runs, for example a step with no transition out, a table not in Triggered mode).',
-  params: [], returns: '[{ chart: id | null, name, problems: [{ level, msg, step?, trans?, action? }] }]', example: 'sim.line.remove(eye.id); sim.seq.check()',
+  params: [], returns: '[{ chart: id | null, name, problems: [{ level, msg, step?, trans?, action? }] }]', example: "sim.seq.check().filter(c => c.problems.some(p => p.level === 'error'))",
 }, () => {
   const all = progProblems(prog(), S.doc.items, S.doc.logic), out = [];
   const top = all.filter(x => x.chart === null).map(({ chart, ...x }) => x); if (top.length) out.push({ chart: null, name: 'Program', problems: top });
@@ -432,6 +444,6 @@ G('stepMode', {
 }, on => { seqCmd(world, on ? 'stepOn' : 'stepOff', !S.play); return stateJSON(); });
 G('state', {
   summary: "The program's state: state ('idle' | 'run' | 'stop' | 'fault'; before a run the state it will start in), step mode, a pending Next, auto, the time, and for each sequence its active steps with their time (stepT), the last value of each transition's condition, its cycles (n, last / min / avg / max s) and its alarm; forces: the number of forced signals.",
-  params: [], returns: '{ state, stepMode, nextPending, auto, t, charts: [{ id, tag, name, enabled, skip, active, stepT, trans, cycles, alarm }], forces }', example: 'sim.run.advance(10); sim.seq.state().charts[0].active',
+  params: [], returns: '{ state, stepMode, nextPending, auto, t, charts: [{ id, tag, name, enabled, skip, active, stepT, trans, cycles, alarm }], forces }', example: 'sim.run.advance(2); sim.seq.state().charts.map(c => c.active)',
 }, stateJSON);
 void r3; void ACTION_FIELDS;

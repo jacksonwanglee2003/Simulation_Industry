@@ -1215,7 +1215,7 @@ sim.run.advance(3); sim.run.equipment().cameras[0].inView
 sim.run.events(opts?)
 ```
 
-What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id = product = the product, from, to), left the line at a belt end ('remove': id = product = the product, from), unloaded by a table ('unload': id = product = the product, from), a sensor's output turned ON or OFF ('sensor': id sensor, on, product (the product it detected; null for an encoder or cylinder switch), dur = how long it was ON (on the OFF row), value: what a measuring sensor read at that edge: mm (ultrasonic, laser, light curtain: the height of the highest beam blocked, with beams = how many), a colour #rrggbb (colour sensor), pulses (encoder)), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]; a line-scan camera's image of one product that crossed its line has scan: true and per product lines (lines in the image) and aspect (pixel length along the scan ÷ across: 1 square, > 1 squeezed, < 1 stretched; null when the image is not complete)), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them); the Program (sim.seq): a sequence step became active ('step': id = the sequence id, step, name), a cycle was counted ('cycle': id, n, dur s), an alarm ('alarm': id, step (null: the sequence has errors and does not run), msg), a LOG line ('log': id, step, msg), the operator state changed ('prog': state 'run' | 'stop' | 'idle' | 'fault'), a force was set or removed ('force': key, value, null when removed), a gripper or vacuum cup picked or placed a product ('pick': id = the tool, product; 'place': id, product, to = the carrier or null). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. product: the product id, on every event about a product (transfer, remove, unload, sensor, reject; on transfer, remove and unload it equals id, kept for compatibility), so e.product === pid follows one product. opts.names adds the names (as the event log shows them).
+What happened in the run so far, oldest first, with the time (s): a product passed from one conveyor or table to another ('transfer': id = product = the product, from, to), left the line at a belt end ('remove': id = product = the product, from), unloaded by a table ('unload': id = product = the product, from), a sensor's output turned ON or OFF ('sensor': id sensor, on, product (the product it detected; null for an encoder or cylinder switch), dur = how long it was ON (on the OFF row), value: what a measuring sensor read at that edge: mm (ultrasonic, laser, light curtain: the height of the highest beam blocked, with beams = how many), a colour #rrggbb (colour sensor), pulses (encoder)), a camera fired ('inspect': id camera, result 'OK'|'NG'|'none', products: [{ id, name, full, focus, result }]; a line-scan camera's image of one product that crossed its line has scan: true and per product lines (lines in the image) and aspect (pixel length along the scan ÷ across: 1 square, > 1 squeezed, < 1 stretched; null when the image is not complete)), a pusher pushed a product off ('reject': id pusher, product, from, to = the carrier it went to or null), a Line Logic rule fired ('rule': id rule, name; its actions may come later: a wait delays them); the Program (sim.seq): a sequence step became active ('step': id = the sequence id, step, name), a cycle was counted ('cycle': id, n, dur s), an alarm ('alarm': id, step (null: the sequence has errors and does not run), msg), a LOG line ('log': id, step, msg), the operator state changed ('prog': id null, state 'run' | 'stop' | 'idle' | 'fault'), a force was set or removed ('force': id null, key, value, null when removed), a gripper or vacuum cup picked or placed a product ('pick': id = the tool, product; 'place': id, product, to = the carrier or null). A product that left the line (remove, unload, or a reject with to: null) is gone until Reset: sim.run.poses() no longer lists it and sim.line.get(its id) is NOT_FOUND. product: the product id, on every event about a product (transfer, remove, unload, sensor, reject; on transfer, remove and unload it equals id, kept for compatibility), so e.product === pid follows one product. opts.names adds the names (as the event log shows them).
 
 Modes: `line`, `assembly`, `library`
 
@@ -1496,6 +1496,8 @@ sim.line.remove(eye.id); sim.logic.check()
 
 ### `sim.seq`
 
+The Program: Sequences (SFC machine cycles: steps with actions, transitions with conditions), variables, the program as text, the operator panel (Start, Stop, Reset, Step mode, Next, Ack) and the state of the run.
+
 [`seq.schema`](#simseqschema) · [`seq.list`](#simseqlist) · [`seq.get`](#simseqget) · [`seq.add`](#simseqadd) · [`seq.update`](#simsequpdate) · [`seq.remove`](#simseqremove) · [`seq.addStep`](#simseqaddstep) · [`seq.updateStep`](#simsequpdatestep) · [`seq.removeStep`](#simseqremovestep) · [`seq.addTrans`](#simseqaddtrans) · [`seq.updateTrans`](#simsequpdatetrans) · [`seq.removeTrans`](#simseqremovetrans) · [`seq.renumber`](#simseqrenumber) · [`seq.vars`](#simseqvars) · [`seq.addVar`](#simseqaddvar) · [`seq.updateVar`](#simsequpdatevar) · [`seq.removeVar`](#simseqremovevar) · [`seq.text`](#simseqtext) · [`seq.setText`](#simseqsettext) · [`seq.check`](#simseqcheck) · [`seq.setAuto`](#simseqsetauto) · [`seq.start`](#simseqstart) · [`seq.stop`](#simseqstop) · [`seq.reset`](#simseqreset) · [`seq.next`](#simseqnext) · [`seq.ack`](#simseqack) · [`seq.stepMode`](#simseqstepmode) · [`seq.state`](#simseqstate)
 
 #### sim.seq.schema
@@ -1547,7 +1549,7 @@ Modes: `line`
 Returns: `{ id, name, tag, enabled, fault, cycle, steps, trans, problems, text, runtime: { active: [{ step, t }], cycles, alarm } }`
 
 ```js
-sim.seq.get('SEQ1').runtime.active
+const s = sim.seq.add({ steps: [{ actions: [{ q: 'N', sig: 'CV1.RUN' }], next: 'S0.T > 2' }, { next: 'S1.T > 1' }] }); sim.seq.get(s.tag).runtime.active
 ```
 
 #### sim.seq.add
@@ -1574,7 +1576,7 @@ Modes: `line`
 Returns: `the sequence, as sim.seq.get(id)`
 
 ```js
-sim.seq.add({ name: 'Cylinder cycle', steps: [{ name: 'Extend', actions: [{ q: 'N', sig: 'CYL1.EXT' }], next: 'CYL1.AT_EXT' }, { name: 'Retract', next: 'CYL1.AT_RET' }] })
+sim.seq.add({ name: 'Index cycle', steps: [{ name: 'Index', timeout: 5, actions: [{ q: 'P', sig: 'RT1.INDEX' }], next: 'RT1.INPOS AND S0.T > 0.1' }, { name: 'Dwell', next: 'S1.T > 1' }] }) // a cylinder: [{ actions: [{ q: 'N', sig: 'CYL1.EXT' }], next: 'CYL1.AT_EXT' }, { next: 'CYL1.AT_RET' }]
 ```
 
 #### sim.seq.update
@@ -1602,7 +1604,7 @@ Modes: `line`
 Returns: `the sequence, as sim.seq.get(id)`
 
 ```js
-sim.seq.update('SEQ1', { enabled: false })
+const s = sim.seq.add({ steps: [{ next: 'TRUE' }] }); sim.seq.update(s.id, { name: 'Spare', enabled: false })
 ```
 
 #### sim.seq.remove
@@ -1622,7 +1624,7 @@ Modes: `line`
 Returns: `{ removed: [id] }`
 
 ```js
-sim.seq.remove('SEQ2')
+const s = sim.seq.add({ steps: [{ next: 'TRUE' }] }); sim.seq.remove(s.id)
 ```
 
 #### sim.seq.addStep
@@ -1647,57 +1649,55 @@ Modes: `line`
 | `opts` | object |  |  | Options: after |
 | `opts.after` | string |  |  | The step it comes after in the list |
 
-Returns: `{ id, name, init, timeout, actions, problems }`
+Returns: `{ id, name, init, timeout, actions, ref, problems } (ref: 'SEQ1.S4', the id updateStep / removeStep take)`
 
 ```js
-sim.seq.addStep('SEQ1', { name: 'Dwell', timeout: 5 }, { after: 'S2' })
+const s = sim.seq.add({ steps: [{ next: 'TRUE' }] }); sim.seq.addStep(s.id, { name: 'Dwell', timeout: 5 }, { after: 'S0' })
 ```
 
 #### sim.seq.updateStep
 
 ```js
-sim.seq.updateStep(id, stepId, patch)
+sim.seq.updateStep(id, patch)
 ```
 
-Change a step: name, init, timeout, actions (the list replaced whole). One Undo step.
+Change a step, named by its ref 'SEQ1.S2' (the sequence id or tag, a dot, the step id): name, init, timeout, actions (the list replaced whole). One Undo step.
 
 Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  | Sequence id or tag |
-| `stepId` | string | yes |  | Step id ('S2') |
+| `id` | string | yes |  | The step's ref: 'SEQ1.S2' |
 | `patch` | object | yes |  | The fields to change (the others stay): name, init, timeout, actions |
 | `patch.name` | string |  |  | Name |
 | `patch.init` | boolean |  |  | Initial step |
 | `patch.timeout` | number |  |  | Watchdog (s), 0 = none |
 | `patch.actions` | object[] |  |  | Actions (whole list) |
 
-Returns: `{ id, name, init, timeout, actions, problems }`
+Returns: `{ id, name, init, timeout, actions, ref, problems }`
 
 ```js
-sim.seq.updateStep('SEQ1', 'S1', { actions: [{ q: 'N', sig: 'PU1.EXT' }], timeout: 3 })
+const s = sim.seq.add({ steps: [{ next: 'S0.T > 1' }] }); sim.seq.updateStep(s.tag + '.S0', { actions: [{ q: 'N', sig: 'CV1.RUN' }], timeout: 3 })
 ```
 
 #### sim.seq.removeStep
 
 ```js
-sim.seq.removeStep(id, stepId)
+sim.seq.removeStep(id)
 ```
 
-Delete a step; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. One Undo step.
+Delete a step, named by its ref 'SEQ1.S2'; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. One Undo step.
 
 Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  | Sequence id or tag |
-| `stepId` | string | yes |  | Step id |
+| `id` | string | yes |  | The step's ref: 'SEQ1.S2' |
 
 Returns: `{ removed: [stepId, ...transition ids] }`
 
 ```js
-sim.seq.removeStep('SEQ1', 'S3')
+const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.removeStep(s.tag + '.S1') // → { removed: ['S1', 'T0', 'T1'] }
 ```
 
 #### sim.seq.addTrans
@@ -1720,57 +1720,55 @@ Modes: `line`
 | `tr.cond` | string | yes |  | The condition: a BOOL expression ('PE1.ON AND NOT CYL1.BUSY', 'TRUE') |
 | `tr.delay` | number |  |  | Seconds the condition must hold before it fires (default 0) |
 
-Returns: `{ id, from, to, cond, delay, problems }`
+Returns: `{ id, from, to, cond, delay, ref, problems } (ref: 'SEQ1.T4', the id updateTrans / removeTrans take)`
 
 ```js
-sim.seq.addTrans('SEQ1', { from: 'S2', to: 'S0', cond: 'CYL1.AT_RET', delay: 0.2 })
+const s = sim.seq.add({ steps: [{ name: 'Wait' }, { name: 'Run', actions: [{ q: 'N', sig: 'CV1.RUN' }], next: 'S1.T > 2' }] }); sim.seq.addTrans(s.id, { from: 'S0', to: 'S1', cond: 'AX1.AT_A', delay: 0.2 })
 ```
 
 #### sim.seq.updateTrans
 
 ```js
-sim.seq.updateTrans(id, transId, patch?)
+sim.seq.updateTrans(id, patch)
 ```
 
-Change a transition: from, to, cond, delay. One Undo step.
+Change a transition, named by its ref 'SEQ1.T0' (the sequence id or tag, a dot, the transition id): from, to, cond, delay. One Undo step.
 
 Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  | Sequence id or tag |
-| `transId` | string | yes |  | Transition id ('T1') |
-| `patch` | object |  |  | The fields to change (the others stay): from, to, cond, delay |
+| `id` | string | yes |  | The transition's ref: 'SEQ1.T0' |
+| `patch` | object | yes |  | The fields to change (the others stay): from, to, cond, delay |
 | `patch.from` | string\|string[] |  |  | The step(s) it leaves ('S0', or ['S2', 'S5'] to join parallel branches) |
 | `patch.to` | string\|string[] |  |  | The step(s) it activates ('S1', or ['S2', 'S5'] for a parallel split) |
 | `patch.cond` | string |  |  | The condition: a BOOL expression ('PE1.ON AND NOT CYL1.BUSY', 'TRUE') |
 | `patch.delay` | number |  |  | Seconds the condition must hold before it fires (default 0) |
 
-Returns: `{ id, from, to, cond, delay, problems }`
+Returns: `{ id, from, to, cond, delay, ref, problems }`
 
 ```js
-sim.seq.updateTrans('SEQ1', 'T0', { cond: 'PE1.ON AND RT1.INPOS' })
+const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.updateTrans(s.tag + '.T0', { cond: 'RT1.INPOS AND AX1.INPOS' })
 ```
 
 #### sim.seq.removeTrans
 
 ```js
-sim.seq.removeTrans(id, transId)
+sim.seq.removeTrans(id)
 ```
 
-Delete a transition. One Undo step.
+Delete a transition, named by its ref 'SEQ1.T0'. One Undo step.
 
 Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `id` | string | yes |  | Sequence id or tag |
-| `transId` | string | yes |  | Transition id |
+| `id` | string | yes |  | The transition's ref: 'SEQ1.T0' |
 
 Returns: `{ removed: [transId] }`
 
 ```js
-sim.seq.removeTrans('SEQ1', 'T3')
+const s = sim.seq.add({ steps: [{ next: 'TRUE' }, { next: 'TRUE' }] }); sim.seq.removeTrans(s.tag + '.T1')
 ```
 
 #### sim.seq.renumber
@@ -1790,7 +1788,7 @@ Modes: `line`
 Returns: `the sequence, as sim.seq.get(id)`
 
 ```js
-sim.seq.renumber('SEQ1').steps.map(s => s.id)
+const s = sim.seq.add({ steps: [{ id: 'S10', next: 'TRUE' }, { id: 'S20', next: 'S20.T > 1' }] }); sim.seq.renumber(s.id).steps.map(x => x.id) // → ['S0', 'S1']
 ```
 
 #### sim.seq.vars
@@ -1824,7 +1822,7 @@ Modes: `line`
 | `v` | object | yes |  | Fields: name, type, init, desc |
 | `v.name` | string | yes |  | Name (a letter, then letters, digits or _ ; 24 at most) |
 | `v.type` | string | yes |  | 'BOOL' \| 'INT' \| 'REAL' |
-| `v.init` | boolean\|number |  |  | Initial value (BOOL: true / false; INT: a whole number; default false / 0) |
+| `v.init` | number\|boolean |  |  | Initial value (BOOL: true / false; INT: a whole number; default false / 0) |
 | `v.desc` | string |  |  | Description |
 
 Returns: `{ name, type, init, desc, value }`
@@ -1836,7 +1834,7 @@ sim.seq.addVar({ name: 'nParts', type: 'INT', init: 0, desc: 'parts moved' })
 #### sim.seq.updateVar
 
 ```js
-sim.seq.updateVar(name, patch)
+sim.seq.updateVar(id, patch)
 ```
 
 Change a variable: name (every reference is rewritten), type, initial value, description. One Undo step.
@@ -1845,23 +1843,23 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `name` | string | yes |  | Variable name |
+| `id` | string | yes |  | The variable (its name, any case) |
 | `patch` | object | yes |  | The fields to change (the others stay): name, type, init, desc |
 | `patch.name` | string |  |  | New name |
 | `patch.type` | string |  |  | 'BOOL' \| 'INT' \| 'REAL' |
-| `patch.init` | boolean\|number |  |  | Initial value |
+| `patch.init` | number\|boolean |  |  | Initial value |
 | `patch.desc` | string |  |  | Description |
 
 Returns: `{ name, type, init, desc, value }`
 
 ```js
-sim.seq.updateVar('nParts', { init: 10 })
+sim.seq.addVar({ name: 'nDone', type: 'INT' }); sim.seq.updateVar('nDone', { init: 10, desc: 'parts done' })
 ```
 
 #### sim.seq.removeVar
 
 ```js
-sim.seq.removeVar(name)
+sim.seq.removeVar(id)
 ```
 
 Delete a variable. Refused (BAD_ARG) while a sequence uses it: change those first. One Undo step.
@@ -1870,12 +1868,12 @@ Modes: `line`
 
 | param | type | required | default | description |
 |---|---|---|---|---|
-| `name` | string | yes |  | Variable name |
+| `id` | string | yes |  | The variable (its name, any case) |
 
 Returns: `{ removed: [name] }`
 
 ```js
-sim.seq.removeVar('nParts')
+sim.seq.addVar({ name: 'bSpare', type: 'BOOL' }); sim.seq.removeVar('bSpare')
 ```
 
 #### sim.seq.text
@@ -1911,7 +1909,7 @@ Modes: `line`
 Returns: `{ charts, vars, problems }`
 
 ```js
-sim.seq.setText(sim.seq.text().replace('TIMEOUT 3s', 'TIMEOUT 5s'))
+sim.seq.setText(sim.seq.text().replace(/TIMEOUT 5s/g, 'TIMEOUT 6s'))
 ```
 
 #### sim.seq.check
@@ -1927,7 +1925,7 @@ Modes: `line`
 Returns: `[{ chart: id \| null, name, problems: [{ level, msg, step?, trans?, action? }] }]`
 
 ```js
-sim.line.remove(eye.id); sim.seq.check()
+sim.seq.check().filter(c => c.problems.some(p => p.level === 'error'))
 ```
 
 #### sim.seq.setAuto
@@ -2063,10 +2061,12 @@ Modes: `line`
 Returns: `{ state, stepMode, nextPending, auto, t, charts: [{ id, tag, name, enabled, skip, active, stepT, trans, cycles, alarm }], forces }`
 
 ```js
-sim.run.advance(10); sim.seq.state().charts[0].active
+sim.run.advance(2); sim.seq.state().charts.map(c => c.active)
 ```
 
 ### `sim.io`
+
+The I/O tags of the line: every signal a program reads or writes (PE1.ON, CV1.RUN, CYL1.EXT), PLC addresses (Siemens / Mitsubishi), values now, forcing and jogging, CSV export.
 
 [`io.list`](#simiolist) · [`io.get`](#simioget) · [`io.read`](#simioread) · [`io.rename`](#simiorename) · [`io.setAddr`](#simiosetaddr) · [`io.setStyle`](#simiosetstyle) · [`io.assign`](#simioassign) · [`io.force`](#simioforce) · [`io.unforce`](#simiounforce) · [`io.unforceAll`](#simiounforceall) · [`io.forces`](#simioforces) · [`io.pulse`](#simiopulse) · [`io.exportCsv`](#simioexportcsv)
 
@@ -2111,7 +2111,7 @@ Modes: `line`
 Returns: `{ key, tag, sig, item, name, type, kind, dir, dtype, mode, unit, desc, addr, value, forced }`
 
 ```js
-sim.io.get('cyl1.at_ext').value
+sim.io.get('cv1.run').value
 ```
 
 #### sim.io.read
@@ -2131,7 +2131,7 @@ Modes: `line`
 Returns: `boolean \| number \| null`
 
 ```js
-sim.run.advance(5); sim.io.read('PE1.COUNT')
+sim.run.advance(1); sim.io.read('CV1.RUNNING')
 ```
 
 #### sim.io.rename
@@ -2152,7 +2152,7 @@ Modes: `line`
 Returns: `{ tag, renamed }`
 
 ```js
-sim.io.rename(eye.id, 'PE_IN')
+const cv = sim.line.list({ type: 'conveyor' }).pop(); sim.io.rename(cv.id, 'CV_OUT')
 ```
 
 #### sim.io.setAddr
@@ -2173,7 +2173,7 @@ Modes: `line`
 Returns: `the signal, as sim.io.get(key)`
 
 ```js
-sim.io.setAddr('PE1.ON', 'I0.0')
+sim.io.setAddr('CV1.RUN', 'Q0.0')
 ```
 
 #### sim.io.setStyle
@@ -2231,12 +2231,12 @@ Modes: `line`
 | param | type | required | default | description |
 |---|---|---|---|---|
 | `key` | string | yes |  | Signal key ('PE1.ON', 'CYL1.EXT') |
-| `value` | boolean\|number | yes |  | The forced value |
+| `value` | number\|boolean | yes |  | The forced value |
 
 Returns: `{ key, value }`
 
 ```js
-sim.io.force('CYL1.EXT', true); sim.run.advance(1)
+sim.io.force('CV1.RUN', false); sim.run.advance(1) // a cylinder: sim.io.force('CYL1.EXT', true)
 ```
 
 #### sim.io.unforce
@@ -2256,7 +2256,7 @@ Modes: `line`
 Returns: `{ key }`
 
 ```js
-sim.io.unforce('CYL1.EXT')
+sim.io.unforce('CV1.RUN')
 ```
 
 #### sim.io.unforceAll

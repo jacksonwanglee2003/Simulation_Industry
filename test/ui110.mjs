@@ -228,7 +228,7 @@ if (sim.app.getMode() !== 'line') sim.app.setMode('line');
 // ======== names: one rule over every function with a name / title param (describe() is the list)
 sim.app.new({ title: 'C110 names' });
 const isName = p => p.type === 'string' && !p.key && /(^|\.)(name|title)$/.test(p.name);
-const KEYS = ['sim.describe', 'sim.view.set']; // key: true in the param table (a key looked up, not a name)
+const KEYS = ['sim.describe', 'sim.view.set', 'sim.seq.addVar', 'sim.seq.updateVar']; // key: true in the param table (a key looked up, not a name; a variable's name is an identifier, round 10)
 const withName = sim.describe().filter(e => e.params.some(isName)).map(e => e.name).filter(n => !KEYS.includes(n)).sort();
 const L = { conv: null, rule: null };
 // for each such function: a call with the given name in the right mode (the setup it needs made first)
@@ -240,6 +240,10 @@ const CALL = {
   'sim.app.loadDocument': n => sim.app.loadDocument(L.doc, { name: n }),
   'sim.logic.add': n => sim.logic.add({ name: n, when: { type: 'start' }, then: [{ do: 'wait', s: 1 }] }),
   'sim.logic.update': n => sim.logic.update(L.rule, { name: n }),
+  'sim.seq.add': n => sim.seq.add({ name: n, steps: [{ next: 'TRUE' }] }),
+  'sim.seq.update': n => sim.seq.update(L.seq, { name: n }),
+  'sim.seq.addStep': n => sim.seq.addStep(L.seq, { name: n }),
+  'sim.seq.updateStep': n => sim.seq.updateStep(L.seq + '.S0', { name: n }),
   'sim.library.update': n => sim.library.update(lc.id, { name: n }),
   'sim.library.duplicate': n => sim.library.duplicate(lc.id, n),
   'sim.library.save': n => sim.library.save({ name: n }),
@@ -259,10 +263,11 @@ ok(!untested.length, `every function whose describe() entry has a name / title p
 const nameOf = r => { const v = Array.isArray(r) ? r[0] : r; return v && typeof v === 'object' ? (v.name ?? v.title) : v; };
 async function setupFor(fn) {
   const ns = fn.split('.')[1];
-  if (ns === 'line' || ns === 'logic' || fn.startsWith('sim.app.')) {
+  if (ns === 'line' || ns === 'logic' || ns === 'seq' || fn.startsWith('sim.app.')) {
     if (sim.app.getMode() !== 'line') sim.app.setMode('line');
     if (!L.conv || !S.doc.items.some(i => i.id === L.conv)) L.conv = sim.line.add({ preset: 'conv', pos: [0, 0, 0] }).id;
     if (!L.rule || !sim.logic.list().some(r => r.id === L.rule)) L.rule = sim.logic.add({ when: { type: 'start' }, then: [{ do: 'wait', s: 1 }] }).id;
+    if (ns === 'seq' && (!L.seq || !sim.seq.list().some(c => c.tag === L.seq))) L.seq = sim.seq.add({ steps: [{ next: 'TRUE' }] }).tag;
     L.doc = sim.app.getDocument(); delete L.doc.title;
   } else if (fn === 'sim.library.save') { if (sim.app.getMode() !== 'library') await sim.library.edit(lc.id); }
   else if (ns === 'library') { if (sim.app.getMode() !== 'line') sim.app.setMode('line'); }

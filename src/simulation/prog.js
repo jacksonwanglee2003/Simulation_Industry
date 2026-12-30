@@ -159,9 +159,14 @@ export function fixProg(o) {
 }
 // The program of a line file as the document keeps it: { prog } when it has charts, variables, addresses or tags,
 // {} when not (a line without a program is saved exactly as before).
+// With the file's items, the tag of a component that is not in it is dropped unless the program names it.
 export function progOf(o) {
   if (!o || !obj(o.prog)) return {};
   const p = fixProg(o.prog);
+  if (Array.isArray(o.items)) {
+    const ids = new Set(o.items.map(i => i && i.id)), named = progRefs(p).firsts;
+    for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && !named.has(up(t))) delete p.tags[id];
+  }
   return p.charts.length || p.vars.length || Object.keys(p.addr).length || Object.keys(p.tags).length ? { prog: p } : {};
 }
 

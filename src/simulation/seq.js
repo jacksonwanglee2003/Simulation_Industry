@@ -13,7 +13,8 @@ import { readSig, sigDef, writeSig } from './mech-io.js';
 import { EMPTY, lookup, progCtx, progProblems, tagTable } from './prog.js';
 import { compile, parse, typeOf } from './prog-expr.js';
 
-export const seqLive = w => !!(w.doc.prog && w.doc.prog.charts && w.doc.prog.charts.length) || (!!w.forces && w.forces.size > 0) || !!(w.sq && w.sq.jog.length);
+// live: a program with sequences, a force, a jog to do, or a force just removed (its output is released at the next scan)
+export const seqLive = w => !!(w.doc.prog && w.doc.prog.charts && w.doc.prog.charts.length) || (!!w.forces && w.forces.size > 0) || !!(w.sq && (w.sq.jog.length || (w.sq.forceLast && w.sq.forceLast.size)));
 export function seqReset(w) { w.sq = null; w.outImg = new Map(); if (!w.forces) w.forces = new Map(); }
 const r3 = x => Math.round(x * 1000) / 1000;
 const up = s => String(s).toUpperCase();
@@ -103,7 +104,7 @@ function build(w) {
 }
 
 // ---- operator commands
-function emitProg(w, state) { w.emit({ t: w.t, kind: 'prog', state }); }
+function emitProg(w, state) { w.emit({ t: w.t, kind: 'prog', id: null, state }); } // id null: every event has an id (sim.run.events)
 function release(w, sq) {
   for (let i = 0; i < sq.slots.length; i++) {
     const s = sq.slots[i];
@@ -163,7 +164,7 @@ function enter(w, C, si) {
 
 // ---- one scan
 export function seqStep(w, dt) {
-  if (!seqLive(w) && !w.sq) return;
+  if (!seqLive(w)) return; // no program, no force, no jog: nothing to scan (a line without a program runs as before)
   const sq = sqOf(w);
   if (!sq.c) build(w);
   sq.dt = dt;
@@ -354,7 +355,7 @@ export function forceSet(w, key, value) {
   const k = up(key);
   if (value == null) { if (!w.forces.delete(k)) return false; }
   else { if (w.forces.get(k) === +value) return true; w.forces.set(k, +value); }
-  if (w.t > 0) w.emit({ t: w.t, kind: 'force', key: k, value: value == null ? null : +value });
+  if (w.t > 0) w.emit({ t: w.t, kind: 'force', id: null, key: k, value: value == null ? null : +value });
   return true;
 }
 export const forceList = w => [...(w.forces || new Map())].map(([key, value]) => ({ key, value }));
