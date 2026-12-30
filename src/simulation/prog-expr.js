@@ -223,6 +223,27 @@ export function renameRefs(src, fn) {
   return { text: out + s.slice(at), n };
 }
 
+// Rewrite whole names, token by token: fn(parts as typed) → the new parts (an array), or null to keep the name.
+// Returns { text, n }. Used to renumber steps (S3.X, SEQ1.S3.T) and rename variables. A source that does not
+// tokenize is returned as it is.
+export function rewriteRefs(src, fn) {
+  const s = String(src == null ? '' : src);
+  let toks; try { toks = tokenize(s); } catch (e) { return { text: s, n: 0 }; }
+  let out = '', at = 0, n = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.k !== 'id') continue;
+    const prev = toks[i - 1]; if (prev && prev.k === 'op' && prev.v === '.') continue;
+    const parts = [t.v]; let j = i, end = t.end;
+    while (toks[j + 1] && toks[j + 1].k === 'op' && toks[j + 1].v === '.' && toks[j + 2] && toks[j + 2].k === 'id') { parts.push(toks[j + 2].v); end = toks[j + 2].end; j += 2; }
+    const np = fn(parts);
+    i = j;
+    if (!np || np.join('.') === parts.join('.')) continue;
+    out += s.slice(at, t.pos) + np.join('.'); at = end; n++;
+  }
+  return { text: out + s.slice(at), n };
+}
+
 // ---- types. resolve(name, node) → { type: 'BOOL' | 'INT' | 'REAL', read: w => number } | { error: 'message' } | null
 const num = t => t === 'INT' || t === 'REAL';
 export function typeOf(n, resolve) {

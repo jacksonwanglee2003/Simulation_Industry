@@ -23,6 +23,7 @@
 // call back into the World (cmdConveyor, cmdAxis, cmdRotary, triggerCamera, firePusher).
 
 import { chainOf } from './drive.js';
+import { progOf } from './prog.js';
 
 export const TRIGGERS = {
   sensor: { label: 'Sensor', ref: 'sensor', summary: "A sensor's output turns ON or OFF (a product breaks a beam, a metal part comes near, a distance under its switch point, an encoder pulse, a cylinder at its end position...)" },
@@ -108,8 +109,9 @@ export function ruleProblems(rule, items) {
   return out;
 }
 // The logic of a line file as the document keeps it: { logic: [...] } when the file has rules, {} when not (so
-// a line without rules is saved exactly as before).
-export const logicOf = o => { const l = fixLogic(o && o.logic); return l.length ? { logic: l } : {}; };
+// a line without rules is saved exactly as before), and its Program (round 10, prog.js: { prog } when it has one).
+// Every save, open, Pack and Go and autosave path goes through here, so each keeps the program.
+export const logicOf = o => { const l = fixLogic(o && o.logic); return { ...(l.length ? { logic: l } : {}), ...progOf(o) }; };
 export const ruleOk = (rule, items) => !ruleProblems(rule, items).some(p => p.level === 'error');
 
 // A rule in words, for the UI, the event log and the API: "Photo Eye 1 ON → Stop Infeed Conveyor, wait 2 s, Run Infeed Conveyor".

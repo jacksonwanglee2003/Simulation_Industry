@@ -12,6 +12,8 @@ import './line.js';
 import './mates.js';
 import './run.js';
 import './logic.js';
+import './seq.js';
+import './io.js';
 import './view.js';
 import './record.js';
 import './assembly.js';
@@ -22,7 +24,7 @@ import './measure.js';
 
 def('', 'describe', {
   summary: "Every function of the API with its description: name, summary, the modes it works in (null: any), params ({ name, type, required, default, desc }; names like opts.x are fields of the options object opts), returns, async (true: it always returns a Promise; false: never), and an example. Plain JSON, the source of docs/API.md and the Help topic \"API cho agent\" (the one place the API describes itself). With a namespace ('logic' or 'sim.logic') only that namespace; with a function name ('logic.add' or 'sim.logic.add') a list of that one function. Always a list; a name that names nothing (also '') is NOT_FOUND.",
-  params: [{ name: 'name', type: 'string', key: true, desc: "A namespace ('app', 'line', 'mates', 'run', 'logic', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure', also 'sim.line') or one function ('line.add', 'sim.line.add', 'describe')" }],
+  params: [{ name: 'name', type: 'string', key: true, desc: "A namespace ('app', 'line', 'mates', 'run', 'logic', 'seq', 'io', 'view', 'record', 'assembly', 'part', 'library', 'help', 'measure', also 'sim.line') or one function ('line.add', 'sim.line.add', 'describe')" }],
   returns: "[{ name, namespace, summary, modes, params, returns, async, example }] (namespace: the namespace of sim the function is in, 'line' for sim.line.add; null for the one top-level function, sim.describe itself)",
   example: "sim.describe('mates').map(f => f.name); sim.describe('line.add')[0].params",
 }, ns => {

@@ -30,8 +30,14 @@ export function progToText(prog) {
     p.vars.forEach((v, i) => L.push(v.desc ? `${decl[i].padEnd(w)}  // ${v.desc}` : decl[i]));
     L.push('END_VAR');
   }
-  for (const c of p.charts) {
-    L.push('');
+  for (const c of p.charts) { L.push(''); L.push(...chartLines(c)); }
+  return L.join('\n') + '\n';
+}
+// One sequence as text (SEQUENCE ... END_SEQUENCE), as in the program's text.
+export const chartToText = c => chartLines(c).join('\n') + '\n';
+function chartLines(c) {
+  const L = [];
+  {
     const first = c.steps.find(s => s.init), dflt = first ? first.id : '';
     L.push(`SEQUENCE ${c.tag} ${q(c.name)}${c.on === false ? ' DISABLED' : ''}${c.fault === 'warn' ? ' FAULT WARN' : ''}${c.cycle && c.cycle !== dflt ? ` CYCLE ${c.cycle}` : ''}`);
     const ids = new Set(c.steps.map(s => s.id)), under = new Map(), rest = [];
@@ -45,7 +51,7 @@ export function progToText(prog) {
     for (const t of rest) L.push(tr(t));
     L.push('END_SEQUENCE');
   }
-  return L.join('\n') + '\n';
+  return L;
 }
 // One action as a line of text (also the chip of the step table).
 export function actionText(a) {
