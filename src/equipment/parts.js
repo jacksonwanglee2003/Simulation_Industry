@@ -49,6 +49,8 @@ export function M(color, o = {}) {
   }
   return matCache.get(key);
 }
+// how many shared materials M() has made (a test checks that building or running makes no new one)
+export const matCount = () => matCache.size;
 export function box(g, x, y, z, cx, cy, cz, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(x, 0.1), Math.max(y, 0.1), Math.max(z, 0.1)), mat);
   m.position.set(cx, cy, cz); m.castShadow = m.receiveShadow = true; g.add(m); return m;

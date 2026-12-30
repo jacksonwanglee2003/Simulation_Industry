@@ -173,6 +173,25 @@ Generated from `sim.line.types()` and `sim.line.presets()`. `sim.line.add({ pres
 | `spot` | `light` | Spot Light | Ø30 mm · blue 470 nm | D: 30, kind: 'spot', H: 60, wd: 100, col: 'blue' |
 | `lineL` | `light` | Line Light | 300 × 40 mm · white, for line scan | kind: 'line', L: 300, W: 40, H: 55, wd: 100 |
 | `eye` | `sensor` | Photo Eye | Beam 400 mm across the belt | (the type's defaults) |
+| `eyeThru` | `sensor` | Through-Beam Photo Eye | Emitter + receiver, 400 mm | (the type's defaults) |
+| `eyeDiff` | `sensor` | Diffuse Sensor (BGS) | Background suppression, 150 mm | (the type's defaults) |
+| `fiber` | `sensor` | Fibre-Optic Sensor | Amplifier + 2 fibre heads, 100 mm | L: 100, h: 30 |
+| `fork50` | `sensor` | Fork Sensor 50 mm | U-shaped, slot 50 mm | h: 30 |
+| `colorS` | `sensor` | Colour Sensor | Taught colour ±15 %, 20 mm | (the type's defaults) |
+| `ind12` | `sensor` | Inductive Sensor M12 | Metal only, Sn 4 mm non-flush | (the type's defaults) |
+| `ind18` | `sensor` | Inductive Sensor M18 | Metal only, Sn 8 mm non-flush | (the type's defaults) |
+| `ind30` | `sensor` | Inductive Sensor M30 | Metal only, Sn 10 mm flush | (the type's defaults) |
+| `cap30` | `sensor` | Capacitive Sensor M30 | Any material, Sn 25 mm non-flush | (the type's defaults) |
+| `ultra18` | `sensor` | Ultrasonic Sensor M18 | Distance 30–300 mm, across | (the type's defaults) |
+| `ultra30` | `sensor` | Ultrasonic Sensor M30 | 65–350 mm, looking down: height check | dir: 'z', h: 300 |
+| `laserTri` | `sensor` | Laser Displacement Sensor | Triangulation 160–450 mm, looking down | dir: 'z', h: 300 |
+| `laserTof` | `sensor` | Laser Distance Sensor | Time of flight 50–5000 mm | (the type's defaults) |
+| `curtain` | `sensor` | Measuring Light Curtain | Pitch 10 mm, 300 mm high | h: 5 |
+| `curtainSafe` | `sensor` | Safety Light Curtain | Type 4, 14 mm resolution, 600 mm | L: 800, h: 100 |
+| `encoder` | `sensor` | Rotary Encoder with Wheel | 1000 ppr, 200 mm wheel, pulse every 100 mm | (the type's defaults) |
+| `reed` | `sensor` | Cylinder Reed Switch | ON at position B (extended), ±3 mm | (the type's defaults) |
+| `reedMR` | `sensor` | Magnetic Cylinder Switch | Magnetoresistive, ON at A (retracted), ±1 mm | (the type's defaults) |
+| `limit` | `sensor` | Limit Switch (Roller Lever) | Mechanical contact | (the type's defaults) |
 | `pusher` | `pusher` | Reject Pusher | 300 mm stroke, 600 mm/s | (the type's defaults) |
 | `box` | `product` | Box Product | 120 × 100 × 80 mm | (the type's defaults) |
 | `can` | `product` | Cylinder Product | Ø80 × 120 mm | shape: 'cyl', L: 80, H: 120 |
