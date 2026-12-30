@@ -90,6 +90,10 @@ export function addPreset(pr, at) {
     // face wd above it (z = wd + H)
     if (hang) it.pos[2] = host.type === 'arm' ? -host.p.H - (it.type === 'camera' ? camTop(it.p) : 0) : it.type === 'camera' ? +it.p.wd + 100 : lightHang(it.p);
     if (hangPart) it.pos[2] = host.type === 'arm' ? -host.p.H : r1(hangLen(it) + 10);
+    // a gripper or vacuum cup put on an air cylinder from the library (not dropped on a spot, no rot given) sits on
+    // the rod end with its axis along the rod (its −Z along the cylinder's +X), so a cylinder turned rod down
+    // (rot [0, 90, 0]) carries a tool pointing down
+    if (hangPart && host.type === 'aircyl' && !at && !pr.rotGiven) { it.pos = [0, 0, 0]; it.rot = [0, -90, 0]; }
     if (host.type === 'conveyor' && it.type === 'product') it.pos[1] = 0;
     // a Reject Pusher put on a conveyor from the library (not dropped on a spot) stands at the near belt edge
     // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side

@@ -1,7 +1,8 @@
 // 3D models of the Mechanical library: aluminium profiles, corner brackets, levelling feet, casters, fence panels,
 // linear guides, ball screws, servo motors (with a planetary gearbox), couplings, pillow block bearings, timing belt
-// drives, air cylinders, parallel grippers and vacuum cups. Static parametric models (nothing moves): to move one,
-// mount it on a Linear Axis, a Pneumatic Cylinder or a Rotary Table.
+// drives, air cylinders, parallel grippers and vacuum cups. Static parametric models: to move one, mount it on a Linear
+// Axis, a Pneumatic Cylinder or a Rotary Table; the air cylinder's rod and the gripper's jaws move when a program
+// switches their valve (round 10, simulation/actuators.js).
 //
 // Origin on the bottom face (they stand on the floor or on a mount, z = 0), except the gripper and the vacuum cup,
 // which hang from their top mounting face with the body along −Z (hangLen() says how far down they reach).
@@ -360,10 +361,14 @@ export function aircylLayout(p) {
   const bore = nearBore(p.bore), S = Math.max(1, num(p.S, 200)), iso = cylIso(p);
   const sq = iso ? SQI[bore][0] : SQC[BORES.indexOf(bore)], Lb = iso ? SQI[bore][1] + S : Math.round(0.8 * bore + 10) + S;
   const rr = (iso ? ROD_ISO : ROD_C)[bore] / 2, rod0 = Math.round(0.6 * bore + 12), out = rod0 + (+p.ext === 1 ? S : 0);
-  return { bore, S, iso: !!iso, sq, Lb, rr, out };
+  return { bore, S, iso: !!iso, sq, Lb, rr, rod0, out };
 }
+// The rod, its nut and the rod-end mount are in mov.rod, a group that slides along X by the rod travel (0 … S): the
+// rod is rod0 + S long, its outer end at x = Lb + rod0 in the group, so its inner part stays in the barrel. Built at
+// the travel the Rod field gives (Extended: S), so a model looks as it always did; a program moves it in a run
+// (simulation/actuators.js).
 export function buildAircyl(it) {
-  const g = new THREE.Group(), { bore, iso, sq, Lb, rr, out } = aircylLayout(it.p), za = sq / 2;
+  const g = new THREE.Group(), { bore, iso, sq, Lb, rr, rod0, S } = aircylLayout(it.p), za = sq / 2;
   const body = M(it.color, 'alu'), cap = M(C.zinc, 'alu'), dark = M(C.slot, 'black'), rod = M(K.chrome, 'roller');
   if (iso) {
     const lc = Math.round(0.42 * sq);
@@ -377,13 +382,18 @@ export function buildAircyl(it) {
     dbox(g, 3, sq * 0.96, sq * 0.96, Lb - 1.5, 0, za, cap);
     for (const x of [Lb * 0.18, Lb * 0.82]) dcylZ(g, bore * 0.08 + 2, 1, x, 0, sq + 0.5, dark, 10);
   }
-  own(cylX(g, rr, out, Lb + out / 2, 0, za, rod, 12));
-  dcylX(g, rr * 1.7, rr * 1.1, Lb + out - rr * 0.55 - 4, 0, za, M(C.bolt, 'bolt'), 6);
-  return { g, mounts: { top: top(g, Lb + out, 0, za) }, mov: {} };
+  const rg = new THREE.Group(); rg.name = 'rod'; g.add(rg);
+  own(cylX(rg, rr, rod0 + S, Lb + rod0 - (rod0 + S) / 2, 0, za, rod, 12));
+  dcylX(rg, rr * 1.7, rr * 1.1, Lb + rod0 - rr * 0.55 - 4, 0, za, M(C.bolt, 'bolt'), 6);
+  const mt = top(rg, Lb + rod0, 0, za);
+  rg.position.x = +it.p.ext === 1 ? S : 0;
+  return { g, mounts: { top: mt }, mov: { rod: rg } };
 }
 
 // Parallel gripper (pneumatic, 2 jaws): hangs from its top face; body W (jaw direction X) × D × H, fingers Lf long,
-// open or closed by the jaw stroke.
+// open or closed by the jaw stroke. Each finger is in a jaw group (mov.jawL, mov.jawR), built at the closed gap and
+// moved out by half the gap beyond it (a program moves them in a run: simulation/actuators.js; userData.gd: the gaps).
+// Finger opening fo > 0: custom fingers that far apart when open, each joined to its jaw by a plate.
 export const GRIP = { 10: { w: 22, d: 18, h: 40, s: 4 }, 16: { w: 30, d: 24, h: 52, s: 6 }, 20: { w: 38, d: 30, h: 62, s: 10 }, 25: { w: 46, d: 36, h: 74, s: 14 } };
 const gripOf = p => GRIP[[10, 16, 20, 25][near([10, 16, 20, 25], p.bore)]];
 // A gripper's jaw gaps (round 10): open gO (Finger opening fo > 0: the custom fingers this far apart, else the standard
@@ -395,12 +405,19 @@ export function gripDims(p) {
 export function buildGripper(it) {
   const p = it.p, g = new THREE.Group(), s = gripOf(p), Lf = Math.max(1, num(p.Lf, 30)), dark = M(C.slot, 'black');
   own(box(g, s.w, s.d, s.h, 0, 0, -s.h / 2, M(it.color, 'alu')));
-  const fw = s.w * 0.26, gap = s.w * 0.16 + (+p.open === 0 ? 0 : s.s), fx = gap / 2 + fw / 2, gold = M(K.gold, 'steel');
-  for (const sx of [-1, 1]) own(box(g, fw, s.d * 0.62, Lf + 4, sx * fx, 0, -s.h - Lf / 2 + 2, gold));
+  const gd = gripDims(p), fw = s.w * 0.26, fx = gd.gC / 2 + fw / 2, gold = M(K.gold, 'steel'), d = ((+p.open === 0 ? gd.gC : gd.gO) - gd.gC) / 2;
+  const jaws = [-1, 1].map(sx => {
+    const j = new THREE.Group(); j.name = sx < 0 ? 'jawL' : 'jawR'; g.add(j);
+    own(box(j, fw, s.d * 0.62, Lf + 4, sx * fx, 0, -s.h - Lf / 2 + 2, gold));
+    // custom fingers: a plate from where the standard finger sits to the custom one
+    const xs = s.w * 0.08 + fw / 2; if (+p.fo > 0 && Math.abs(fx - xs) > 0.5) dbox(j, Math.abs(fx - xs) + fw, s.d * 0.62, 6, sx * (fx + xs) / 2, 0, -s.h - 3, gold);
+    j.position.x = sx * d; return j;
+  });
+  jaws[0].userData.gd = gd;
   dbox(g, s.w * 0.96, s.d * 0.3, 3, 0, 0, -s.h - 1, dark);
   for (const z of [-s.h * 0.3, -s.h * 0.6]) dcylY(g, s.w * 0.07 + 1, 1, s.w * 0.25, -s.d / 2 - 0.5, z, dark, 10);
   dbox(g, s.w * 0.6, 0.6, s.h * 0.25, -s.w * 0.08, s.d / 2 + 0.3, -s.h * 0.45, M(C.label, 'paint'));
-  return { g, mounts: {}, mov: {} };
+  return { g, mounts: {}, mov: { jawL: jaws[0], jawR: jaws[1] } };
 }
 
 // Vacuum cup: hex fitting and threaded holder (M5 up to Ø30, M8 above), the rubber cup flat or 1.5 bellows.

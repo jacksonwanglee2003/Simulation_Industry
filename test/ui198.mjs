@@ -15,7 +15,9 @@ const J = x => JSON.stringify(x), r6 = x => Math.round(x * 1e6) / 1e6;
 const GOLD = JSON.parse(fs.readFileSync('test/fixtures/r9-base-58f85d0.json', 'utf8'));
 const docs = { ...GOLD.docs };
 for (const f of ['line-78bd44d.json', 'line-94aa5b9.json']) docs[f] = JSON.parse(fs.readFileSync('test/fixtures/' + f, 'utf8'));
-const ADDED = { conveyor: { drive: 'set', drum: 100 }, linear: { drive: 'set', lead: 10 }, rotary: { drive: 'set', itab: 1 }, servo: { rpm: 3000 } };
+const ADDED = { conveyor: { drive: 'set', drum: 100 }, linear: { drive: 'set', lead: 10 }, rotary: { drive: 'set', itab: 1 }, servo: { rpm: 3000 },
+  // round 10 (B2): the air cylinder's and the gripper's valve, rod speed, jaw time and finger opening (a program moves them)
+  aircyl: { valve: 'mono', v: 300 }, gripper: { valve: 'mono', tj: 0.2, fo: 0 } };
 
 for (const [n, doc] of Object.entries(docs)) {
   const g = GOLD.runs[n];

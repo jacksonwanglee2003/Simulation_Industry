@@ -27,7 +27,10 @@ function sig(id) {
 function ownSig(id) {
   const r = world.rt.get(id); if (!r) return null;
   let m = 0, v = 0, s = 0;
-  const walk = o => { for (const c of o.children) { if (c.userData && c.userData.root && c.userData.root !== id) continue; if (c.isMesh || c.isLineSegments || c.isLine) { m++; const a = c.geometry.attributes.position; v += a.count; for (let i = 0; i < a.array.length; i += 7) s += a.array[i]; s += Math.abs(c.position.x) * 3 + Math.abs(c.position.y) * 5 + Math.abs(c.position.z) * 7 + Math.abs(c.rotation.x) * 11 + Math.abs(c.rotation.y) * 13 + Math.abs(c.rotation.z) * 17; } walk(c); } };
+  const walk = o => { for (const c of o.children) { if (c.userData && c.userData.root && c.userData.root !== id) continue; if (c.isMesh || c.isLineSegments || c.isLine) { m++; const a = c.geometry.attributes.position; v += a.count; for (let i = 0; i < a.array.length; i += 7) s += a.array[i]; s += Math.abs(c.position.x) * 3 + Math.abs(c.position.y) * 5 + Math.abs(c.position.z) * 7 + Math.abs(c.rotation.x) * 11 + Math.abs(c.rotation.y) * 13 + Math.abs(c.rotation.z) * 17; }
+    // a moving group of the model (round 10: a gripper's jaws, an air cylinder's rod) counts by its offset too
+    else if (c.isGroup) s += Math.abs(c.position.x) * 19 + Math.abs(c.position.y) * 23 + Math.abs(c.position.z) * 29;
+    walk(c); } };
   walk(r.g);
   return `${m}/${v}/${Math.round(s)}`;
 }

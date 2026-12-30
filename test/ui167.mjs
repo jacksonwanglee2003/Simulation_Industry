@@ -50,7 +50,7 @@ function model(id) {
   const types = sim.line.types(), mech = types.filter(t => t.category === 'Mechanical');
   ok(MECH.every(t => mech.some(x => x.type === t)) && mech.length === MECH.length, `sim.line.types() lists the 16 mechanical types in category Mechanical (${mech.map(t => t.type).join(', ')})`);
   const keys = Object.fromEntries(mech.map(t => [t.type, t.params.map(p => p.key).join(',')]));
-  const want = { profile: 'ser,L,orient', angle: 'S', foot: 'M', caster: 'D', fence: 'W,H,clear', guide: 'size,L,x,blocks', screw: 'd,lead,L,x', servo: 'F,gb,ratio,rpm', motor: 'kind,P,poles,mnt,st,step,hz,vfd,fo,ms,fp', gearbox: 'kind,ratio,eff,F,a,sz', coupling: 'D', bearing: 'd', belt: 'z1,z2,C,bw', aircyl: 'style,bore,S,ext', gripper: 'bore,Lf,open', cup: 'D,style,hl' };
+  const want = { profile: 'ser,L,orient', angle: 'S', foot: 'M', caster: 'D', fence: 'W,H,clear', guide: 'size,L,x,blocks', screw: 'd,lead,L,x', servo: 'F,gb,ratio,rpm', motor: 'kind,P,poles,mnt,st,step,hz,vfd,fo,ms,fp', gearbox: 'kind,ratio,eff,F,a,sz', coupling: 'D', bearing: 'd', belt: 'z1,z2,C,bw', aircyl: 'style,bore,S,ext,valve,v', gripper: 'bore,Lf,open,valve,tj,fo', cup: 'D,style,hl' };
   const bad = Object.entries(want).filter(([t, k]) => keys[t] !== k);
   ok(!bad.length, `each type has its params ${bad.map(([t]) => `${t}: ${keys[t]} (want ${want[t]})`).join(' | ')}`);
   const guide = mech.find(t => t.type === 'guide');

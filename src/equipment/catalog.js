@@ -116,8 +116,9 @@ export const TYPES = {
     size: [F('L', 'Length (X)', 'mm', { min: 1 }), F('W', 'Width (Y)', 'mm', { min: 1 }), F('H', 'Thickness', 'mm', { min: 1 })],
     motion: [],
   },
-  // ---- Mechanical library: static parametric models of catalogue parts (nothing moves; to move one, mount it on a
-  // Linear Axis, a Pneumatic Cylinder or a Rotary Table). grp: the library sub-group. Origin on the bottom face, except
+  // ---- Mechanical library: static parametric models of catalogue parts (to move one, mount it on a Linear Axis, a
+  // Pneumatic Cylinder or a Rotary Table; the air cylinder, the gripper and the vacuum cup act when a program switches
+  // their valve, round 10). grp: the library sub-group. Origin on the bottom face, except
   // the gripper and the vacuum cup, which hang from their top face (body along −Z). Sizes as the catalogues give them.
   profile: {
     label: 'Aluminium Profile', cat: 'Mechanical', grp: 'Frame and Profiles', color: '#c3c9cf', mount: 'top', mountLabel: 'Top',
@@ -243,22 +244,27 @@ export const TYPES = {
   },
   aircyl: {
     label: 'Air Cylinder', cat: 'Mechanical', grp: 'Pneumatics and Handling', color: '#c3c9cf', mount: 'top', mountLabel: 'Rod end',
-    sub: 'Compact or ISO 15552 cylinder (static)',
-    p: { style: 'iso', bore: 50, S: 200, ext: 0 },
+    sub: 'Compact or ISO 15552 cylinder, moved by a program',
+    p: { style: 'iso', bore: 50, S: 200, ext: 0, valve: 'mono', v: 300 },
     size: [SEL('style', 'Style', [['compact', 'Compact (short body)'], ['iso', 'ISO 15552 (bore 32 to 63)']]),
       SEL('bore', 'Bore', [[12, 'Ø12'], [16, 'Ø16'], [20, 'Ø20'], [25, 'Ø25'], [32, 'Ø32'], [40, 'Ø40'], [50, 'Ø50'], [63, 'Ø63']], { num: 1 }),
       F('S', 'Stroke', 'mm', { min: 5 }),
-      SEL('ext', 'Rod', [[1, 'Extended'], [0, 'Retracted']], { num: 1 })],
-    motion: [],
+      SEL('ext', 'Rod', [[1, 'Extended'], [0, 'Retracted']], { num: 1, hint: 'The rod at the start of a run; a program moves it (Program › Sequences: CYL.EXT)' })],
+    // round 10: the rod moves when a program switches its valve (simulation/actuators.js)
+    motion: [SEL('valve', 'Valve', [['mono', 'Single solenoid, spring return (5/2 monostable)'], ['bi', 'Double solenoid (5/2 bistable)']], { hint: 'Single: the rod extends while EXT is on and the spring returns it; double: EXT extends, RET retracts, each stays' }),
+      F('v', 'Rod speed', 'mm/s', { min: 1, maxV: 3000, hint: 'Typical 50 to 500 mm/s' })],
   },
   gripper: {
     label: 'Parallel Gripper', cat: 'Mechanical', grp: 'Pneumatics and Handling', color: '#9aa1a9', mount: null,
     sub: 'Pneumatic 2-jaw gripper, hangs from its top face',
-    p: { bore: 16, Lf: 30, open: 1 },
+    p: { bore: 16, Lf: 30, open: 1, valve: 'mono', tj: 0.2, fo: 0 },
     size: [SEL('bore', 'Size (bore)', [[10, 'Ø10 · jaw stroke 4 mm'], [16, 'Ø16 · jaw stroke 6 mm'], [20, 'Ø20 · jaw stroke 10 mm'], [25, 'Ø25 · jaw stroke 14 mm']], { num: 1 }),
       F('Lf', 'Finger length', 'mm', { min: 5 }),
-      SEL('open', 'Jaws', [[1, 'Open'], [0, 'Closed']], { num: 1 })],
-    motion: [],
+      SEL('open', 'Jaws', [[1, 'Open'], [0, 'Closed']], { num: 1, hint: 'The jaws at the start of a run; a program moves them (Program › Sequences: GR.CLOSE)' })],
+    // round 10: the jaws move when a program switches their valve; closing on a product picks it (simulation/actuators.js)
+    motion: [SEL('valve', 'Valve', [['mono', 'Single solenoid, spring return (5/2 monostable)'], ['bi', 'Double solenoid (5/2 bistable)']], { hint: 'Single: the jaws close while CLOSE is on and open when it is off; double: CLOSE closes, OPEN opens, each stays' }),
+      F('tj', 'Jaw time', 's', { min: 0.01, maxV: 5, hint: 'Open to closed' }),
+      F('fo', 'Finger opening', 'mm', { min: 0, maxV: 300, hint: '0 = the standard fingers; else custom fingers this far apart when open (a little wider than the part); they close by the jaw stroke' })],
   },
   cup: {
     label: 'Vacuum Cup', cat: 'Mechanical', grp: 'Pneumatics and Handling', color: '#2f3337', mount: null,
@@ -493,8 +499,8 @@ export const PRESETS = [
   { id: 'coupling25', type: 'coupling', name: 'Flexible Coupling', sub: 'Ø25 × 34 mm', tags: 'jaw coupling, shaft coupling, spider, khớp nối, khớp nối mềm, nối trục', hint: 'Joins a motor shaft to a ball screw or a drive shaft' },
   { id: 'ucp205', type: 'bearing', name: 'Pillow Block UCP205', sub: 'Shaft Ø25, centre height 36.5 mm', tags: 'pillow block, plummer block, bearing, UCP, gối đỡ, gối đỡ vòng bi, ổ bi, bạc đạn', hint: 'Holds a turning shaft (rollers, drive shafts)' },
   { id: 'belt', type: 'belt', name: 'Timing Belt Drive', sub: 'HTD 5M, 20/40 teeth, C 300 mm', tags: 'timing belt, synchronous belt, pulley, HTD, dây đai, đai răng, puly, bánh đai', hint: 'Transmits rotation between parallel shafts (here 2:1)' },
-  { id: 'cylC32', type: 'aircyl', name: 'Compact Cylinder Ø32', sub: 'Bore 32, stroke 50 mm', p: { style: 'compact', bore: 32, S: 50 }, icon: 'cylCompact', tags: 'pneumatic cylinder, air cylinder, compact, SMC, Festo, xi lanh khí nén, xy lanh, ben hơi', hint: 'Static model; for one that moves use the Pneumatic Cylinder preset' },
-  { id: 'cylIso50', type: 'aircyl', name: 'ISO Cylinder Ø50', sub: 'ISO 15552, bore 50, stroke 200 mm', icon: 'cylIso', tags: 'pneumatic cylinder, air cylinder, ISO 15552, SMC, Festo, xi lanh khí nén, xy lanh, ben hơi', hint: 'Static model; for one that moves use the Pneumatic Cylinder preset' },
+  { id: 'cylC32', type: 'aircyl', name: 'Compact Cylinder Ø32', sub: 'Bore 32, stroke 50 mm', p: { style: 'compact', bore: 32, S: 50 }, icon: 'cylCompact', tags: 'pneumatic cylinder, air cylinder, compact, SMC, Festo, xi lanh khí nén, xy lanh, ben hơi', hint: 'Moves when a program switches its valve (Program › Sequences: CYL.EXT)' },
+  { id: 'cylIso50', type: 'aircyl', name: 'ISO Cylinder Ø50', sub: 'ISO 15552, bore 50, stroke 200 mm', icon: 'cylIso', tags: 'pneumatic cylinder, air cylinder, ISO 15552, SMC, Festo, xi lanh khí nén, xy lanh, ben hơi', hint: 'Moves when a program switches its valve (Program › Sequences: CYL.EXT)' },
   { id: 'grip16', type: 'gripper', name: 'Parallel Gripper 16', sub: '2 jaws, stroke 6 mm', tags: 'pneumatic gripper, 2-jaw, end effector, pick and place, tay kẹp, kẹp khí nén, đầu gắp', hint: 'Hangs under a Z axis or bracket to pick parts' },
   { id: 'cup30', type: 'cup', name: 'Vacuum Cup Ø30', sub: 'Flat, M5 holder', tags: 'suction cup, vacuum pad, pick and place, giác hút, giác hút chân không, núm hút', hint: 'Hangs under a Z axis to pick flat parts and cartons' },
   { id: 'cup40b', type: 'cup', name: 'Bellows Cup Ø40', sub: 'Ø40, 1.5 bellows, M8 holder', p: { D: 40, style: 'bellows' }, tags: 'suction cup, vacuum pad, bellows, giác hút, giác hút chân không, giác xếp ly', hint: 'Bellows follow uneven or curved surfaces' },
