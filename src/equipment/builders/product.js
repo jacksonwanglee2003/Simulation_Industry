@@ -1,4 +1,5 @@
-// 3D model of a product (box or cylinder) carried by the line.
+// 3D model of a product (box or cylinder) carried by the line. A box of a metal (p.mat 'steel' or 'alu') is bare metal;
+// every other material draws as a taped carton.
 import * as THREE from 'three';
 import { C, M, box, cylZ, dbox, dcylZ } from '../parts.js';
 
@@ -8,6 +9,9 @@ export function buildProduct(it) {
     cylZ(g, L / 2, H, 0, 0, H / 2, M(it.color, { roughness: 0.32, metalness: 0.6 }), 36).userData.own = 1;
     dcylZ(g, L / 2 + 0.3, H * 0.5, 0, 0, H * 0.45, M('#2f3a44'), 40);
     dcylZ(g, L / 2 * 0.86, 1, 0, 0, H + 0.5, M(C.zinc, 'steel'), 40);
+  } else if (p.mat === 'steel' || p.mat === 'alu') {
+    // a metal box (Material steel / aluminium, spec r8 §2.2): a bare metal finish, no tape and no label
+    box(g, L, W, H, 0, 0, H / 2, M(it.color, p.mat)).userData.own = 1;
   } else {
     box(g, L, W, H, 0, 0, H / 2, M(it.color, 'card')).userData.own = 1;
     // packing tape over the top flaps and down both ends, the flap seam, and a shipping label on the side

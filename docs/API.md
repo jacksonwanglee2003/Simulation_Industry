@@ -173,9 +173,28 @@ Generated from `sim.line.types()` and `sim.line.presets()`. `sim.line.add({ pres
 | `spot` | `light` | Spot Light | Ø30 mm · blue 470 nm | D: 30, kind: 'spot', H: 60, wd: 100, col: 'blue' |
 | `lineL` | `light` | Line Light | 300 × 40 mm · white, for line scan | kind: 'line', L: 300, W: 40, H: 55, wd: 100 |
 | `eye` | `sensor` | Photo Eye | Beam 400 mm across the belt | (the type's defaults) |
+| `eyeThru` | `sensor` | Through-Beam Photo Eye | Emitter + receiver, 400 mm | kind: 'thru' |
+| `eyeDiff` | `sensor` | Diffuse Sensor (BGS) | Background suppression, 150 mm | kind: 'diffuse', off: 170 |
+| `fiber` | `sensor` | Fibre-Optic Sensor | Amplifier + 2 fibre heads, 100 mm | L: 100, h: 30, kind: 'fiber' |
+| `fork50` | `sensor` | Fork Sensor 50 mm | U-shaped, slot 50 mm | h: 30, kind: 'fork' |
+| `colorS` | `sensor` | Colour Sensor | Taught colour ±15 %, 20 mm | kind: 'color', off: 60, Sn: 20 |
+| `ind12` | `sensor` | Inductive Sensor M12 | Metal only, Sn 4 mm non-flush | kind: 'ind', off: 52, M: 12, face: 'nonflush' |
+| `ind18` | `sensor` | Inductive Sensor M18 | Metal only, Sn 8 mm non-flush | kind: 'ind', face: 'nonflush' |
+| `ind30` | `sensor` | Inductive Sensor M30 | Metal only, Sn 10 mm flush | kind: 'ind', off: 56, M: 30 |
+| `cap30` | `sensor` | Capacitive Sensor M30 | Any material, Sn 25 mm non-flush | kind: 'cap', M: 30, face: 'nonflush' |
+| `ultra18` | `sensor` | Ultrasonic Sensor M18 | Distance 30–300 mm, across | kind: 'ultra', off: 170 |
+| `ultra30` | `sensor` | Ultrasonic Sensor M30 | 65–350 mm, looking down: height check | dir: 'z', h: 300, kind: 'ultra', off: 200, M: 30, rMin: 65, rMax: 350, sp: 250 |
+| `laserTri` | `sensor` | Laser Displacement Sensor | Triangulation 160–450 mm, looking down | dir: 'z', h: 300, kind: 'laser', off: 200, rMin: 160, rMax: 450, sp: 260 |
+| `laserTof` | `sensor` | Laser Distance Sensor | Time of flight 50–5000 mm | kind: 'laser', off: 170, rMin: 50, rMax: 5000 |
+| `curtain` | `sensor` | Measuring Light Curtain | Pitch 10 mm, 300 mm high | h: 5, kind: 'curtain' |
+| `curtainSafe` | `sensor` | Safety Light Curtain | Type 4, 14 mm resolution, 600 mm | L: 800, h: 100, kind: 'curtain', Hc: 600 |
+| `encoder` | `sensor` | Rotary Encoder with Wheel | 1000 ppr, 200 mm wheel, pulse every 100 mm | kind: 'encoder', outEvery: 100 |
+| `reed` | `sensor` | Cylinder Reed Switch | ON at position B (extended), ±3 mm | kind: 'cylsw' |
+| `reedMR` | `sensor` | Magnetic Cylinder Switch | Magnetoresistive, ON at A (retracted), ±1 mm | kind: 'cylsw', at: 'A', tol: 1 |
+| `limit` | `sensor` | Limit Switch (Roller Lever) | Mechanical contact | kind: 'limit', off: 52 |
 | `pusher` | `pusher` | Reject Pusher | 300 mm stroke, 600 mm/s | (the type's defaults) |
 | `box` | `product` | Box Product | 120 × 100 × 80 mm | (the type's defaults) |
-| `can` | `product` | Cylinder Product | Ø80 × 120 mm | shape: 'cyl', L: 80, H: 120 |
+| `can` | `product` | Cylinder Product | Ø80 × 120 mm | shape: 'cyl', L: 80, H: 120, mat: 'steel' |
 
 ### Types and their parameters
 

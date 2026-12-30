@@ -7,7 +7,7 @@
 // - EQ: equipment icons on a 32 × 32 grid (Component Library rows, the drag ghost, the Layout tree's 16 px glyph),
 //   in the same 2:1 dimetric projection as box(). eqIcon(key) draws one, eqKey(item or preset) picks the key.
 // The gradients are defined once (DEFS) and shared by every icon on the page.
-import { cylIso, visionIcon } from '../equipment/kinds.js';
+import { cylIso, sensorIcon, visionIcon } from '../equipment/kinds.js';
 
 const r2 = n => +n.toFixed(2);
 const P = pts => 'M' + pts.map(p => r2(p[0]) + ' ' + r2(p[1])).join('L') + 'Z';
@@ -366,6 +366,37 @@ E.custom = at(13.5, 27, () => B(0, 0, 0, 12, 10, 7, 'gold') + C(6, 5, 7, 3.4, 7.
 E.sensor = at(6, 27, () => p3([[0, -1.5, 0], [21, -1.5, 0], [21, 5, 0], [0, 5, 0]], 'url(#ig-plane)', '#4f78b0', .7, ' opacity=".7"')
   + B(17.5, 0, 0, 4, 4, 10.5, 'amber') + l3([[1.6, 2, 6.5], [17.5, 2, 6.5]], '#7fe08a', 2.6) + l3([[1.6, 2, 6.5], [17.5, 2, 6.5]], '#1f8f3a', 1.1)
   + disc(17.5, 2, 6.5, 1.1, 'x', '#1d2126', '#0b0d10', .6) + B(0, .3, 1.5, 1.6, 3.4, 8.5, 'red'));
+// the other sensor kinds (round 8; kinds.js SENSOR_KINDS gives each kind its key): beams green, drawn back to front
+const beamL = (a, b) => l3([a, b], '#7fe08a', 2.6) + l3([a, b], '#1f8f3a', 1.1);
+// a threaded barrel along x with two hex nuts, its sensing face (colour face) at x = 0 facing −x
+const barrelI = (face, r = 3.4) => { const nut = x => PX(hexPts(r * 1.55, Math.PI / 6).map(([y, z]) => [y, z + 5]), x, 1.6, 'steel2');
+  return C(12.6, 0, 5, r, 8, 'x', 'steel') + C(20.6, 0, 5, r * 1.15, 2.4, 'x', 'dark') + nut(11) + C(6.6, 0, 5, r, 4.4, 'x', 'steel') + nut(5) + C(0, 0, 5, r, 5, 'x', 'steel', face); };
+E.sThru = at(6, 25, () => B(17.5, 0, 0, 4, 4, 10.5, 'amber') + beamL([3.6, 2, 6.5], [17.5, 2, 6.5]) + disc(17.5, 2, 6.5, 1.1, 'x', '#1d2126', '#0b0d10', .6)
+  + B(-.4, 0, 0, 4, 4, 10.5, 'amber') + disc(1.6, 0, 9, .7, 'y', '#3fd36a', '#14612b', .5));
+E.sDiffuse = at(8, 26, () => B(12, -1.5, 0, 7, 7, 7, 'card') + beamL([4, 2, 5.5], [12, 2, 5.5]) + B(0, 0, 0, 4, 4, 10, 'amber')
+  + disc(2, 0, 7.5, .9, 'y', GLASS, '#0b0d10', .5) + disc(2, 0, 3.5, .9, 'y', GLASS, '#0b0d10', .5));
+E.sFiber = at(9, 25, () => C(19, 2, 4, 1.2, 3.2, 'x', 'steel') + beamL([10.6, 2, 4], [19, 2, 4])
+  + l3([[22.2, 2, 4], [24, 2, 3], [23, 4, .8], [4, 9, .8]], '#1d2126', 1.1) + l3([[3, 7.5, 6], [6, 4, 5], [7.4, 2, 4]], '#1d2126', 1.1)
+  + C(7.4, 2, 4, 1.2, 3.2, 'x', 'steel') + B(-1, 6, 0, 3.2, 11, 9, 'dark') + disc(-1, 9, 9, .7, 'z', '#f5b82e', '#7a5512', .4));
+E.sFork = at(13, 27, () => B(0, 0, 0, 6, 17, 3, 'amber') + B(0, 13, 3, 6, 4, 10, 'amber') + beamL([3, 4, 9], [3, 13, 9])
+  + B(0, 0, 3, 6, 4, 10, 'amber') + disc(3, 0, 11.5, .7, 'y', '#3fd36a', '#14612b', .5));
+E.sColor = at(10, 25, () => [['#e5484d', 15, -4], ['#3fb950', 13, 1], ['#2f80ed', 17.5, 3.5]].map(([c, x, y]) => disc(x, y, 0, 2.3, 'z', c, '#22272c', .6)).join('')
+  + beamL([4, 2, 6], [14.5, 0, 0.6]) + B(0, 0, 0, 4, 4, 10, 'white') + disc(2, 0, 6, 1.4, 'y', '#f4f4f2', '#6b7785', .6) + disc(2, 0, 6, .8, 'y', GLASS));
+E.sInd = at(10, 24, () => barrelI('#3a6ea5'));
+E.sCap = at(12, 24, () => barrelI('#d9cfb4') + [5.2, 7.6].map(r => ln(arcPts(-1.2, 0, 5, r, 'x', -1.1, 1.1, 10), '#8a6d2a', .9)).join(''));
+E.sUltra = at(13, 24, () => barrelI('#d8d3c4', 3.8) + p3([[0, 0, 8.8], [-11, 0, 12], [-11, 0, -2], [0, 0, 1.2]], FOV, FOVL, .7, ' opacity=".5"')
+  + disc(-11, 0, 5, 7, 'x', 'none', FOVL, .7, ' opacity=".7"'));
+E.sLaser = at(16, 26, () => p3([[-8, -8, 0], [8, -8, 0], [8, 8, 0], [-8, 8, 0]], 'url(#ig-plane)', '#4f78b0', .6, ' opacity=".7"')
+  + disc(0, 0, 0, 2.6, 'z', '#ff8f86') + disc(0, 0, 0, 1.1, 'z', '#e5231b') + l3([[0, 0, 12], [0, 0, .4]], '#ff3b30', 1.5)
+  + B(-4, -3, 12, 8, 6, 10, 'white') + disc(0, -3, 14.5, 1.3, 'y', '#ff3b30', '#8e1b1b', .5));
+E.sCurtain = at(14, 28, () => B(0, 14, 0, 3, 3, 22, 'dark') + [4, 8, 12, 16, 20].map(z => beamL([1.5, 3, z], [1.5, 14, z])).join('') + B(0, 0, 0, 3, 3, 22, 'dark')
+  + l3([[0, 1.5, 2], [0, 1.5, 21]], '#5f6770', .8));
+E.sEncoder = at(8, 25, () => B(0, -1, 0, 22, 9, 1.6, 'rubber') + C(11, 1, 7.1, 5.5, 3.6, 'y', 'rubber') + C(11, -4.2, 7.1, 3.6, 5.2, 'y', 'dark')
+  + disc(11, -4.2, 7.1, 1.1, 'y', TONE.steel.top, '#56606b', .6));
+E.sReed = at(10, 23, () => C(0, 0, 5, 4.6, 20, 'x', 'steel') + C(-3, 0, 5, 1.3, 3, 'x', 'steel') + B(7, -1.2, 9.3, 7, 2.4, 1.8, 'dark')
+  + disc(12.4, 0, 11.1, .75, 'z', '#3fd36a', '#14612b', .5) + l3([[14, 0, 10.2], [21, 0, 10.4], [25, 1, 12]], '#1d2126', 1.1));
+E.sLimit = at(14, 27, () => B(0, 0, 0, 8, 8, 12, 'steel') + B(0, 0, 12, 8, 8, 3.4, 'dark') + l3([[3, 0, 13.6], [-6, 0, 7]], '#56606b', 1.9)
+  + disc(3, 0, 13.6, 1.1, 'y', TONE.steel.top, '#56606b', .6) + C(-6, 0, 5.2, 2.3, 3.2, 'z', 'dark') + disc(-6, 0, 8.4, .8, 'z', TONE.steel.top, '#56606b', .5));
 E.pusher = at(9.5, 22, () => C(16.5, 0, 6, 3.9, 1.6, 'x', 'dark') + C(5, 0, 6, 3.6, 11.5, 'x', 'steel') + C(3.4, 0, 6, 3.9, 1.6, 'x', 'dark')
   + C(-1.5, 0, 6, 1.1, 4.9, 'x', 'steel') + B(-2.7, -5.5, 0, 1.2, 11, 12, 'white') + arrow(...pj(-4, 0, 6), ...pj(-10, 0, 6), 2));
 // ---- Machine vision: cameras look down (−z) onto the floor (z = 0)
@@ -497,7 +528,7 @@ E.camera = E.camArea; E.light = E.ring; E.cad = E.part; E.aircyl = E.cylIso;
 export const EQ = E;
 // The icon of an item ({ type, p }) or a library preset ({ id, type, p, icon }): the preset's own icon, else its kind
 // (camera kind area / smart / line and the telecentric lens of an area camera, light kind: kinds.js visionIcon, the one
-// mapping; air cylinder style as it is drawn: kinds.js cylIso; servo gearbox; roller conveyor; cylinder product), else
+// mapping; sensor kind: kinds.js sensorIcon; air cylinder style as it is drawn: kinds.js cylIso; servo gearbox; roller conveyor; cylinder product), else
 // the type; 'part' when nothing matches. A preset's icon is the one its item gets in the Layout tree.
 export function eqKey(x) {
   if (!x) return 'part';
@@ -505,6 +536,7 @@ export function eqKey(x) {
   if (x.icon && E[x.icon]) return x.icon;
   const p = x.p || {}, t = x.type;
   if (t === 'camera' || t === 'light') return visionIcon(t, p);
+  if (t === 'sensor') return sensorIcon(p);
   if (t === 'aircyl') return cylIso(p) ? 'cylIso' : 'cylCompact';
   if (t === 'servo') return p.gb && p.gb !== 'none' ? 'servoGb' : 'servo';
   if (t === 'conveyor' && p.style === 'roller') return 'convRoller';

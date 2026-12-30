@@ -82,12 +82,14 @@ export function addPreset(pr, at) {
     // a Reject Pusher put on a conveyor from the library (not dropped on a spot) stands at the near belt edge
     // (−Y) and pushes across the belt (+Y), so its stroke takes a product off the far side
     if (host.type === 'conveyor' && it.type === 'pusher' && !at) it.pos[1] = -(+host.p.W) / 2;
-    // an encoder put on a conveyor from the library rides near the belt edge, clear of products centred on the belt;
-    // a cylinder switch put on a horizontal linear axis sits on the side of its body at the end it switches at
-    if (it.type === 'sensor' && !at && host.type === 'conveyor' && it.p.kind === 'encoder') it.pos[1] = -(+host.p.W) / 2 + 30;
-    if (it.type === 'sensor' && !at && host.type === 'linear' && it.p.kind === 'cylsw' && host.p.orient !== 'v') {
-      const q = host.p, lim = Math.max(0, (q.L - q.Lc) / 2), x = Math.max(-lim, Math.min(lim, +(it.p.at === 'A' ? q.A : q.B) || 0));
-      it.parent.mount = 'body'; it.pos = [r1(x), r1(+q.W / 2 + 3), r1(0.7 * q.Hb)];
+    // a rotary encoder put on a conveyor from the library runs on the belt near its near edge (−Y), clear of the
+    // products centred on the belt; a cylinder position switch put on a horizontal linear axis sits in the body's
+    // side slot (it moves with the body, not the carriage) at the end position it switches at (detection never
+    // depends on where it is drawn: it reads its host's position)
+    if (host.type === 'conveyor' && it.type === 'sensor' && it.p.kind === 'encoder' && !at) it.pos[1] = -(+host.p.W) / 2 + 30;
+    if (host.type === 'linear' && it.type === 'sensor' && it.p.kind === 'cylsw' && host.p.orient !== 'v' && !at) {
+      const lim = Math.max(0, (+host.p.L - +host.p.Lc) / 2), x = +(it.p.at === 'A' ? host.p.A : host.p.B) || 0;
+      it.parent.mount = 'body'; it.pos = [r1(Math.max(-lim, Math.min(lim, x))), r1(+host.p.W / 2 + 3), r1(0.7 * +host.p.Hb)];
     }
     // a line-scan camera or a line light put on a conveyor is turned 90° about Z: its line (local X) runs across the
     // belt, so products cross it (along its local Y) and are imaged; a rot given to sim.line.add (pr.rotGiven: addVia

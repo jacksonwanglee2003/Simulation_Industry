@@ -46,7 +46,8 @@ ok($('#icdefs') && $('#icdefs').querySelectorAll('linearGradient,radialGradient'
 const SPEC = ['conveyor', 'rotary', 'linear', 'base', 'post', 'arm', 'product', 'part', 'custom', 'sensor', 'pusher',
   'camArea', 'camSmart', 'camLine', 'camTele', 'ring', 'lowangle', 'dome', 'flatdome', 'coaxial', 'backlight', 'bar', 'spot', 'linelight',
   'profile', 'angle', 'guide', 'screw', 'servo', 'servoGb', 'cylCompact', 'cylIso', 'gripper', 'cup', 'bearing', 'coupling', 'belt',
-  'foot', 'caster', 'fence', 'chain', 'camera', 'light', 'cad', 'aircyl'];
+  'foot', 'caster', 'fence', 'chain', 'camera', 'light', 'cad', 'aircyl',
+  'sThru', 'sDiffuse', 'sFiber', 'sFork', 'sColor', 'sInd', 'sCap', 'sUltra', 'sLaser', 'sCurtain', 'sEncoder', 'sReed', 'sLimit'];
 const noEq = SPEC.filter(k => !EQ[k]);
 ok(!noEq.length, `EQ has every key of the spec (${SPEC.length})${noEq.length ? ': missing ' + noEq : ''}`);
 const types = Object.keys(A.PRESETS.reduce((o, p) => (o[p.type] = 1, o), {}));
