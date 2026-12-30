@@ -54,6 +54,8 @@ src/
   equipment/            mô hình thiết bị (không đụng tới DOM)
     catalog.js          danh sách loại thiết bị, tham số, preset trong thư viện, newItem/fixItem
     parts.js            vật liệu, màu, khối hình cơ bản, chi tiết trang trí deco(), texture băng tải
+    drives.js           số liệu động cơ và hộp số (bảng catalogue): tốc độ, mô-men, số cấp, hiệu suất (thuần JS)
+    drive-geo.js        kích thước vẽ động cơ và hộp số, cổng trục (ports), điểm nhận truyền động của thiết bị (drivePoint), khớp trục (snap, re-seat) (thuần JS)
     sample-line.js      dây chuyền mẫu khi mở lần đầu
     builders/           mỗi file dựng mô hình 3D cho một nhóm thiết bị
       index.js          bảng BUILD: loại thiết bị -> hàm dựng
@@ -62,6 +64,8 @@ src/
       part.js           chi tiết vẽ trong Component Designer
       cad.js            part từ môi trường Part hoặc file STEP: lưới của lõi CAD kèm bảng mặt B-rep để mate
       custom.js         linh kiện tự tạo từ thư viện, dựng thành một World con
+      drives.js         động cơ AC (IEC, chân đế B3 / mặt bích B5 / B14), động cơ bước (NEMA), hộp số hành tinh, trục vít, bánh răng nghiêng, bánh răng côn; trục quay (mov.shaft)
+      control.js        PLC (module trên thanh DIN) và máy tính công nghiệp (box, panel, rack, DIN rail)
     sketch.js           phác thảo 2D, Extrude, Revolve, Cut-Extrude (Blind, Through All), mẫu chi tiết
 
   mates/                ràng buộc lắp ghép kiểu SolidWorks (không đụng tới DOM)
@@ -87,6 +91,8 @@ src/
     stats.js            số liệu sản xuất của lần chạy và nhật ký sự kiện dạng CSV
     mechanism.js        chuyển động gán cho bậc tự do: giới hạn, tốc độ, gia tốc, kiểu chạy
     collide.js          phát hiện va chạm giữa hai chi tiết trên lưới tam giác (Move Component, Stop at collision)
+    drive.js            chuỗi truyền động (động cơ, hộp số) theo cây gắn: trạng thái, tỷ số, hiệu suất, tốc độ, mô-men, tốc độ hiệu dụng của thiết bị có Drive theo động cơ
+    control.js          PLC và IPC: số I/O của PLC so với nhu cầu của dây chuyền, cổng GigE của IPC so với số camera
 
   viewport/             khung nhìn 3D
     scene.js            renderer, camera, đèn, lưới, đối tượng World
@@ -246,6 +252,16 @@ Biến dây chuyền từ các chuyển động chạy theo giờ thành một t
 - **Statistics** (nút **Statistics**, `src/simulation/stats.js`, `src/ui/stats.js`): số sản phẩm cấp (OK/NG), chuyển tiếp, rời dây chuyền, bị loại, năng suất, đếm và thời gian chu kỳ ở từng cảm biến, số lần chụp của camera, pusher, luật; nhật ký sự kiện (2000 dòng cuối) và **Export CSV** (`t,kind,item,product,from,to,state,result,detail`). Cập nhật 4 lần/giây khi chạy, không vẽ thêm khung 3D.
 - Tất cả chạy trong `world.step(dt)`, tất định, Reset xóa trạng thái và giữ luật. Một dây chuyền không có cảm biến, camera kiểm tra hay luật không chạy phần mới nào (bài `t41` so sự kiện với engine cũ). File cũ mở như trước: tham số mới có giá trị mặc định không làm gì; dây chuyền không có luật được lưu không có khóa `logic`.
 - API: `sim.line.add({ preset: 'eye' | 'pusher' })`, `sim.logic.*` (luật qua API có `enabled` thay cho `on` của file), `sim.run.equipment()` (trạng thái lúc này: photoEyes, pushers, cameras `{ id, name, inView }`, inspections một dòng mỗi camera theo id, motions của linh kiện thư viện trong dây chuyền; `sim.run.stats()` là số đếm từ lúc bắt đầu chạy: `photoEyes`, `inspectionTotals`, `cameras`…), `sim.run.poses()` (kèm các part bên trong linh kiện thư viện), `sim.run.inspect/trigger/fire/stats/events/exportCsv`, `sim.view.throughCamera`, `sim.app.on('event')`. Ví dụ trạm kiểm tra đầy đủ: `STATION_EXAMPLE` trong `src/help/content.js` (bài `ui78` chạy đúng nguyên văn).
+
+## Động cơ, hộp số, PLC và IPC
+
+Hướng dẫn chi tiết: Help › **Động cơ và hộp số** và **PLC và máy tính công nghiệp**.
+
+- **Động cơ** (loại `motor`, nhóm Mechanical › Motors and Gearboxes): `kind` `ac` (động cơ không đồng bộ 3 pha, khung IEC 63…132 theo công suất và số cực, lắp B3 / B5 / B14, lưới 50 / 60 Hz hay biến tần) hoặc `step` (động cơ bước NEMA 17 / 23 / 34, vi bước, tần số xung). **Servo Motor** (`servo`) giữ nguyên, thêm tốc độ `rpm`. **Hộp số** (`gearbox`): `kind` `pl`, `worm`, `helical`, `bevel`, `ratio` tùy ý (≥ 1), hiệu suất điển hình theo loại và tỷ số. Bảng số liệu trong `src/equipment/drives.js`, kích thước vẽ trong `src/equipment/drive-geo.js`.
+- **Ghép**: chuỗi truyền động chính là cây gắn (Moves with, `sim.line.attach`, `sim.line.add({ on })`), không có trường mới. Gắn hộp số vào động cơ (hay động cơ vào hộp số, hay cả cụm vào băng tải, trục, bàn xoay) thì nó khớp trục (`drive-geo.js` `snapPose`, `seatPose`), và chuỗi treo trên thiết bị được đặt lại (re-seat) để trục ra cuối nằm đúng chỗ nhận truyền động (`drivePoint`): trục tang chủ động của băng tải, khối đầu trục tuyến tính, cổng vào bên hông bàn xoay. Một bước Undo. `sim.line.attach(id, { to, snap: false })` giữ nguyên chỗ.
+- **Drive** của Conveyor, Linear Axis, Rotary Table: `'set'` (mặc định: như trước, từng byte) hoặc `'motor'`: tốc độ = tốc độ động cơ ÷ tích tỷ số × bộ truyền (đường kính tang `drum`, bước `lead`, tỷ số bàn `itab`); trục động cơ và hộp số quay đúng tốc độ thật (`mov.shaft`, chỉ `rotation.x`, không cấp phát mỗi khung). Mô-men chỉ tính và cảnh báo, không có mô hình tải. Với `'motor'` băng tải không vẽ động cơ giảm tốc gắn sẵn và trục tuyến tính không vẽ servo gắn sẵn.
+- **PLC** (`plc`) và **IPC** (`ipc`), nhóm Control Systems: mô hình kích thước thật, không đổi mô phỏng; `sim.line.get(id).io` so số I/O của PLC với nhu cầu của dây chuyền (cảm biến, camera, băng tải, trục, pusher, động cơ bước / servo / biến tần đang kéo), `.ports` so cổng GigE của IPC với số camera.
+- Ngân sách GPU: mỗi mô hình ≤ 16 mesh, ≤ 2200 tam giác (`node scripts/mech-budget.mjs --all`), vật liệu dùng chung `M()`.
 
 ## Các tầng và quy tắc phụ thuộc
 

@@ -88,10 +88,11 @@ export function dofOf(world, doc, id) {
   return 6 - rank(cols);
 }
 
-// The part of a component a feature sits on: the carriage, plate or other mount it rides on, or its body.
+// The part of a component a feature sits on: the carriage, plate or other mount it rides on, or its body. A motor's or
+// gearbox's shaft (a Group marked userData.spin, round 9) is its body: it only turns while it drives equipment.
 function nodeOf(world, f) {
   const r = world.rt.get(f.id), F = featWorld(world, f); if (!r || !F) return null;
-  const mounts = new Set([...Object.values(r.mounts || {}), ...Object.values(r.mov || {})].filter(x => x && x.isObject3D));
+  const mounts = new Set([...Object.values(r.mounts || {}), ...Object.values(r.mov || {})].filter(x => x && x.isObject3D && !x.userData.spin));
   for (let x = F.mesh; x && x !== r.g; x = x.parent) if (mounts.has(x)) return x;
   return r.g;
 }

@@ -8,6 +8,7 @@ import { addPreset, del, dup, nudge, rotZ, toggleHidden } from '../document/edit
 import { T, item } from '../document/query.js';
 import { changed } from '../document/lifecycle.js';
 import { PRESETS, TYPES } from '../equipment/catalog.js';
+import { isDrivePart } from '../equipment/drive-geo.js';
 import { applyField, defMap } from '../ui/properties.js';
 import { world } from '../viewport/scene.js';
 import { select } from '../viewport/selection.js';
@@ -96,7 +97,8 @@ export function checkTravel(full, type, p, given, old) {
 // with kind in the same patch, is BAD_ARG naming its kinds.
 // (A camera body's 90 mm limit is its field's max: checkParams.)
 export function checkVision(full, type, p, given, old, base = old) {
-  if (type !== 'camera' && type !== 'light' && type !== 'sensor') return;
+  // every type with a kind (camera, light, sensor; motor, gearbox, PLC, IPC since round 9)
+  if (!TYPES[type] || !('kind' in TYPES[type].p)) return;
   const moved = k => k in given && (!base || given[k] !== base[k]);
   for (const f of fieldsOf(type)) {
     if (!f.kinds || !moved(f.key) || f.kinds.includes(p.kind)) continue;
@@ -121,13 +123,13 @@ export function checkVision(full, type, p, given, old, base = old) {
 
 L('types', {
   summary: 'The equipment types of the line with their parameters (key, label, unit, minimum, options, default), as the Properties panel shows them. Use the keys in add({ params }) and update({ params }).',
-  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, max?, maxOf?, int?, options?, color?, hint?, kinds?, default }] }] (min / max: the smallest / largest value, as a camera body\'s bl ≤ 90 mm (a new value past either is BAD_ARG); int: true for a count that takes whole numbers only (a belt pulley\'s teeth, a camera\'s sensor pixels, a feeder\'s every N-th NG): a fraction is BAD_ARG; maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera, light or sensor the parameter applies to, e.g. kinds [\'line\'] for a camera\'s max line rate, [\'ind\', \'cap\', \'ultra\'] for a sensor\'s barrel size M: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\'; a sensor\'s dir \'z\' (looking down) for the one-sided kinds \'diffuse\', \'color\', \'ind\', \'cap\', \'ultra\', \'laser\', its M 8 for \'ind\' and M 12 for \'ind\', \'cap\': giving such an option a new value for another kind is BAD_ARG, and a change of kind that leaves one in a field the new kind uses sets it to the option that does the same for the new kind, else the default (dir \'z\' → \'y\'; M 8 → 12 for \'cap\', else 18; M 12 → 18 for \'ultra\'); a field the new kind does not use keeps its value (an M8 inductive sensor made retro-reflective and back is M8 again), as sim.line.update says)',
+  params: [], returns: '[{ type, label, category, summary, mount, mountLabel, params: [{ key, label, unit?, min?, max?, maxOf?, int?, options?, color?, hint?, kinds?, default }] }] (min / max: the smallest / largest value, as a camera body\'s bl ≤ 90 mm (a new value past either is BAD_ARG); int: true for a count that takes whole numbers only (a belt pulley\'s teeth, a camera\'s sensor pixels, a feeder\'s every N-th NG): a fraction is BAD_ARG; maxOf: { key, offset }: the value is at most params[key] + offset, as a linear axis\'s Lc ≤ L − 10: maxOf { key: \'L\', offset: -10 }; kinds: the kinds (params.kind) of a camera, light, sensor, motor, gearbox or industrial PC the parameter applies to (a motor\'s fp for kind \'step\', a gearbox\'s F for kind \'pl\'), e.g. kinds [\'line\'] for a camera\'s max line rate, [\'ind\', \'cap\', \'ultra\'] for a sensor\'s barrel size M: giving it a new value for another kind is BAD_ARG; an option may carry kinds too: a camera\'s trig \'pass\' is for kind \'line\', \'every\' for \'area\' and \'smart\'; a sensor\'s dir \'z\' (looking down) for the one-sided kinds \'diffuse\', \'color\', \'ind\', \'cap\', \'ultra\', \'laser\', its M 8 for \'ind\' and M 12 for \'ind\', \'cap\': giving such an option a new value for another kind is BAD_ARG, and a change of kind that leaves one in a field the new kind uses sets it to the option that does the same for the new kind, else the default (dir \'z\' → \'y\'; M 8 → 12 for \'cap\', else 18; M 12 → 18 for \'ultra\'); a field the new kind does not use keeps its value (an M8 inductive sensor made retro-reflective and back is M8 again), as sim.line.update says)',
   example: "sim.line.types().find(t => t.type === 'conveyor').params",
   modes: null,
 }, () => Object.entries(TYPES).filter(([k]) => !['part', 'cad', 'custom'].includes(k)).map(([type, t]) => ({ type, label: t.label, category: t.cat, summary: t.sub, mount: t.mount, mountLabel: t.mountLabel || null, params: fieldsOf(type) })));
 
 L('presets', {
-  summary: 'The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera, Line-Scan Camera 4k, Dome Light, Profile 40 × 40, Linear Guide 20...): ids for sim.line.add({ preset }). group is the sub-heading the library shows it under (Cameras, Lighting; Frame and Profiles, Linear Motion, Drives and Transmission, Pneumatics and Handling; Photoelectric, Proximity, Distance and Measuring, Position and Motion, Actuators), tags the extra words its search finds it by (English and Vietnamese).',
+  summary: 'The equipment presets of the Component Library (Conveyor, Indexing Rotary Table, Camera, Line-Scan Camera 4k, Dome Light, Profile 40 × 40, Linear Guide 20...): ids for sim.line.add({ preset }). group is the sub-heading the library shows it under (Cameras, Lighting; Frame and Profiles, Linear Motion, Motors and Gearboxes, Drives and Transmission, Pneumatics and Handling; Photoelectric, Proximity, Distance and Measuring, Position and Motion, Actuators; PLC, Industrial PCs), tags the extra words its search finds it by (English and Vietnamese).',
   params: [], returns: '[{ id, type, name, summary, group?, tags?, params }] (group, tags: presets that have them)',
   example: "sim.line.presets().map(p => p.id) // → ['conv', 'convFeed', ..., 'cam', 'camC', ..., 'lsc4k', ..., 'ring', 'dome', ..., 'box', 'can']",
   modes: null,
@@ -153,12 +155,12 @@ L('get', {
 }, id => itemJSON(need('sim.line.get', id), { full: true }));
 
 L('add', {
-  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product\'s height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a light hangs with its face its own wd above the mount surface (pos z = wd + H, H its height), and a backlight stands on it, lit face up (z 0); a line-scan camera (kind \'line\') or a Line Light put on a conveyor without opts.rot is turned 90° about Z (rot [0, 0, 90]), so its line runs across the belt and products cross it; a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2; a Parallel Gripper or Vacuum Cup hangs from its top face with its tip 10 mm above the mount surface (under a Bracket: from the bracket\'s underside; on the floor: origin 1000 mm up). Mechanical parts are static (origin on the bottom face). One Undo step.',
+  summary: 'Add equipment from the Component Library, as a click on a library entry does. Without opts.on it stands on the floor near the middle of the view (or at opts.pos). With opts.on it is mounted on that component (its mount: a conveyor\'s belt surface, a table top, a carriage, a top): opts.pos is then in the mount\'s frame, and it moves when that component moves (an axis carriage, a turning table), but it does not ride a conveyor\'s belt: a photo eye or pusher on a conveyor stays where it is put. Frames: a conveyor\'s origin is the centre of its belt (x from −L/2, the feeder end, to +L/2 along the belt, y across it from −W/2 to W/2) and its mount is the belt top (z 0 = belt top, H above the floor); products go along +X (dir 1). Defaults with on and no opts.pos: a product on a belt is centred across it (y 0); a camera hangs with its lens at the working distance wd above the mount surface (pos z = wd + 100: the lens is 100 mm under the camera origin and wd is measured from the lens, so raise it by a product\'s height (z = wd + 100 + H) to have that top in focus; sim.line.get(cam).aim is the point in focus); a light hangs with its face its own wd above the mount surface (pos z = wd + H, H its height), and a backlight stands on it, lit face up (z 0); a line-scan camera (kind \'line\') or a Line Light put on a conveyor without opts.rot is turned 90° about Z (rot [0, 0, 90]), so its line runs across the belt and products cross it; a Reject Pusher on a conveyor stands at the near belt edge (y −W/2) and pushes across the belt along its own +Y, the paddle starting at its origin and moving S mm (stroke): a product leaves the belt when its centre ends beyond W/2; a Parallel Gripper or Vacuum Cup hangs from its top face with its tip 10 mm above the mount surface (under a Bracket: from the bracket\'s underside; on the floor: origin 1000 mm up). Mechanical parts are static (origin on the bottom face; a servo, motor or gearbox lies along X with its mounting or input face at x 0, and its shaft turns while it drives a conveyor, axis or table whose Drive is the motor). A Motor or Gearbox (a Servo Motor too, on equipment whose Drive is \'motor\') given opts.on and neither opts.pos nor opts.rot snaps: on a motor, servo or gearbox shaft to shaft (a gearbox\'s input on its output, a motor behind a gearbox\'s input), on a conveyor, linear axis or rotary table at its drive point (the head drum\'s axis on the near side frame, the axis end block, the table\'s side input), and the chain hanging from that equipment is re-seated so that its output sits there (a gearbox added to a motor already on a conveyor pushes the motor back by the gearbox length); with opts.pos or opts.rot it is placed as given (on a drive part: in its body frame). One Undo step.',
   params: [{ name: 'opts', type: 'object', required: true },
     { name: 'opts.preset', type: 'string', desc: 'Preset id from sim.line.presets() (or give opts.type)' },
     { name: 'opts.type', type: 'string', desc: 'Equipment type from sim.line.types(), with its default parameters' },
     { name: 'opts.name', type: 'string', desc: 'Name (a number is added when the name is taken)' },
-    { name: 'opts.on', type: 'string', desc: 'Id of the component to mount it on (it moves with that component; on a conveyor it stays put on the belt frame, it does not ride the belt)' },
+    { name: 'opts.on', type: 'string', desc: 'Id of the component to mount it on (it moves with that component; on a conveyor it stays put on the belt frame, it does not ride the belt). For a motor or gearbox it may be a motor, servo or gearbox (no mount: it snaps to the shaft)' },
     { name: 'opts.pos', type: 'number[3]', desc: 'Position in mm, in the frame of what it stands on (the floor, or the mount of opts.on: on a conveyor x along the belt from its centre, y across, z 0 = belt top)' },
     { name: 'opts.rot', type: 'number[3]', desc: 'Rotation in degrees about X, Y, Z (ZYX order)' },
     { name: 'opts.params', type: 'object', desc: 'Parameters to set, keys from sim.line.types()' },
@@ -180,7 +182,8 @@ L('add', {
   let host = null;
   if (o.on) {
     host = need(full, o.on);
-    if (!T(host).mount && host.type !== 'custom') fail('BAD_ARG', `${full}: ${host.name} (${T(host).label}) has no mount to put things on. Conveyors, rotary tables, linear axes, bases, posts and brackets have one, and of the mechanical parts ${Object.values(TYPES).filter(t => t.cat === 'Mechanical' && t.mount).map(t => `${t.label} (${t.mountLabel.toLowerCase()})`).join(', ')}.`);
+    // a motor or gearbox goes on a drive part too, which has no mount (it snaps to its shaft, or stands at opts.pos)
+    if (!T(host).mount && host.type !== 'custom' && !(isDrivePart({ type: pr.type }) && isDrivePart(host))) fail('BAD_ARG', `${full}: ${host.name} (${T(host).label}) has no mount to put things on. Conveyors, rotary tables, linear axes, bases, posts and brackets have one, and of the mechanical parts ${Object.values(TYPES).filter(t => t.cat === 'Mechanical' && t.mount).map(t => `${t.label} (${t.mountLabel.toLowerCase()})`).join(', ')}.`);
     if (['conveyor', 'base'].includes(pr.type)) fail('BAD_ARG', `${full}: a ${TYPES[pr.type].label} stands on the floor; it can't be mounted on another component`);
   }
   return addVia(full, { ...pr, ...(o.name ? { name: o.name.trim() } : {}), ...(o.color ? { color: o.color } : {}), p: { ...(pr.p || {}), ...params } }, host, o);
@@ -191,7 +194,8 @@ export function addVia(full, pr, host, o) {
   const n0 = S.doc.items.length;
   select(host ? host.id : null);
   return oneStep(() => {
-    listen(() => addPreset(o.rot ? { ...pr, rotGiven: true } : pr));
+    // a drive part given no pos or rot snaps to the drive part, conveyor, axis or table it goes on (edit.js addPreset)
+    listen(() => addPreset({ ...pr, ...(o.rot ? { rotGiven: true } : {}), ...(o.pos || o.rot ? { noSnap: true } : {}) }));
     if (S.doc.items.length === n0) fail('REFUSED', `${full}: ${said() || 'the app did not add it'}`);
     const id = S.sel;
     if (o.pos || o.rot) updateItem(full, item(id), { ...(o.pos ? { pos: o.pos } : {}), ...(o.rot ? { rot: o.rot } : {}) }, { place: true });
@@ -313,18 +317,19 @@ L('duplicate', {
 });
 
 L('attach', {
-  summary: 'Make a component move with another one (Moves with in Properties), keeping where it is now: on its belt, table top, carriage, top, or a part of a library component (mount names from sim.line.get(id).mounts, or "body").',
+  summary: 'Make a component move with another one (Moves with in Properties), keeping where it is now: on its belt, table top, carriage, top, or a part of a library component (mount names from sim.line.get(id).mounts, or "body"). Drive parts snap instead (opts.snap, true by default): a gearbox attached to a motor, servo or gearbox puts its input on that one\'s output (on a gearbox of a chain that hangs from a conveyor, axis or table with no motor above it: its output on that gearbox\'s input, so the chain grows towards its motor); a motor or servo attached to a gearbox puts its output on the gearbox\'s input; a motor or gearbox attached to a conveyor, linear axis or rotary table (a servo too when that equipment\'s Drive is \'motor\') goes to its drive point; each on the host\'s body (mount "body", opts.mount is not used), and the chain hanging from that equipment is re-seated so that its output sits on the drive point. Every other pair keeps its pose as before. One Undo step.',
   params: [{ name: 'id', type: 'string', required: true }, { name: 'opts', type: 'object', required: true },
-    { name: 'opts.to', type: 'string', required: true, desc: 'Id of the component it moves with' }, { name: 'opts.mount', type: 'string', desc: "Mount name, default the host's main mount" }],
+    { name: 'opts.to', type: 'string', required: true, desc: 'Id of the component it moves with' }, { name: 'opts.mount', type: 'string', desc: "Mount name, default the host's main mount" },
+    { name: 'opts.snap', type: 'boolean', desc: 'Snap a drive part shaft to shaft or to the drive point (default true); false keeps where it is now. Only drive-part pairs ever snap' }],
   returns: 'the component, as sim.line.get(id)',
-  example: "sim.line.attach(product.id, { to: conv.id })",
+  example: "sim.line.attach(product.id, { to: conv.id });\nconst motor = sim.line.add({ preset: 'acm075' }), gb = sim.line.add({ preset: 'gbPl10' });\nsim.line.attach(gb.id, { to: motor.id }) // the gearbox snaps to the motor shaft",
 }, (id, o) => {
   const full = 'sim.line.attach', it = need(full, id), h = need(full, o.to); idle(full); noMate(full);
   if (!canHost(h.id, it)) fail('BAD_ARG', `${full}: ${it.name} can't move with ${h.name} (itself, or something mounted on it)`);
   const mounts = Object.keys(world.rt.get(h.id).mounts || {});
   const m = o.mount || T(h).mount || mounts[0] || 'body';
   if (m !== 'body' && !mounts.includes(m)) fail('BAD_ARG', `${full}: ${h.name} has no mount ${m}. Mounts: ${['body', ...mounts].join(', ')}`);
-  listen(() => attachTo(it, h.id, m));
+  listen(() => attachTo(it, h.id, m, o.snap !== false));
   return itemJSON(item(id), { full: true });
 });
 L('detach', {

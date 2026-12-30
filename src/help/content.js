@@ -79,7 +79,7 @@ export const TOPICS = [
     id: 'line', title: 'Bố trí dây chuyền', modes: ['line'], summary: 'Layout: thêm thiết bị, di chuyển, tham số, gắn và cố định, dây chuyền mẫu.',
     blocks: [
       { h: 'Thêm thiết bị' },
-      { p: 'Panel **Component Library** bên phải xếp các preset theo nhóm: **Motion** (Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder), **Structure** (Base, Post, Bracket), **Mechanical** (chi tiết cơ khí tiêu chuẩn: profile nhôm, ke góc, chân tăng chỉnh, bánh xe, hàng rào an toàn; ray dẫn hướng, vít me bi; động cơ servo, hộp số, khớp nối, gối đỡ, bộ truyền đai răng; xi lanh khí nén, tay kẹp, giác hút: xem [[mech]]), **Machine Vision** (camera và đèn chiếu sáng: Camera, Ring Light...), **Sensors and Actuators** (cảm biến theo nhóm Photoelectric (Photo Eye, Through-Beam Photo Eye, Fibre-Optic Sensor...), Proximity, Distance and Measuring, Position and Motion; Reject Pusher trong Actuators: xem [[sensors]]), **Products** (Box Product, Cylinder Product) và **My Components** (linh kiện bạn đã lưu). Trong một nhóm, các preset chia theo nhóm con (ví dụ Frame and Profiles, Linear Motion). Ô tìm kiếm tìm theo tên, thông số, hãng và từ khóa tiếng Anh lẫn tiếng Việt ("vít me", "giác hút", "nhôm định hình"; gõ không dấu cũng được). Cảm biến, logic và trạm loại NG: xem [[automation]].' },
+      { p: 'Panel **Component Library** bên phải xếp các preset theo nhóm: **Motion** (Conveyor, Conveyor with Feeder, Roller Conveyor, Indexing Rotary Table, Continuous Rotary Table, Horizontal Linear Axis, Vertical Z Axis, Pneumatic Cylinder), **Structure** (Base, Post, Bracket), **Mechanical** (chi tiết cơ khí tiêu chuẩn: profile nhôm, ke góc, chân tăng chỉnh, bánh xe, hàng rào an toàn; ray dẫn hướng, vít me bi; động cơ servo, động cơ AC, động cơ bước, hộp số (xem [[drives]]); khớp nối, gối đỡ, bộ truyền đai răng; xi lanh khí nén, tay kẹp, giác hút: xem [[mech]]), **Machine Vision** (camera và đèn chiếu sáng: Camera, Ring Light...), **Sensors and Actuators** (cảm biến theo nhóm Photoelectric (Photo Eye, Through-Beam Photo Eye, Fibre-Optic Sensor...), Proximity, Distance and Measuring, Position and Motion; Reject Pusher trong Actuators: xem [[sensors]]), **Products** (Box Product, Cylinder Product) và **My Components** (linh kiện bạn đã lưu). Trong một nhóm, các preset chia theo nhóm con (ví dụ Frame and Profiles, Linear Motion). Ô tìm kiếm tìm theo tên, thông số, hãng và từ khóa tiếng Anh lẫn tiếng Việt ("vít me", "giác hút", "nhôm định hình"; gõ không dấu cũng được). Cảm biến, logic và trạm loại NG: xem [[automation]].' },
       { ul: [
         'Kéo một mục vào vùng 3D để đặt nó ở chỗ thả. Bấm một lần thì nó vào giữa khung nhìn, hoặc lên thiết bị đang chọn.',
         'Thả lên mặt trên của băng tải, bàn xoay, bàn trượt (carriage) hay đế thì nó được gắn lên đó và đi theo (mate Coincident tự tạo, gọi là SmartMate).',
@@ -105,8 +105,11 @@ export const TOPICS = [
         ['Reject Pusher', 'Paddle width, Paddle height, Paddle above origin, **Stroke**, Speed, Dwell at full stroke.'],
         ['Product', '**Shape** (Box / Cylinder), **Length (or diameter)**, Width (hộp), Height, **Material** (Cardboard / paper, Plastic, Wood, Glass, Steel, Aluminium: cảm biến tiệm cận điện cảm chỉ thấy thép và nhôm; hộp thép, nhôm vẽ bằng kim loại trần) và **Quality** (Good (OK) / Defective (NG)).'],
         ['Base, Post, Bracket', 'Kích thước.'],
-        ['Thiết bị cơ khí', 'Aluminium Profile, Corner Bracket, Levelling Foot, Caster, Safety Fence Panel, Linear Guide, Ball Screw, Servo Motor, Flexible Coupling, Pillow Block Bearing, Timing Belt Drive, Air Cylinder, Parallel Gripper, Vacuum Cup: cỡ theo tiêu chuẩn (series, size, bore...) và chiều dài; mô hình tĩnh (xem [[mech]]).'],
+        ['Thiết bị cơ khí', 'Aluminium Profile, Corner Bracket, Levelling Foot, Caster, Safety Fence Panel, Linear Guide, Ball Screw, Servo Motor, Motor, Gearbox, Flexible Coupling, Pillow Block Bearing, Timing Belt Drive, Air Cylinder, Parallel Gripper, Vacuum Cup: cỡ theo tiêu chuẩn (series, size, bore...) và chiều dài; mô hình tĩnh (xem [[mech]]), trừ động cơ và hộp số đang kéo thiết bị (xem [[drives]]).'],
       ], head: ['Thiết bị', 'Tham số chính'] },
+      { ul: [
+        '**Drive** (Conveyor, Linear Axis, Rotary Table): "Speed set here" (mặc định) dùng tốc độ gõ trong Properties; "By the attached motor" lấy tốc độ từ động cơ và hộp số gắn vào (tỷ số truyền như máy thật, với **Drive drum diameter**, **Travel per revolution** hay **Table reduction ratio**): xem [[drives]].',
+      ] },
       { h: 'Hệ tọa độ và cách đặt thiết bị' },
       { ul: [
         'X, Y, Z và góc trong **Properties** (và `pos` / `rot` trong API) tính theo khung của chỗ thiết bị đứng: sàn (gốc ở sàn, Z hướng lên) hoặc mặt gắn của thiết bị mà nó gắn lên (**Moves with**, `opts.on`). Gắn lên trục hay bàn xoay thì nó đi theo khi trục, bàn chuyển động; gắn lên băng tải thì nó đứng yên trên khung băng tải, không bị băng chở đi (chỉ sản phẩm được chở).',
@@ -178,31 +181,75 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'mech', title: 'Thư viện cơ khí', modes: [], summary: 'Profile nhôm, ray dẫn hướng, vít me bi, servo, khớp nối, gối đỡ, đai răng, xi lanh khí nén, tay kẹp, giác hút: cỡ tiêu chuẩn, gốc tọa độ, cách gắn.',
+    id: 'mech', title: 'Thư viện cơ khí', modes: [], summary: 'Profile nhôm, ray dẫn hướng, vít me bi, servo, động cơ, hộp số, khớp nối, gối đỡ, đai răng, xi lanh khí nén, tay kẹp, giác hút: cỡ tiêu chuẩn, gốc tọa độ, cách gắn.',
     blocks: [
       { p: 'Nhóm **Mechanical** của Component Library có các chi tiết cơ khí tiêu chuẩn, vẽ theo kích thước catalogue (gần đúng), để dựng khung máy, cụm truyền động và đầu gắp quanh băng tải, bàn xoay và trục. Mỗi chi tiết có tham số trong **Properties**: chọn cỡ (series, size, bore...) thì các kích thước khác theo bảng tiêu chuẩn của cỡ đó.' },
       { table: [
         ['Frame and Profiles', '**Aluminium Profile** (series 20 × 20, 30 × 30, 40 × 40, 45 × 45, 40 × 80, có rãnh T; **Length**; **Orientation** đứng theo Z hoặc nằm theo X / Y), **Corner Bracket** (ke góc 20…45), **Levelling Foot** (chân tăng chỉnh M12 / M16 / M20), **Caster** (bánh xe xoay Ø75 / 100 / 125), **Safety Fence Panel** (hàng rào an toàn: **Width**, **Height**, **Gap under the mesh**).'],
         ['Linear Motion', '**Linear Guide** (ray dẫn hướng cỡ 15 / 20 / 25 / 30, **Rail length**, **Block position**, 1 hoặc 2 con trượt), **Ball Screw** (vít me bi Ø12…25, **Lead** 5 / 10 mm, **Screw length**, **Nut position**, gối đỡ BK / BF ở hai đầu).'],
+        ['Motors and Gearboxes', '**Servo Motor** (servo AC, có thể kéo băng tải, trục, bàn xoay), **Motor** (động cơ AC 3 pha IEC hay động cơ bước NEMA), **Gearbox** (hộp số hành tinh, trục vít, bánh răng nghiêng, bánh răng côn với **Gear ratio** tùy ý): xem [[drives]].'],
         ['Drives and Transmission', '**Servo Motor** (mặt bích 40 / 60 / 80 / 130 mm: 100 W, 400 W, 750 W, 1,5 kW; tùy chọn **Planetary gearbox** và **Gear ratio**), **Flexible Coupling** (khớp nối mềm Ø20…40), **Pillow Block Bearing** (gối đỡ UCP204…207), **Timing Belt Drive** (đai răng HTD 5M: số răng hai puly, **Centre distance**, **Belt width**).'],
         ['Pneumatics and Handling', '**Air Cylinder** (Compact hoặc ISO 15552, **Bore** Ø12…63, **Stroke**, cần thu vào / đẩy ra), **Parallel Gripper** (tay kẹp 2 ngàm Ø10…25, **Finger length**, **Jaws** Open / Closed), **Vacuum Cup** (giác hút Ø10…50, Flat hoặc Bellows, **Holder length**).'],
       ], head: ['Nhóm', 'Chi tiết và tham số'] },
       { h: 'Mô hình tĩnh' },
       { ul: [
-        'Chi tiết cơ khí là mô hình tĩnh: tự nó không chuyển động (Lead, Gear ratio, Jaws hay Rod chỉ đổi hình dạng hoặc để ghi thông số). Cần chuyển động thì gắn nó lên **Linear Axis**, **Pneumatic Cylinder** hoặc **Rotary Table** (thả lên carriage, mặt bàn, hoặc dùng **Mate**): chi tiết gắn lên đi theo thiết bị đó.',
+        'Chi tiết cơ khí là mô hình tĩnh: tự nó không chuyển động (Lead, Gear ratio, Jaws hay Rod chỉ đổi hình dạng hoặc để ghi thông số), trừ động cơ và hộp số khi chúng kéo một thiết bị có Drive theo động cơ (xem [[drives]]): khi đó trục của chúng quay. Cần chuyển động thì gắn nó lên **Linear Axis**, **Pneumatic Cylinder** hoặc **Rotary Table** (thả lên carriage, mặt bàn, hoặc dùng **Mate**): chi tiết gắn lên đi theo thiết bị đó.',
         'Xi lanh cần chạy thật trong mô phỏng: dùng preset **Pneumatic Cylinder** (nhóm Motion) hoặc **Reject Pusher**; **Air Cylinder** của thư viện cơ khí chỉ là hình để bố trí.',
       ] },
       { h: 'Gốc tọa độ và cách gắn' },
       { ul: [
         'Gốc tọa độ ở mặt đáy, giữa chi tiết: thả xuống sàn hay lên mặt trên của thiết bị khác là nó đứng đúng trên mặt đó (SmartMate tạo mate Coincident).',
         '**Parallel Gripper** và **Vacuum Cup** treo từ mặt lắp phía trên (thân hướng xuống −Z), như camera: bấm khi đang chọn một **Bracket** thì treo dưới mặt dưới của bracket; đang chọn thiết bị khác thì đầu ngàm kẹp / mép giác hút cách mặt gắn 10 mm; không chọn gì thì gốc cao 1000 mm trên sàn.',
-        '**Servo Motor** nằm theo trục X: mặt bích ở X = 0, thân về phía −X, trục ra (hoặc hộp số) về +X, tâm trục cao bằng nửa cỡ mặt bích. **Air Cylinder** nằm theo +X tính từ đuôi xi lanh; **Ball Screw** và **Flexible Coupling** có trục theo X; **Timing Belt Drive** có hai puly cách nhau **Centre distance** theo X, trục puly theo Y; lỗ trục của **Pillow Block Bearing** theo Y. **Aluminium Profile** nằm (theo X / Y) thì gốc ở giữa chiều dài.',
+        '**Servo Motor** nằm theo trục X: mặt bích ở X = 0, thân về phía −X, trục ra (hoặc hộp số) về +X, tâm trục cao bằng nửa cỡ mặt bích. **Motor** cũng vậy (mặt lắp ở X = 0, trục ra +X); **Gearbox** có mặt vào ở X = 0 và thân về +X (trục ra +X, hộp vuông góc: trục ra theo +Y). **Air Cylinder** nằm theo +X tính từ đuôi xi lanh; **Ball Screw** và **Flexible Coupling** có trục theo X; **Timing Belt Drive** có hai puly cách nhau **Centre distance** theo X, trục puly theo Y; lỗ trục của **Pillow Block Bearing** theo Y. **Aluminium Profile** nằm (theo X / Y) thì gốc ở giữa chiều dài.',
         'Mặt gắn (để thả chi tiết khác lên, hay `opts.on` trong API): đầu trên của profile (mặt trên khi nằm), đầu ren của chân tăng chỉnh, tấm trên của bánh xe, mặt trên con trượt (theo **Block position**), mặt trên đai ốc vít me, mặt trên thân servo, đầu cần xi lanh.',
         'Ví dụ: khung từ 4 profile 40 × 40 đứng trên **Levelling Foot M16** và 2 profile 40 × 80 nằm; **Linear Guide 25** và vít me bi Ø16 trên khung, **Servo with Gearbox** nối vít me qua **Flexible Coupling**; **Vacuum Cup** treo dưới **Vertical Z Axis**.',
       ] },
       { h: 'Tìm trong thư viện' },
-      { p: 'Ô tìm kiếm của Component Library tìm cả từ khóa tiếng Anh và tiếng Việt của từng preset, gõ có dấu hay không dấu đều được: "nhôm định hình", "ray dẫn hướng", "vít me bi", "động cơ servo", "hộp số", "khớp nối", "gối đỡ", "dây đai", "xi lanh khí nén", "tay kẹp", "giác hút", "hàng rào an toàn"... Rê chuột lên một preset để xem kích thước và công dụng.' },
-      { p: 'API: `sim.line.presets()` cho mỗi preset `group` (nhóm con) và `tags` (từ khóa); `sim.line.types()` liệt kê tham số của từng loại (`profile`, `angle`, `foot`, `caster`, `fence`, `guide`, `screw`, `servo`, `coupling`, `bearing`, `belt`, `aircyl`, `gripper`, `cup`). Xem [[api]].' },
+      { p: 'Ô tìm kiếm của Component Library tìm cả từ khóa tiếng Anh và tiếng Việt của từng preset, gõ có dấu hay không dấu đều được: "nhôm định hình", "ray dẫn hướng", "vít me bi", "động cơ servo", "động cơ bước", "hộp số", "hộp giảm tốc", "khớp nối", "gối đỡ", "dây đai", "xi lanh khí nén", "tay kẹp", "giác hút", "hàng rào an toàn"... Rê chuột lên một preset để xem kích thước và công dụng.' },
+      { p: 'API: `sim.line.presets()` cho mỗi preset `group` (nhóm con) và `tags` (từ khóa); `sim.line.types()` liệt kê tham số của từng loại (`profile`, `angle`, `foot`, `caster`, `fence`, `guide`, `screw`, `servo`, `motor`, `gearbox`, `coupling`, `bearing`, `belt`, `aircyl`, `gripper`, `cup`). Xem [[api]].' },
+    ],
+  },
+  {
+    id: 'drives', title: 'Động cơ và hộp số', modes: [], summary: 'Động cơ AC, động cơ bước, servo, hộp số; ghép hộp số vào động cơ, Drive theo động cơ, tỷ số truyền, mô-men.',
+    blocks: [
+      { p: 'Nhóm **Motors and Gearboxes** (trong **Mechanical** của Component Library) có động cơ điện AC 3 pha (động cơ không đồng bộ, khung IEC), động cơ bước (NEMA, driver vi bước), **Servo Motor** và hộp số (hộp giảm tốc) hành tinh, trục vít bánh vít, bánh răng nghiêng, bánh răng côn. Ghép hộp số vào động cơ, đặt cả cụm lên **Conveyor**, **Linear Axis** hay **Rotary Table** và chọn **Drive** "By the attached motor": tốc độ của thiết bị tính từ tốc độ động cơ, tỷ số truyền của các hộp số và bộ truyền của thiết bị, như máy thật. Tìm trong thư viện: "động cơ", "động cơ bước", "hộp số", "hộp giảm tốc", "biến tần", "tỷ số truyền", "mô-men xoắn".' },
+      { h: 'Động cơ' },
+      { table: [
+        ['**Motor** · **Motor type** AC induction motor', '**Rated power** (0,18…5,5 kW), **Poles** (2, 4, 6), **Mounting** (B3 foot, B5 flange, B14 face); **Mains frequency** (50 / 60 Hz), **Speed control** (Direct on line / Inverter (VFD)), **Inverter output frequency** (Hz).', 'n = 120·f/p − trượt (f: tần số lưới, hay tần số biến tần; p: số cực; trượt giữ nguyên số vòng/phút như khi tải định mức). 0,75 kW 4 cực 50 Hz: 1500 − 60 = 1440 vòng/phút; biến tần 25 Hz: 690 vòng/phút. Mô-men định mức = 9550·P / n định mức; trên tần số định mức (giảm từ thông) mô-men giảm theo f định mức / f.'],
+        ['**Motor** · **Motor type** Stepper motor', '**Size** (NEMA 17, 23, 34), **Step angle** (1,8° / 0,9°), **Microstepping** (1 … 1/256), **Pulse frequency** (kHz).', 'n = 60·f_xung/(bước/vòng × vi bước): 8 kHz, 200 bước, 1/8 → 300 vòng/phút. Mô-men giữ theo cỡ; mô-men kéo ở tốc độ đó giảm trên tốc độ góc (corner speed); quá khoảng 4,5 lần tốc độ góc mô-men dưới 20 % mô-men giữ: cảnh báo có thể mất bước.'],
+        ['**Servo Motor**', 'Flange size, Gearbox (hộp số hành tinh gắn sẵn), Gear ratio, **Motor speed** (vòng/phút, định mức 3000; cỡ 130: 2000).', 'Mô-men định mức = 9550·P / n định mức; trên tốc độ định mức mô-men giảm. Hộp số gắn sẵn tính là hộp số đầu tiên của chuỗi.'],
+      ], head: ['Loại', 'Tham số', 'Tốc độ và mô-men'] },
+      { h: 'Hộp số' },
+      { ul: [
+        '**Gearbox type**: Planetary (hành tinh, thẳng trục), Worm (trục vít bánh vít, vuông góc), Helical (bánh răng nghiêng, đồng trục), Bevel-helical (bánh răng côn, vuông góc).',
+        '**Gear ratio**: số vòng trục vào cho một vòng trục ra (i), gõ đúng số của catalogue, cả số lẻ như 17,33. **Efficiency** (%): 0 = hiệu suất điển hình theo loại và tỷ số. Cỡ: **Size (flange)** (hành tinh 42…142), **Size (centre distance)** (trục vít 030…110), **Size** (bánh răng nghiêng và côn 1…5); cỡ cho mô-men ra định mức.',
+        'Số cấp và hiệu suất điển hình: hành tinh 1 cấp đến i 10 (97 %), 2 cấp đến 100 (94 %), 3 cấp (91 %); bánh răng nghiêng 1 cấp đến 8 (98 %), 2 cấp đến 60 (96 %), 3 cấp (94 %); bánh răng côn 2 cấp đến 20 (96 %), 3 cấp (94 %); trục vít 1 cấp, hiệu suất giảm theo tỷ số (i 5: 87 %, i 30: 71 %, i 100: 48 %).',
+        'Hộp trục vít từ i 60 trở lên tự hãm (không quay ngược được khi đứng yên): chỉ ghi trong Properties.',
+      ] },
+      { h: 'Ghép hộp số vào động cơ' },
+      { ul: [
+        'Chọn động cơ rồi bấm một hộp số trong Component Library (hoặc kéo thả hộp số lên động cơ): hộp số khớp trục, mặt vào của nó nằm đúng trên trục ra của động cơ. Hay chọn hộp số rồi đặt **Moves with** là động cơ (cũng khớp trục). Chọn hộp số rồi bấm một động cơ: động cơ lắp phía sau trục vào của hộp số.',
+        'Ghép nhiều hộp số nối tiếp (bất kỳ loại nào): mỗi hộp số mới khớp vào trục ra của cái trước. Tỷ số tổng là tích các tỷ số, hiệu suất tổng là tích các hiệu suất. Hộp số gắn sẵn của **Servo Motor** tính là hộp số đầu tiên.',
+        'Đặt động cơ (hay cả cụm) lên băng tải, trục hay bàn xoay: chọn thiết bị rồi bấm động cơ, kéo thả lên thiết bị, hay **Moves with**. Trục ra cuối của chuỗi nằm ở chỗ nhận truyền động của thiết bị: trục tang chủ động của băng tải (ở thành băng phía −Y, đầu ra của băng), khối đầu trục tuyến tính (trục đứng: phía trên, hướng xuống), cổng vào bên hông bàn xoay. Thêm hộp số vào động cơ đã nằm trên băng tải thì động cơ lùi ra đúng bằng chiều dài hộp số.',
+        'Một chuỗi phải thẳng: một động cơ ở một đầu, các hộp số nối tiếp, chỉ một cụm gắn trực tiếp vào thiết bị. Sai thì Properties báo lý do (không có động cơ, hai động cơ, rẽ nhánh, động cơ không ở đầu chuỗi) và thiết bị đứng yên.',
+      ] },
+      { h: 'Drive theo động cơ' },
+      { p: 'Trong Properties của **Conveyor**, **Linear Axis** và **Rotary Table**, **Drive** "Speed set here" (mặc định, như trước) giữ tốc độ gõ tay; "By the attached motor" lấy tốc độ từ chuỗi động cơ gắn vào: băng tải không vẽ động cơ giảm tốc gắn sẵn nữa, trục tuyến tính không vẽ servo gắn sẵn.' },
+      { table: [
+        ['Conveyor', '**Drive drum diameter** (mm; băng tải con lăn: đường kính con lăn chủ động)', 'v = n_ra · π · D / 60 (mm/s)'],
+        ['Linear Axis', '**Travel per revolution** (mm: bước vít me 5, 10, 20 mm; trục đai: chu vi puly)', 'v = n_ra · bước / 60 (mm/s)'],
+        ['Rotary Table', '**Table reduction ratio** (tỷ số truyền riêng của bàn: 1 = dẫn động trực tiếp; bàn cam, bàn trục vít 10…90)', 'ω = 6 · n_ra / i_bàn (°/s)'],
+      ], head: ['Thiết bị', 'Tham số', 'Tốc độ'] },
+      { p: 'Ví dụ: động cơ AC 0,75 kW 4 cực 50 Hz (1440 vòng/phút) + hộp số hành tinh 20:1 (cỡ 90, 2 cấp, hiệu suất 94 %) trên băng tải tang Ø100: n_ra = 1440 / 20 = 72 vòng/phút, v = 72 · π · 100 / 60 ≈ 377 mm/s; mô-men ra = 4,97 Nm · 20 · 0,94 ≈ 93,5 Nm. Đổi tỷ số thành 10:1 thì băng chạy 754 mm/s.' },
+      { h: 'Những gì được mô phỏng' },
+      { ul: [
+        'Tốc độ: chính xác theo công thức trên, ở mọi bước mô phỏng; Line Logic Run / Stop, cảm biến, camera, encoder dùng tốc độ đó. Trục động cơ và trục hộp số quay đúng tốc độ thật, đồng bộ với thiết bị (trên khoảng 600 vòng/phút mắt thấy như đứng yên hay quay chậm ở 60 hình/giây: đó là thật).',
+        'Gia tốc: vẫn là **Acceleration** của thiết bị (thay cho ram của biến tần); băng tải khởi động tức thì như trước.',
+        'Mô-men: chỉ tính và báo (động cơ, từng hộp số, trục ra) kèm cảnh báo ⚠ khi vượt mô-men định mức của hộp số, tỷ số ngoài khoảng thường dùng, động cơ bước quá nhanh, servo quá tốc độ tối đa; không có mô hình tải, không có gì bị kẹt.',
+        'Động cơ không kéo gì (đứng một mình, hay thiết bị có Drive "Speed set here") là mô hình tĩnh: trục không quay.',
+      ] },
+      { h: 'Qua API' },
+      { p: '`sim.line.get(id).drive` (thiết bị: tỷ số, hiệu suất, tốc độ động cơ, tốc độ ra, mô-men, tốc độ thiết bị, cảnh báo; động cơ và hộp số: tốc độ, mô-men, thiết bị nó kéo); `sim.run.equipment().motors` và `.gearboxes` (tốc độ lúc này); `sim.line.attach(id, { to, snap })` (snap mặc định true, false thì giữ nguyên chỗ); `sim.line.add({ preset: \'gbPl10\', on: motorId })` khớp trục. Xem [[api]].' },
     ],
   },
   {

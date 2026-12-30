@@ -254,11 +254,16 @@ export function buildServo(it) {
   for (const [k, w] of [[0, 0.28], [1, 0.22]]) dbox(g, F * w, F * w * 0.8, F * 0.16, -s.L * (0.7 - k * 0.2), (k ? -1 : 1) * F * 0.18, F * 0.92 / 2 + za + F * 0.08, dark);
   dbox(g, s.L * 0.3, 0.6, F * 0.28, -s.L * 0.45, -F * 0.46 - 0.3, za, M(C.label, 'paint'));
   const gl = gearLen(p);
+  // the shafts sit in Groups whose local X is their axis (mov.shaft, mov.gbShaft): world.js turns them while the servo
+  // drives a conveyor, axis or table (round 9); at rotation 0 every mesh is where it always was
+  const shaft = new THREE.Group(); shaft.position.set(0, 0, za); shaft.userData.spin = 1;
+  let gbShaft = null;
   if (!gl) {
     // pilot, shaft with its key, the flange's 4 mounting holes
     dcylX(g, F * 0.42, 3, 1.5, 0, za, alu, 20);
-    own(cylX(g, s.d / 2, s.d * 2.2, 3 + s.d * 1.1, 0, za, M(K.chrome, 'roller'), 12));
-    dbox(g, s.d * 1.6, s.d * 0.3, s.d * 0.25, 3 + s.d * 1.2, 0, za + s.d / 2, steel);
+    g.add(shaft);
+    own(cylX(shaft, s.d / 2, s.d * 2.2, 3 + s.d * 1.1, 0, 0, M(K.chrome, 'roller'), 12));
+    dbox(shaft, s.d * 1.6, s.d * 0.3, s.d * 0.25, 3 + s.d * 1.2, 0, s.d / 2, steel);
     const im = new THREE.InstancedMesh(geo('srvH', () => { const c = new THREE.CircleGeometry(1, 8); c.rotateY(Math.PI / 2); return c; }), M(C.slot, 'black'), 4);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(F * 0.06, F * 0.06, F * 0.06);
     [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([a, b], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(0.1, a * F * 0.38, za + b * F * 0.38), q, sc)));
@@ -271,9 +276,12 @@ export function buildServo(it) {
     dcylX(g, F * 0.49, lh * 0.18, la + lh * 0.12, 0, za, gbm, 20);
     own(box(g, lo, F, F, la + lh + lo / 2, 0, za, alu));
     dcylX(g, F * 0.36, 3, la + lh + lo + 1.5, 0, za, alu, 20);
-    own(cylX(g, s.d * 0.65, s.d * 2.4, la + lh + lo + 3 + s.d * 1.2, 0, za, M(K.chrome, 'roller'), 12));
+    gbShaft = new THREE.Group(); gbShaft.position.set(la + lh + lo, 0, za); gbShaft.userData.spin = 1; g.add(gbShaft);
+    own(cylX(gbShaft, s.d * 0.65, s.d * 2.4, 3 + s.d * 1.2, 0, 0, M(K.chrome, 'roller'), 12));
+    // the motor's own shaft is inside the gearbox: its Group stays empty
+    g.add(shaft);
   }
-  return { g, mounts: { top: top(g, -s.L * 0.4, 0, za + F * 0.46) }, mov: {} };
+  return { g, mounts: { top: top(g, -s.L * 0.4, 0, za + F * 0.46) }, mov: gbShaft ? { shaft, gbShaft } : { shaft } };
 }
 
 // Jaw coupling: two steel hubs and the orange elastomer spider between them; axis along X at D / 2.

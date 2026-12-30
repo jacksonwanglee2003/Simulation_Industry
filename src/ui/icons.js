@@ -7,7 +7,7 @@
 // - EQ: equipment icons on a 32 × 32 grid (Component Library rows, the drag ghost, the Layout tree's 16 px glyph),
 //   in the same 2:1 dimetric projection as box(). eqIcon(key) draws one, eqKey(item or preset) picks the key.
 // The gradients are defined once (DEFS) and shared by every icon on the page.
-import { cylIso, sensorIcon, visionIcon } from '../equipment/kinds.js';
+import { cylIso, kindIcon, sensorIcon, visionIcon } from '../equipment/kinds.js';
 
 const r2 = n => +n.toFixed(2);
 const P = pts => 'M' + pts.map(p => r2(p[0]) + ' ' + r2(p[1])).join('L') + 'Z';
@@ -496,6 +496,21 @@ E.servo = at(10, 24, () => B(17, -3.4, 1.6, 2.2, 6.8, 6.8, 'dark') + B(3, -4, 1,
   + C(-2.4, 0, 5, 1.1, 3.8, 'x', 'steel'));
 E.servoGb = at(11.5, 22.5, () => B(14, -3.4, 1.6, 2, 6.8, 6.8, 'dark') + B(6.4, -4, 1, 7.6, 8, 8, 'dark') + B(9, -1.6, 9, 3.2, 3.2, 2.2, 'dark')
   + B(4.8, -5, 0, 1.6, 10, 10) + C(.6, 0, 5, 4, 4.2, 'x', 'steel') + C(-2, 0, 5, 2.8, 2.6, 'x', 'steel') + C(-4.6, 0, 5, 1.1, 2.6, 'x', 'steel'));
+// ---- Mechanical: motors and gearboxes (round 9; kinds.js kindIcon picks the key from the kind)
+E.motorAc = at(11, 23, () => B(3.6, -4.6, 0, 11, 9.2, 1.4, 'dark') + C(15.2, 0, 6.4, 5.5, 3.2, 'x', 'dark')
+  + C(3, 0, 6.4, 5.1, 12.2, 'x', 'blue') + [[-2.6, 10.8], [-4.4, 9], [-5.1, 6.4]].map(([y, z]) => l3([[4.2, y * 1.04, z + (z - 6.4) * .04], [14.6, y * 1.04, z + (z - 6.4) * .04]], '#1d4f9e', .7)).join('')
+  + B(7.4, -2.2, 10.9, 4.4, 4.4, 2.6, 'blue') + C(1.4, 0, 6.4, 4.3, 1.6, 'x', 'blue') + C(-2.6, 0, 6.4, 1.1, 4, 'x', 'steel'));
+E.motorStep = at(12, 23, () => B(12.4, -4, 1, 2.4, 8, 8) + B(14, -1.6, 9, 2.2, 3.2, 1.4, 'dark') + B(4.4, -3.8, 1.2, 8, 7.6, 7.6, 'dark')
+  + B(2, -4, 1, 2.4, 8, 8) + [[-2.9, 2.1], [2.9, 2.1], [-2.9, 7.9], [2.9, 7.9]].map(([y, z]) => disc(2, y, z, .6, 'x', '#56606b')).join('')
+  + C(1.2, 0, 5, 2.4, .8, 'x', 'steel') + C(-2.8, 0, 5, .9, 4, 'x', 'steel'));
+E.gbPl = at(11.5, 22.5, () => B(12, -4, 1, 3.2, 8, 8) + C(4.6, 0, 5, 3.9, 7.4, 'x', 'dark') + C(8.2, 0, 5, 4.2, 1.4, 'x', 'dark')
+  + B(2.4, -4.4, .6, 2.2, 8.8, 8.8) + C(1.2, 0, 5, 3, 1.2, 'x', 'steel') + C(-2.8, 0, 5, 1.2, 4, 'x', 'steel'));
+E.gbWorm = at(13, 24, () => C(11, 0, 9.2, 3.2, 2.6, 'x', 'steel') + B(0, -4.5, 0, 11, 9, 11, 'blue')
+  + disc(5.5, -4.5, 5.2, 4.2, 'y', TONE.blue.right, '#1d4f9e', .8) + C(5.5, -9, 5.2, 1.2, 4.5, 'y', 'steel'));
+E.gbHel = at(11, 23.5, () => C(14, 0, 6.6, 4, 2, 'x', 'steel') + B(.2, -5.6, 0, 14, 11.2, 1.2, 'dark') + B(1, -4.6, 1.2, 13, 9.2, 11, 'blue')
+  + C(-.8, 0, 6.6, 3, 1.8, 'x', 'blue') + C(-4.4, 0, 6.6, 1.3, 3.6, 'x', 'steel'));
+E.gbBev = at(12, 24, () => C(14.4, 0, 6.6, 4, 2, 'x', 'steel') + B(-.4, -5.6, 0, 15, 11.2, 1.2, 'dark') + B(.4, -4.6, 1.2, 14, 9.2, 11, 'blue')
+  + disc(5.6, -4.6, 6.6, 3.2, 'y', TONE.blue.right, '#1d4f9e', .8) + C(5.6, -8.8, 6.6, 1.3, 4.2, 'y', 'steel'));
 E.coupling = at(13, 22.5, () => C(15, 0, 5, 1.5, 3, 'x', 'steel') + C(7.2, 0, 5, 4.6, 7.8, 'x', 'steel') + C(4.4, 0, 5, 4, 2.8, 'x', 'orange')
   + C(-3.5, 0, 5, 4.6, 7.9, 'x', 'steel') + disc(-3.5, 0, 5, 1.5, 'x', '#3b4249', '#22272c', .7)
   + [[0, -4.6], [11, -4.6]].map(([x, y]) => disc(x, y, 5, .7, 'y', '#22272c')).join(''));
@@ -528,7 +543,8 @@ E.camera = E.camArea; E.light = E.ring; E.cad = E.part; E.aircyl = E.cylIso;
 export const EQ = E;
 // The icon of an item ({ type, p }) or a library preset ({ id, type, p, icon }): the preset's own icon, else its kind
 // (camera kind area / smart / line and the telecentric lens of an area camera, light kind: kinds.js visionIcon, the one
-// mapping; sensor kind: kinds.js sensorIcon; air cylinder style as it is drawn: kinds.js cylIso; servo gearbox; roller conveyor; cylinder product), else
+// mapping; sensor kind: kinds.js sensorIcon; motor, gearbox, PLC and IPC kind: kinds.js kindIcon; air cylinder style as
+// it is drawn: kinds.js cylIso; servo gearbox; roller conveyor; cylinder product), else
 // the type; 'part' when nothing matches. A preset's icon is the one its item gets in the Layout tree.
 export function eqKey(x) {
   if (!x) return 'part';
@@ -537,6 +553,7 @@ export function eqKey(x) {
   const p = x.p || {}, t = x.type;
   if (t === 'camera' || t === 'light') return visionIcon(t, p);
   if (t === 'sensor') return sensorIcon(p);
+  const ki = kindIcon(t, p); if (ki) return E[ki] ? ki : 'part';
   if (t === 'aircyl') return cylIso(p) ? 'cylIso' : 'cylCompact';
   if (t === 'servo') return p.gb && p.gb !== 'none' ? 'servoGb' : 'servo';
   if (t === 'conveyor' && p.style === 'roller') return 'convRoller';
