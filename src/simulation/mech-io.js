@@ -115,6 +115,9 @@ export function signalsOf(it) {
   if (it.type === 'sensor') return SENS[sKind(it.p)];
   return SIG_TYPES[it.type] || NONE;
 }
+// Item it has signal d (one of signalsOf(it)): a single solenoid valve has no RET / OPEN coil (d.bi). The tag table,
+// the Command lists and the PLC's "line needs" (control.js ioDemand) go by it.
+export const hasSig = (it, d) => !d.bi || !!(it && it.p && it.p.valve === 'bi');
 // The SignalDef of sig on item it (sig upper case), or null.
 export function sigDef(it, sig) {
   const l = signalsOf(it);

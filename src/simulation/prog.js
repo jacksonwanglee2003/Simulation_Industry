@@ -9,7 +9,7 @@
 //     charts: [{ id, name, tag: 'SEQ1', on, fault: 'stop' | 'warn', cycle: 'S0',
 //                steps: [{ id: 'S0', name, init, timeout, actions: [{ q, sig?, t?, expr?, text? }] }],
 //                trans: [{ id: 'T0', from: ['S0'], to: ['S1'], cond: 'PE1.ON', delay }] }] }
-import { signalsOf, sigProblemsIn, tagPrefix } from './mech-io.js';
+import { hasSig, signalsOf, sigProblemsIn, tagPrefix } from './mech-io.js';
 import { KEYWORDS, parse, refsOf, typeOf } from './prog-expr.js';
 import { ioCapacity } from './control.js';
 import { sKind } from '../equipment/kinds.js';
@@ -159,11 +159,15 @@ export function fixProg(o) {
 }
 // The program of a line file as the document keeps it: { prog } when it has charts, variables, addresses or tags,
 // {} when not (a line without a program is saved exactly as before).
-// With the file's items, the tag of a component that is not in it is dropped unless the program names it.
+// With the file's items (save and open), as every program commit does (prog-doc finish): with a chart or a PLC
+// address every component's tag is pinned first, so a component added since the last commit keeps the tag it is
+// shown with (PE3 stays PE3 when the pin of a deleted PE1 goes); then the tag of a component that is not in the
+// file is dropped unless the program names it, and so is the address of a signal not in the tag table.
 export function progOf(o) {
   if (!o || !obj(o.prog)) return {};
   const p = fixProg(o.prog);
   if (Array.isArray(o.items)) {
+    if (p.charts.length || Object.keys(p.addr).length) for (const [id, t] of autoTags(p, o.items)) p.tags[id] = t;
     const ids = new Set(o.items.map(i => i && i.id)), named = progRefs(p).firsts;
     for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && !named.has(up(t))) delete p.tags[id];
     dropOrphanAddrs(o.items, p);
@@ -367,9 +371,8 @@ export function tagTable(items, prog) {
   for (const it of items || []) {
     const tag = tags.get(it.id); if (!tag) continue;
     const kind = it.type === 'sensor' ? sKind(it.p || {}) : (it.p && it.p.kind) || null;
-    const bi = !!(it.p && it.p.valve === 'bi');
     for (const d of signalsOf(it)) {
-      if (d.bi && !bi) continue; // a single solenoid valve has no RET / OPEN coil: no row, no address, no wire
+      if (!hasSig(it, d)) continue; // a single solenoid valve has no RET / OPEN coil: no row, no address, no wire
       const key = `${up(tag)}.${up(d.sig)}`;
       rows.push({ key, tag, sig: d.sig, id: it.id, name: it.name, type: it.type, kind, dir: d.dir, dtype: d.type, mode: d.mode || null, unit: d.unit || '', phys: d.phys || null, desc: d.desc || '', addr: addr[key] || null });
     }

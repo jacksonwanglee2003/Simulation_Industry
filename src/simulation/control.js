@@ -2,18 +2,20 @@
 // ports against the line's cameras. Pure (no THREE, no DOM): sim.line.get (api/items.js: io, ports) and the
 // Properties panel (ui/properties.js: calc rows) read it. PLCs and IPCs do not change the simulation.
 //
-// The line's I/O demand counts one signal per thing a PLC would wire (typical machine practice):
-//   di  1 per switching sensor (every kind but the encoder and the ultrasonic / laser distance sensors), 1 per camera
-//       that inspects (trigger not off: its result)
-//   ai  1 per ultrasonic or laser distance sensor (its analog value)
-//   hs  1 per encoder, 1 per stepper or servo that drives equipment (its pulse train)
-//   dq  1 per conveyor (its motor contactor or inverter run), 1 per reject pusher (its valve), 2 per linear axis that
-//       moves (to A / to B), 1 per rotary table that moves, 1 per camera triggered by Line Logic (its trigger),
-//       1 per air cylinder or gripper on a single solenoid valve (coil 14) and 2 on a double solenoid valve (coils 14
-//       and 12, as the I/O Tags list them), 1 per vacuum cup (its vacuum valve)
-//   aq  1 per AC motor on an inverter that drives equipment (its speed reference)
+// The line's I/O demand counts what a PLC wires, as the I/O Tags table of the Program lists it (round 10 fix 3: the
+// PLC's "line needs" and Assign all of the I/O Tags tab count the same signals):
+//   di, dq, ai, aq  1 per signal with that PLC class (SignalDef phys, simulation/mech-io.js) of every component with
+//       a tag: e.g. di a switching sensor's ON, a cylinder's AT_EXT / AT_RET (its reed switches), a gripper's CLOSED /
+//       OPENED, a cup's HOLD, a table's INPOS, an axis's AT_A / AT_B, a camera's DONE / OK / NG; dq a conveyor's RUN,
+//       a pusher's EXT, an axis's GO_A / GO_B, a table's INDEX, a camera's TRIG, a valve coil (EXT / CLOSE, and RET /
+//       OPEN on a double solenoid valve only), a cup's VAC; ai a distance sensor's VALUE; aq a conveyor's SPEED
+//       (the speed reference of its inverter)
+//   hs  1 per encoder, 1 per stepper or servo that drives equipment (its pulse train): no address class, so Assign
+//       gives them none
+// Suppressed equipment and products made by a feeder are not counted.
 import { sKind } from '../equipment/kinds.js';
 import { partStatus } from './drive.js';
+import { hasSig, signalsOf, tagPrefix } from './mech-io.js';
 
 export const IO_KEYS = ['di', 'dq', 'ai', 'aq', 'hs'];
 const IO_LABEL = { di: 'Digital inputs', dq: 'Digital outputs', ai: 'Analog inputs', aq: 'Analog outputs', hs: 'High-speed counters' };
@@ -33,23 +35,9 @@ export function ioCapacity(p) {
 export function ioDemand(items) {
   const d = { di: 0, dq: 0, ai: 0, aq: 0, hs: 0 }, all = lineItems(items);
   for (const it of all) {
-    const p = it.p || {};
-    switch (it.type) {
-      case 'sensor': { const k = sKind(p); if (k === 'encoder') d.hs++; else if (k === 'ultra' || k === 'laser') d.ai++; else d.di++; break; }
-      case 'camera': { const t = p.trig || 'off'; if (t !== 'off') d.di++; if (t === 'logic') d.dq++; break; }
-      case 'conveyor': d.dq++; break;
-      case 'pusher': d.dq++; break;
-      case 'aircyl': case 'gripper': d.dq += p.valve === 'bi' ? 2 : 1; break;
-      case 'cup': d.dq++; break;
-      case 'linear': if (p.mode !== 'stop') d.dq += 2; break;
-      case 'rotary': if (p.mode !== 'stop') d.dq++; break;
-      case 'servo': if (partStatus(items, it) === 'driving') d.hs++; break;
-      case 'motor':
-        if (p.kind === 'step') { if (partStatus(items, it) === 'driving') d.hs++; }
-        else if (+p.vfd === 1 && partStatus(items, it) === 'driving') d.aq++;
-        break;
-      default: break;
-    }
+    if (tagPrefix(it)) for (const g of signalsOf(it)) if (g.phys && g.phys in d && hasSig(it, g)) d[g.phys]++;
+    if (it.type === 'sensor' && sKind(it.p || {}) === 'encoder') d.hs++;
+    else if ((it.type === 'servo' || (it.type === 'motor' && (it.p || {}).kind === 'step')) && partStatus(items, it) === 'driving') d.hs++;
   }
   return d;
 }

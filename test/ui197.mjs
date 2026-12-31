@@ -314,7 +314,9 @@ const worldOf = id => { const g = A.world.rt.get(id).g; g.updateMatrixWorld(true
   const pl = sim.line.add({ preset: 'plcC', pos: [0, -2000, 0] }), pc = sim.line.add({ preset: 'hmi7', pos: [1000, -2000, 0] });
   await select(pl.id);
   const pr = rows();
-  ok(row('Digital inputs', pr) && /^14 built in · line needs \d+$/.test(row('Digital inputs', pr)) && /^10 built in · line needs 1$/.test(row('Digital outputs', pr)) && row('I/O check', pr) === 'The line\'s I/O fits', 'PLC rows: "14 built in · line needs N", Digital outputs "10 built in · line needs 1" (the conveyor), I/O check fits · ' + J(pr));
+  // round 10 fix 3 (N1): the line needs what Assign all of the I/O Tags tab addresses: the conveyor RUN and 3 camera
+  // TRIGs (DQ 4), its SPEED (AQ 1: the compact PLC has none, so the I/O check is short of analog outputs)
+  ok(row('Digital inputs', pr) && /^14 built in · line needs \d+$/.test(row('Digital inputs', pr)) && /^10 built in · line needs 4$/.test(row('Digital outputs', pr)) && row('Analog outputs', pr) === '⚠ 0 built in · line needs 1' && row('I/O check', pr) === '⚠ Short of analog outputs: add modules or a PLC', 'PLC rows: "14 built in · line needs N", Digital outputs "10 built in · line needs 4" (the conveyor, 3 camera triggers), Analog outputs ⚠ 1 (the conveyor speed), I/O check short of analog outputs · ' + J(pr));
   ok(fields().includes('nDI') && !fields().includes('cDI'), 'PLC: Inputs per DI module hidden while DI modules is 0');
   await setF('p.nDI', '2');
   ok(fields().includes('cDI') && row('Digital inputs') === '14 built in + 32 = 46 · line needs ' + sim.line.get(pl.id).io.line.di, 'DI modules 2: Inputs per DI module shown; "14 built in + 32 = 46 · line needs …" · ' + row('Digital inputs'));

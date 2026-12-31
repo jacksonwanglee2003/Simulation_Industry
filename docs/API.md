@@ -1686,7 +1686,7 @@ const s = sim.seq.add({ steps: [{ next: 'S0.T > 1' }] }); sim.seq.updateStep(s.t
 sim.seq.removeStep(id, opts?)
 ```
 
-Delete a step, named by its ref 'SEQ1.S2'; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. opts.join (as ✕ in the Program dock): the chain stays whole: when the step has one transition out (from it alone), the transitions into it go on to that transition's TO steps (S1 → S2 → S3 becomes S1 → S3 with S1's condition) and the transition out is deleted with the step; a deleted initial step passes Initial to the step after it. One Undo step.
+Delete a step, named by its ref 'SEQ1.S2'; it is taken out of the transitions too, and a transition left without FROM or TO is deleted. opts.join (as ✕ in the Program dock): the chain stays whole: when the step has one transition out (from it alone), the transitions into it go on to that transition's TO steps (S1 → S2 → S3 becomes S1 → S3 with S1's condition) and the transition out is deleted with the step; a deleted initial step passes Initial to the step after it (to every step of a parallel split: S0 → S1 + S2 makes S1 and S2 Initial), a deleted Cycle step passes Cycle to it. The last step of a parallel branch (its transition out is a join, S3 + S4 → S5) with one transition in from one step (S1 → S3): the join waits on that step instead (S1 + S4 → S5) and the transition in is deleted. Any other step (a branch out of it, no step after it) is deleted as without join. One Undo step.
 
 Modes: `line`
 

@@ -111,27 +111,49 @@ export function updateStep(cid, sid, patch) {
   });
 }
 // Remove a step: it leaves the transitions too; a transition left without FROM or TO is removed. join (the Program
-// dock's ✕): the chain stays whole, as in an SFC editor: when the step has one transition out (from it alone), the
-// transitions into it go on to that transition's TO steps (S1 → S2 → S3 becomes S1 → S3, with the condition of
-// S1's transition) and the transition out goes with the step; the initial step deleted, the step after it becomes
-// the initial step. One Undo step.
-// Returns the removed ids ([stepId, ...transIds]).
+// dock's ✕): the chain stays whole, as in an SFC editor:
+// - the step has one transition out (from it alone): the transitions into it go on to that transition's TO steps
+//   (S1 → S2 → S3 becomes S1 → S3, with the condition of S1's transition) and the transition out goes with the step.
+//   The initial step deleted, the step(s) after it start the sequence instead: all of them when the transition out
+//   is a parallel split (S0 → S1 + S2: S1 and S2 are both Initial, as the split would have made them active). The
+//   Cycle step deleted, the (first) step after it becomes the Cycle step;
+// - else, the step's transition out is a join (the last step of a parallel branch, S3 in S3 + S4 → S5) and one
+//   transition comes in, from one step to it alone (S1 → S3): the join waits on that step instead (S1 + S4 → S5),
+//   the transition in goes with the step;
+// - otherwise (a branch out of the step, several ways in...) the step is deleted as without join.
+// One Undo step. Returns the removed ids ([stepId, ...transIds]).
 export function removeStep(cid, sid, join = false) {
   return edit(p => { const c = inChart(p, cid); return c && c.steps.some(s => s.id === up(sid)) ? removeStepIn(c, sid, join) : null; });
 }
+// What ✕ (removeStep with join) does to step sid of chart c: { kind: 'chain', o (its transition out), next (the
+// steps after it) } | { kind: 'join', i (its transition in), prev (the step before it), outs } | null (a plain
+// delete). The Program dock's tooltip says the same.
+export function joinPlan(c, sid) {
+  const id = up(sid);
+  if (!c || !c.steps.some(s => s.id === id)) return null;
+  const outs = c.trans.filter(t => t.from.includes(id)), o = outs.length === 1 && outs[0].from.length === 1 ? outs[0] : null;
+  const next = o ? o.to.filter(s => s !== id) : [];
+  if (next.length) return { kind: 'chain', o, next };
+  const ins = c.trans.filter(t => t.to.includes(id) && !t.from.includes(id));
+  if (!o && ins.length === 1 && ins[0].from.length === 1 && ins[0].to.length === 1 && outs.some(t => t.from.length > 1)) return { kind: 'join', i: ins[0], prev: ins[0].from[0], outs };
+  return null;
+}
 // (on a draft) take step sid out of chart c and of its transitions (join: see removeStep); → [stepId, ...transIds removed]
 export function removeStepIn(c, sid, join = false) {
-  const id = up(sid), gone = [];
-  if (join) {
-    const outs = c.trans.filter(t => t.from.includes(id)), o = outs.length === 1 && outs[0].from.length === 1 ? outs[0] : null;
-    const next = o ? o.to.filter(s => s !== id) : [];
-    if (next.length) {
-      for (const t of c.trans) if (t !== o && t.to.includes(id) && !t.from.includes(id)) t.to = [...new Set(t.to.flatMap(s => s === id ? next : [s]))];
-      c.trans = c.trans.filter(t => t !== o); gone.push(o.id);
-      // the initial step deleted: the step after it starts the sequence instead
-      const me = c.steps.find(s => s.id === id), nx = c.steps.find(s => s.id === next[0]);
-      if (me && me.init && nx && !c.steps.some(s => s.init && s !== me)) nx.init = true;
-    }
+  const id = up(sid), gone = [], me = c.steps.find(s => s.id === id), j = join ? joinPlan(c, id) : null;
+  const alone = me && me.init && !c.steps.some(s => s.init && s !== me); // the only initial step
+  if (j && j.kind === 'chain') {
+    for (const t of c.trans) if (t !== j.o && t.to.includes(id) && !t.from.includes(id)) t.to = [...new Set(t.to.flatMap(s => s === id ? j.next : [s]))];
+    c.trans = c.trans.filter(t => t !== j.o); gone.push(j.o.id);
+    // the initial step deleted: the step(s) after it start the sequence instead (all of a parallel split)
+    if (alone) for (const s of c.steps) if (j.next.includes(s.id)) s.init = true;
+    if (c.cycle === id) c.cycle = j.next[0];
+  } else if (j) {
+    for (const t of j.outs) t.from = [...new Set(t.from.map(s => s === id ? j.prev : s))];
+    c.trans = c.trans.filter(t => t !== j.i); gone.push(j.i.id);
+    const ps = c.steps.find(s => s.id === j.prev);
+    if (alone && ps) ps.init = true;
+    if (c.cycle === id) c.cycle = j.prev;
   }
   c.steps = c.steps.filter(s => s.id !== id);
   c.trans = c.trans.filter(t => {
@@ -291,6 +313,8 @@ export function renameTag(itemId, tag) {
   if (locked()) { lockMsg(); return { ok: false, renamed: 0, msg: 'Simulation in progress. Click Reset (Home) to edit.' }; }
   let n = 0, msg = '';
   const r = edit(p => {
+    // the addresses of deleted components go first, so the tag taken over does not revive one (R10-12)
+    dropOrphanAddrs(S.doc.items, p);
     // a stale entry of a deleted component with this name goes: the user re-points the tag
     const ids = new Set(S.doc.items.map(i => i.id));
     for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && up(t) === up(tag)) delete p.tags[id];

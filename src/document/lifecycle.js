@@ -9,6 +9,7 @@ import { setWorld } from '../mates/geometry.js';
 import { activeMates, subById, subItems } from '../mates/sub.js';
 import { solveMates } from '../mates/solver.js';
 import { anchorDriver, refParts } from '../simulation/mechanism.js';
+import { dropOrphanAddrs } from '../simulation/prog.js';
 import { toast } from '../ui/dialogs.js';
 import { repane } from '../ui/properties.js';
 import { ui } from '../ui/ribbon.js';
@@ -150,6 +151,9 @@ function meshes(fit) { kickMeshes(() => { world.rebuild(); world.setFov(!!S.set.
 export function changed(rebuild = true) {
   bump();
   if (!Array.isArray(S.doc.mates)) S.doc.mates = [];
+  // a PLC address goes with its signal at once, in the same Undo step: a deleted component's, the RET / OPEN coil's
+  // of a valve made single solenoid (prog.js dropOrphanAddrs; Undo brings it back from the snapshot)
+  if (S.doc.prog && S.doc.prog.addr && Array.isArray(S.doc.items)) dropOrphanAddrs(S.doc.items, S.doc.prog);
   if (rebuild) { world.rebuild(); world.setFov(!!S.set.fov); }
   solveNow();
   if (S.sel && !item(S.sel)) S.sel = null;

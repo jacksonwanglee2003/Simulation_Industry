@@ -4,11 +4,11 @@
 import { S } from '../core/state.js';
 import { $, $$, esc, numStr } from '../core/util.js';
 import { locked } from '../document/query.js';
-import { addChart, addTrans, dupChart, dupStep, insertStepAfter, moveChart, moveStep, normExpr, prog, removeChart, removeStep, removeTrans, renameChartTag, renumber, setAuto, updateChart, updateStep, updateTrans } from '../document/prog-doc.js';
+import { addChart, addTrans, dupChart, dupStep, insertStepAfter, joinPlan, moveChart, moveStep, normExpr, prog, removeChart, removeStep, removeTrans, renameChartTag, renumber, setAuto, updateChart, updateStep, updateTrans } from '../document/prog-doc.js';
 import { applyTemplate } from '../document/prog-tpl.js';
 import { ACTION_INFO, QUALS, chartProbs, progProblems, tagTable } from '../simulation/prog.js';
 import { actionText } from '../simulation/prog-text.js';
-import { sigDef } from '../simulation/mech-io.js';
+import { hasSig, sigDef } from '../simulation/mech-io.js';
 import { TEMPLATES, roleCandidates, templateById } from '../simulation/prog-templates.js';
 import { closeModal, modal, toast } from './dialogs.js';
 
@@ -29,7 +29,7 @@ export function catalog() {
     m.rows.push(r);
     // the commands it offers: not a coil it does not have (RET / OPEN on a single solenoid valve is an error)
     const it = its.get(r.id), d = r.dir === 'out' ? sd : null;
-    if (d && !(d.bi && !(it.p && it.p.valve === 'bi'))) m.cmds.push(r);
+    if (d && hasSig(it, d)) m.cmds.push(r);
   }
   let probs = []; try { probs = progProblems(p, S.doc.items, S.doc.logic); } catch (_) { probs = []; }
   memo = { rev: S.rev, doc: S.doc, rows, mechs, sys, keys: new Map(rows.map(r => [r.key, r])), shorts, probs };
@@ -102,6 +102,13 @@ function datalist(c, cat) {
 }
 // The step a machine cycle goes back to: the Cycle step, else the first initial step, else the first step
 const startStep = c => c.steps.find(s => s.id === c.cycle) || c.steps.find(s => s.init) || c.steps[0] || null;
+// ✕ says what it does (prog-doc removeStep with join)
+function delTip(c, sid) {
+  const j = joinPlan(c, sid);
+  if (!j) return 'Delete the step and its transitions; the steps around it are not joined (it branches, or no step follows it). Ctrl+Z to undo';
+  if (j.kind === 'join') return `Delete the step: the join waits on ${esc(j.prev)} instead (Ctrl+Z to undo)`;
+  return `Delete the step: the step before goes on to ${esc(j.next.join(' + '))}${j.next.length > 1 ? ' (parallel)' : ''} (Ctrl+Z to undo)`;
+}
 function stepRows(c, cat, probs) {
   const D = dis(), sel = dk().step, out = [], ids = new Set(c.steps.map(s => s.id)), n = c.steps.length, st = startStep(c);
   const under = new Map(), rest = [];
@@ -119,7 +126,7 @@ function stepRows(c, cat, probs) {
       <td class="nm"><input type="text" data-sf="name" value="${esc(s.name)}" aria-label="Name of step ${esc(s.id)}" placeholder="What the machine does"${D}></td>
       <td><div class="acts">${chips}<button type="button" class="chip add" data-aa="1" title="Add an action (N, S, R, P, D, L, SET, INC, DEC, LOG, ALARM)"${D || (s.actions.length >= 20 ? ' disabled' : '')}>+ Action</button></div></td>
       <td class="to"><input type="text" class="num" data-sf="timeout" value="${esc(numStr(s.timeout || 0))}" title="Watchdog: an alarm when the step stays active longer (0 = off)" aria-label="Timeout of step ${esc(s.id)} (s)"${D}> <span class="u">s</span></td>
-      <td class="bt">${st && st.id !== s.id && !c.trans.some(t => t.from.includes(s.id)) ? `<button type="button" class="ob sm" data-ta="close" title="Close the cycle: a transition from ${esc(s.id)} back to ${esc(st.id)} (the start of the cycle), then the machine repeats it"${D}>↺ ${esc(st.id)}</button> ` : ''}<button type="button" class="ob sm" data-ta="add" title="+ Branch: another transition out of this step (an alternative); on the last step it goes back to the first step"${D}>+ Branch</button> ${b('data-sa', 'dup', 'Duplicate the step', '⧉')}${b('data-sa', 'up', 'Move the step up', '↑', !i)}${b('data-sa', 'down', 'Move the step down', '↓', i === n - 1)}${b('data-sa', 'del', 'Delete the step: the step before goes on to the step after (Ctrl+Z to undo)', '✕')}</td></tr>`);
+      <td class="bt">${st && st.id !== s.id && !c.trans.some(t => t.from.includes(s.id)) ? `<button type="button" class="ob sm" data-ta="close" title="Close the cycle: a transition from ${esc(s.id)} back to ${esc(st.id)} (the start of the cycle), then the machine repeats it"${D}>↺ ${esc(st.id)}</button> ` : ''}<button type="button" class="ob sm" data-ta="add" title="+ Branch: another transition out of this step (an alternative); on the last step it goes back to the first step"${D}>+ Branch</button> ${b('data-sa', 'dup', 'Duplicate the step', '⧉')}${b('data-sa', 'up', 'Move the step up', '↑', !i)}${b('data-sa', 'down', 'Move the step down', '↓', i === n - 1)}${b('data-sa', 'del', delTip(c, s.id), '✕')}</td></tr>`);
     if (ui.aed && ui.aed.cid === c.id && ui.aed.sid === s.id) out.push(`<tr class="aed" data-aed="${esc(s.id)}"><td></td><td colspan="5">${aedHTML()}</td></tr>`);
     for (const t of under.get(s.id) || []) out.push(transRow(c, t, probs));
   });
