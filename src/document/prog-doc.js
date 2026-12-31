@@ -3,7 +3,7 @@
 // dock (ui/prog-*.js), the templates and sim.seq / sim.io all go through here. Every function returns something
 // falsy when refused (locked, unknown chart / step...), so callers can tell.
 import { S } from '../core/state.js';
-import { EMPTY, LIMITS, TAG_RE, VAR_RE, addrClass, addrPlan, autoTags, chartId, dropOrphanAddrs, fixChart, fixProg, fixStep, fixTrans, fixVar, progOf, progProblems, progRefs, reserved, tagTable } from '../simulation/prog.js';
+import { EMPTY, LIMITS, TAG_RE, VAR_RE, addrClass, addrPlan, autoTags, chartId, dropOrphanAddrs, fixChart, fixProg, fixStep, fixTrans, fixVar, pinTags, progOf, progProblems, progRefs, reserved, tagTable } from '../simulation/prog.js';
 import { normCase, renameRefs, rewriteRefs } from '../simulation/prog-expr.js';
 import { textToProg } from '../simulation/prog-text.js';
 import { world } from '../viewport/scene.js';
@@ -24,14 +24,14 @@ export const chartById = id => prog().charts.find(c => c.id === id) || null;
 // a chart by id, or by tag (any case)
 export const chartOf = idOrTag => chartById(idOrTag) || prog().charts.find(c => up(c.tag) === up(idOrTag)) || null;
 
-// The program as it is stored: cleaned; with a chart or a PLC address, every component's tag pinned (names never
-// shift afterwards, so an address stays on its component when another one is deleted);
+// The program as it is stored: cleaned; with a chart, a PLC address or a renamed tag, every component's tag pinned
+// (names never shift afterwards, so an address stays on its component when another one is deleted);
 // tags of deleted components kept only while the program names them (so Undo of the delete works).
 // The address of a deleted component goes with it, so it is free again and no new component inherits it (Undo of
 // the delete brings it back: it is in the document snapshot).
 export function finish(p0) {
   const p = fixProg(p0), items = S.doc.items, ids = new Set(items.map(i => i.id));
-  if (p.charts.length || Object.keys(p.addr).length) for (const [id, t] of autoTags(p, items)) p.tags[id] = t;
+  pinTags(p, items);
   const named = progRefs(p).firsts;
   for (const [id, t] of Object.entries(p.tags)) if (!ids.has(id) && !named.has(up(t))) delete p.tags[id];
   return dropOrphanAddrs(items, p);
@@ -313,6 +313,9 @@ export function renameTag(itemId, tag) {
   if (locked()) { lockMsg(); return { ok: false, renamed: 0, msg: 'Simulation in progress. Click Reset (Home) to edit.' }; }
   let n = 0, msg = '';
   const r = edit(p => {
+    // every component keeps the tag it is shown with (R10-17): pinned before this one's name (or a deleted
+    // component's) is freed, so renaming PE1 → PE9 leaves PE2 and PE3 as they are (one Undo step with the rename)
+    for (const [id, t] of autoTags(p, S.doc.items)) if (!p.tags[id]) p.tags[id] = t;
     // the addresses of deleted components go first, so the tag taken over does not revive one (R10-12)
     dropOrphanAddrs(S.doc.items, p);
     // a stale entry of a deleted component with this name goes: the user re-points the tag

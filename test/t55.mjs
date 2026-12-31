@@ -4,7 +4,9 @@
 // - ioDemand on the sample line and on a hand-built line: each sensor kind, cameras, pushers, axes, tables,
 //   conveyors, driving stepper / servo (and the same parts idle, free or broken: 0), spawned and suppressed items not
 //   counted. Round 10 fix 3 (N1): DI / DQ / AI / AQ count the signals of the I/O Tags table with that PLC class (what
-//   Assign all addresses), whatever the motion mode or camera trigger: a conveyor RUN (DQ) and SPEED (AQ), a table
+//   Assign all addresses), whatever the motion mode or camera trigger: a conveyor RUN (DQ) and SPEED (AQ only when an
+//   AC motor on an inverter drives it: round 10 fix 4, R10-16; Drive set, a direct-on-line motor, a servo or a
+//   stepper: no AQ), a table
 //   INDEX (DQ) and INPOS (DI), an axis GO_A / GO_B (DQ) and AT_A / AT_B (DI), a camera TRIG (DQ) and DONE / OK / NG
 //   (DI), a sensor ON (DI, every kind but the encoder) and a distance sensor VALUE (AI); HS as before.
 // - plcIO total / ok / short with one and two PLCs (a suppressed PLC adds nothing); IPC ports vs cameras.
@@ -31,10 +33,10 @@ const cap = c => [c.di, c.dq, c.ai, c.aq, c.hs];
   ok(J(ioCapacity({ ...newItem('plc').p, nCM: 4, psu: 1 })) === J(ioCapacity(newItem('plc').p)), 'communication modules and the PSU add no I/O');
 }
 {
-  // the sample line: 2 conveyors (RUN 2 DQ, SPEED 2 AQ), a rotary table (INDEX DQ, INPOS DI), two axes (GO_A / GO_B 4 DQ,
+  // the sample line: 2 conveyors (RUN 2 DQ; Drive set: SPEED no AQ), a rotary table (INDEX DQ, INPOS DI), two axes (GO_A / GO_B 4 DQ,
   // AT_A / AT_B 4 DI), a camera (TRIG DQ, DONE / OK / NG 3 DI)
   const d = demoDoc();
-  ok(J(ioDemand(d.items)) === J({ di: 8, dq: 8, ai: 0, aq: 2, hs: 0 }), 'sample line demand: DI 8 (table 1, axes 4, camera 3), DQ 8 (2 conveyors, 1 table, 2 axes × 2, 1 camera), AQ 2 (conveyor speeds) · ' + J(ioDemand(d.items)));
+  ok(J(ioDemand(d.items)) === J({ di: 8, dq: 8, ai: 0, aq: 0, hs: 0 }), 'sample line demand: DI 8 (table 1, axes 4, camera 3), DQ 8 (2 conveyors, 1 table, 2 axes × 2, 1 camera), AQ 0 (its conveyors run at the speed set on them: no inverter) · ' + J(ioDemand(d.items)));
 }
 {
   // a hand-built line
@@ -48,7 +50,7 @@ const cap = c => [c.di, c.dq, c.ai, c.aq, c.hs];
   items.push(mk('pusher', {}, conv), mk('pusher', {}, conv)); // dq 2
   items.push(mk('linear', { mode: 'recip' }), mk('linear', { mode: 'stop' }), mk('linear', { mode: 'trig' }), mk('linear', { mode: 'once' })); // dq 4 × 2, di 4 × 2 (whatever the mode)
   items.push(mk('rotary', { mode: 'index' }), mk('rotary', { mode: 'stop' }), mk('rotary', { mode: 'cont' }), mk('rotary', { mode: 'trig' })); // dq 4, di 4 (whatever the mode)
-  // conveyors: dq 3 (RUN), aq 3 (SPEED)
+  // conveyors: dq 3 (RUN); aq 0: conv by a stepper (a pulse train: HS), conv2 Drive set, conv3 broken (R10-16)
   const step = mk('motor', { kind: 'step' }, conv); items.push(step);                  // driving stepper → hs 1
   const R = mk('rotary', { mode: 'stop', drive: 'motor' }); items.push(R);           // a table in mode stop: still INDEX dq 1, INPOS di 1
   const sv = mk('servo', {}, R); items.push(sv);                                     // driving servo (table stop, still 'driving') → hs 1
@@ -58,20 +60,22 @@ const cap = c => [c.di, c.dq, c.ai, c.aq, c.hs];
   items.push(mk('motor', { kind: 'step' }), mk('servo', {}), mk('motor', { kind: 'ac', vfd: 1 })); // free → 0
   const conv3 = mk('conveyor', { drive: 'motor' }), m3a = mk('motor', { kind: 'step' }, conv3), m3b = mk('motor', { kind: 'step' }, m3a); items.push(conv3, m3a, m3b); // two motors: broken → 0 (dq +1 for the conveyor)
   items.push(mk('motor', { kind: 'ac', vfd: 0 }, mk('conveyor'))); // a motor asks no AQ (its parent is not in the list)
+  const conv4 = mk('conveyor', { drive: 'motor' }); items.push(conv4, mk('motor', { kind: 'ac', vfd: 1 }, conv4)); // a belt on an inverter: RUN dq 1, SPEED aq 1 (R10-16)
+  const conv5 = mk('conveyor', { drive: 'motor' }); items.push(conv5, mk('motor', { kind: 'ac', vfd: 0 }, conv5)); // direct on line: RUN dq 1, no AQ
   items.push(mk('sensor', { kind: 'retro' }, conv, { spawned: true }), mk('conveyor', {}, null, { sup: true }), mk('camera', { trig: 'logic' }, null, { sup: true })); // not counted
   items.push(mk('ipc'), mk('gearbox', {}, step)); // nothing
   ok(J(ioDemand([mk('plc'), mk('ipc'), mk('gearbox')])) === J({ di: 0, dq: 0, ai: 0, aq: 0, hs: 0 }), 'PLCs, IPCs and gearboxes ask no I/O');
-  const want = { di: 13 + 15 + 10 + 5, dq: 3 + 5 + 2 + 10 + 5, ai: 2, aq: 3, hs: 1 + 1 + 1 };
+  const want = { di: 13 + 15 + 10 + 5, dq: 5 + 5 + 2 + 10 + 5, ai: 2, aq: 1, hs: 1 + 1 + 1 };
   const got = ioDemand(items);
-  ok(J(got) === J(want), `hand-built line demand: DI 43 (13 sensors ON, 5 cameras × 3, 5 axes × 2, 5 tables), DQ 25 (3 conveyors, 5 cameras, 2 pushers, 5 axes × 2, 5 tables), AI 2 (ultra, laser), AQ 3 (conveyor speeds), HS 3 (encoder, driving stepper, driving servo) · got ${J(got)} want ${J(want)}`);
+  ok(J(got) === J(want), `hand-built line demand: DI 43 (13 sensors ON, 5 cameras × 3, 5 axes × 2, 5 tables), DQ 27 (5 conveyors, 5 cameras, 2 pushers, 5 axes × 2, 5 tables), AI 2 (ultra, laser), AQ 1 (the inverter conveyor's SPEED), HS 3 (encoder, driving stepper, driving servo) · got ${J(got)} want ${J(want)}`);
   // sensor kinds one by one
   const one = k => ioDemand([conv, mk('sensor', { kind: k }, conv)]);
-  const bad = kinds.filter(k => { const d = one(k), e = { di: 0, dq: 1, ai: 0, aq: 1, hs: 0 }; if (k === 'encoder') e.hs++; else { e.di++; if (k === 'ultra' || k === 'laser') e.ai++; } return J(d) !== J(e); });
-  ok(!bad.length, 'each sensor kind alone (on a conveyor: DQ 1, AQ 1): encoder → HS, ultra / laser → DI (ON) + AI (VALUE), the 11 others → DI · ' + bad.join(','));
+  const bad = kinds.filter(k => { const d = one(k), e = { di: 0, dq: 1, ai: 0, aq: 0, hs: 0 }; if (k === 'encoder') e.hs++; else { e.di++; if (k === 'ultra' || k === 'laser') e.ai++; } return J(d) !== J(e); });
+  ok(!bad.length, 'each sensor kind alone (on a conveyor with no motor: DQ 1, no AQ): encoder → HS, ultra / laser → DI (ON) + AI (VALUE), the 11 others → DI · ' + bad.join(','));
   // two PLCs: totals add, ok / short; a suppressed PLC adds nothing
   const p1 = preset('plcC'), p2 = preset('plcCx'), line = [...items, p1];
   const io1 = plcIO(line, p1);
-  ok(J(io1.total) === J(ioCapacity(p1.p)) && J(io1.line) === J(want) && io1.ok === false && J(io1.short) === J(['di', 'dq', 'aq']), `one plcC: short of DI (43 > 14), DQ (25 > 10), AQ (3 > 0) · ${J(io1.short)}`);
+  ok(J(io1.total) === J(ioCapacity(p1.p)) && J(io1.line) === J(want) && io1.ok === false && J(io1.short) === J(['di', 'dq', 'aq']), `one plcC: short of DI (43 > 14), DQ (27 > 10), AQ (1 > 0) · ${J(io1.short)}`);
   const io2 = plcIO([...line, p2], p1);
   ok(J(io2.total) === J({ di: 14 + 46, dq: 10 + 26, ai: 2 + 6, aq: 0, hs: 12 }) && J(io2.short) === J(['aq']) && J(io2.capacity) === J(ioCapacity(p1.p)), `plcC + plcCx: totals add (DI 60, DQ 36, HS 12), short of AQ only · ${J(io2.short)}`);
   const p3 = preset('plcM'), io3 = plcIO([...line, p2, p3], p2);
@@ -80,7 +84,7 @@ const cap = c => [c.di, c.dq, c.ai, c.aq, c.hs];
   ok(J(io4.short) === J(['aq']), 'a suppressed modular PLC adds nothing to the total');
   // controlRows text
   const rows = controlRows([...line, p2], p1);
-  ok(rows.length === 6 && rows[0][0] === 'Digital inputs' && rows[0][1] === '14 built in (all PLCs 60) · line needs 43' && rows[3][1].startsWith('⚠ 0 built in (all PLCs 0) · line needs 3') && rows[5][1].startsWith('⚠ Short of analog outputs'), 'Properties rows: "14 built in (all PLCs 60) · line needs 43", ⚠ on Analog outputs, the I/O check row · ' + J(rows));
+  ok(rows.length === 6 && rows[0][0] === 'Digital inputs' && rows[0][1] === '14 built in (all PLCs 60) · line needs 43' && rows[3][1].startsWith('⚠ 0 built in (all PLCs 0) · line needs 1') && rows[5][1].startsWith('⚠ Short of analog outputs'), 'Properties rows: "14 built in (all PLCs 60) · line needs 43", ⚠ on Analog outputs, the I/O check row · ' + J(rows));
   const r2 = controlRows([mk('pusher'), p2], p2); // a pusher: 1 DQ, nothing else
   ok(r2[0][1] === '14 built in + 32 = 46 · line needs 0' && r2[5][1] === 'The line\'s I/O fits', 'a single plcCx: "14 built in + 32 = 46 · line needs 0", the I/O fits (spec 6 wording)');
   const r3 = controlRows([conv, p3], p3);

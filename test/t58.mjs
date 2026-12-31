@@ -231,7 +231,7 @@ END_SEQUENCE
 
 // ======== PLC addresses and CSV
 {
-  const many = [...Array.from({ length: 9 }, (_, i) => mk('sensor', 'p' + i, { kind: 'diffuse' })), mk('sensor', 'us', { kind: 'ultra' }), mk('sensor', 'ls', { kind: 'laser' }), mk('conveyor', 'c1'), mk('conveyor', 'c2'), mk('plc', 'plc')];
+  const many = [...Array.from({ length: 9 }, (_, i) => mk('sensor', 'p' + i, { kind: 'diffuse' })), mk('sensor', 'us', { kind: 'ultra' }), mk('sensor', 'ls', { kind: 'laser' }), mk('conveyor', 'c1'), mk('conveyor', 'c2', { drive: 'motor' }), mk('motor', 'm2', { kind: 'ac', vfd: 1 }, { parent: { id: 'c2', mount: 'drive' } }), mk('plc', 'plc')]; // c2 on an inverter: its SPEED is an AQ (R10-16)
   const pr = { ...E0(), charts: [{ id: 'c', name: 'A', tag: 'SEQ1', on: true, fault: 'stop', cycle: 'S0', steps: [{ id: 'S0', name: '', init: true, timeout: 0, actions: [{ q: 'N', sig: 'CV1.RUN' }, { q: 'SET', sig: 'CV2.SPEED', expr: 'DS1.VALUE' }] }],
     trans: [{ id: 'T0', from: ['S0'], to: ['S0'], cond: Array.from({ length: 9 }, (_, i) => `PE${i + 1}.ON`).join(' OR ') + ' OR DS2.VALUE > 1', delay: 0 }] }] };
   const s = P.addrPlan(many, pr, 'siemens', false);

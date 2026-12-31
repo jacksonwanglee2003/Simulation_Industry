@@ -7,13 +7,14 @@
 // SignalDef: { sig, dir: 'in' | 'out', type: 'BOOL' | 'INT' | 'REAL', mode: 'level' | 'pulse' | 'setpoint' | null
 //   (inputs: null), unit: '' | 'mm' | 'mm/s' | 's' | 'rpm', phys: 'di' | 'dq' | 'ai' | 'aq' | null (what a PLC wires:
 //   the address classes, prog.js assignAddrs), desc, kinds? (sensors: the kinds it is for), bi? (1: only a double
-//   solenoid valve has this coil), short (a few words for the Command lists: the desc is the tooltip) }.
+//   solenoid valve has this coil), vfd? (1: the signal has its PLC class only when an inverter drives the equipment:
+//   physOf), short (a few words for the Command lists: the desc is the tooltip) }.
 //   level: follows the value (a valve coil, a motor contactor); pulse: acts on the rising edge (index the table, fire
 //   the pusher, trigger the camera); setpoint: a number (target position, speed, station).
 // BOOL values are 0 / 1 numbers here. readSig returns NaN when a value is not available (a distance sensor that
 // measures nothing); an item with no runtime yet (before the first step) reads as at rest.
 import { sKind } from '../equipment/kinds.js';
-import { chainOf, hostOf } from './drive.js';
+import { chainOf, hostOf, vfdChain, vfdTop } from './drive.js';
 
 const D = (sig, dir, type, mode, phys, unit, desc, o) => Object.freeze({ sig, dir, type, mode: dir === 'in' ? null : mode, unit, phys, desc, ...(o || {}) });
 const IN = (sig, type, phys, unit, desc, o) => D(sig, 'in', type, null, phys, unit, desc, o);
@@ -29,7 +30,7 @@ const PRE = { conveyor: 'CV', rotary: 'RT', linear: 'AX', aircyl: 'CYL', pusher:
 export const SIG_TYPES = Object.freeze({
   conveyor: Object.freeze([
     OUT('RUN', 'BOOL', 'level', 'dq', '', 'TRUE: the belt runs (its feeder too); FALSE: it stops', { short: 'run the belt' }),
-    OUT('SPEED', 'REAL', 'setpoint', 'aq', 'mm/s', 'Belt speed while it runs (0 to 5000), at once', { short: 'belt speed' }),
+    OUT('SPEED', 'REAL', 'setpoint', 'aq', 'mm/s', 'Belt speed while it runs (0 to 5000 mm/s), at once. An analog output (the inverter\'s speed reference) only when an AC motor on an inverter drives the belt; Drive = Set speed: a simulation setpoint, no PLC output; a direct-on-line motor, a servo or a stepper: ignored', { vfd: 1, short: 'belt speed' }),
     IN('RUNNING', 'BOOL', null, '', 'The belt moves (running and speed above 0)', { short: 'belt moving' }),
   ]),
   rotary: Object.freeze([
@@ -118,6 +119,18 @@ export function signalsOf(it) {
 // Item it has signal d (one of signalsOf(it)): a single solenoid valve has no RET / OPEN coil (d.bi). The tag table,
 // the Command lists and the PLC's "line needs" (control.js ioDemand) go by it.
 export const hasSig = (it, d) => !d.bi || !!(it && it.p && it.p.valve === 'bi');
+// Round 10 fix 4 (R10-16): the conveyor E is driven (Drive 'motor') by a chain whose speed a PLC varies through an
+// analog reference: an AC motor on an inverter (drive.js vfdChain). items: the document's items.
+export const vfdDriven = (items, E) => !!(E && E.type === 'conveyor' && E.p && E.p.drive === 'motor' && vfdChain(chainOf(items || [], E)));
+// The PLC class (di, dq, ai, aq) signal d of item it is wired to, or null (no address class: not counted in the line
+// needs, not addressed by Assign). d.phys, except that a conveyor's SPEED is an analog output only on an inverter
+// (vfdDriven): with Drive = Set speed it is a simulation setpoint, and a direct-on-line motor (a contactor: RUN), a
+// servo or a stepper (a pulse train: a high-speed output, counted with the motor) takes no speed reference.
+export function physOf(items, it, d) {
+  if (!d || !d.phys) return null;
+  if (d.vfd && !vfdDriven(items, it)) return null;
+  return d.phys;
+}
 // The SignalDef of sig on item it (sig upper case), or null.
 export function sigDef(it, sig) {
   const l = signalsOf(it);
@@ -217,7 +230,14 @@ export function writeSig(w, it, sig, v) {
       if (sig === 'RUN') { if (rel) w.cmdRun.delete(id); else w.cmdRun.set(id, v ? 1 : 0); }
       else if (sig === 'SPEED') {
         if (rel) { w.cmdV.delete(id); if (w.sp.has(id)) delete w.sp.get(id).SPEED; }
-        else { const x = clamp(+v || 0, 0, 5000); spSet(w, it, 'SPEED', x); if (p.drive !== 'motor') w.cmdV.set(id, x); } // driven by its motor: the motor sets the speed
+        else {
+          // Drive = Set speed: the belt runs at SPEED (a simulation setpoint). Driven by a motor: on an inverter the
+          // speed reference (up to the belt speed at 120 Hz); a direct-on-line motor, a servo or a stepper runs at its
+          // own speed (the belt does not change and SPEED reads the belt speed: sigProblemsIn warns).
+          let x = clamp(+v || 0, 0, 5000);
+          if (p.drive === 'motor') { const ch = w.drv(it).ch; if (vfdChain(ch)) x = Math.min(x, vfdTop(it, ch)); else { spSet(w, it, 'SPEED', x); return; } }
+          spSet(w, it, 'SPEED', x); w.cmdV.set(id, x);
+        }
       }
       return;
     case 'rotary':
@@ -258,7 +278,6 @@ export function sigProblems(it, sig, tag) {
   if (!def || def.dir !== 'out') return out;
   const p = it.p || {}, nm = tag || it.name;
   if ((it.type === 'rotary' || it.type === 'linear') && p.mode !== 'trig') out.push({ level: 'warn', msg: `${nm} is not in Triggered mode (Motion type), so it does not move` });
-  if (it.type === 'conveyor' && sig === 'SPEED' && p.drive === 'motor') out.push({ level: 'warn', msg: `${nm}: the speed comes from its motor; SPEED is ignored` });
   if (it.type === 'aircyl' && sig === 'RET' && p.valve !== 'bi') out.push({ level: 'error', msg: `${nm} has a single solenoid valve: no RET coil (use R / FALSE on EXT)` });
   if (it.type === 'gripper' && sig === 'OPEN' && p.valve !== 'bi') out.push({ level: 'error', msg: `${nm} has a single solenoid valve: no OPEN coil (use R / FALSE on CLOSE)` });
   if (it.type === 'camera' && sig === 'TRIG') {
@@ -271,6 +290,16 @@ export function sigProblems(it, sig, tag) {
 // is broken stands still).
 export function sigProblemsIn(items, it, sig, tag) {
   const out = sigProblems(it, sig, tag), p = it && it.p;
+  // a conveyor's SPEED on a motor that takes no speed reference (R10-16)
+  if (it && it.type === 'conveyor' && sig === 'SPEED' && p && p.drive === 'motor') {
+    const ch = chainOf(items || [], it), nm = tag || it.name, m = ch.motor;
+    if (ch.status === 'ok' && !vfdChain(ch)) {
+      const why = m.type === 'servo' ? 'a servo runs at the speed set on it (a pulse train, not a speed reference)'
+        : (m.p || {}).kind === 'step' ? 'a stepper runs at the pulse rate set on it (not a speed reference)'
+          : 'its AC motor runs direct on line, at one speed (set the motor\'s Speed control to Inverter (VFD) to vary it)';
+      out.push({ level: 'warn', msg: `${nm}: SPEED is ignored: ${why}` });
+    }
+  }
   if (p && p.drive === 'motor' && (it.type === 'conveyor' || it.type === 'linear' || it.type === 'rotary') && sigDef(it, sig) && sigDef(it, sig).dir === 'out') {
     const ch = chainOf(items || [], it);
     if (ch.status !== 'ok') out.push({ level: 'warn', msg: `${tag || it.name} is set to be driven by a motor, but it stands still: ${ch.message}` });

@@ -8,14 +8,16 @@
 //       a tag: e.g. di a switching sensor's ON, a cylinder's AT_EXT / AT_RET (its reed switches), a gripper's CLOSED /
 //       OPENED, a cup's HOLD, a table's INPOS, an axis's AT_A / AT_B, a camera's DONE / OK / NG; dq a conveyor's RUN,
 //       a pusher's EXT, an axis's GO_A / GO_B, a table's INDEX, a camera's TRIG, a valve coil (EXT / CLOSE, and RET /
-//       OPEN on a double solenoid valve only), a cup's VAC; ai a distance sensor's VALUE; aq a conveyor's SPEED
-//       (the speed reference of its inverter)
+//       OPEN on a double solenoid valve only), a cup's VAC; ai a distance sensor's VALUE; aq a conveyor's SPEED only
+//       when an AC motor on an inverter drives it (the inverter's speed reference; round 10 fix 4: with Drive = Set
+//       speed SPEED is a simulation setpoint, a direct-on-line motor runs on a contactor (RUN), a servo or a stepper
+//       on a pulse train (hs): mech-io.js physOf)
 //   hs  1 per encoder, 1 per stepper or servo that drives equipment (its pulse train): no address class, so Assign
 //       gives them none
 // Suppressed equipment and products made by a feeder are not counted.
 import { sKind } from '../equipment/kinds.js';
 import { partStatus } from './drive.js';
-import { hasSig, signalsOf, tagPrefix } from './mech-io.js';
+import { hasSig, physOf, signalsOf, tagPrefix } from './mech-io.js';
 
 export const IO_KEYS = ['di', 'dq', 'ai', 'aq', 'hs'];
 const IO_LABEL = { di: 'Digital inputs', dq: 'Digital outputs', ai: 'Analog inputs', aq: 'Analog outputs', hs: 'High-speed counters' };
@@ -35,7 +37,7 @@ export function ioCapacity(p) {
 export function ioDemand(items) {
   const d = { di: 0, dq: 0, ai: 0, aq: 0, hs: 0 }, all = lineItems(items);
   for (const it of all) {
-    if (tagPrefix(it)) for (const g of signalsOf(it)) if (g.phys && g.phys in d && hasSig(it, g)) d[g.phys]++;
+    if (tagPrefix(it)) for (const g of signalsOf(it)) { const c = physOf(items, it, g); if (c && c in d && hasSig(it, g)) d[c]++; }
     if (it.type === 'sensor' && sKind(it.p || {}) === 'encoder') d.hs++;
     else if ((it.type === 'servo' || (it.type === 'motor' && (it.p || {}).kind === 'step')) && partStatus(items, it) === 'driving') d.hs++;
   }

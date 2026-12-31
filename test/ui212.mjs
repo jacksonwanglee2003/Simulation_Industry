@@ -70,7 +70,8 @@ click($('#bProg'));
 {
   sim.app.new({ title: 'needs' });
   const plc = sim.line.add({ preset: 'plcM', pos: [0, 4000, 0] });
-  const c = sim.line.add({ preset: 'conv' });
+  const c = sim.line.add({ preset: 'conv', params: { drive: 'motor' } });
+  sim.line.add({ preset: 'acm22vfd', on: c.id }); // the belt on an inverter: its SPEED is an AQ (round 10 fix 4, R10-16)
   sim.line.add({ preset: 'eye', on: c.id, pos: [-400, 0, 0] }); sim.line.add({ preset: 'ultra18', on: c.id, pos: [-200, 0, 0] });
   sim.line.add({ preset: 'pusher', on: c.id, pos: [0, -150, 0] }); sim.line.add({ preset: 'cam', pos: [0, 0, 1200] });
   sim.line.add({ preset: 'rot', pos: [0, 1500, 0] }); sim.line.add({ preset: 'linX', pos: [0, 3000, 0] });
@@ -80,7 +81,7 @@ click($('#bProg'));
   const rows = sim.io.list();
   ok(['di', 'dq', 'ai', 'aq'].every(k => need[k] === r[k]), 'line needs = Assign all on a mixed line (DI, DQ, AI, AQ) · need ' + J(need) + ' assign ' + J(r));
   // the counts by hand: DI eye 1 + ultra 1 + camera 3 + table 1 + axis 2 + 2 cylinders × 2 + gripper 2 + cup 1 = 15
-  ok(need.di === 15 && need.dq === 1 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 1 && need.ai === 1 && need.aq === 1, 'DI 15 (cylinder reed switches, gripper and cup switches, INPOS, AT_A / AT_B, camera results), DQ 11, AI 1 (distance), AQ 1 (conveyor SPEED) · ' + J(need));
+  ok(need.di === 15 && need.dq === 1 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 1 && need.ai === 1 && need.aq === 1, 'DI 15 (cylinder reed switches, gripper and cup switches, INPOS, AT_A / AT_B, camera results), DQ 11, AI 1 (distance), AQ 1 (the inverter conveyor\'s SPEED) · ' + J(need));
   const addressed = rows.filter(x => x.addr), byLetter = k => addressed.filter(x => ({ di: /^I\d/, dq: /^Q\d/, ai: /^IW/, aq: /^QW/ })[k].test(x.addr)).length;
   ok(['di', 'dq', 'ai', 'aq'].every(k => byLetter(k) === need[k]), 'the tag table holds exactly that many I / Q / IW / QW addresses · ' + ['di', 'dq', 'ai', 'aq'].map(byLetter));
   const t = sim.help.topic('control').text;

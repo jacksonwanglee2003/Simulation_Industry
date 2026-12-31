@@ -272,7 +272,11 @@ export class World {
     const { ch, ep } = this.drv(E); if (ch.status !== 'ok') return null;
     const t = this.t, h = 1e-4, p = E.p;
     let out;
-    if (E.type === 'conveyor') out = t > 0 && (this.cmdRun.has(E.id) ? this.cmdRun.get(E.id) : +p.run) && +ep.v > 0 ? ch.outRpm : 0;
+    if (E.type === 'conveyor') {
+      // a program's SPEED on an inverter (mech-io.js writeSig) sets the belt speed: the drum turns at v ÷ its circumference
+      const v = this.cmdV.has(E.id) ? +this.cmdV.get(E.id) : +ep.v;
+      out = t > 0 && (this.cmdRun.has(E.id) ? this.cmdRun.get(E.id) : +p.run) && v > 0 ? (this.cmdV.has(E.id) ? v * 60 / (Math.PI * (+p.drum || 100)) : ch.outRpm) : 0;
+    }
     else if (E.type === 'linear') out = t > 0 ? Math.abs(this.linPos(E, t) - this.linPos(E, t - h)) / h * 60 / (+p.lead || 10) : 0;
     else out = t > 0 ? Math.abs(this.rotAngle(E, t) - this.rotAngle(E, t - h)) / h * Math.max(1, +p.itab || 1) / 6 : 0;
     return { motorRpm: out * ch.i, outRpm: out };

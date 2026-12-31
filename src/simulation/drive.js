@@ -7,7 +7,7 @@
 // children, the parts must form one path with one motor at one end; downstream (from the motor to the output) the
 // gear ratios multiply (i), the efficiencies multiply (η), the speed is divided by i and the torque multiplied by i·η.
 // Suppressed parts are in no chain (as if absent); hidden ones are. A link is a parent link with any mount.
-import { GEAR, gearData, motorData, servoGear } from '../equipment/drives.js';
+import { GEAR, acData, gearData, motorData, servoGear } from '../equipment/drives.js';
 
 export const DRIVEN = ['conveyor', 'linear', 'rotary'];
 export const isMotor = it => !!it && (it.type === 'motor' || it.type === 'servo');
@@ -69,6 +69,17 @@ export function speedOf(E, ch) {
   if (E.type === 'conveyor') return ch.outRpm * Math.PI * (+p.drum || 100) / 60;
   if (E.type === 'linear') return ch.outRpm * (+p.lead || 10) / 60;
   return 6 * ch.outRpm / Math.max(1, +p.itab || 1);
+}
+// Round 10 fix 4 (R10-16): a chain whose speed a PLC varies through an analog speed reference: an AC motor (kind
+// 'ac') on an inverter (vfd 1). A direct-on-line AC motor runs at one speed; a stepper or a servo takes a pulse train
+// (a high-speed output, not an analog one) and runs at the speed set on it.
+export const vfdChain = ch => !!(ch && ch.status === 'ok' && ch.motor && ch.motor.type === 'motor' && (ch.motor.p || {}).kind !== 'step' && +(ch.motor.p || {}).vfd === 1);
+// The top speed of E on an inverter chain: its speed with the inverter at 120 Hz (the highest output frequency the
+// motor's Properties take). 0 when the chain is not an inverter chain.
+export const VFD_MAX_HZ = 120;
+export function vfdTop(E, ch) {
+  if (!vfdChain(ch)) return 0;
+  return speedOf(E, { ...ch, outRpm: acData({ ...ch.motor.p, fo: VFD_MAX_HZ }).rpm / ch.i });
 }
 // The parameters E moves by: E.p itself (the same object) with Drive 'set'; with Drive 'motor' a copy whose speed
 // (conveyor and linear v, rotary w) comes from the chain (0, standing still, when the chain is not ok).
